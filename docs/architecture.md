@@ -228,6 +228,7 @@ The taker judges whose a new thing is, because only it sees the folder, the repo
 state.sqlite              how far each computer is, the checksums, the losses
 orders.sqlite             what the person ordered: the passphrase, keys, rights, deletions, moves, the time for whole records, the hours for counting
 places.sqlite             in which area each place stands, without words
+writer.sqlite             the lock of the one writer; it holds nothing
 areas/a1/                 one area, under a sign made from its name
   records/2026-12-14.1.sqlite  closed
   records/2026-12-14.2.sqlite  open
@@ -248,6 +249,7 @@ model/  copies/
 | `given/` | copied | the night's takes its place. What is missing is still found by the line in the agent's own file | keeps its rows until the deletion is done, for copies that come late |
 | `orders.sqlite` | copied last | the night's takes its place, and the takers give back what came after it | notes the marks |
 | `places.sqlite`, `register.sqlite` | not | made again from the records and the orders | takes the rows out, with the names |
+| `writer.sqlite` | not | made anew at the next start. Whoever takes it away while the store runs lets a second writer in | nothing, it holds no words |
 | `index.sqlite`, and one that is being made beside it | not | made again from the records | takes out entries, words and rows |
 | `apart/` | as its area | the same | the same |
 | an archive that a copy replaced, kept for a day | not | | removes it whole, at once |
