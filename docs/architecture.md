@@ -1,6 +1,6 @@
 # Records Room: architecture
 
-**Most of this is not built yet.** So far there are the wall, the lines between the store's programs, and the bones of the simulator. What people and agents see stands in [design.md](design.md). What another tool offers stands in [handing-over.md](handing-over.md). This document says how the promises there are kept, in the same invented world: harbor is the small server that keeps the archive, mill the computer for Halden's work, kestrel Lena Brandt's laptop with the assistant, finch an old laptop.
+**Most of this is not built yet.** So far there are the wall, the lines between the store's programs, the records on the disk, what a line of Claude Code holds, and the bones of the simulator. What people and agents see stands in [design.md](design.md). What another tool offers stands in [handing-over.md](handing-over.md). This document says how the promises there are kept, in the same invented world: harbor is the small server that keeps the archive, mill the computer for Halden's work, kestrel Lena Brandt's laptop with the assistant, finch an old laptop.
 
 Five decisions carry the rest:
 
@@ -124,7 +124,7 @@ Whoever typed the command reads at once how it ended.
 | It breaks | What stands | What happens |
 |---|---|---|
 | before a delivery arrives | nothing new | the taker sends it again |
-| after it was written, before the answer | the things are in the records | they are sent again, recognised by source, place and version, and answered with `here` |
+| after it was written, before the answer | the things are in the records | they are sent again, recognised as the same, and answered with `here` |
 | in the middle of a file | the parts that came | the taker asks which parts are there and sends the rest |
 | after the person's yes to a deletion | the deletion, under the id the asker made | the same yes again finds that id and answers how far it is |
 | before a deletion reaches a computer | the order, open | it comes with each `beat` until the computer says it is done |
@@ -201,12 +201,13 @@ A card that cannot be read takes nothing out of this copy. Its area is shut unti
 | its further names, such as a key of an older archive | the source |
 | the computer it came from, beside the place | the store, from the key |
 | when it was said | the source |
-| what it holds: the ids of its messages, and whether each is words, a command, a result, thinking, or a picture that the person gave or a tool took | the store, when it comes in |
+| what it holds: the ids of its messages, and whether each is words, a command, a result, thinking, a document that the person gave, or a picture that the person gave or a tool took | the store, when it comes in |
 | the files it names, by their checksum | the store |
+| the checksum of its text, as it came | the store |
 | its number | the store |
 | the text or line, as it came | the source |
 
-**What a line holds is known when it comes in,** because four things are decided then: whether it was deleted before, whether it goes apart, what of it is shortened in a week that is past, and whether it is a copy of something handed out. The writer reads that with `both/conversations`. A line in a form it does not know comes in whole, is never shortened, and is looked through for ID numbers as plain text.
+**What a line holds is known when it comes in,** because four things are decided then: whether it was deleted before, whether it goes apart, what of it is shortened in a week that is past, and whether it is a copy of something handed out. The writer reads that with `both/conversations`. A line in a form it does not know comes in whole, is never shortened, and is looked through for ID numbers as plain text. One field that it does not know is enough for that. What stands inside the program's own objects, such as a command's input, is not looked into. A line of more than 4 million characters counts as such a line too, because taking it apart would need too much memory. The state counts these lines, because a new release of an agent's program can bring many at once.
 
 **What a line means is worked out later,** by the program that makes the index. When Claude Code changes the form of its files, the next release reads the old lines again, and an old taker still brings everything.
 
@@ -255,8 +256,9 @@ model/  copies/
 | an archive that a copy replaced, kept for a day | not | | removes it whole, at once |
 
 - **A store that finds a folder, a copy or a key of its own never calls itself new.** Then it takes nothing in, and `records check` says `Broken` and what mends it. Otherwise a disk that is not there yet would look like the first day.
-- **A file holds the things of one week,** by the time they were said, and has the name of its Monday, in UTC. A thing without a time that can be true goes into the week it came in.
+- **A file holds the things of one week,** by the time they were said, and has the name of its Monday, in UTC. A time is written like `2026-12-23T10:00:00Z`, and without a zone it is in UTC. A thing without a time that can be true goes into the week it came in.
 - **A file is closed** when it holds 256 MB of lines, or when its week is over and a day passed without anything for it. What comes later for that week opens the next part.
+- **A week keeps the form in which it was written.** Every later release reads it, knows it by its tables word for word, and once the form has changed, puts what comes later into the next part.
 - **A closed file is packed.** Its lines are pressed together in blocks of 16 MB, and the packer looks back over the whole block, because the same picture stands in a conversation many times.
 - **Every database is opened in one place.** Its settings write to the disk before the store says `here`, overwrite what was deleted, and keep large sorts in memory. The word index has a setting of its own for deleted words, and without it they stay in the file. The journal is cut after each deletion, for the same reason. An open file has a journal beside it, and most of its newest lines may stand only there: a file is never copied, moved or replaced without it.
 - **One damaged file stops nobody else.** Its week goes on in the next part, the other files and areas go on, and the state names it. Only an answer that would need it says that it could not look.
@@ -279,7 +281,7 @@ Killed at any point, one whole file stands, and nothing takes the new one for da
 
 The writer takes numbers in rows of a thousand and notes the row before it uses it. After a power cut it goes on with the next row. None is used twice.
 
-**The same thing twice** is found in the register, by source, place, id and version. The place is the conversation, the folder or the file. Of a file or a document only the newest version counts, so a text that was changed back comes in again. The register says up to which number it is complete, and which number is the highest in each file. After a power cut the writer reads the records from there on and completes it. When a file holds less than the register says, because it was damaged, taken away or put back from an older day, the register of that area is made anew. What is gone is then unknown, and the computers bring it again.
+**The same thing twice** is found in the register, by source, place, id, version and the checksum of its text. The place is the conversation, the folder or the file. Another text under the same version stays beside the first, because what is not kept is lost. When a thing that is here comes with a further name, it comes in once more with that name, and both names open it. Of a file or a document only the newest version counts, so a text that was changed back comes in again. The register says up to which number it is complete, and which number is the highest in each file. After a power cut the writer reads the records from there on and completes it. When a file holds less than the register says, because it was damaged, taken away or put back from an older day, the register of that area is made anew. What is gone is then unknown, and the computers bring it again.
 
 **A conversation that both T3 and Claude Code keep** is joined when the index is made: by the id that T3 has of it, and where it has none, by the texts and times of its messages. T3 then says who wrote each message, the person or an agent, because Claude Code's file does not.
 
@@ -448,6 +450,7 @@ One week can be fetched alone, `restore 2026-11-23`. All orders are carried out 
 **The kinds of another tool.** What it offers as a `message` is of the kind `teams`, a `mail` is `mail`, an `event` is `calendar`, and a `meeting` is `meetings`. An `answer` that the person gave it, and what it `handed` to an agent, are `assistant`. All that an older archive offers is `older`. There are no other kinds, and a new one comes with a release.
 
 - **It looks each minute** at what has grown, and reads on from the last place. A file that was cut or written anew is seen by a checksum of its beginning, and read from the start.
+- **One text of a file at a time.** A delivery never holds two texts of one file. A text that was sent is offered until the store answered `here` or `unreadable`, also when the file has changed back meanwhile, and only then the next text of that file goes. After `later` it waits too. Otherwise a delivery that is sent again would bring older texts back as the newest.
 - **It only reads.** It opens a database of another program where it lies, only for reading, in steps of less than a second, never holds it, and tries again when it is locked. A database whose program is closed is opened as one that nobody changes, because SQLite would otherwise lay files beside it.
 - **Another tool on the same computer** puts down one line that says how it is started. The taker starts it, speaks with it in lines and ends it. An older archive comes in the same way, with its old keys. For each source the store counts what was offered, what is here and what could not be read.
 - **One computer for each source,** the one its card names. Two takers on the same Workspace would each declare the other's files gone.
