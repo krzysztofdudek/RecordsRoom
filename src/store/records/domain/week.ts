@@ -5,9 +5,18 @@ const EARLIEST = Date.parse('2000-01-01T00:00:00Z');
 /** How far a computer's clock may be off. */
 const AHEAD = 5 * 60_000;
 
+/** The one form of a time that counts. Without a zone it is in UTC, whatever that of this computer is. */
+const TIME = /^(\d{4}-\d\d-\d\d)T\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)?$/;
+function toldBy(said = '') {
+  const [, day = '', , zone] = TIME.exec(said) ?? [];
+  // 30 February would be read as 2 March.
+  const isDay = !!day && new Date(`${day}T00:00:00Z`).toJSON()?.startsWith(day);
+  return isDay ? Date.parse(zone ? said : `${said}Z`) : NaN;
+}
+
 /** The Monday, in UTC, of the week in which a thing was said, or came in when the time it gives cannot be true. */
 export function weekOf(said: string | undefined, came: string) {
-  const told = Date.parse(said ?? '');
+  const told = toldBy(said);
   const day = Math.floor((told >= EARLIEST && told <= Date.parse(came) + AHEAD ? told : Date.parse(came)) / DAY);
   // Day 0 was a Thursday.
   return new Date((day - (day + 3) % 7) * DAY).toISOString().slice(0, 10);

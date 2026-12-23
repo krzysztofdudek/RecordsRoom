@@ -10,6 +10,7 @@ import { placesIn } from '../../src/store/records/adapters/places/file.ts';
 import { aboutOf, make, sealOf } from '../../src/store/records/adapters/records/file.ts';
 import { recordsIn } from '../../src/store/records/adapters/records/weeks.ts';
 import { registersIn } from '../../src/store/records/adapters/register/file.ts';
+import { textSum } from '../../src/store/records/domain/piece.ts';
 import { catchUp } from '../../src/store/records/offers.ts';
 
 const THINGS = 1_200_000;
@@ -32,7 +33,7 @@ function fill(folder: string) {
       for (let number = week + 1; number <= THINGS; number += WEEKS) {
         const text = `After the audit, ${number}.`;
         const line = Buffer.from(text);
-        const about = aboutOf({ source: 'claude-code', place: `returns ${number % 5000}`, id: `${number}`, version: '1', computer: 'kestrel', came: CAME, text });
+        const about = aboutOf({ source: 'claude-code', place: `returns ${number % 5000}`, id: `${number}`, version: '1', computer: 'kestrel', came: CAME, sum: textSum(text), holds: { parts: [{ is: 'words', id: `${number}` }] }, text });
         put.run(number, sealOf(number, about, line), about, CAME, line.length, line);
       }
       file.exec('commit');

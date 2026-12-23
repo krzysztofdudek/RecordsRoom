@@ -3,10 +3,15 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after } from 'node:test';
-import { emptyDisk } from '../../../../sim/ports/store/records/records.ts';
+import { emptyDisk, recordsOn } from '../../../../sim/ports/store/records/records.ts';
 import { registerOn } from '../../../../sim/ports/store/records/register.ts';
 import { registersIn } from '../../../../src/store/records/adapters/register/file.ts';
-import type { Register } from '../../../../src/store/records/offers.ts';
+import { placesOn } from '../../../../sim/ports/store/records/places.ts';
+import { movedTime } from '../../../../sim/ports/both/time/clock.ts';
+import { mayBring } from '../../../../src/both/areas/offers.ts';
+import { placesIn } from '../../../../src/store/records/adapters/places/file.ts';
+import { recordsIn } from '../../../../src/store/records/adapters/records/weeks.ts';
+import { catchUp, takeIn, type Places, type Records, type Register } from '../../../../src/store/records/offers.ts';
 
 /** `open` is a writer's start on the same disk. */
 type Side = { open(): Register; spoil(): void };
@@ -15,11 +20,11 @@ function contract(side: string, make: () => Side) {
   test(`${side} register: knows what stands in an area and how far each file was, also after a start`, async () => {
     const at = make();
     const first = at.open();
-    assert.deepEqual([await first.has('a1', 'one'), await first.files('a1')], [false, {}]);
+    assert.deepEqual([await first.numberOf('a1', 'one'), await first.files('a1')], [undefined, {}]);
     await first.add('a1', [{ sum: 'one', number: 5, file: '2026-12-14.1' }, { sum: 'two', number: 3, file: '2026-12-07.1' }]);
     await first.add('a1', [{ sum: 'one', number: 4, file: '2026-12-14.1' }]);
     const again = at.open();
-    assert.deepEqual([await again.has('a1', 'one'), await again.has('a1', 'two'), await again.has('a2', 'one')], [true, true, false]);
+    assert.deepEqual([await again.numberOf('a1', 'one'), await again.numberOf('a1', 'two'), await again.numberOf('a2', 'one')], [5, 3, undefined]);
     assert.deepEqual(await again.files('a1'), { '2026-12-14.1': 5, '2026-12-07.1': 3 });
   });
   for (const how of ['damaged', 'cleared'] as const) {
@@ -30,7 +35,7 @@ function contract(side: string, make: () => Side) {
       if (how === 'cleared') await first.clear('a1');
       else at.spoil();
       const again = at.open();
-      assert.deepEqual([await again.has('a1', 'one'), await again.files('a1')], [false, {}]);
+      assert.deepEqual([await again.numberOf('a1', 'one'), await again.files('a1')], [undefined, {}]);
     });
   }
 }
@@ -58,6 +63,60 @@ contract('real', () => {
     spoil: () => {
       for (const one of opened.splice(0)) one.close();
       writeFileSync(join(folder, 'areas/a1/register.sqlite'), 'no database, but long enough to be read as the head of one.'.repeat(4));
+    },
+  };
+});
+
+type Ports = { records: Records; register: Register; places: Places };
+type Brought = { source: string; version: string; names?: string[]; text: string };
+/** What is decided when a thing comes, over all three ports of the records. `open` is a writer's start on the same disk. */
+function decided(side: string, make: () => { open(): Ports }) {
+  const LEAVE = mayBring([{ name: 'Halden', read_by: [], agents_on: ['kestrel'], sources: [] }], 'kestrel', 'Halden', 'documents')!;
+  const clock = movedTime().clock('2026-12-15T08:30:00.000Z');
+  const bring = async (ports: Ports, ...all: Brought[]) => { for (const one of all) assert.equal(await takeIn({ clock, ...ports }, LEAVE, 'kestrel', { area: 'Halden', place: 'returns', id: 'one', ...one }), 'here'); };
+  const held = async ({ records }: Ports) => (await records.after((await records.areas())[0]!, 0, 99)).map(({ text, names }) => ({ text, names }));
+  const monday = { source: 'claude-code', version: '1', text: 'It starts on Monday.' };
+  const friday = { ...monday, text: 'It starts on Friday.' };
+  const [first, second] = [{ source: 'documents', version: 'a', text: '18 January' }, { source: 'documents', version: 'b', text: '11 January' }];
+  const CASES: [string, Brought[], Brought][] = [
+    ['a line that comes twice stands once', [], monday],
+    ['another text under the same version stands beside the first', [monday], friday],
+    ['a text that was changed back stands again', [first, second], first],
+    ['a further name stands beside the thing that is here', [monday], { ...monday, names: ['old/1'] }],
+  ];
+  for (const [what, before, last] of CASES) {
+    test(`${side} register: ${what}, also after a stop before it was noted`, async () => {
+      const at = make();
+      const stopped = at.open();
+      await bring(stopped, ...before);
+      await assert.rejects(bring({ ...stopped, register: { ...stopped.register, add: async () => { throw new Error('the power is cut'); } } }, last), /the power is cut/);
+      const ports = at.open();
+      await catchUp(ports);
+      await bring(ports, last, last);
+      assert.deepEqual(await held(ports), [...before, last].map(({ text, names }) => ({ text, names })));
+      if (last !== first) await bring(ports, ...before, last);
+      assert.equal((await held(ports)).length, before.length + 1);
+    });
+  }
+}
+
+decided('simulated', () => {
+  const disk = emptyDisk();
+  return {
+    open: () => {
+      disk.held = false;
+      return { records: recordsOn(disk), register: registerOn(disk), places: placesOn(disk) };
+    },
+  };
+});
+decided('real', () => {
+  const folder = mkdtempSync(join(scratch, 'decided-'));
+  return {
+    open: () => {
+      for (const one of opened.splice(0)) one.close();
+      const ports = { records: recordsIn(folder), register: registersIn(folder), places: placesIn(folder) };
+      opened.push(...Object.values(ports));
+      return ports;
     },
   };
 });

@@ -5,6 +5,7 @@ import { mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { recordsIn } from '../../src/store/records/adapters/records/weeks.ts';
+import { textSum } from '../../src/store/records/domain/piece.ts';
 import { FULL } from '../../src/store/records/domain/week.ts';
 
 const WORDS = 'the pilot store audit returns harbor mill kestrel finch Halden Studio on Monday can start after before we have not one shelf ledger count of and is was it'.split(' ');
@@ -32,7 +33,7 @@ try {
     const text = line(count);
     bytes += Buffer.byteLength(text);
     hash.update(text);
-    await records.add(AREA, { source: 'claude-code', place: 'returns', id: `${count}`, version: '1', computer: 'kestrel', came, text });
+    await records.add(AREA, { source: 'claude-code', place: 'returns', id: `${count}`, version: '1', computer: 'kestrel', came, sum: textSum(text), text });
   }
   const written = performance.now();
   const where = join(folder, 'areas', AREA, 'records');

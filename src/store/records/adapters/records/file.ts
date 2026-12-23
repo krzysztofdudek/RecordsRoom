@@ -16,7 +16,7 @@ export type Row = { number: number; seal: Uint8Array; about: string; came: strin
 export const sealOf = (number: number, about: string, line: Uint8Array) => createHash('sha256').update(`${number} ${about}\n`).update(line).digest();
 
 /** JSON, because a text column would cut what stands behind a zero byte. */
-export const aboutOf = ({ source, place, id, version, computer, said, came, names }: Piece) => JSON.stringify({ source, place, id, version, computer, said, came, names });
+export const aboutOf = ({ text: _, ...about }: Piece) => JSON.stringify(about);
 
 /** One changed byte can make another kind of value of any column. */
 export function pieceFrom(row: Row, line: Uint8Array | null): Numbered {
@@ -26,8 +26,8 @@ export function pieceFrom(row: Row, line: Uint8Array | null): Numbered {
 
 /** Without the line nothing holds it against the seal, so one that says no longer what it has to is left out. */
 export function notedFrom({ number, about }: Pick<Row, 'number' | 'about'>, file: string): Noted[] {
-  const { source, place, id, version, computer } = fieldsOf(fromJson(about)) as Piece;
-  return [source, place, id, version, computer].every((one) => typeof one === 'string') ? [{ source, place, id, version, computer, number, file }] : [];
+  const { source, place, id, version, computer, names, sum } = fieldsOf(fromJson(about)) as Piece;
+  return [source, place, id, version, computer, sum, ...names === undefined ? [] : Array.isArray(names) ? names : [names, null]].every((one) => typeof one === 'string') ? [{ source, place, id, version, computer, names, sum, number, file }] : [];
 }
 
 /** Whether work on a file failed because it is not what was written. A number too big for a number is damage too. */

@@ -2,14 +2,14 @@ import type { Register } from '../../../../src/store/records/ports/register.ts';
 import { writing, type Disk } from './records.ts';
 
 export function registerOn(disk: Disk): Register {
-  const of = (area: string) => disk.registers.get(area) ?? { sums: new Set<string>(), files: {} };
+  const of = (area: string) => disk.registers.get(area) ?? { sums: new Map<string, number>(), files: {} };
   return {
-    has: async (area, sum) => of(area).sums.has(sum),
+    numberOf: async (area, sum) => of(area).sums.get(sum),
     add: async (area, things) => {
       writing(disk, 'register');
       const register = of(area);
       for (const { sum, number, file } of things) {
-        register.sums.add(sum);
+        register.sums.set(sum, Math.max(register.sums.get(sum) ?? 0, number));
         register.files[file] = Math.max(register.files[file] ?? 0, number);
       }
       disk.registers.set(area, register);

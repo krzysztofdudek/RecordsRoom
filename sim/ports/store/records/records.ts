@@ -11,7 +11,7 @@ export type Part = { week: string; part: number; packed: boolean; pieces: Number
 export type Disk = {
   noted: number;
   areas: Map<string, Part[]>;
-  registers: Map<string, { sums: Set<string>; files: Record<string, number> }>;
+  registers: Map<string, { sums: Map<string, number>; files: Record<string, number> }>;
   places: { of: Map<string, { area: string; computer: string }>; upTo: Map<string, number> };
   /** A writer holds it. */
   held: boolean;
@@ -71,7 +71,7 @@ export function recordsOn(disk: Disk, full: number = FULL): Records & { close():
       return structuredClone(parts.flatMap((part) => part.pieces).filter((one) => one.number > number).toSorted((a, b) => a.number - b.number).slice(0, most));
     },
     notedAfter: async (area, after, most) => wholeOf(area)
-      .flatMap((part) => part.pieces.map(({ source, place, id, version, computer, number }) => ({ source, place, id, version, computer, number, file: nameOf(part) })))
+      .flatMap((part) => part.pieces.map(({ source, place, id, version, computer, names, sum, number }) => ({ source, place, id, version, computer, names, sum, number, file: nameOf(part) })))
       .filter((one) => one.number > after).toSorted((a, b) => a.number - b.number).slice(0, most),
     files: async (area) => Object.fromEntries((disk.areas.get(area) ?? []).filter((part) => whole(part) || part.damaged === 'shut').map((part) => [nameOf(part), part.damaged === 'shut' ? Infinity : highest(part)])),
     expect: async (area, files) => { for (const [name, number] of Object.entries(files)) last.saw(area, name, number); },

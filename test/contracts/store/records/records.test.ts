@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, truncateSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { zstdCompressSync } from 'node:zlib';
 import test, { after } from 'node:test';
 import { placesOn } from '../../../../sim/ports/store/records/places.ts';
 import { emptyDisk, recordsOn } from '../../../../sim/ports/store/records/records.ts';
@@ -20,7 +22,7 @@ const A1 = 'a1a1a1a1a1a1';
 const A2 = 'a2a2a2a2a2a2';
 const WEEK = '2026-12-14';
 
-const piece = (id: string, more: Partial<Piece> = {}): Piece => ({ source: 'claude-code', place: 'returns', id, version: '1', computer: 'kestrel', said: '2026-12-15T08:30:00.000Z', came: '2026-12-15T08:30:00.000Z', text: `After the audit, ${id}.`, ...more });
+const piece = (id: string, more: Partial<Piece> = {}): Piece => ({ source: 'claude-code', place: 'returns', id, version: '1', computer: 'kestrel', said: '2026-12-15T08:30:00.000Z', came: '2026-12-15T08:30:00.000Z', text: `After the audit, ${id}.`, sum: `sum of ${id}`, ...more });
 const LATER = '2026-12-23T09:00:00.000Z';
 
 function contract(side: string, make: () => Side) {
@@ -41,7 +43,7 @@ function contract(side: string, make: () => Side) {
 
   on('gives the pieces back as they were, lowest number first, over weeks and areas', async (_at, open) => {
     const records = open();
-    const one = piece('one', { names: ['old/1'], text: 'caf\u00e9 \0 behind a zero \u2028' });
+    const one = piece('one', { names: ['old/1'], holds: { parts: [{ is: 'words', id: 'one' }, { is: 'usage' }], strange: true }, text: 'caf\u00e9 \0 behind a zero \u2028' });
     const two = piece('two', { said: '2026-11-02T10:00:00.000Z' });
     assert.deepEqual([await records.add(A1, one), await records.add(A2, piece('three')), await records.add(A1, two)], [1, 2, 3].map((number) => ({ number, file: number === 3 ? '2026-11-02.1' : `${WEEK}.1` })));
     assert.deepEqual(await records.after(A1, 0, 9), [{ ...one, number: 1 }, { ...two, number: 3 }]);
@@ -101,8 +103,8 @@ function contract(side: string, make: () => Side) {
   });
   on('tells what came in without the words, so many at a time, and how far each file is', async (_at, open) => {
     const records = open();
-    for (const id of ['one', 'two', 'three']) await records.add(A1, piece(id, id === 'two' ? { said: '2026-11-02T10:00:00.000Z' } : {}));
-    const noted = (id: string, number: number, file: string) => ({ source: 'claude-code', place: 'returns', id, version: '1', computer: 'kestrel', number, file });
+    for (const id of ['one', 'two', 'three']) await records.add(A1, piece(id, id === 'two' ? { said: '2026-11-02T10:00:00.000Z' } : id === 'one' ? { names: ['old/1'] } : {}));
+    const noted = (id: string, number: number, file: string) => ({ source: 'claude-code', place: 'returns', id, version: '1', computer: 'kestrel', names: id === 'one' ? ['old/1'] : undefined, sum: `sum of ${id}`, number, file });
     assert.deepEqual(await records.notedAfter(A1, 0, 2), [noted('one', 1, `${WEEK}.1`), noted('two', 2, '2026-11-02.1')]);
     assert.deepEqual(await records.notedAfter(A1, 2, 2), [noted('three', 3, `${WEEK}.1`)]);
     assert.deepEqual([await records.files(A1), await records.files(A2)], [{ [`${WEEK}.1`]: 3, '2026-11-02.1': 2 }, {}]);
@@ -269,6 +271,40 @@ test('real records: what a killed writer left half made is cleared at the next s
 /** Another process, with the records under `recordsIn`. */
 const elsewhere = (code: string, cwd: string) => spawnSync(process.execPath, ['--no-warnings', '--input-type=module', '-e', `const { recordsIn } = await import(${JSON.stringify(new URL('../../../../src/store/records/adapters/records/weeks.ts', import.meta.url).href)}); ${code}`], { cwd, encoding: 'utf8', timeout: 10_000 });
 
+/**
+ * The form of a week, written out. Once a release has written weeks, they stay in the form they have: whoever changes the
+ * form then leaves this as it is, puts the next one beside it, and has both read. Else each old week counts as damaged, and
+ * all that is in it comes in twice.
+ */
+for (const packed of [false, true]) {
+  test(`real records: a ${packed ? 'packed' : 'loose'} week in the first form is read, and does not count as lost`, async () => {
+    const folder = mkdtempSync(join(scratch, 'form-'));
+    const first = recordsIn(folder);
+    await first.add(A2, piece('other'));
+    first.close();
+    const path = join(folder, `areas/${A1}/records/${WEEK}.1.sqlite`);
+    mkdirSync(dirname(path), { recursive: true });
+    const week = new DatabaseSync(path);
+    week.exec('CREATE TABLE pieces (number integer primary key, seal blob not null, about text not null, came text not null, size integer not null, line blob, block integer, at integer) strict');
+    week.exec('CREATE TABLE blocks (number integer primary key, bytes blob not null) strict');
+    const about = '{"source":"claude-code","place":"returns","id":"one","version":"1","sum":"ab","computer":"kestrel","came":"2026-12-15T08:30:00.000Z","holds":{"parts":[{"is":"words","id":"one"}]}}';
+    const line = Buffer.from('After the audit.');
+    const seal = createHash('sha256').update(`7 ${about}\n`).update(line).digest();
+    week.prepare('insert into pieces values (7, ?, ?, ?, ?, ?, ?, ?)').run(seal, about, '2026-12-15T08:30:00.000Z', line.length, ...packed ? [null, 1, 0] : [line, null, null]);
+    if (packed) week.prepare('insert into blocks values (1, ?)').run(zstdCompressSync(line));
+    week.close();
+    const records = recordsIn(folder);
+    try {
+      assert.deepEqual(await records.files(A1), { [`${WEEK}.1`]: 7 });
+      assert.deepEqual(await records.after(A1, 0, 9), [{ ...JSON.parse(about), number: 7, text: 'After the audit.' }]);
+      assert.deepEqual((await records.notedAfter(A1, 0, 9)).map((one) => one.sum), ['ab']);
+      assert.equal((await records.add(A1, piece('two')) as { file: string }).file, `${WEEK}.${packed ? 2 : 1}`);
+    } finally {
+      records.close();
+    }
+  });
+}
+
 test('real records: a second start in the same process does not give the lock away', () => {
   const folder = mkdtempSync(join(scratch, 'lock-'));
   const records = recordsIn(folder);
@@ -293,7 +329,7 @@ test('real records: pieces that cannot be read do not end the reading of what ca
   try {
     for (const id of ['one', 'two', 'three']) await records.add(A1, piece(id));
     const week = new DatabaseSync(join(folder, `areas/${A1}/records/${WEEK}.1.sqlite`));
-    week.exec("update pieces set about = '{}' where number < 3");
+    week.exec("update pieces set about = iif(number = 1, '{}', json_set(about, '$.names', 7)) where number < 3");
     week.close();
     assert.deepEqual((await records.notedAfter(A1, 0, 1)).map((one) => one.id), ['three']);
   } finally {

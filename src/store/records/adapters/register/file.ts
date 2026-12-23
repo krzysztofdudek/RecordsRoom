@@ -15,10 +15,10 @@ export function registersIn(folder: string): Register & { close(): void } {
     return file;
   };
   return {
-    has: async (area, sum) => !!of(area).prepare('select 1 from things where sum = ?').get(sum),
+    numberOf: async (area, sum) => (of(area).prepare('select number from things where sum = ?').get(sum) as { number: number } | undefined)?.number,
     add: async (area, things) => {
       const file = of(area);
-      const put = file.prepare('insert or ignore into things values (?, ?)');
+      const put = file.prepare('insert into things values (?, ?) on conflict (sum) do update set number = max(number, excluded.number)');
       const note = file.prepare('insert into files values (?, ?) on conflict (name) do update set number = max(number, excluded.number)');
       file.exec('begin');
       for (const { sum, number, file: name } of things) {

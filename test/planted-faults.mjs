@@ -13,6 +13,10 @@ const PIPES = 'src/both/line/adapters/helper-lines/pipes.ts';
 const LINES = 'test/behaviour/lines.test.ts';
 const SYSTEM_CLOCK = 'src/both/time/adapters/clock/system.ts';
 const TAKE = 'src/store/records/use-cases/take-in.ts';
+const CLAUDE = 'src/both/conversations/domain/claude.ts';
+const FORMS = 'src/both/conversations/domain/claude-forms.ts';
+const PIECE = 'src/store/records/domain/piece.ts';
+const REGISTER = 'src/store/records/adapters/register/file.ts';
 const WRITER = 'src/store/app/writer.ts';
 const WEEK = 'src/store/records/domain/week.ts';
 const NUMBERS = 'src/store/records/domain/numbers.ts';
@@ -134,7 +138,7 @@ export const FAULTS = [
   { what: 'the real clock calls in the order of asking', at: SYSTEM_CLOCK, swap: ['setTimeout(run, ms)', 'setTimeout(run, 0)'], by: 'FAILED real clock: calls in the order of time' },
   { what: 'a fault is logged with its words', at: 'src/store/doors/lines.ts', swap: ["return written({ n, answer: await answer(ask) ?? null });\n  } catch {", "return written({ n, answer: await answer(ask) ?? null });\n  } catch (cause) {\n    log.say(String(cause) as 'a call failed');"], by: 'leaves fixed lines' },
   { what: 'here is said before the thing is written', at: TAKE, swap: ["const put = await ports.records.add(area, piece);", "const put = await ports.records.add(area, piece).catch(() => ({ number: 0, file: '' }));"], by: 'only when the thing is on the disk' },
-  { what: 'a thing brought again is written again', at: TAKE, swap: ["if (await ports.register.has(area, thingSum(thing))) return 'here';", ''], by: 'stands once' },
+  { what: 'a thing brought again is written again', at: TAKE, swap: ["if (number !== undefined && others.every((one) => one === number) && !namedBefore.includes(undefined)) return 'here';", 'void [number, others, namedBefore];'], by: 'stands once' },
   { what: 'nothing is made good at the start', at: WRITER, swap: ['await catchUp(ports);', ''], by: 'made good from the records' },
   { what: 'a known place does not decide', at: WRITER, swap: ['const area = moved ? cards.find(({ name }) => signOf(name) === stands.area)?.name : thing.area;', 'const area = thing.area;'], by: 'a known place decides' },
   { what: 'another computer may move a place', at: WRITER, swap: ["if (moved && stands.computer !== computer) return 'not-allowed';", ''], by: 'another computer brought first' },
@@ -178,4 +182,52 @@ export const FAULTS = [
   { what: 'the archive has to be named from the root', at: WEEKS, swap: ['resolve(archive)', 'archive; void resolve'], by: 'in which the program stands' },
   { what: 'whoever has a file for a moment ends the writer', at: DATABASE, swap: ['const BUSY_MS = 5000;', 'const BUSY_MS = 0;'], by: 'does not end the writer' },
   { what: 'packing loses the last piece', at: PACK, swap: ['  press();\n  fresh.exec', '  fresh.exec'], by: 'reads the same' },
+  { what: 'a text that was changed back is taken for the old one', at: PIECE, swap: ["new Set(['documents', 'workspace'])", 'new Set([])'], by: 'stands three times' },
+  { what: 'only documents may be changed back', at: PIECE, swap: ["['documents', 'workspace']", "['documents']"], by: 'is known: workspace' },
+  { what: 'an older version of a message counts as changed back', at: PIECE, swap: ['...CHANGING.has(source) ?', '...CHANGING.has(source) || source ?'], by: 'an older version of a message' },
+  { what: 'another text under the same version is dropped', at: PIECE, swap: ['const own = [source, place, id, version, text];', 'const own = [source, place, id, version, text && version];'], by: 'FAILED another text under the same version' },
+  { what: 'a line is known by its id alone, wherever it stands', at: PIECE, swap: ['const own = [source, place, id, version, text];', "const own = [source, place && '', id, version, text];"], by: 'copied into another one' },
+  { what: 'the same thing from two computers is two', at: TAKE, swap: ['const named = { source, place, id, version,', 'const named = { source, place, id, version: `${version} ${computer}`,'], by: 'two computers bring' },
+  { what: 'the newest text is not noted', at: 'src/store/records/use-cases/keep.ts', swap: ['Object.values(sumsOf(one)).flat().map(', '[sumsOf(one).thing[0]!].map('], by: 'FAILED a text that was changed back' },
+  { what: 'the real register keeps the first number', at: REGISTER, swap: ['on conflict (sum) do update set number = max(number, excluded.number)', 'on conflict (sum) do nothing'], by: 'FAILED real register: a text that was changed back' },
+  { what: 'the real register takes the number that was noted last', at: REGISTER, swap: ['on conflict (sum) do update set number = max(number, excluded.number)', 'on conflict (sum) do update set number = excluded.number'], by: 'FAILED real register: knows what stands' },
+  { what: 'the simulated register takes the number that was noted last', at: 'sim/ports/store/records/register.ts', swap: ['register.sums.set(sum, Math.max(register.sums.get(sum) ?? 0, number))', 'register.sums.set(sum, number)'], by: 'FAILED simulated register: knows what stands' },
+  { what: 'the records forget the sum of a text', at: FILE, swap: ['({ text: _, ...about }: Piece)', '({ text: _, sum: _sum, ...about }: Piece)'], by: 'FAILED real register: a line that comes twice' },
+  { what: 'the records forget what a line holds', at: FILE, swap: ['({ text: _, ...about }: Piece)', '({ text: _, holds: _holds, ...about }: Piece)'], by: 'gives the pieces back as they were' },
+  { what: 'a table is changed, and the weeks before it count as damaged', at: FILE, swap: ['line blob, block integer', 'line blob, holds text, block integer'], by: 'week in the first form' },
+  { what: 'a line that is written has another seal than before', at: FILE, swap: ['`${number} ${about}\\n`', '`${number}  ${about}\\n`'], by: 'week in the first form' },
+  { what: 'what a line holds is not noted', at: TAKE, swap: ['holds: holdsOf(source, text), ', 'holds: holdsOf(source, text) && undefined, '], by: 'is marked' },
+  { what: 'a strange line is refused', at: TAKE, swap: ["  const put = await", "  if (piece.holds?.strange) return 'unreadable';\n  const put = await"], by: 'comes in whole' },
+  { what: 'a time without a zone is one of this computer', at: WEEK, swap: ['Date.parse(zone ? said : `${said}Z`)', 'Date.parse(zone ? said : said)'], by: 'counts in its own zone' },
+  { what: 'a line of a kind nobody knows is a note', at: CLAUDE, swap: ["LINES.get([line.type, line.subtype, line.operation].filter(isText).join('/'))", "LINES.get([line.type, line.subtype, line.operation].filter(isText).join('/')) ?? new Map(Object.keys(line).map((name) => [name, { types: 'snboa0', needed: false }]))"], by: 'a type with the name of something else' },
+  { what: 'a kind is made into a text, whatever it is', at: CLAUDE, swap: [".filter(isText).join('/')", ".filter((one) => one !== undefined).join('/')"], by: 'cannot be made into a text' },
+  { what: 'a field that nobody knows is passed over', at: FORMS, swap: ['known.get(name)?.types.includes(typeOf(value))', '(known.get(name)?.types ?? typeOf(value)).includes(typeOf(value))'], by: 'a line with a field that nobody knows' },
+  { what: 'a field of another type is passed over', at: FORMS, swap: ['known.get(name)?.types.includes(typeOf(value))', 'known.has(name) && typeOf(value) !== undefined'], by: 'a note of the system with blocks' },
+  { what: 'a field that is missing is passed over', at: FORMS, swap: ['!needed || Object.hasOwn(said as object, name)', '!needed || name.length > 0'], by: 'a command without an id' },
+  { what: 'an attachment nobody knows is a note', at: CLAUDE, swap: ['expect(fits(attached, ATTACHMENTS.get(attached.type)));', ''], by: 'an attachment nobody knows' },
+  { what: 'a block nobody knows is passed over', at: CLAUDE, swap: ['    known(said, BLOCKS);\n', ''], by: 'a block nobody knows' },
+  { what: 'a block nobody knows in a result is passed over', at: CLAUDE, swap: ['          known(inner, IN_A_RESULT);\n', ''], by: 'a result whose text is an object' },
+  { what: 'a picture from elsewhere is passed over', at: CLAUDE, swap: ["    if (said.type === 'image' || said.type === 'document') expect(fits(said.source, SOURCE));\n", ''], by: 'a picture that lies elsewhere' },
+  { what: 'what else stands in a message is passed over', at: CLAUDE, swap: ['fits(message, MESSAGES.get(line.type)) && ', ''], by: 'as soon as one part of it is: assistant' },
+  { what: 'anybody may write a message', at: CLAUDE, swap: [' && (role === line.type ||', ' && (true || role === line.type ||'], by: 'a message of somebody else' },
+  { what: 'an agent may give a picture', at: CLAUDE, swap: ["    if (role === 'assistant') expect(![...found.values()].some(({ is }) => is.endsWith(' given')));\n", ''], by: 'a picture that an agent gave' },
+  { what: 'usage in another form is passed over', at: CLAUDE, swap: ['      expect(fits(usage, USAGE));\n', ''], by: 'as soon as one part of it is: assistant' },
+  { what: 'what stands in an attached file is passed over', at: CLAUDE, swap: ['        expect(fits(attached.content, NAMED_FILE) && fits(fieldsOf(attached.content).file, FILE));\n', ''], by: 'a file without what stands in it' },
+  { what: 'an attached file is a note', at: CLAUDE, swap: ["        hold('document given', line.uuid);\n      }", '      }'], by: 'a file that was named in a question' },
+  { what: 'a line of any length is looked through', at: CLAUDE, swap: ['4 * 1024 * 1024', '4096 * 1024 * 1024'], by: 'is not looked through' },
+  { what: 'a picture that a tool took is only a result', at: CLAUDE, swap: ["          if (inner.type === 'image') hold('picture taken', said.tool_use_id);\n", ''], by: 'a picture that a tool took' },
+  { what: 'a picture that the person gave counts as one that a tool took', at: CLAUDE, swap: ["case 'image': return hold('picture given'", "case 'image': return hold('picture taken'"], by: 'a picture that the person gave' },
+  { what: 'a result has the id of its line and not of its command', at: CLAUDE, swap: ["hold('result', said.tool_use_id);", "hold('result', line.uuid);"], by: 'known: a result' },
+  { what: 'words typed while the agent was busy are a note', at: CLAUDE, swap: ["if (attached.type === 'queued_command') said(attached.prompt);", ''], by: 'words typed while the agent was busy' },
+  { what: 'words that wait to be sent are a note', at: CLAUDE, swap: ["if (line.operation !== 'dequeue') said(line.content);", ''], by: 'words that wait to be sent' },
+  { what: 'words behind a command of the program are a note', at: CLAUDE, swap: ["if (line.subtype === 'local_command') said(line.content);", ''], by: 'words typed behind a command' },
+  { what: 'the name of a conversation is a note', at: CLAUDE, swap: ["    case 'custom-title':\n", ''], by: 'the name that somebody gave' },
+  { what: 'usage is not seen', at: CLAUDE, swap: ["      hold('usage', id);\n", ''], by: 'words of the agent, and usage' },
+  { what: 'a further name of a thing that stands is dropped', at: TAKE, swap: [' && !namedBefore.includes(undefined)', ' && namedBefore'], by: 'FAILED a further name of a thing' },
+  { what: 'the same names in another order are new', at: PIECE, swap: ['names.map((name) => sum(...own, name))', 'names.length ? [sum(...own, names.join())] : []'], by: 'FAILED a further name of a thing' },
+  { what: 'the simulated records do not tell the names', at: 'sim/ports/store/records/records.ts', swap: ['computer, names, sum, number, file', 'computer, sum, number, file'], by: 'FAILED simulated records: tells what came in' },
+  { what: 'the real records do not tell the names', at: FILE, swap: ['computer, names, sum, number, file', 'computer, sum, number, file'], by: 'FAILED real register: a further name' },
+  { what: 'names that are no list stop the reading', at: FILE, swap: ['Array.isArray(names) ? names : [names, null]', 'Array.isArray(names) ? names : []'], by: 'do not end the reading' },
+  { what: 'a time in any form counts', at: WEEK, swap: ['return isDay ? Date.parse(zone ? said : `${said}Z`) : NaN;', 'return Date.parse(isDay && !zone ? `${said}Z` : said);'], by: 'impossible time' },
+  { what: '30 February is 2 March', at: WEEK, swap: ['const isDay = !!day && new Date(`${day}T00:00:00Z`).toJSON()?.startsWith(day);', 'const isDay = !!day;'], by: 'impossible time' },
 ];
