@@ -35,7 +35,7 @@ kept { "store": "ha", "here": 419, "safe": 396, "later": [], "unreadable": [],
 |---|---|---|
 | `here` | the store has everything up to this number with its files, except what stands under `later` and `unreadable` | it need not offer them again |
 | `safe` | a copy of the store has them (section 7) | only now it may let go of its own |
-| `later` | the store cannot take these yet, such as a kind it does not know. The state tells the person why | it keeps them; the taker asks for them again |
+| `later` | the store cannot take these yet, such as a kind it does not know, or one that no card asks this computer to bring. The state tells the person why | it keeps them; the taker asks for them again |
 | `unreadable` | these cannot be read, and nothing behind them waits | it mends them and offers a new version |
 | `deleted` | the person deleted them | it deletes its own |
 | `done` | these deletions are finished | it tells the person |

@@ -117,6 +117,8 @@ Whoever typed the command reads at once how it ended.
 
 **A clock that is far off.** The `beat` says what time it is on that computer. When it is more than five minutes from the store's, the store takes nothing from there and says why. When two or more computers agree against the store, its own clock is wrong. The state then names harbor, and nothing is shortened. No clock decides what came first, but a wrong one would file work under the wrong week.
 
+**A clock may go back,** when somebody sets it or the network does. No part relies on the opposite. When a wait began later than now, it is counted from now. What has grown shows by its size or its number, never by a later time.
+
 ### When the line breaks
 
 | It breaks | What stands | What happens |
@@ -132,20 +134,47 @@ The contract of `store-line` names each way in which a line can fail: refused, n
 
 ## The wall
 
-**The wall stands in one file.** `mayRead` and `mayBring` in `src/both/areas/` get a computer, an area and the cards. They say no when a card is missing or cannot be read. A yes is a value that no other code can make, and leave to read is another value than leave to bring. A reader is started only with the first, and the writer takes a delivery only with the second. Code that forgot to ask does not compile.
+**The wall stands in one file.** `mayRead` and `mayBring` in `src/both/areas/` get a computer, an area and the cards. They say no when a card is missing or cannot be read.
+
+**A yes is a leave,** and leave to read is another one than leave to bring. A reader is started only with the first, and the writer takes a delivery only with the second. Code that forgot to ask does not compile.
+
+- **It is an empty object that nobody can change.** The wall alone knows what it allows. `areaOf` reads the area of a leave to read, and `areaBroughtTo` that of a leave to bring.
+- **It decides the area.** The reader and the writer work for the area of the leave, whatever stands in the message.
+- **A copy allows nothing,** and neither does one that other code made. Code that uses one has a defect, and fails there.
+- **It is asked for anew for each question** and never kept. So a card that takes a right away holds for the next one.
 
 **What they read of a card.** The cards have the form of House Rules, one file for each area in `~/.config/areas/`. A computer has the name there under which it joined.
 
 | Field | What it means here |
 |---|---|
-| `area` | the number of the form, so far 1. A card with another number cannot be read, and that shuts its own area alone |
-| `read_by` | who may read. The name of a computer means that one, and the name of an area means each computer in that area's `agents_on`. `owner` is the person, once they have proved it, and never a computer. Without this field only the person may read |
-| `agents_on` | which computers may bring conversations. `this computer` is the one where the card lies, and it may read as well |
-| `sources` | a field of ours, such as `{ "kind": "workspace", "on": "mill" }`: the one computer that may bring a Workspace, a board or another tool's things |
+| `area` | the number of the form, so far 1 |
+| `name` | what the area is called |
+| `agents_on` | which computers may bring conversations and the documents opened in them. `this computer` is the one where the card lies. It may read as well, also when `read_by` does not name it or is not there |
+| `read_by` | who may read besides that. The name of a computer means that one, and the name of an area means each computer in that area's `agents_on`. `owner` is the person, once they have proved it, and never a computer. Without this field it is the person alone |
+| `sources` | a field of ours, such as `{ "kind": "workspace", "on": "mill" }`: the one computer that may bring a Workspace, a board or another tool's things. `this computer` is the same one here as in `agents_on`, and only `agents_on` lets it read |
 
 `mayBring` also takes the row of a move, which lets one computer go on with one conversation. No other field decides anything here.
 
-**So the type check is a part of the wall.** Node takes the types out and never looks at them. The check runs before the tests, in the same command, and a planted reader without leave has to turn it red. A value from outside starts as `unknown`: one file reads JSON, and the word `any` stands nowhere.
+**A computer that is called like an area.** A name that stands in `agents_on` or `sources` of any card is the name of a computer. In `read_by` it means that computer alone, also when an area has the same name. Whoever means the area writes the names of its computers there, one by one.
+
+**Who may bring what** depends on the kind of source. "The taker" names each kind.
+
+- **What each computer brings for itself,** conversations and the documents opened in them, comes from every computer in `agents_on`. When `sources` names a computer for such a kind, the others may not bring it.
+- **Everything else** comes from the computer that `sources` names, and from nobody when it names none or two.
+
+**A card that cannot be read** shuts its own area and no other, also when a second, good card names the same area. Its `name` says which area that is, or else the name of its file. The wall gives back each such card with its reason, and the state shows it:
+
+| Reason | When |
+|---|---|
+| `not readable` | the file could not be opened |
+| `torn` | it holds no whole JSON |
+| `newer form` | `area` is higher than the number we know |
+| `wrong field` | a field of the table has another form, be it one entry of a list |
+| `a name nobody has` | `owner` or `this computer` stands where a name belongs |
+| `a kind nobody knows` | `sources` names a kind that does not stand in "The taker" |
+| `two cards for one area` | both can be read, and neither counts |
+
+**So the type check is a part of the wall.** Node takes the types out and never looks at them. The check runs before the tests, in the same command, and a planted reader without leave has to turn it red. A leave that slips past it, such as one made by a cast, fails at the wall when it is used. A value from outside starts as `unknown`: one file reads JSON, and the word `any` stands nowhere.
 
 | Where | How the areas are kept apart |
 |---|---|
@@ -154,6 +183,8 @@ The contract of `store-line` names each way in which a line can fail: refused, n
 | refusals | a key from another area, a deleted one, one of something kept apart and an invented one take the same path in the code and get the same words |
 
 **The store keeps its own copy of what the cards allow.** The cards lie in the person's home, where an agent can write. So only the cards on the store's own computer count, and the taker there brings them. A card that takes a right away holds at once. A card that gives one, such as a new computer that may read Studio, waits for the passphrase, and the state shows it. On the first day the cards count as they are.
+
+A card that cannot be read takes nothing out of this copy. Its area is shut until the card is whole again, and then the same rights hold without a new yes. When a name in `read_by` turns from a computer into an area, because another card is torn or gone, that gives a right too, and waits.
 
 **Kept apart** is a second folder inside the area, with its own records and index. The reader that serves agents is not told that it exists. A second reader, started only for the person or the assistant, gets both folders. The writer looks at each document and each result of a command before it writes it, so what it recognises never enters the ordinary records. The taker brings a command only together with its result, or after an hour without one. What stands behind it goes on, but `here` stays before it. When a result goes apart and its command already stands, the writer puts the command apart too. The forms of ID numbers stand in one small file for each country, with cases that only look alike. The first release knows Poland and Britain.
 
@@ -404,20 +435,22 @@ One week can be fetched alone, `restore 2026-11-23`. All orders are carried out 
 
 ## The taker
 
-| Source | What it reads | Which computer brings it | What tells two versions apart |
-|---|---|---|---|
-| Claude Code, Codex, Copilot | the files of their conversations | each, its own | a line never changes |
-| T3 | its database | each, its own | the time T3 gave the message |
-| a Workspace | the newest text of each file, with its commit | the one its card names | the checksum of the text. The one that came last counts, because a commit has no order |
-| a board | the answers with their signatures and the pictures of their questions, with one command of Minions, and `people.json` | the one its card names | the answer's number |
-| another tool | what it offers, in the words of [handing-over.md](handing-over.md) | the one the card names for that source | the tool's own version |
-| documents that an agent opened | the text of the document | the computer where it was opened | the checksum of the text |
+| Source | Its kind | What it reads | Which computer brings it | What tells two versions apart |
+|---|---|---|---|---|
+| Claude Code, Codex, Copilot | `claude-code`, `codex`, `copilot` | the files of their conversations | each, its own | a line never changes |
+| T3 | `t3` | its database | each, its own | the time T3 gave the message |
+| documents that an agent opened | `documents` | the text of the document | the one where it was opened | the checksum of the text |
+| a Workspace | `workspace` | the newest text of each file, with its commit | the one its card names | the checksum of the text. The one that came last counts, because a commit has no order |
+| a board | `board` | the answers with their signatures and the pictures of their questions, with one command of Minions, and `people.json` | the one its card names | the answer's number |
+| another tool | by what the thing is, below | what it offers, in the words of [handing-over.md](handing-over.md) | the one the card names for that kind | the tool's own version |
+
+**The kinds of another tool.** What it offers as a `message` is of the kind `teams`, a `mail` is `mail`, an `event` is `calendar`, and a `meeting` is `meetings`. An `answer` that the person gave it, and what it `handed` to an agent, are `assistant`. All that an older archive offers is `older`. There are no other kinds, and a new one comes with a release.
 
 - **It looks each minute** at what has grown, and reads on from the last place. A file that was cut or written anew is seen by a checksum of its beginning, and read from the start.
 - **It only reads.** It opens a database of another program where it lies, only for reading, in steps of less than a second, never holds it, and tries again when it is locked. A database whose program is closed is opened as one that nobody changes, because SQLite would otherwise lay files beside it.
 - **Another tool on the same computer** puts down one line that says how it is started. The taker starts it, speaks with it in lines and ends it. An older archive comes in the same way, with its old keys. For each source the store counts what was offered, what is here and what could not be read.
 - **One computer for each source,** the one its card names. Two takers on the same Workspace would each declare the other's files gone.
-- **Without a card** nothing of another tool is taken from two computers at once. The first one keeps it, and the state names the second.
+- **What the card gives to nobody** stays where it is, and the state says that nobody was asked to bring it.
 
 **What it keeps.** The taker makes a compressed copy of all it reads itself and keeps it until it hears `safe`, because an agent's program may delete its conversations after a week. Another tool keeps its own things until then. When room gets short the taker first lets go of copies whose original still stands. At the floor of the card it stops, and `records check` says from which day on something will be lost.
 
@@ -443,6 +476,7 @@ src/<side>/programs/     what ships
 src/both/database.ts     opens every database
 src/both/json.ts         reads JSON as something nobody has vouched for
 install/                 what belongs to the administrator: the service, the user, the three scripts
+.devcontainer/           the one small file that says where builds and tests run
 sim/                     the simulator
 test/                    the tests
 ```
@@ -540,6 +574,7 @@ It runs the real code of all programs in one process, in an invented world. Only
 - **Tests of behaviour run in one process** and wait for nothing but an event. The one real thing in them is SQLite in memory, because a second search engine would find other words.
 - **Made-up months are made once** and kept as a saved world.
 - **The run says where its time went.** It fails on a skipped test and above its budget, at first 30 seconds of processor time for all tests of behaviour.
+- **Builds and tests run in a container,** so they find the same Node and the same Lawcheck on every computer. The file lies outside the folders in which the law asks for a type. Only what needs a Mac or a whole system to install on runs outside.
 
 **What needs the real thing is tested apart:**
 
@@ -617,6 +652,9 @@ It runs the real code of all programs in one process, in an invented world. Only
 | What | What sees it |
 |---|---|
 | whether a door takes the computer's name from the key or from the message | the test from outside, which brings a message with another name in it |
+| `mayRead` asked with cards that the caller made or changed itself | the test from outside: whoever may not read gets nothing |
+| a leave that other code made, past the type check | the wall, which never gave it. A planted forgery for each way of making one shows that it does |
+| a leave that somebody kept | the scenario of a card that takes a right away while a question is under way |
 | an adapter that hands out a title as plain text | the type check: the port asks for the wrapped kind |
 | a statement to the database put together from pieces | the writer killed at 200 places |
 | what the taker removes outside its own folder | the contracts of `waiting` and `laid-out`, with a stranger's file beside theirs |
@@ -626,7 +664,7 @@ It runs the real code of all programs in one process, in an invented world. Only
 | the reader for agents that opens `apart/` | sentence 8 |
 | a passphrase kept as a fast checksum | the contract of `proof`, which reads the kept form and what one try costs |
 | a service that leaves its folder open | the test of installing, from another account. It tries to open the files, because a computer may switch off the settings of a service |
-| a script in `install/` that runs something of a release as the administrator; a real name in an example; a use between parts that the table does not have; a foreign word without letters of its own, beyond a short list of Polish ones; a commit message | whoever reviews the change |
+| a script in `install/` that runs something of a release as the administrator; a real name in an example; a use between parts that the table does not have; a foreign word without letters of its own, beyond a short list of Polish ones; a number in the log that is somebody's, such as a telephone number; a commit message | whoever reviews the change |
 
 ## What comes later
 

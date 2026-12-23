@@ -20,7 +20,7 @@ This document shows what you and your agents see. **None of it is built yet.** P
 
 The computer that keeps the archive has the **store**. On each computer a small program, the **taker**, brings what arises there to the store. With one laptop, both are on it.
 
-An **area** is the wall between work for different people. A **card** is a short file, in the form set by House Rules, the common ground of these tools. The card of an area names the computers its agents work on, its store, and who may read it. It names one computer each to bring a Workspace, a board, Teams, mail, calendar and meetings, and none for conversations: each computer brings its own. The card of a computer names its areas and how much room to keep free.
+An **area** is the wall between work for different people. A **card** is a short file, in the form set by House Rules, the common ground of these tools. The card of an area names the computers its agents work on, its store, and who may read it. It names one computer each to bring a Workspace, a board, Teams, mail, calendar, meetings and what the assistant asked you, and none for conversations and the documents opened in them: each computer brings its own. The card of a computer names its areas and how much room to keep free.
 
 ## 1. The first line says how far it looked
 
@@ -468,6 +468,9 @@ kestrel   conversations, Teams, mail, calendar, meetings    up to 14 December 20
 | the clock of harbor itself is far off | `mill and kestrel agree that harbor's clock is 47 minutes behind. Until it is right, nothing is shortened.` |
 | a computer's Records Room is too old | `mill: Records Room there is too old. It brings nothing and cannot ask until somebody types there: records update` |
 | a kind of thing this version does not know | `kestrel keeps 12 things of a kind this archive does not know yet: whiteboard. They come in when Records Room on harbor is updated.` |
+| a card cannot be read | `No agent reads Halden, and nothing comes in for it. Its card Halden.json on harbor breaks off, or a sign in it is wrong.` · `No agent reads Halden, and nothing comes in for it. Its card Halden.json on harbor cannot be opened.` · `No agent reads Halden, and nothing comes in for it. Its card Halden.json on harbor has a newer form than Records Room there knows. Type there: records update` · `No agent reads Halden, and nothing comes in for it. In its card Halden.json on harbor a field is not written as House Rules sets it.` · `No agent reads Halden, and nothing comes in for it. Its card Halden.json on harbor names a source that Records Room does not know.` |
+| two cards for one area | `No agent reads Halden, and nothing comes in for it. Two cards on harbor are for it: Halden.json and Halden 2.json. Keep one.` |
+| a card with a name nobody has | `No agent reads Halden, and nothing comes in for it. Its card Halden.json on harbor has "owner" or "this computer" where the name of an area or a computer belongs.` |
 | a card gives a new right | `The card of Studio now lets mill read it. If that is right: records open computers allow mill Studio` |
 | a board names a new key for somebody | `A new key signs as Lena Brandt on the board Returns since today, 08:12. If you made it: records open signing allow "Lena Brandt"` |
 | things of no area | `3 conversations on kestrel belong to no area. They stay there. Say on a card whose folder it is: ~/sketches` |
