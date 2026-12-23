@@ -150,17 +150,16 @@ The contract of `store-line` names each way in which a line can fail: refused, n
 | `area` | the number of the form, so far 1 |
 | `name` | what the area is called |
 | `agents_on` | which computers may bring conversations and the documents opened in them. `this computer` is the one where the card lies. It may read as well, also when `read_by` does not name it or is not there |
-| `read_by` | who may read besides that. The name of a computer means that one, and the name of an area means each computer in that area's `agents_on`. `owner` is the person, once they have proved it, and never a computer. Without this field it is the person alone |
+| `read_by` | the names of the computers that may read besides that. `owner` is the person, once they have proved it, and never a computer. The name of an area opens nothing here: whoever means one writes its computers. Without this field it is the person alone |
 | `sources` | a field of ours, such as `{ "kind": "workspace", "on": "mill" }`: the one computer that may bring a Workspace, a board or another tool's things. `this computer` is the same one here as in `agents_on`, and only `agents_on` lets it read |
 
 `mayBring` also takes the row of a move, which lets one computer go on with one conversation. No other field decides anything here.
-
-**A computer that is called like an area.** A name that stands in `agents_on` or `sources` of any card is the name of a computer. In `read_by` it means that computer alone, also when an area has the same name. Whoever means the area writes the names of its computers there, one by one.
 
 **Who may bring what** depends on the kind of source. "The taker" names each kind.
 
 - **What each computer brings for itself,** conversations and the documents opened in them, comes from every computer in `agents_on`. When `sources` names a computer for such a kind, the others may not bring it.
 - **Everything else** comes from the computer that `sources` names, and from nobody when it names none or two.
+- **A kind that does not stand there** is left out. Nobody brings it, the state names it, and the rest of the card holds.
 
 **A card that cannot be read** shuts its own area and no other, also when a second, good card names the same area. Its `name` says which area that is, or else the name of its file. The wall gives back each such card with its reason, and the state shows it:
 
@@ -171,7 +170,6 @@ The contract of `store-line` names each way in which a line can fail: refused, n
 | `newer form` | `area` is higher than the number we know |
 | `wrong field` | a field of the table has another form, be it one entry of a list |
 | `a name nobody has` | `owner` or `this computer` stands where a name belongs |
-| `a kind nobody knows` | `sources` names a kind that does not stand in "The taker" |
 | `two cards for one area` | both can be read, and neither counts |
 
 **So the type check is a part of the wall.** Node takes the types out and never looks at them. The check runs before the tests, in the same command, and a planted reader without leave has to turn it red. A leave that slips past it, such as one made by a cast, fails at the wall when it is used. A value from outside starts as `unknown`: one file reads JSON, and the word `any` stands nowhere.
@@ -184,7 +182,7 @@ The contract of `store-line` names each way in which a line can fail: refused, n
 
 **The store keeps its own copy of what the cards allow.** The cards lie in the person's home, where an agent can write. So only the cards on the store's own computer count, and the taker there brings them. A card that takes a right away holds at once. A card that gives one, such as a new computer that may read Studio, waits for the passphrase, and the state shows it. On the first day the cards count as they are.
 
-A card that cannot be read takes nothing out of this copy. Its area is shut until the card is whole again, and then the same rights hold without a new yes. When a name in `read_by` turns from a computer into an area, because another card is torn or gone, that gives a right too, and waits.
+A card that cannot be read takes nothing out of this copy. Its area is shut until the card is whole again, and then the same rights hold without a new yes.
 
 **Kept apart** is a second folder inside the area, with its own records and index. The reader that serves agents is not told that it exists. A second reader, started only for the person or the assistant, gets both folders. The writer looks at each document and each result of a command before it writes it, so what it recognises never enters the ordinary records. The taker brings a command only together with its result, or after an hour without one. What stands behind it goes on, but `here` stays before it. When a result goes apart and its command already stands, the writer puts the command apart too. The forms of ID numbers stand in one small file for each country, with cases that only look alike. The first release knows Poland and Britain.
 

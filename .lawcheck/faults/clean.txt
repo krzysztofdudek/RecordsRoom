@@ -56,14 +56,14 @@ import { fieldsOf } from '../../json.ts';
 /** What the wall reads of an area's card. House Rules sets the form, and `sources` is a field of the archive's own. */
 export type Card = { name: string; read_by: string[]; agents_on: string[]; sources: { kind: string; on: string }[] };
 /** Why a file gives no card. */
-export type Why = 'not readable' | 'torn' | 'newer form' | 'wrong field' | 'a name nobody has' | 'a kind nobody knows' | 'two cards for one area';
-/** The cards of one computer, and each file that gives none, with the area it shuts. */
-export type Cards = { cards: Card[]; unread: { file: string; area: string; why: Why }[] };
+export type Why = 'not readable' | 'torn' | 'newer form' | 'wrong field' | 'a name nobody has' | 'two cards for one area';
+/** The cards of one computer, each file that gives none, with the area it shuts, and each kind in `sources` that this release does not know. Nobody brings such a kind, and the rest of its card holds. */
+export type Cards = { cards: Card[]; unread: { file: string; area: string; why: Why }[]; unknown: { file: string; area: string; kind: string }[] };
 /** Stands in place of a file that could not be opened. A file that holds no JSON stands as `undefined`. */
 export const NOT_READABLE: unique symbol = Symbol('a file that could not be opened');
 /** What each computer in `agents_on` brings for itself. All else comes from the one computer that `sources` names. */
 export const ITS_OWN: ReadonlySet<string> = new Set(['claude-code', 'codex', 'copilot', 't3', 'documents']);
-const KINDS: ReadonlySet<string> = new Set([...ITS_OWN, 'workspace', 'board', 'teams', 'mail', 'calendar', 'meetings', 'assistant', 'older']);
+export const KINDS: ReadonlySet<string> = new Set([...ITS_OWN, 'workspace', 'board', 'teams', 'mail', 'calendar', 'meetings', 'assistant', 'older']);
 const HERE = 'this computer';
 const OWNER = 'owner';
 const isName = (said: unknown): said is string => typeof said === 'string' && said !== '';
@@ -79,24 +79,24 @@ export function cardFrom(said: unknown, here: string): Card | Why {
   const [readers, agents, from] = [listOf(read_by, isName), listOf(agents_on, isName), listOf(sources, isSource)];
   if (area !== 1 || !isName(name) || !readers || !agents || !from) return 'wrong field';
   if (name === OWNER || name === HERE || readers.includes(HERE) || agents.includes(OWNER) || from.some(({ on }) => on === OWNER)) return 'a name nobody has';
-  if (from.some(({ kind }) => !KINDS.has(kind))) return 'a kind nobody knows';
   const computer = (one: string) => one === HERE ? here : one;
   return { name, agents_on: agents.map(computer), read_by: agents.includes(HERE) ? [...readers, here] : readers, sources: from.map(({ kind, on }) => ({ kind, on: computer(on) })) };
 }
-/** A file that gives no card shuts its own area, also when a good one names it too, and says nothing about the others. The area is the one it names, else the one its file is named after. */
+/** A file that gives no card shuts its own area, also when a good one names it too, and says nothing about the others. The area is the one it names, else the one its file is named after. Two cards for one area are told as two when both can be read. */
 export function cardsFrom(files: Record<string, unknown>, here: string): Cards {
   const all = Object.entries(files).map(([file, said]) => { const { name } = fieldsOf(said); return { file, area: isName(name) ? name : file.replace(/\.json$/, ''), card: cardFrom(said, here) }; });
-  const out: Cards = { cards: [], unread: [] };
+  const out: Cards = { cards: [], unread: [], unknown: [] };
   for (const { file, area, card } of all) {
+    const others = all.filter((one) => one.file !== file && one.area === area);
     if (typeof card === 'string') out.unread.push({ file, area, why: card });
-    else if (all.some((one) => one.file !== file && one.area === area)) out.unread.push({ file, area, why: 'two cards for one area' });
-    else out.cards.push(card);
+    else if (others.some((one) => typeof one.card !== 'string')) out.unread.push({ file, area, why: 'two cards for one area' });
+    else if (!others.length) { out.cards.push(card); out.unknown.push(...card.sources.filter(({ kind }) => !KINDS.has(kind)).map(({ kind }) => ({ file, area, kind }))); }
   }
   return out;
 }
 === src/both/areas/domain/may-read.ts
 import { fault } from '../../faults/offers.ts';
-import { ITS_OWN, type Card } from './card.ts';
+import { ITS_OWN, KINDS, type Card } from './card.ts';
 // A leave is an empty object, and what it allows stands only here. So one that this file did not give allows nothing,
 // whatever the type check took it for.
 declare const READ: unique symbol;
@@ -123,16 +123,13 @@ const cardOf = (cards: Card[], area: string) => cards.find((one) => one.name ===
 /** The two questions of the wall. What nobody allowed is refused, and leave to read is no leave to bring. Ask anew for each question, for a card may have changed. */
 export function mayRead(cards: Card[], computer: string, area: string): MayRead | null {
   // `owner` in `read_by` is the person, and no computer passes for them.
-  if (computer === 'owner') return null;
-  /** A name under which some card has a computer means that computer, also when an area has the same one. */
-  const isComputer = (name: string) => cards.some(({ agents_on, sources }) => agents_on.includes(name) || sources.some(({ on }) => on === name));
-  const allowed = cardOf(cards, area)?.read_by.some((one) => one === computer || (!isComputer(one) && cardOf(cards, one)?.agents_on.includes(computer)));
+  const allowed = computer !== 'owner' && cardOf(cards, area)?.read_by.includes(computer);
   return allowed ? leaveFor(reads, area) as MayRead : null;
 }
-/** Conversations and documents come from each computer in `agents_on`, or from the one among them that `sources` names. Anything else comes from the one that `sources` names, and from nobody when it names none or two. */
+/** Conversations and documents come from each computer in `agents_on`, or from the one among them that `sources` names. Anything else comes from the one that `sources` names, and from nobody when it names none or two, or when the kind is unknown. */
 export function mayBring(cards: Card[], computer: string, area: string, source: string): MayBring | null {
   const card = cardOf(cards, area);
-  if (!card) return null;
+  if (!card || !KINDS.has(source)) return null;
   const named = card.sources.filter(({ kind }) => kind === source);
   const listed = ITS_OWN.has(source) ? card.agents_on.includes(computer) : named.length > 0;
   return listed && named.every(({ on }) => on === computer) ? leaveFor(brings, area) as MayBring : null;
@@ -232,7 +229,7 @@ export type StoreLine = { bring(step: Step): Promise<Kept | 'not-allowed' | 'awa
 import type { Cards, MayRead } from '../../areas/offers.ts';
 /** A program that the store has started, and speaks with in lines. `ended`: it ended before it answered, and the next call starts it again. */
 export type Helper = { ask(line: unknown): Promise<unknown> };
-/** What the writer says by itself: which computer has which key, what the cards allow, which of them give nothing and why, and when each computer last brought something for an area. */
+/** What the writer says by itself: which computer has which key, what the cards allow, what in them gives nothing and why, and when each computer last brought something for an area. */
 export type Told = Cards & { computers: { name: string; key: string }[]; brought: { area: string; computer: string; upTo: string }[] };
 export type HelperLines = {
   writer: Helper;
@@ -445,7 +442,7 @@ import { areaOf, mayRead } from '../../both/areas/offers.ts';
 import { ENDED, type HelperLines, type Step, type Told } from '../../both/line/offers.ts';
 /** What the program at the network does: it knows who may, and hands the rest on. It has no way to a file of the archive, and it answers nobody before the writer has told it who may. */
 export async function makeStore({ helpers }: { helpers: HelperLines }) {
-  let known: Told = { cards: [], unread: [], computers: [], brought: [] };
+  let known: Told = { cards: [], unread: [], unknown: [], computers: [], brought: [] };
   await helpers.told((said) => { known = said; });
   /** The earliest of the times at which its computers last brought something, or nothing when none did. */
   const upToIn = (area: string) => known.brought.filter((one) => one.area === area).map(({ upTo }) => upTo).toSorted()[0];
@@ -743,7 +740,7 @@ export const HALDEN: World = {
   computers: ['harbor', 'mill', 'kestrel', 'finch'],
   cards: {
     'Halden.json': { area: 1, name: 'Halden', kind: 'client', agents_on: ['mill', 'kestrel'], read_by: ['owner', 'mill', 'kestrel'], sources: [{ kind: 'workspace', on: 'mill' }] },
-    'Studio.json': { area: 1, name: 'Studio', kind: 'own', agents_on: ['harbor', 'kestrel', 'finch'], read_by: ['owner', 'Studio'] },
+    'Studio.json': { area: 1, name: 'Studio', kind: 'own', agents_on: ['harbor', 'kestrel', 'finch'], read_by: ['owner', 'harbor', 'kestrel', 'finch'] },
   },
   sessions: { 'pilot-store': 'The pilot store can start on 7 January.' },
 };
@@ -789,12 +786,12 @@ import test, { after } from 'node:test';
 import { cardsOf } from '../../../../sim/ports/both/areas/card-files.ts';
 import { cardsIn } from '../../../../src/both/areas/adapters/card-files/folder.ts';
 import type { CardFiles } from '../../../../src/both/areas/ports/card-files.ts';
-const FILES = { 'Halden.json': { area: 1, name: 'Halden', agents_on: ['this computer'] }, 'Newer.json': { area: 2, name: 'Newer' }, 'Studio.json': undefined, 'Studio 2.json': { area: 1, name: 'Studio' } };
-const UNREAD = [{ file: 'Newer.json', area: 'Newer', why: 'newer form' }, { file: 'Studio 2.json', area: 'Studio', why: 'two cards for one area' }, { file: 'Studio.json', area: 'Studio', why: 'torn' }];
+const FILES = { 'Halden.json': { area: 1, name: 'Halden', agents_on: ['this computer'], sources: [{ kind: 'whiteboard', on: 'mill' }] }, 'Newer.json': { area: 2, name: 'Newer' }, 'Studio.json': undefined, 'Studio 2.json': { area: 1, name: 'Studio' } };
+const UNREAD = [{ file: 'Newer.json', area: 'Newer', why: 'newer form' }, { file: 'Studio.json', area: 'Studio', why: 'torn' }];
 function contract(side: string, make: () => CardFiles) {
-  test(`${side} card-files: one that cannot be read shuts its own area, and says why`, async () => {
-    const { cards, unread } = await make().read();
-    assert.deepEqual([cards.map(({ name, read_by }) => [name, read_by]), unread.toSorted((a, b) => a.file < b.file ? -1 : 1)], [[['Halden', ['kestrel']]], UNREAD]);
+  test(`${side} card-files: one that cannot be read shuts its own area and says why, and a kind nobody knows shuts nothing`, async () => {
+    const { cards, unread, unknown } = await make().read();
+    assert.deepEqual([cards.map(({ name, read_by }) => [name, read_by]), unread.toSorted((a, b) => a.file < b.file ? -1 : 1), unknown], [[['Halden', ['kestrel']]], UNREAD, [{ file: 'Halden.json', area: 'Halden', kind: 'whiteboard' }]]);
   });
 }
 const folder = mkdtempSync(join(tmpdir(), 'cards-'));
@@ -838,7 +835,7 @@ import { areaOf, mayRead } from '../../../../src/both/areas/offers.ts';
 import { pipes } from '../../../../src/both/line/adapters/helper-lines/pipes.ts';
 import { ENDED, type HelperLines, type Told } from '../../../../src/both/line/ports/helper-lines.ts';
 const HALDEN = { name: 'Halden', read_by: ['mill'], agents_on: ['mill'], sources: [] };
-const TOLD: Told = { cards: [HALDEN], unread: [], computers: [{ name: 'mill', key: 'a key' }], brought: [] };
+const TOLD: Told = { cards: [HALDEN], unread: [], unknown: [], computers: [{ name: 'mill', key: 'a key' }], brought: [] };
 /** A writer that tells what it has to at its start, and ends at the first question. */
 const WRITER = `console.log('${JSON.stringify({ told: TOLD })}'); process.stdin.once('data', () => process.exit(0));`;
 /** A reader that answers with the area it was started for, and ends at once. */
