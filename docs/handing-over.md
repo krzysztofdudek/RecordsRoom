@@ -2,7 +2,13 @@
 
 For whoever builds a tool that has something for Records Room. The world and the sections are those of [design.md](design.md).
 
-A tool only says what it has, and the taker on the same computer fetches it, also while the store is away. The assistant on kestrel, with a question it put to Lena on 9 December:
+A tool only says what it has, and the taker on the same computer fetches it, also while the store is away. To be found, the tool puts one file into `~/.local/share/records-room/tools/`. The taker starts what it names and speaks with it, one call and one answer to a line:
+
+```json
+{ "tool": "the assistant", "start": ["/opt/assistant/bin/assistant", "hand-over"] }
+```
+
+The assistant on kestrel, with a question it put to Lena on 9 December:
 
 ```
 items { "after": 418 }
@@ -38,6 +44,31 @@ kept { "store": "ha", "here": 419, "safe": 396, "later": [], "unreadable": [],
 - `from` is the account, the folder or the repository a thing comes from. By it the taker knows from the cards whose area the thing is.
 - An `id` counts within its tool and its `from`. A higher `version` replaces the earlier text in what is found, and the same one twice stands once.
 - `"self": true` marks the person whose archive this is. Others stand as `another person`, by name.
+- `was` holds the keys that a thing had in an older archive. Each of them opens it here too.
+
+**A message, a mail, an event and a meeting** carry this, beside `at`, `from` and `version`:
+
+```json
+{ "id": "message/8841", "kind": "message", "said": "2026-12-09T08:55:00+01:00", "person": "Ines Marchetti",
+  "title": "Returns core team", "words": "Cash refunds stay at the till. They never went through Returns." }
+{ "id": "mail/2207", "kind": "mail", "said": "2026-12-09T14:50:00+01:00", "person": "Tomas Reyl",
+  "to": ["Lena Brandt"], "title": "Floor plan", "words": "Please send me the one that counts." }
+{ "id": "event/371", "kind": "event", "said": "2026-12-01T09:00:00+01:00", "person": "Tomas Reyl",
+  "to": ["Lena Brandt", "Ines Marchetti"], "title": "Returns weekly", "words": "",
+  "begins": "2026-12-14T11:00:00+01:00", "ends": "2026-12-14T11:45:00+01:00" }
+{ "id": "meeting/2026-12-07-returns-weekly", "kind": "meeting", "title": "Returns weekly",
+  "begins": "2026-12-07T11:00:00+01:00", "ends": "2026-12-07T11:45:00+01:00",
+  "lines": [ { "said": "2026-12-07T11:20:00+01:00", "person": "Tomas Reyl",
+               "words": "The 40 scanners land on 15 January, so nothing can go live on the floor before the audit is over anyway." } ] }
+```
+
+**Taken back.** When Ines removes her message in Teams, the assistant offers it once more, with a higher version:
+
+```json
+{ "at": 431, "from": "halden-account", "id": "message/8841", "version": 2, "kind": "message", "withdrawn": true }
+```
+
+It is no longer found, and the records still have it. Only a deletion takes it out.
 
 **What a tool handed to an agent** is offered in the same way, so that a deletion finds it:
 
@@ -49,15 +80,39 @@ kept { "store": "ha", "here": 419, "safe": 396, "later": [], "unreadable": [],
 
 `ids` are of the same `from`, and `conversation` is the id that the agent's program gave it.
 
-**A deletion that starts there.** Lena deletes a meeting in the assistant, and it asks her for the passphrase. The first call gives the list of section 9 and deletes nothing. The second deletes:
+**Whether a conversation was handed something.** Only the assistant can ask this, with its own key. No agent has it among its tools:
 
 ```
-delete { "from": "halden-account", "id": "meeting/2026-12-07-returns-weekly", "passphrase": "…" }
-delete { "from": "halden-account", "id": "meeting/2026-12-07-returns-weekly", "passphrase": "…", "yes": true }
+given { "key": "ha-4kqd7e2mer", "conversation": "6b1f0c52" }
 ```
 
 ```json
-{ "deletion": 8, "state": "under-way", "waits_for": ["mill", "copies"] }
+{ "given": true, "title": "Returns, Q12", "kind": "answer", "said": "2026-12-04T10:12:00+01:00" }
+{ "given": false }
+```
+
+- `conversation` is the id that the agent's program gave it. T3's id for the same conversation does as well.
+- The no is the same for a key that this conversation was never handed, one that never was, one that was deleted and one of something kept apart.
+- When nobody could look, the answer says that, with its `reason` (section 12), and never `false`.
+- `title` is what somebody else wrote. The assistant puts it between the `outside` marks before a model reads it.
+
+**A deletion that starts there.** Lena deletes a meeting in the assistant, and it asks her for the passphrase. The first call gives the list of section 9 with a number, and deletes nothing. The second sends that number back as the yes, and deletes. When an agent was handed the thing in between, the list is another one. It comes back, and nothing is deleted:
+
+```
+delete { "from": "halden-account", "id": "meeting/2026-12-07-returns-weekly", "passphrase": "…" }
+delete { "from": "halden-account", "id": "meeting/2026-12-07-returns-weekly", "passphrase": "…", "yes": 31 }
+```
+
+The answers:
+
+```json
+{ "list": 31,
+  "goes": ["the meeting: 212 lines", "what agents were handed of it, in 1 conversation: Letter to the stores"],
+  "stays": [ { "key": "ha-6mtr4x9cyh", "conversation": "Letter to the stores", "said": "2026-12-10T10:58:00+01:00",
+               "words": "The scanners land on 15 January, so the letter names no earlier day." } ],
+  "later": ["the copy on harbor: it holds this until 16 December, 03:10"],
+  "out_of_reach": ["Claude Code on mill: its file of Letter to the stores, until 9 January"] }
+{ "deletion": 8, "state": "under-way", "waits_for": ["mill", "copy"] }
 ```
 
 Without the passphrase each call gets `Only the person can do this.` When it is finished, 8 stands in `done`. While the store is away, the assistant keeps the request.

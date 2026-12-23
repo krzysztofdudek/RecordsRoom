@@ -1,0 +1,50 @@
+// The exceptions of the law. Each one lets something through, so each is a decision of the person who owns the project.
+
+/** What the inner rings may import from outside the repository, as 'module': [names]. Each of them only reckons with what it is given. */
+export const PURE = {
+  'node:crypto': ['createHash', 'createHmac', 'createPublicKey', 'createPrivateKey', 'sign', 'verify', 'timingSafeEqual'],
+  'node:path': ['basename', 'dirname', 'extname', 'isAbsolute', 'join', 'normalize', 'posix', 'relative', 'sep', 'win32'],
+};
+
+/** What a test of behaviour may import from outside the repository. */
+export const TEST_PACKAGES = ['node:test', 'node:assert', 'node:assert/strict'];
+
+/**
+ * Ports with no simulated side, as '<side>/<part>/<port>': 'why its real side does no harm in a simulator'. The simulator
+ * takes the real one, through sim/real-only.ts.
+ */
+export const REAL_ONLY = {
+  'store/search/index': 'SQLite in memory reaches nothing outside, and a second search engine would find other words than the real one',
+  'store/search/index-writing': 'fills the index in memory that store/search/index reads',
+};
+
+/** What the domain and the use cases may throw, with the end of the path of the file it is taken from: a fault, which only a defect can cause. */
+export const THROWN = { fault: 'both/faults/offers.ts' };
+
+/** Words of the simulator's kind that mean something in the product, as 'demo': 'the visit where a tool is shown'. */
+export const OWN_WORDS = {};
+
+/**
+ * What stands in one place only, as { name, find, where, why }. `find` looks at the names, the words in quotes and the modules
+ * of a file of src/, and `where` holds the beginnings of the paths that may have it.
+ */
+export const ONE_PLACE = [
+  { name: 'a pragma', find: /^\s*pragma\b|;\s*pragma\b/i, where: ['src/both/database.ts'], why: 'the settings of a database decide whether a deleted text is gone' },
+  { name: 'the log of the machine', find: /^(console|stderr)$/, where: ['src/both/faults/adapters/log/'], why: 'other accounts may read it, so it gets the fixed lines of the port log' },
+  { name: 'the temporary folder of the system', find: /^(tmpdir|mkdtemp|mkdtempSync)$|^\/tmp\b/, where: [], why: 'no deletion reaches it; use a folder of our own' },
+  { name: 'a call to somewhere else', find: /^(fetch|node:https?|node:net|node:tls|node:dgram)$/, where: ['src/both/line/adapters/store-line/', 'src/store/doors/', 'src/store/search/adapters/meaning-model/', 'src/taker/doors/', 'src/asker/asking/adapters/own-taker/', 'src/asker/asking/adapters/releases/'], why: 'the store calls nobody, a taker calls only the store, and records looks up nothing but the number of the newest release' },
+  { name: 'a line that takes any key', find: /^rejectUnauthorized$/, where: ['src/store/doors/computers.ts'], why: 'whoever answers would pass for the store. The door may, because it compares the key itself' },
+  { name: 'every address of the machine', find: /^(0\.0\.0\.0|::)$/, where: [], why: 'until a second computer joins, only this one may reach the store' },
+];
+
+/** Packages that ship, as 'package': 'the only folder that may import it'. */
+export const PACKAGES = { 'pdfjs-dist': 'src/taker/documents/adapters/document-text/' };
+
+/** Real places the repository knows by name, as 'host': 'why somebody has to name it'. */
+export const KNOWN_PLACES = {
+  'github.com': 'where this project and its neighbours are published',
+  'nodejs.org': 'where the script that packs a release takes Node',
+};
+
+/** The one place for texts in another language, as 'path': 'why'. */
+export const OTHER_LANGUAGE = { 'sim/worlds/polish.ts': 'invented texts, with which the tests try the search in Polish' };

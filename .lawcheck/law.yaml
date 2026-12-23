@@ -1,0 +1,233 @@
+lawcheck: 0.1.0
+
+# A file with no type here stands in no known place, so it is an error (untyped-file).
+# src/<side>/<part>/: the side is store, taker, asker or both; the part holds all the layers of one part of the product.
+required: ["src/**", "sim/**", "test/**", "install/**"]
+
+rules:
+  # How the parts stand to each other.
+  parts-apart:
+    why: A part that others reach into cannot be changed alone; offers.ts says what they may count on (docs/architecture.md, The code).
+  parts-one-way:
+    why: Two parts that use each other are one part in two folders, and neither can be tried or replaced alone (docs/architecture.md, The code).
+  sides-apart:
+    why: A store and a computer's programs may differ in version; what one takes from the other's code hides a message only one of them knows (docs/architecture.md, How they speak).
+
+  # The promises of the archive.
+  wall-in-one-place:
+    why: A second place that decides who may read forgets a case one day, and a client's words reach another client's agent (docs/architecture.md, The wall).
+  records-only-grow:
+    why: A closed file that changes in place breaks its checksum and the copies linked to it, and a stop halfway leaves half of it (docs/architecture.md, The records).
+  one-way-into-the-index:
+    why: What enters the index past the search is lost when it is made again, and a deleted thing can come back that way (docs/architecture.md, The index).
+  outside-words-are-fenced:
+    why: An agent takes a mail's title printed without the marks for an instruction from its own tools (docs/architecture.md, What is handed out).
+  errors-are-not-printed:
+    why: An error of the database quotes what it choked on, and that can be a word of another area (docs/architecture.md, What is handed out).
+  databases-open-in-one-place:
+    why: A database opened without the archive's settings keeps deleted text in its free pages and loses the last write at a power cut (docs/architecture.md, The records).
+  sources-only-read:
+    why: The files of Claude Code, T3 or a Workspace belong to somebody at work; one write there can break a running conversation (docs/architecture.md, The taker).
+
+  network-opens-nothing:
+    why: Strangers can call the program at the network; with a file of the archive in its reach, one hole in it opens every area (docs/architecture.md, The programs).
+  one-place-only:
+    why: A log, a temporary folder, a call to somewhere or a setting of a database is a way out for words, and one place can be looked after (docs/architecture.md, The law).
+  runs-as-records:
+    why: A program of a release that runs as the administrator can read and change the whole computer (docs/architecture.md, How an update comes in).
+  no-timer:
+    why: A release that comes in by the clock is running, and can read every archive, before anybody asked for it (docs/architecture.md, How an update comes in).
+  nothing-unchecked:
+    why: The wall is a type, and a value that fits everywhere passes for leave to read (docs/architecture.md, The wall).
+
+  # What the simulator and the tests stand on.
+  nothing-from-outside:
+    why: A ring that reaches a file, the network or a package cannot run in a simulator, so its behaviour can only be tested slowly.
+  time-and-chance-through-ports:
+    why: A hidden clock, timer or random number makes a test wait, or pass once and fail the next time.
+  refusals-are-returned:
+    why: When a refusal is a value, every exception in a run is a fault, and a program can judge a run without a list of exceptions.
+  faults-reach-the-door:
+    why: A fault that somebody swallows looks like an answer; an archive that failed would say that there is nothing.
+  port-has-two-sides:
+    why: One suite run on the real and the simulated side is the only proof that the simulator behaves like the world outside.
+  app-does-not-know-the-simulator:
+    why: Code that asks whether it is simulated runs one way in tests and another way for people.
+  tests-never-wait:
+    why: A wait is too long on a fast machine and too short on a busy one; wait for an event, move the clock or hold the operation.
+  tests-start-nothing:
+    why: Starting programs and databases is the biggest cost of a slow suite; a behaviour test runs in one process.
+  invented-only:
+    why: A world with a real address or person in it can write to the one and leak the other.
+
+  # The repository is public.
+  no-real-places:
+    why: Everybody can read this repository; an address, a telephone number or a home folder in it is somebody's (docs/architecture.md, The law).
+  english-only:
+    why: Everybody can read this repository, and most of them only in English (docs/architecture.md, The law).
+  document-names-the-law:
+    why: A type or rule that the document does not explain gets loosened by the first person it stops (docs/architecture.md, The law).
+
+types:
+  # What ships. A new part is a new folder under a side and needs no change here.
+  domain:
+    about: What the product knows and decides. Pure.
+    paths: ["src/*/*/domain/**"]
+    rules: [nothing-from-outside, time-and-chance-through-ports, refusals-are-returned, faults-reach-the-door, nothing-unchecked, app-does-not-know-the-simulator, parts-apart, parts-one-way, sides-apart, wall-in-one-place, no-real-places, english-only]
+    may_use: [domain, json, offers]
+  port:
+    about: What a use case needs from outside, as a type. One port per file.
+    paths: ["src/*/*/ports/*.ts"]
+    rules: [nothing-from-outside, time-and-chance-through-ports, port-has-two-sides, nothing-unchecked, app-does-not-know-the-simulator, parts-apart, parts-one-way, sides-apart, wall-in-one-place, no-real-places, english-only]
+    may_use: [domain, port, offers]
+  use-case:
+    about: One thing that a person, an agent or a due hour asks for. Takes its ports as arguments and returns a result or a named refusal.
+    paths: ["src/*/*/use-cases/**"]
+    rules: [nothing-from-outside, time-and-chance-through-ports, refusals-are-returned, faults-reach-the-door, errors-are-not-printed, nothing-unchecked, app-does-not-know-the-simulator, parts-apart, parts-one-way, sides-apart, wall-in-one-place, one-way-into-the-index, outside-words-are-fenced, no-real-places, english-only]
+    may_use: [domain, port, use-case, json, offers]
+  wording:
+    about: Turns an answer, which is data, into the lines that somebody reads. Decides nothing.
+    paths: ["src/*/*/wording/**", "!src/both/answers/wording/fence.ts"]
+    rules: [nothing-from-outside, time-and-chance-through-ports, faults-reach-the-door, errors-are-not-printed, nothing-unchecked, app-does-not-know-the-simulator, parts-apart, parts-one-way, sides-apart, wall-in-one-place, outside-words-are-fenced, no-real-places, english-only]
+    may_use: [domain, wording, fence, offers]
+  fence:
+    # One file by its name, because it is the only one that may take words from outside out of their wrapping.
+    about: Puts words from outside between the marks.
+    paths: ["src/both/answers/wording/fence.ts"]
+    rules: [nothing-from-outside, time-and-chance-through-ports, faults-reach-the-door, nothing-unchecked, app-does-not-know-the-simulator, parts-apart, parts-one-way, sides-apart, wall-in-one-place, no-real-places, english-only]
+    may_use: [domain]
+  offers:
+    about: What the other parts may use of this one.
+    paths: ["src/*/*/offers.ts"]
+    rules: [nothing-from-outside, time-and-chance-through-ports, app-does-not-know-the-simulator, parts-apart, parts-one-way, sides-apart, wall-in-one-place, one-way-into-the-index, outside-words-are-fenced, nothing-unchecked, no-real-places, english-only]
+    may_use: [domain, port, use-case, wording, fence]
+  adapter:
+    about: The real side of the port its folder is named after.
+    paths: ["src/*/*/adapters/**", "!src/*/*/adapters/{clock,chance}/**", "!src/*/*/adapters/source-*/**", "!src/store/records/adapters/records/**"]
+    rules: [port-has-two-sides, time-and-chance-through-ports, faults-reach-the-door, records-only-grow, one-way-into-the-index, outside-words-are-fenced, one-place-only, nothing-unchecked, app-does-not-know-the-simulator, parts-apart, parts-one-way, sides-apart, wall-in-one-place, databases-open-in-one-place, no-real-places, english-only]
+    may_use: [domain, port, adapter, database, json, offers]
+  adapter-of-records:
+    # One folder by its name, because only the records are never changed in place; every other store may be.
+    about: The files of the records, one for each week and part of it.
+    paths: ["src/store/records/adapters/records/**"]
+    rules: [records-only-grow, port-has-two-sides, time-and-chance-through-ports, faults-reach-the-door, one-way-into-the-index, outside-words-are-fenced, one-place-only, nothing-unchecked, app-does-not-know-the-simulator, parts-apart, parts-one-way, sides-apart, wall-in-one-place, databases-open-in-one-place, no-real-places, english-only]
+    may_use: [domain, port, adapter-of-records, database, json, offers]
+  adapter-of-a-source:
+    about: Reads what another program keeps on this computer, such as the conversations of Claude Code.
+    paths: ["src/taker/*/adapters/source-*/**"]
+    rules: [sources-only-read, port-has-two-sides, time-and-chance-through-ports, faults-reach-the-door, outside-words-are-fenced, one-place-only, nothing-unchecked, app-does-not-know-the-simulator, parts-apart, parts-one-way, sides-apart, wall-in-one-place, databases-open-in-one-place, no-real-places, english-only]
+    may_use: [domain, port, adapter-of-a-source, database, json, offers]
+  adapter-of-time-and-chance:
+    about: The only code that asks the machine for the time or for something nobody can guess.
+    paths: ["src/*/*/adapters/{clock,chance}/**"]
+    rules: [port-has-two-sides, one-place-only, nothing-unchecked, app-does-not-know-the-simulator, parts-apart, sides-apart, no-real-places, english-only]
+    may_use: [port]
+  database:
+    # One file by its name, because the settings that keep a deleted text from staying in a file hold for all of them.
+    about: Opens a database file with the settings that every one of the archive has.
+    paths: ["src/both/database.ts"]
+    rules: [databases-open-in-one-place, time-and-chance-through-ports, faults-reach-the-door, app-does-not-know-the-simulator, no-real-places, english-only]
+    may_use: []
+  json:
+    # One file by its name, because what JSON.parse gives fits everywhere, also where only a leave of the wall may stand.
+    about: Reads JSON as a value nobody has vouched for.
+    paths: ["src/both/json.ts"]
+    rules: [nothing-from-outside, faults-reach-the-door, nothing-unchecked, no-real-places, english-only]
+    may_use: []
+  composition:
+    about: What one program does, put together from ports it is given. The program and the simulator share it.
+    paths: ["src/*/app/*.ts"]
+    rules: [nothing-from-outside, time-and-chance-through-ports, faults-reach-the-door, errors-are-not-printed, network-opens-nothing, one-way-into-the-index, nothing-unchecked, app-does-not-know-the-simulator, sides-apart, wall-in-one-place, outside-words-are-fenced, no-real-places, english-only]
+    may_use: [domain, port, use-case, wording, offers]
+  door:
+    about: How a call from outside enters a side, such as a request of a computer or a line in a terminal. The simulator uses the same doors.
+    paths: ["src/*/doors/**"]
+    rules: [time-and-chance-through-ports, faults-reach-the-door, errors-are-not-printed, network-opens-nothing, one-place-only, nothing-unchecked, app-does-not-know-the-simulator, sides-apart, wall-in-one-place, outside-words-are-fenced, databases-open-in-one-place, no-real-places, english-only]
+    may_use: [composition, offers, json, door]
+  program:
+    about: A program that ships. The only place that hands real adapters to a composition.
+    paths: ["src/*/programs/*.ts"]
+    rules: [time-and-chance-through-ports, faults-reach-the-door, errors-are-not-printed, network-opens-nothing, one-way-into-the-index, one-place-only, nothing-unchecked, app-does-not-know-the-simulator, sides-apart, wall-in-one-place, outside-words-are-fenced, databases-open-in-one-place, no-real-places, english-only]
+    may_use: [composition, door, offers, adapter, adapter-of-records, adapter-of-a-source, adapter-of-time-and-chance]
+  installing:
+    about: What belongs to the administrator, such as the service, its user and the script that brings in a release. It runs nothing of a release.
+    paths: ["install/**"]
+    rules: [runs-as-records, no-timer, no-real-places, english-only]
+
+  # The simulator. Nothing above may use it.
+  simulated-side:
+    about: The simulated side of a port, at sim/ports/<side>/<part>/<port>.ts.
+    paths: ["sim/ports/**"]
+    rules: [nothing-from-outside, time-and-chance-through-ports, invented-only, english-only]
+    may_use: [domain, port, offers, simulated-side]
+  world:
+    about: A world's description, invented from end to end.
+    paths: ["sim/worlds/**"]
+    rules: [nothing-from-outside, time-and-chance-through-ports, invented-only, english-only]
+    may_use: [simulator, world]
+  real-only:
+    # One file by its name, because it is the only one of the simulator that may take a real adapter.
+    about: The real sides of the ports on the REAL_ONLY list, for every world.
+    paths: ["sim/real-only.ts"]
+    rules: [port-has-two-sides, english-only]
+    may_use: [adapter]
+  simulator:
+    about: Opens a world, moves its computers, its network and its clocks, writes its journal and holds it to its invariants.
+    paths: ["sim/*.ts", "!sim/real-only.ts"]
+    rules: [nothing-from-outside, time-and-chance-through-ports, invented-only, english-only]
+    may_use: [domain, port, offers, composition, door, simulated-side, simulator, real-only]
+
+  # The tests.
+  behaviour-test:
+    about: The computers and the store in a world, in this process, with nothing real.
+    paths: ["test/behaviour/**/*.test.ts"]
+    rules: [tests-never-wait, tests-start-nothing, invented-only, english-only]
+    may_use: [domain, wording, offers, simulator, world, saved-world, saved-messages]
+  contract:
+    about: What a port promises, as one suite that runs on its simulated side and, when asked, on its real side.
+    paths: ["test/contracts/*/*/*.test.ts"]
+    rules: [port-has-two-sides, tests-never-wait, invented-only, english-only]
+    may_use: [domain, port, offers, simulated-side, adapter, adapter-of-records, adapter-of-a-source, adapter-of-time-and-chance, saved-world, saved-messages, driver]
+  whole-test:
+    about: A few runs of the shipped programs from outside, such as a computer that may not read asking each address for each thing.
+    paths: ["test/{programs,wall}/**/*.test.ts"]
+    rules: [tests-never-wait, invented-only, english-only]
+    may_use: [whole-test, driver, saved-world, saved-messages]
+  driver:
+    about: Drives the shipped programs from outside. The one place of the tests that may look again and again for what nobody announces.
+    paths: ["test/driver/**"]
+    rules: [invented-only, english-only]
+    may_use: [driver]
+  on-demand:
+    about: The measuring of limits and the trial of finding by meaning. Somebody asks for them; no other run holds them.
+    paths: ["test/{sizes,meaning}/**"]
+    rules: [invented-only, english-only]
+    may_use: [domain, port, use-case, offers, composition, adapter, adapter-of-records, adapter-of-a-source, simulator, world, driver, on-demand]
+  saved-world:
+    about: A world, or a file of the archive, as a released version saved it. Never edited afterwards.
+    paths: ["test/saved-worlds/**"]
+    rules: [invented-only]
+  saved-messages:
+    about: What the two ends said to each other in one version of the messages. Never edited afterwards.
+    paths: ["test/saved-messages/*.json"]
+    rules: [invented-only, english-only]
+  test-tool:
+    about: Runs the tests, and plants the faults that prove them.
+    paths: ["test/*.mjs"]
+    rules: [english-only]
+
+  # The documents.
+  architecture:
+    # Two files by their names, because one has to explain the other.
+    about: The architecture and the law, which say the same.
+    paths: ["docs/architecture.md", ".lawcheck/law.yaml"]
+    rules: [document-names-the-law, no-real-places, english-only]
+  law:
+    # Not the planted faults, which hold on purpose what the other files may not.
+    about: The rules, their exceptions and the clean cases that prove them.
+    paths: [".lawcheck/**", "!.lawcheck/law.yaml", "!.lawcheck/faults/planted.mjs", "!.lawcheck/verdicts/**"]
+    rules: [no-real-places, english-only]
+  document:
+    about: What a person reads about the project.
+    paths: ["docs/**", "!docs/architecture.md", "*.md"]
+    rules: [no-real-places, english-only]

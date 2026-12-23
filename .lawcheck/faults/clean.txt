@@ -1,0 +1,642 @@
+One correct file for each type of the law, in the smallest form that still means something. faults/run.mjs lays them out in
+an empty folder, holds them against the law, and then plants one fault at a time beside them. They are no part of the product.
+
+=== src/both/faults/domain/fault.ts
+/** What only a defect or a damaged file can cause. Nobody catches it but the door. A refusal is returned. */
+export const fault = (what: string) => Object.assign(new Error(what), { name: 'Fault' });
+=== src/both/faults/ports/log.ts
+/** Every line the log can have. A line has numbers and never a word that somebody wrote. */
+export type LogLine = 'started' | 'a helper ended' | 'a call failed';
+export type Log = { say(line: LogLine, ...numbers: number[]): void };
+=== src/both/faults/adapters/log/stderr.ts
+import type { Log } from '../../ports/log.ts';
+export const stderrLog: Log = { say: (line, ...numbers) => console.error([line, ...numbers].join(' ')) };
+=== src/both/faults/offers.ts
+export { fault } from './domain/fault.ts';
+export type { Log } from './ports/log.ts';
+=== src/both/time/ports/clock.ts
+export type Clock = { now(): string };
+=== src/both/time/adapters/clock/system.ts
+import type { Clock } from '../../ports/clock.ts';
+export const systemClock: Clock = { now: () => new Date().toISOString() };
+=== src/both/time/offers.ts
+export type { Clock } from './ports/clock.ts';
+=== src/both/json.ts
+/** Reads JSON as a value nobody has vouched for, or `undefined` when it is none. Whoever takes it says what it has to be. */
+export function fromJson(text: string): unknown {
+  try { return JSON.parse(text); } catch (error) { if (error instanceof SyntaxError) return undefined; throw error; }
+}
+=== src/both/database.ts
+import { DatabaseSync } from 'node:sqlite';
+export function openToWrite(path: string) {
+  const file = new DatabaseSync(path);
+  file.exec('pragma journal_mode = wal; pragma synchronous = full; pragma secure_delete = on; pragma temp_store = memory');
+  return file;
+}
+/** Cuts the journal, where a deleted text would stand until the next write. */
+export const cutJournal = (file: DatabaseSync) => file.exec('pragma wal_checkpoint(truncate)');
+export function openToRead(path: string) {
+  const file = new DatabaseSync(path, { readOnly: true });
+  file.exec('pragma temp_store = memory');
+  return file;
+}
+=== src/both/areas/domain/card.ts
+/** What the wall reads of an area's card. House Rules sets the form, and `sources` is a field of the archive's own. */
+export type Card = { name: string; read_by: string[]; agents_on: string[]; sources: { kind: string; on: string }[] };
+/** The cards of one computer, and the files among them that nobody can read. */
+export type Cards = { cards: Card[]; unread: string[] };
+const HERE = 'this computer';
+const words = (said: unknown) => Array.isArray(said) ? said.filter((one): one is string => typeof one === 'string') : [];
+const isSource = (one: { kind?: unknown; on?: unknown } | null): one is { kind: string; on: string } => typeof one?.kind === 'string' && typeof one.on === 'string';
+/** One card, or null when it cannot be read or has a number this code does not know. `here` is the computer it lies on. */
+export function cardFrom(said: unknown, here: string): Card | null {
+  const { area, name, read_by, agents_on, sources } = (said ?? {}) as Record<string, unknown>;
+  if (area !== 1 || typeof name !== 'string') return null;
+  const agents = words(agents_on);
+  return {
+    name,
+    agents_on: agents.map((one) => one === HERE ? here : one),
+    read_by: agents.includes(HERE) ? [...words(read_by), here] : words(read_by),
+    sources: Array.isArray(sources) ? sources.filter(isSource) : [],
+  };
+}
+/** A card that cannot be read says no for its own area, and nothing about the others. */
+export function cardsFrom(files: Record<string, unknown>, here: string): Cards {
+  const all = Object.entries(files).map(([file, said]) => ({ file, card: cardFrom(said, here) }));
+  return { cards: all.flatMap(({ card }) => card ?? []), unread: all.filter(({ card }) => !card).map(({ file }) => file) };
+}
+=== src/both/areas/domain/may-read.ts
+import type { Card } from './card.ts';
+export type MayRead = { area: string; computer: string } & { readonly read: unique symbol };
+export type MayBring = { area: string; computer: string } & { readonly bring: unique symbol };
+const cardOf = (cards: Card[], area: string) => cards.find((one) => one.name === area);
+/** The two questions of the wall. What nobody allowed is refused, and leave to read is no leave to bring. An area in `read_by` stands for each computer its agents run on. */
+export function mayRead(cards: Card[], computer: string, area: string): MayRead | null {
+  const readers = cardOf(cards, area)?.read_by ?? [];
+  return readers.some((one) => one === computer || cardOf(cards, one)?.agents_on.includes(computer)) ? { area, computer } as MayRead : null;
+}
+/** A source that the card gives to one computer comes from there alone. Conversations come from each. */
+export function mayBring(cards: Card[], computer: string, area: string, source: string): MayBring | null {
+  const card = cardOf(cards, area);
+  const named = card?.sources.find(({ kind }) => kind === source);
+  return (named ? named.on === computer : card?.agents_on.includes(computer)) ? { area, computer } as MayBring : null;
+}
+=== src/both/areas/ports/card-files.ts
+import type { Cards } from '../domain/card.ts';
+export type CardFiles = { read(): Promise<Cards> };
+=== src/both/areas/adapters/card-files/folder.ts
+import { readFile, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fromJson } from '../../../json.ts';
+import { cardsFrom } from '../../domain/card.ts';
+import type { CardFiles } from '../../ports/card-files.ts';
+export const cardsIn = (folder: string, here: string): CardFiles => ({
+  read: async () => {
+    const names = (await readdir(folder)).filter((name) => name.endsWith('.json'));
+    return cardsFrom(Object.fromEntries(await Promise.all(names.map(async (name) => [name, fromJson(await readFile(join(folder, name), 'utf8'))] as const))), here);
+  },
+});
+=== src/both/areas/offers.ts
+export type { Card, Cards } from './domain/card.ts';
+export { mayBring, mayRead, type MayBring, type MayRead } from './domain/may-read.ts';
+export type { CardFiles } from './ports/card-files.ts';
+=== src/both/answers/domain/answer.ts
+/** Whatever somebody else wrote, a title and a name too. Only the fence takes it out. */
+export type Outside = { readonly outside: string };
+export type Result = { key: string; title: Outside; text: Outside };
+export type Answer = { looked: 'through' | 'part' | 'nobody'; area: string; upTo: string; results: Result[] };
+=== src/both/answers/wording/fence.ts
+import type { Outside } from '../domain/answer.ts';
+/** Signs that move the cursor, colour a line or turn its direction. */
+const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+export const quote = (mark: string, ...parts: Outside[]) => [`<<outside ${mark}>>`, ...parts.map((part) => part.outside.replace(CONTROL, '').replaceAll(mark, '')), `<</outside ${mark}>>`].join('\n');
+=== src/both/answers/wording/found.ts
+import type { Answer } from '../domain/answer.ts';
+import { quote } from './fence.ts';
+export const foundLines = ({ area, upTo, results }: Answer, mark: string) => [`Looked through ${area} up to ${upTo}.`, ...results.map(({ key, title, text }) => `${key}\n${quote(mark, title, text)}`)].join('\n');
+=== src/both/answers/offers.ts
+export type { Answer, Outside, Result } from './domain/answer.ts';
+export { foundLines } from './wording/found.ts';
+=== src/both/line/domain/messages.ts
+export type Step = { version: 1; area: string; source: string; after: number; items: { at: number; id: string; text: string }[] };
+export type Kept = { here: number; safe: number };
+=== src/both/line/domain/certificate.ts
+import { createPublicKey, sign } from 'node:crypto';
+const hex = (text: string) => Buffer.from(text, 'hex');
+const size = (n: number) => n < 128 ? Buffer.of(n) : n < 256 ? Buffer.of(0x81, n) : Buffer.of(0x82, n >> 8, n & 255);
+const field = (tag: number, ...parts: Buffer[]) => { const held = Buffer.concat(parts); return Buffer.concat([Buffer.of(tag), size(held.length), held]); };
+const ED25519 = field(0x30, hex('06032b6570'));
+const NAME = field(0x30, field(0x31, field(0x30, hex('0603550403'), field(0x0c, Buffer.from('records-room')))));
+const ALWAYS = field(0x30, field(0x17, Buffer.from('200101000000Z')), field(0x18, Buffer.from('99991231235959Z')));
+/** The certificate that TLS asks for, made from a private Ed25519 key. It says no more than the key does, and the same key gives the same one. */
+export function certificateOf(key: string) {
+  const held = field(0x30, field(0xa0, hex('020102')), hex('020101'), ED25519, NAME, ALWAYS, NAME, createPublicKey(key).export({ type: 'spki', format: 'der' }));
+  const whole = field(0x30, held, ED25519, field(0x03, hex('00'), sign(null, held, key)));
+  return `-----BEGIN CERTIFICATE-----\n${whole.toString('base64').replace(/.{64}(?!$)/g, '$&\n')}\n-----END CERTIFICATE-----\n`;
+}
+=== src/both/line/ports/store-line.ts
+import type { Kept, Step } from '../domain/messages.ts';
+/** The store, as another computer sees it. `away`: no answer came, so nobody knows whether the step arrived. `stranger`: somebody answered with another key. */
+export type StoreLine = { bring(step: Step): Promise<Kept | 'away' | 'stranger'> };
+=== src/both/line/ports/helper-lines.ts
+import type { Card, MayRead } from '../../areas/offers.ts';
+/** A program that the store has started, and speaks with in lines. `ended`: it ended before it answered, and the next call starts it again. */
+export type Helper = { ask(line: unknown): Promise<unknown> };
+/** What the writer says by itself: which computer has which key, and what the cards allow. */
+export type Told = { computers: { name: string; key: string }[]; cards: Card[] };
+export type HelperLines = {
+  writer: Helper;
+  reader(leave: MayRead): Helper;
+  /** Hears what the writer tells at its start and after each change. Comes back when the first has been heard. */
+  told(hear: (said: Told) => void): Promise<void>;
+};
+export const ENDED = 'ended';
+=== src/both/line/adapters/store-line/tls.ts
+import { request } from 'node:https';
+import { fromJson } from '../../../json.ts';
+import { certificateOf } from '../../domain/certificate.ts';
+import type { Kept } from '../../domain/messages.ts';
+import type { StoreLine } from '../../ports/store-line.ts';
+const AWAY = ['ECONNREFUSED', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH', 'ECONNRESET', 'EPIPE', 'ENOTFOUND', 'EAI_AGAIN', 'ABORT_ERR'];
+const STRANGER = /CERT|SIGNATURE/;
+/** `store` is the store's certificate, taken when this computer joined. Whoever answers with another key hears nothing. */
+export const tlsLine = (host: string, port: number, key: string, store: string): StoreLine => ({
+  bring: (step) => new Promise((resolve, reject) => {
+    const call = request({ host, port, key, cert: certificateOf(key), ca: store, checkServerIdentity: () => undefined, method: 'POST', path: '/bring', minVersion: 'TLSv1.3', signal: AbortSignal.timeout(20_000) }, (answer) => {
+      let text = '';
+      answer.setEncoding('utf8').on('data', (part) => { text += part; }).on('end', () => resolve(fromJson(text) as Kept));
+    });
+    call.on('error', (error: { code?: string }) => { if (AWAY.includes(error.code ?? '')) resolve('away'); else if (STRANGER.test(error.code ?? '')) resolve('stranger'); else reject(error); });
+    call.end(JSON.stringify(step));
+  }),
+});
+=== src/both/line/adapters/helper-lines/pipes.ts
+import { spawn, type ChildProcess } from 'node:child_process';
+import { createInterface } from 'node:readline';
+import { fromJson } from '../../../json.ts';
+import { ENDED, type Helper, type HelperLines, type Told } from '../../ports/helper-lines.ts';
+/** A line is `{ "answer": … }`, in the order of the questions, or `{ "told": … }` between them. */
+function started(start: () => ChildProcess, hear: (said: Told) => void): Helper & { begin(): ChildProcess } {
+  let child: ChildProcess | undefined;
+  let waiting: ((answer: unknown) => void)[] = [];
+  const begin = () => {
+    if (child) return child;
+    const mine = child = start();
+    createInterface({ input: mine.stdout! }).on('line', (text) => { const said = fromJson(text) as { told?: Told; answer?: unknown }; if (said.told) hear(said.told); else waiting.shift()?.(said.answer); });
+    mine.once('exit', () => { const left = waiting; [child, waiting] = [undefined, []]; for (const answer of left) answer(ENDED); });
+    return mine;
+  };
+  return { begin, ask: (line) => new Promise((resolve) => { const { stdin } = begin(); waiting.push(resolve); stdin!.write(`${JSON.stringify(line)}\n`); }) };
+}
+export const pipes = (programs: string, folder: string): HelperLines => {
+  const start = (name: string, where: string) => () => spawn(process.execPath, [`${programs}/${name}.ts`, where], { stdio: ['pipe', 'pipe', 'inherit'] });
+  let hear = (_said: Told) => {};
+  const writer = started(start('writer', folder), (said) => hear(said));
+  return {
+    writer,
+    reader: ({ area }) => started(start('reader', `${folder}/areas/${area}`), () => {}),
+    told: (listen) => new Promise((heard) => { hear = (said) => { listen(said); heard(); }; writer.begin(); }),
+  };
+};
+=== src/both/line/offers.ts
+export { certificateOf } from './domain/certificate.ts';
+export type { Kept, Step } from './domain/messages.ts';
+export { ENDED, type Helper, type HelperLines, type Told } from './ports/helper-lines.ts';
+export type { StoreLine } from './ports/store-line.ts';
+=== src/store/records/domain/piece.ts
+import { fault } from '../../../both/faults/offers.ts';
+export type Piece = { number: number; id: string; text: string };
+export function nextNumber(last: number) {
+  if (!Number.isSafeInteger(last)) throw fault('the last number of the records is no number');
+  return last + 1;
+}
+=== src/store/records/domain/key.ts
+import { createHmac } from 'node:crypto';
+/** 32 signs, without those that look alike. Ten of them tell a million things apart. */
+const SIGNS = 'abcdefghjkmnpqrstuvwxyz123456789';
+/** The same thing gets the same key again, and the key says nothing about it. */
+export const keyOf = (secret: string, source: string, id: string) => [...createHmac('sha256', secret).update(JSON.stringify([source, id])).digest().subarray(0, 10)].map((byte) => SIGNS[byte % 32]).join('');
+=== src/store/records/ports/records.ts
+import type { Piece } from '../domain/piece.ts';
+export type Records = {
+  last(): Promise<number>;
+  add(pieces: Piece[]): Promise<void>;
+  /** A new file without these numbers takes the place of the old one. */
+  without(numbers: number[]): Promise<void>;
+};
+=== src/store/records/adapters/records/weeks.ts
+import { renameSync } from 'node:fs';
+import { openToWrite } from '../../../../both/database.ts';
+import type { Records } from '../../ports/records.ts';
+export function weeksIn(folder: string): Records {
+  const path = `${folder}/2026-12-14.1.sqlite`;
+  const file = openToWrite(path);
+  file.exec('create table if not exists pieces (number integer primary key, id text not null, text text not null) strict');
+  return {
+    last: async () => (file.prepare('select coalesce(max(number), 0) as last from pieces').get() as { last: number }).last,
+    add: async (pieces) => { const put = file.prepare('insert into pieces values (?, ?, ?)'); for (const { number, id, text } of pieces) put.run(number, id, text); },
+    without: async (numbers) => {
+      const fresh = openToWrite(`${path}.new`);
+      fresh.exec(`attach '${path}' as old; create table pieces as select * from old.pieces where number not in (${numbers.join(', ')}); detach old`);
+      fresh.close();
+      renameSync(`${path}.new`, path);
+    },
+  };
+}
+=== src/store/records/use-cases/take-in.ts
+import type { MayBring } from '../../../both/areas/offers.ts';
+import type { Clock } from '../../../both/time/offers.ts';
+import type { Step } from '../../../both/line/offers.ts';
+import { nextNumber } from '../domain/piece.ts';
+import type { Records } from '../ports/records.ts';
+export async function takeIn({ records, clock }: { records: Records; clock: Clock }, _leave: MayBring, step: Step) {
+  let number = await records.last();
+  await records.add(step.items.map(({ id, text }) => ({ number: (number = nextNumber(number)), id, text })));
+  return { here: step.items.at(-1)?.at ?? step.after, at: clock.now() };
+}
+=== src/store/records/offers.ts
+export type { Piece } from './domain/piece.ts';
+export type { Records } from './ports/records.ts';
+export { takeIn } from './use-cases/take-in.ts';
+=== src/store/search/ports/index.ts
+import type { Outside } from '../../../both/answers/offers.ts';
+export type Index = { find(words: string[]): Promise<{ key: string; title: Outside; text: Outside }[]> };
+=== src/store/search/ports/index-writing.ts
+import type { Piece } from '../../records/offers.ts';
+export type IndexWriting = { add(pieces: Piece[]): Promise<void>; remove(numbers: number[]): Promise<void> };
+=== src/store/search/adapters/index/words.ts
+import { openToRead } from '../../../../both/database.ts';
+import type { Index } from '../../ports/index.ts';
+export const wordsIn = (path: string): Index => ({
+  find: async (words) => (openToRead(path).prepare('select id, text from texts where texts match ?').all(words.map((word) => `"${word}"`).join(' and ')) as { id: string; text: string }[]).map(({ id, text }) => ({ key: id, title: { outside: '' }, text: { outside: text } })),
+});
+=== src/store/search/adapters/index-writing/words.ts
+import { cutJournal, openToWrite } from '../../../../both/database.ts';
+import type { IndexWriting } from '../../ports/index-writing.ts';
+export function wordsInto(path: string): IndexWriting {
+  const file = openToWrite(path);
+  file.exec("create virtual table if not exists texts using fts5(id unindexed, text); insert into texts (texts, rank) values ('secure-delete', 1)");
+  return {
+    add: async (pieces) => { for (const { number, id, text } of pieces) file.prepare('insert or replace into texts (rowid, id, text) values (?, ?, ?)').run(number, id, text); },
+    remove: async (numbers) => { for (const number of numbers) file.prepare('delete from texts where rowid = ?').run(number); cutJournal(file); },
+  };
+}
+=== src/store/search/use-cases/follow.ts
+import type { Piece } from '../../records/offers.ts';
+import type { IndexWriting } from '../ports/index-writing.ts';
+export const follow = (index: IndexWriting, pieces: Piece[]) => index.add(pieces);
+=== src/store/search/use-cases/forget.ts
+import type { IndexWriting } from '../ports/index-writing.ts';
+export const forget = (index: IndexWriting, numbers: number[]) => index.remove(numbers);
+=== src/store/search/use-cases/find.ts
+import type { Answer } from '../../../both/answers/offers.ts';
+import type { Index } from '../ports/index.ts';
+export async function find(index: Index, area: string, words: string[], upTo: string): Promise<Answer> {
+  return { looked: 'through', area, upTo, results: await index.find(words) };
+}
+=== src/store/search/offers.ts
+export type { Index } from './ports/index.ts';
+export { find } from './use-cases/find.ts';
+export { follow } from './use-cases/follow.ts';
+export { forget } from './use-cases/forget.ts';
+=== src/store/app/store.ts
+import { mayRead } from '../../both/areas/offers.ts';
+import { ENDED, type HelperLines, type Step, type Told } from '../../both/line/offers.ts';
+/** What the program at the network does: it knows who may, and hands the rest on. It has no way to a file of the archive, and it answers nobody before the writer has told it who may. */
+export async function makeStore({ helpers }: { helpers: HelperLines }) {
+  let known: Told = { computers: [], cards: [] };
+  await helpers.told((said) => { known = said; });
+  return {
+    computerWith: (key: string) => known.computers.find((one) => one.key === key)?.name,
+    bring: (computer: string, step: Step) => helpers.writer.ask({ computer, step }),
+    ask: async (computer: string, area: string, words: string[]) => {
+      const leave = mayRead(known.cards, computer, area);
+      if (!leave) return 'not-allowed' as const;
+      const answer = await helpers.reader(leave).ask({ area, words });
+      return answer === ENDED ? 'failed' as const : answer;
+    },
+  };
+}
+export type Store = Awaited<ReturnType<typeof makeStore>>;
+=== src/store/app/writer.ts
+import { mayBring, type CardFiles } from '../../both/areas/offers.ts';
+import type { Step, Told } from '../../both/line/offers.ts';
+import type { Clock } from '../../both/time/offers.ts';
+import { takeIn, type Records } from '../records/offers.ts';
+export const makeWriter = (ports: { clock: Clock; cards: CardFiles; records: Records; computers: Told['computers']; tell(said: Told): void }) => ({
+  begin: async () => ports.tell({ computers: ports.computers, cards: (await ports.cards.read()).cards }),
+  bring: async (computer: string, step: Step) => {
+    const leave = mayBring((await ports.cards.read()).cards, computer, step.area, step.source);
+    return leave ? takeIn(ports, leave, step) : 'not-allowed' as const;
+  },
+});
+=== src/store/app/reader.ts
+import { foundLines } from '../../both/answers/offers.ts';
+import type { Clock } from '../../both/time/offers.ts';
+import { find, type Index } from '../search/offers.ts';
+export const makeReader = ({ clock, index }: { clock: Clock; index: Index }) => ({
+  ask: async (area: string, words: string[]) => foundLines(await find(index, area, words, clock.now()), 'mark'),
+});
+=== src/store/doors/computers.ts
+import { createServer } from 'node:https';
+import type { TLSSocket } from 'node:tls';
+import { fromJson } from '../../both/json.ts';
+import type { Step } from '../../both/line/offers.ts';
+import type { Store } from '../app/store.ts';
+/** Each computer makes its own certificate, so TLS cannot vouch for one. The key it proved says which computer calls, and nothing in the message does. */
+export const computersDoor = (store: Store, keys: { key: string; cert: string }) => createServer({ ...keys, requestCert: true, rejectUnauthorized: false, minVersion: 'TLSv1.3' }, async (question, answer) => {
+  const key = (question.socket as TLSSocket).getPeerX509Certificate()?.publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
+  const computer = store.computerWith(key ?? '');
+  if (!computer) { answer.writeHead(403).end(); return; }
+  let text = '';
+  for await (const part of question.setEncoding('utf8')) text += part;
+  const said = fromJson(text) as Step & { words: string[] };
+  answer.end(JSON.stringify(await (question.url === '/bring' ? store.bring(computer, said) : store.ask(computer, said.area, said.words))));
+});
+=== src/store/doors/lines.ts
+import { createInterface } from 'node:readline';
+import { fromJson } from '../../both/json.ts';
+import type { Told } from '../../both/line/offers.ts';
+const put = (line: object) => process.stdout.write(`${JSON.stringify(line)}\n`);
+export const tellStore = (told: Told) => { put({ told }); };
+/** How the store's own programs are spoken to: one line in, one line out. */
+export async function linesDoor(answer: (line: unknown) => Promise<unknown>) {
+  for await (const text of createInterface({ input: process.stdin })) put({ answer: await answer(fromJson(text)) });
+}
+=== src/store/programs/store.ts
+import { pipes } from '../../both/line/adapters/helper-lines/pipes.ts';
+import { certificateOf } from '../../both/line/offers.ts';
+import { makeStore } from '../app/store.ts';
+import { computersDoor } from '../doors/computers.ts';
+const [, , folder = '', key = ''] = process.argv;
+computersDoor(await makeStore({ helpers: pipes(import.meta.dirname, folder) }), { key, cert: certificateOf(key) }).listen(7373, '127.0.0.1');
+=== src/store/programs/writer.ts
+import { cardsIn } from '../../both/areas/adapters/card-files/folder.ts';
+import type { Step } from '../../both/line/offers.ts';
+import { systemClock } from '../../both/time/adapters/clock/system.ts';
+import { makeWriter } from '../app/writer.ts';
+import { linesDoor, tellStore } from '../doors/lines.ts';
+import { weeksIn } from '../records/adapters/records/weeks.ts';
+const [, , folder = '', here = '', key = ''] = process.argv;
+const writer = makeWriter({ clock: systemClock, cards: cardsIn(`${folder}/cards`, here), records: weeksIn(folder), computers: [{ name: here, key }], tell: tellStore });
+await writer.begin();
+await linesDoor((line) => { const { computer, step } = line as { computer: string; step: Step }; return writer.bring(computer, step); });
+=== src/store/programs/reader.ts
+import { systemClock } from '../../both/time/adapters/clock/system.ts';
+import { makeReader } from '../app/reader.ts';
+import { linesDoor } from '../doors/lines.ts';
+import { wordsIn } from '../search/adapters/index/words.ts';
+const [, , folder = ''] = process.argv;
+const reader = makeReader({ clock: systemClock, index: wordsIn(`${folder}/index.sqlite`) });
+await linesDoor((line) => { const { area, words } = line as { area: string; words: string[] }; return reader.ask(area, words); });
+=== src/taker/sources/ports/source-sessions.ts
+export type SourceSessions = { changed(since: number): Promise<{ path: string; size: number }[]>; read(path: string, from: number): Promise<string> };
+=== src/taker/sources/adapters/source-sessions/folder.ts
+import { open, readdir, stat } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { SourceSessions } from '../../ports/source-sessions.ts';
+export const sessionsIn = (folder: string): SourceSessions => ({
+  changed: async (since) => (await Promise.all((await readdir(folder)).map(async (name) => { const path = join(folder, name); const { size, mtimeMs } = await stat(path); return { path, size, mtimeMs }; }))).filter(({ mtimeMs }) => mtimeMs > since),
+  read: async (path, from) => { const file = await open(path, 'r'); try { return (await file.read({ position: from })).buffer.toString('utf8'); } finally { await file.close(); } },
+});
+=== src/taker/sources/offers.ts
+export type { SourceSessions } from './ports/source-sessions.ts';
+=== src/taker/app/taker.ts
+import type { StoreLine } from '../../both/line/offers.ts';
+import type { SourceSessions } from '../sources/offers.ts';
+export const makeTaker = ({ sessions, line }: { sessions: SourceSessions; line: StoreLine }) => ({
+  look: async () => { for (const { path } of await sessions.changed(0)) await line.bring({ version: 1, area: 'Halden', source: 'claude-code', after: 0, items: [{ at: 1, id: path, text: await sessions.read(path, 0) }] }); },
+});
+=== src/taker/programs/taker.ts
+import { tlsLine } from '../../both/line/adapters/store-line/tls.ts';
+import { makeTaker } from '../app/taker.ts';
+import { sessionsIn } from '../sources/adapters/source-sessions/folder.ts';
+const [, , folder = '', host = '', key = '', store = ''] = process.argv;
+await makeTaker({ sessions: sessionsIn(folder), line: tlsLine(host, 7373, key, store) }).look();
+=== install/linux/records-room.service
+[Service]
+User=records
+StateDirectory=records-room
+StateDirectoryMode=0700
+ExecStart=/opt/records-room/install/start /var/lib/records-room
+=== install/linux/records-room-update.socket
+# `records update` calls here. The installer puts in the account of the person.
+[Socket]
+ListenStream=/run/records-room-update
+SocketUser=@person@
+SocketMode=0600
+Accept=yes
+MaxConnections=1
+[Install]
+WantedBy=sockets.target
+=== install/linux/records-room-update@.service
+[Service]
+ExecStart=/opt/records-room/install/update
+StandardInput=socket
+=== sim/ports/both/faults/log.ts
+import type { Log } from '../../../../src/both/faults/ports/log.ts';
+/** Keeps every line, so that a world can look for words in the log. */
+export const keptLog = (lines: string[]): Log => ({ say: (line, ...numbers) => { lines.push([line, ...numbers].join(' ')); } });
+=== sim/ports/both/time/clock.ts
+import type { Clock } from '../../../../src/both/time/ports/clock.ts';
+export const movedClock = (at: { now: string }): Clock => ({ now: () => at.now });
+=== sim/ports/both/areas/card-files.ts
+import { cardsFrom } from '../../../../src/both/areas/domain/card.ts';
+import type { CardFiles } from '../../../../src/both/areas/ports/card-files.ts';
+export const cardsOf = (files: Record<string, unknown>, here: string): CardFiles => ({ read: async () => cardsFrom(files, here) });
+=== sim/ports/both/line/store-line.ts
+import type { Kept, Step } from '../../../../src/both/line/domain/messages.ts';
+import type { StoreLine } from '../../../../src/both/line/ports/store-line.ts';
+/** The network between two computers. `breaks` says when: before the step arrives, after it and before the answer, or somebody else answers. */
+export const networkTo = (store: { bring(step: Step): Promise<unknown> }, breaks: () => 'before' | 'after' | 'stranger' | null): StoreLine => ({
+  bring: async (step) => { const when = breaks(); if (when === 'before') return 'away'; if (when === 'stranger') return 'stranger'; const { here } = await store.bring(step) as Kept; return when === 'after' ? 'away' : { here, safe: 0 }; },
+});
+=== sim/ports/both/line/helper-lines.ts
+import type { MayRead } from '../../../../src/both/areas/offers.ts';
+import { ENDED, type HelperLines, type Told } from '../../../../src/both/line/ports/helper-lines.ts';
+type Asked = (line: unknown) => Promise<unknown>;
+/** The store's own programs in this process. `begin` starts the writer and gives it the way to tell the store something. `happens` lets one die before or after it did what it was asked. */
+export const helpersOf = (writer: { begin(tell: (said: Told) => void): Promise<void>; ask: Asked }, reader: (leave: MayRead) => Asked, happens: () => 'before' | 'after' | null): HelperLines => {
+  const asked = (run: Asked): Asked => async (line) => { const when = happens(); if (when === 'before') return ENDED; const answer = await run(structuredClone(line)); return when === 'after' ? ENDED : answer; };
+  return { writer: { ask: asked(writer.ask) }, reader: (leave) => ({ ask: asked(reader(leave)) }), told: (hear) => writer.begin((said) => hear(structuredClone(said))) };
+};
+=== sim/ports/store/records/records.ts
+import type { Piece } from '../../../../src/store/records/domain/piece.ts';
+import type { Records } from '../../../../src/store/records/ports/records.ts';
+export function recordsInMemory(): Records {
+  let pieces: Piece[] = [];
+  return { last: async () => pieces.at(-1)?.number ?? 0, add: async (more) => { pieces = [...pieces, ...more]; }, without: async (numbers) => { pieces = pieces.filter(({ number }) => !numbers.includes(number)); } };
+}
+=== sim/ports/taker/sources/source-sessions.ts
+import type { SourceSessions } from '../../../../src/taker/sources/ports/source-sessions.ts';
+export const sessionsOf = (files: Record<string, string>): SourceSessions => ({ changed: async () => Object.entries(files).map(([path, text]) => ({ path, size: text.length })), read: async (path, from) => (files[path] ?? '').slice(from) });
+=== sim/real-only.ts
+import { wordsIn } from '../src/store/search/adapters/index/words.ts';
+import { wordsInto } from '../src/store/search/adapters/index-writing/words.ts';
+export const ALWAYS_REAL = { index: wordsIn, indexWriting: wordsInto };
+=== sim/world.ts
+import type { Step, Told } from '../src/both/line/offers.ts';
+import { makeReader } from '../src/store/app/reader.ts';
+import { makeStore } from '../src/store/app/store.ts';
+import { makeWriter } from '../src/store/app/writer.ts';
+import { makeTaker } from '../src/taker/app/taker.ts';
+import { cardsOf } from './ports/both/areas/card-files.ts';
+import { helpersOf } from './ports/both/line/helper-lines.ts';
+import { networkTo } from './ports/both/line/store-line.ts';
+import { movedClock } from './ports/both/time/clock.ts';
+import { recordsInMemory } from './ports/store/records/records.ts';
+import { sessionsOf } from './ports/taker/sources/source-sessions.ts';
+import { ALWAYS_REAL } from './real-only.ts';
+/** `cards` holds the files as they lie on harbor. */
+export type World = { firstDay: string; computers: string[]; cards: Record<string, unknown>; sessions: Record<string, string> };
+export async function openWorld({ firstDay, computers, cards, sessions }: World) {
+  const at = { now: firstDay };
+  const clock = movedClock(at);
+  let tell = (_said: Told) => {};
+  const writer = makeWriter({ clock, cards: cardsOf(cards, 'harbor'), records: recordsInMemory(), computers: computers.map((name) => ({ name, key: `the key of ${name}` })), tell: (said) => tell(said) });
+  const reader = makeReader({ clock, index: ALWAYS_REAL.index(':memory:') });
+  const helpers = helpersOf(
+    { begin: (hear) => { tell = hear; return writer.begin(); }, ask: (line) => { const { computer, step } = line as { computer: string; step: Step }; return writer.bring(computer, step); } },
+    () => (line) => { const { area, words } = line as { area: string; words: string[] }; return reader.ask(area, words); },
+    () => null,
+  );
+  const store = await makeStore({ helpers });
+  const taker = makeTaker({ sessions: sessionsOf(sessions), line: networkTo({ bring: (step) => store.bring('mill', step) }, () => null) });
+  return { store, taker, move: (to: string) => { at.now = to; } };
+}
+=== sim/worlds/halden.ts
+import type { World } from '../world.ts';
+export const HALDEN: World = {
+  firstDay: '2026-12-15T08:30:00.000Z',
+  computers: ['harbor', 'mill', 'kestrel', 'finch'],
+  cards: {
+    'Halden.json': { area: 1, name: 'Halden', kind: 'client', agents_on: ['mill', 'kestrel'], read_by: ['owner', 'mill', 'kestrel'], sources: [{ kind: 'workspace', on: 'mill' }] },
+    'Studio.json': { area: 1, name: 'Studio', kind: 'own', agents_on: ['harbor', 'kestrel', 'finch'], read_by: ['owner', 'Studio'] },
+  },
+  sessions: { 'pilot-store': 'The pilot store can start on 7 January.' },
+};
+=== test/behaviour/finding.test.ts
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { openWorld } from '../../sim/world.ts';
+import { HALDEN } from '../../sim/worlds/halden.ts';
+test('a computer of Halden gets nothing of Studio', async () => { assert.equal(await (await openWorld(HALDEN)).store.ask('mill', 'Studio', ['audit']), 'not-allowed'); });
+=== test/contracts/both/faults/log.test.ts
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { keptLog } from '../../../../sim/ports/both/faults/log.ts';
+import { stderrLog } from '../../../../src/both/faults/adapters/log/stderr.ts';
+import type { Log } from '../../../../src/both/faults/ports/log.ts';
+function contract(side: string, make: () => Log) { test(`${side} log: takes a line with its numbers`, () => { assert.equal(make().say('started', 7373), undefined); }); }
+contract('simulated', () => keptLog([]));
+contract('real', () => stderrLog);
+=== test/contracts/both/time/clock.test.ts
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { movedClock } from '../../../../sim/ports/both/time/clock.ts';
+import { systemClock } from '../../../../src/both/time/adapters/clock/system.ts';
+import type { Clock } from '../../../../src/both/time/ports/clock.ts';
+function contract(side: string, make: () => Clock) { test(`${side} clock: says a moment in UTC`, () => { assert.match(make().now(), /Z$/); }); }
+contract('simulated', () => movedClock({ now: '2026-12-15T08:30:00.000Z' }));
+contract('real', () => systemClock);
+=== test/contracts/both/areas/card-files.test.ts
+import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { cardsOf } from '../../../../sim/ports/both/areas/card-files.ts';
+import { cardsIn } from '../../../../src/both/areas/adapters/card-files/folder.ts';
+import type { CardFiles } from '../../../../src/both/areas/ports/card-files.ts';
+const FILES = { 'Halden.json': { area: 1, name: 'Halden', agents_on: ['this computer'] }, 'Newer.json': { area: 2, name: 'Newer' }, 'Torn.json': undefined };
+function contract(side: string, make: () => CardFiles) {
+  test(`${side} card-files: one that cannot be read stops no other`, async () => {
+    const { cards, unread } = await make().read();
+    assert.deepEqual([cards.map(({ name, read_by }) => [name, read_by]), unread.toSorted()], [[['Halden', ['kestrel']]], ['Newer.json', 'Torn.json']]);
+  });
+}
+contract('simulated', () => cardsOf(FILES, 'kestrel'));
+contract('real', () => { const folder = mkdtempSync(join(tmpdir(), 'cards-')); for (const [name, card] of Object.entries(FILES)) writeFileSync(join(folder, name), JSON.stringify(card) ?? '{ "area": 1,'); return cardsIn(folder, 'kestrel'); });
+=== test/contracts/both/line/store-line.test.ts
+import assert from 'node:assert/strict';
+import { generateKeyPairSync } from 'node:crypto';
+import { once } from 'node:events';
+import { createServer } from 'node:https';
+import type { AddressInfo } from 'node:net';
+import test, { after } from 'node:test';
+import { networkTo } from '../../../../sim/ports/both/line/store-line.ts';
+import { tlsLine } from '../../../../src/both/line/adapters/store-line/tls.ts';
+import { certificateOf } from '../../../../src/both/line/offers.ts';
+import type { StoreLine } from '../../../../src/both/line/ports/store-line.ts';
+const STEP = { version: 1 as const, area: 'Halden', source: 'claude-code', after: 0, items: [] };
+const HOW = { 'its own key': { here: 0, safe: 0 }, 'a wrong key': 'stranger', refused: 'away', 'no such name': 'away' } as const;
+type How = keyof typeof HOW;
+function contract(side: string, make: (how: How) => StoreLine) {
+  for (const how of Object.keys(HOW) as How[]) test(`${side} store-line: ${how}`, async () => { assert.deepEqual(await make(how).bring(STEP), HOW[how]); });
+}
+const newKey = () => generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+const [harbor, mill, stranger] = [newKey(), newKey(), newKey()];
+const store = createServer({ key: harbor, cert: certificateOf(harbor), minVersion: 'TLSv1.3' }, (question, answer) => { question.resume(); answer.end('{ "here": 0, "safe": 0 }'); }).listen(0, '127.0.0.1');
+await once(store, 'listening');
+after(() => store.close());
+const { port } = store.address() as AddressInfo;
+contract('simulated', (how) => networkTo({ bring: async () => ({ here: 0 }) }, () => how === 'its own key' ? null : how === 'a wrong key' ? 'stranger' : 'before'));
+contract('real', (how) => tlsLine(how === 'no such name' ? 'harbor.invalid' : '127.0.0.1', how === 'refused' ? 1 : port, mill, certificateOf(how === 'a wrong key' ? stranger : harbor)));
+=== test/contracts/both/line/helper-lines.test.ts
+import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { helpersOf } from '../../../../sim/ports/both/line/helper-lines.ts';
+import { pipes } from '../../../../src/both/line/adapters/helper-lines/pipes.ts';
+import { ENDED, type HelperLines, type Told } from '../../../../src/both/line/ports/helper-lines.ts';
+const TOLD: Told = { computers: [{ name: 'mill', key: 'a key' }], cards: [] };
+/** A writer that tells what it has to at its start, and ends at the first question. */
+const WRITER = `console.log('${JSON.stringify({ told: TOLD })}'); process.stdin.once('data', () => process.exit(0));`;
+function contract(side: string, make: () => HelperLines) {
+  test(`${side} helper-lines: hears what the writer tells by itself, and says ended when it dies before its answer`, async () => {
+    const [helpers, heard] = [make(), [] as Told[]];
+    await helpers.told((said) => { heard.push(said); });
+    assert.deepEqual([heard, await helpers.writer.ask({})], [[TOLD], ENDED]);
+  });
+}
+contract('simulated', () => helpersOf({ begin: async (tell) => tell(TOLD), ask: async () => null }, () => async () => null, () => 'before'));
+contract('real', () => { const folder = mkdtempSync(join(tmpdir(), 'helpers-')); writeFileSync(join(folder, 'writer.ts'), WRITER); return pipes(folder, '.'); });
+=== test/contracts/store/records/records.test.ts
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { recordsInMemory } from '../../../../sim/ports/store/records/records.ts';
+import { weeksIn } from '../../../../src/store/records/adapters/records/weeks.ts';
+import type { Records } from '../../../../src/store/records/ports/records.ts';
+function contract(side: string, make: () => Records) { test(`${side} records: a number is never given twice`, async () => { const records = make(); await records.add([{ number: 1, id: 'a', text: 'one' }]); assert.equal(await records.last(), 1); }); }
+contract('simulated', recordsInMemory);
+contract('real', () => weeksIn('.'));
+=== test/contracts/taker/sources/source-sessions.test.ts
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { sessionsOf } from '../../../../sim/ports/taker/sources/source-sessions.ts';
+import { sessionsIn } from '../../../../src/taker/sources/adapters/source-sessions/folder.ts';
+import type { SourceSessions } from '../../../../src/taker/sources/ports/source-sessions.ts';
+function contract(side: string, make: () => SourceSessions) { test(`${side} source-sessions: says what changed`, async () => { assert.ok(await make().changed(0)); }); }
+contract('simulated', () => sessionsOf({}));
+contract('real', () => sessionsIn('.'));
+=== test/driver/program.ts
+import { spawn } from 'node:child_process';
+export const started = (path: string) => spawn(process.execPath, [path]);
+=== test/wall/addresses.test.ts
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { started } from '../driver/program.ts';
+test('mill asks each address for a thing of Studio and gets nothing', () => { assert.ok(started('src/store/programs/store.ts')); });
+=== test/sizes/million.ts
+import { weeksIn } from '../../src/store/records/adapters/records/weeks.ts';
+export const filled = (folder: string) => weeksIn(folder);
+=== test/saved-worlds/0.1.0.json
+{ "firstDay": "2026-12-15T08:30:00.000Z", "journal": [] }
+=== test/saved-messages/1.json
+{ "bring": { "version": 1, "area": "Halden", "source": "claude-code", "after": 418, "items": [ { "at": 419, "id": "returns/Q12", "text": "After the audit." } ] }, "kept": { "here": 419, "safe": 396 } }
+=== test/run.mjs
+export {};
+=== README.md
+Records Room remembers what was said and written at work. Its neighbours are at https://github.com/.
