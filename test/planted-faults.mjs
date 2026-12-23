@@ -121,7 +121,7 @@ export const FAULTS = [
   { what: 'a card is kept from the first telling', at: STORE, swap: ['known = said;', 'if (!known.cards.length) known = said;'], by: 'takes a right away' },
   { what: 'a reader answers for the area the question names', at: 'src/store/app/reader.ts', swap: ['async (_question: unknown) => ({ area })', 'async (question: unknown) => ({ area: (question as { area?: string }).area ?? area })'], by: 'answers for it' },
   { what: 'one reader for all areas', at: PIPES, swap: ['readers.get(area) ??', "readers.get('Halden') ??"], by: 'each area has its own reader' },
-  { what: 'a line a helper may not say is passed over', at: TALK, swap: ['} else return refuse();', '} else return;'], by: 'the tests of contracts ended before they were counted' },
+  { what: 'a line a helper may not say is passed over', at: TALK, swap: ['} else return refuse();', '} else return;'], by: 'FAILED real helper-lines: a helper that fails as "garbled" is ended' },
   { what: 'a written line keeps the signs that break lines', at: FRAMES, swap: ['replace(/[\\u2028\\u2029]/g', 'replace(/[\\u0000]/g'], by: 'the signs that break lines' },
   { what: 'a line may be of any length', at: FRAMES, swap: ['if (size + part.length > LONGEST) return null;', ''], by: 'one too long is refused' },
   { what: 'whoever waits for the telling never hears that the writer ended', at: PIPES, swap: ['void writer.begin().ended.promise.then(heard);', 'writer.begin();'], by: 'cannot be started' },

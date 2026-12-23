@@ -105,7 +105,12 @@ function contract(side: string, open: Side) {
   test(`${side} helper-lines: a program that cannot be started answers ended, and the writer says so of its telling`, async () => {
     lines.length = 0;
     const helpers = make(log, true);
-    assert.deepEqual([await helpers.told(() => {}), await helpers.reader(leave('Halden')).ask({})], [ENDED, ENDED]);
+    let heard: unknown = 'nothing heard';
+    void helpers.told(() => {}).then((end) => { heard = end; });
+    // A reader that cannot be started either ends after the writer has, and by then the telling has to have heard.
+    assert.equal(await helpers.writer.ask({}), ENDED);
+    assert.equal(await helpers.reader(leave('Halden')).ask({}), ENDED);
+    assert.equal(heard, ENDED);
     assert.deepEqual(lines, ['a helper ended', 'a helper ended']);
   });
   test(`${side} helper-lines: a line of a helper's log comes into the store's, and nothing else it writes`, async () => {
@@ -146,6 +151,10 @@ const helper = (first: string) => `import { closeSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 const put = (text, then) => process.stdout.write(text, then);
 ${first}
+// After what a helper may not say comes a good answer: a store that passes it over shows that at once. One read of a
+// pipe holds 64 KiB at most, so what stands behind this many blanks comes in a later one.
+const later = ' '.repeat(1 << 17);
+let halved = '';
 let n = 0;
 for await (const line of createInterface({ input: process.stdin })) {
   if (line.length > 64 * 1024 * 1024) put(JSON.stringify({ log: 'a call failed' }) + '\\n', () => process.exit(1));
@@ -154,18 +163,18 @@ for await (const line of createInterface({ input: process.stdin })) {
   const answer = JSON.stringify({ n: number, answer: { n: ++n, area: process.env.AREA, text } }) + '\\n';
   if (die === 'before' || die === 'done') process.exit(1);
   else if (die === 'after') put(answer, () => process.exit(0));
-  else if (die === 'half') put(answer.slice(0, 9));
-  else if (die === 'garbled') put('no JSON\\n');
-  else if (die === 'long') put('x'.repeat(64 * 1024 * 1024 + 1));
+  else if (die === 'half') put((halved = answer).slice(0, 9));
+  else if (die === 'garbled') put('no JSON\\n' + later + answer);
+  else if (die === 'long') put(' '.repeat(64 * 1024 * 1024 + 1) + answer);
   else if (die === 'mute') closeSync(1);
   else if (die === 'stray') put(answer + answer);
-  else if (die === 'misnamed') put(JSON.stringify({ log: 'choked on an audit' }) + '\\n');
+  else if (die === 'misnamed') put(JSON.stringify({ log: 'choked on an audit' }) + '\\n' + later + answer);
   else {
     if (die === 'noisy') {
       process.stderr.write('choked on an audit\\n');
       put(JSON.stringify({ log: 'a call failed' }) + '\\n');
     }
-    put(answer);
+    put(halved ? answer + later + halved + answer : answer);
   }
 }`;
 writeFileSync(join(folder, 'writer.ts'), helper(`put(JSON.stringify(${JSON.stringify({ told: TOLD })}) + '\\n');`));

@@ -17,7 +17,7 @@ export type Fate = 'before' | 'done' | 'after' | 'half' | 'garbled' | 'stray' | 
 export type Watch = { fate(name: string, line: string): Fate; log: Log; life: string[]; stir(): void };
 
 function helper(name: string, start: Start, watch: Watch, hear?: (said: Cards) => void) {
-  type Run = { talking: ReturnType<typeof talk>; turn: Promise<Program | typeof ENDED | undefined>; ended: PromiseWithResolvers<typeof ENDED> };
+  type Run = { talking: ReturnType<typeof talk>; turn: Promise<Program | typeof ENDED | undefined>; ended: PromiseWithResolvers<typeof ENDED>; halved?: string };
   let run: Run | undefined;
   const over = (mine: Run, byItself: boolean) => {
     if (run !== mine) return;
@@ -56,10 +56,12 @@ function helper(name: string, start: Start, watch: Watch, hear?: (said: Cards) =
       const answer = await program(text);
       if (run !== mine) return program;
       if (answer === ENDED || fate === 'done' || fate === 'mute') return void over(mine, true);
-      if (fate === 'half') say(mine)(answer.slice(0, answer.length / 2));
-      else if (fate === 'garbled') say(mine)('no JSON\n');
-      else if (fate === 'long') say(mine)('x'.repeat(LONGEST + 1));
+      // After what a helper may not say come good answers, apart: a store that passes it over shows that at once.
+      if (fate === 'half') say(mine)((mine.halved = answer).slice(0, answer.length / 2));
+      else if (fate === 'garbled') { say(mine)('no JSON\n'); say(mine)(answer); }
+      else if (fate === 'long') say(mine)(' '.repeat(LONGEST + 1) + answer);
       else say(mine)(fate === 'stray' ? answer + answer : answer);
+      if (mine.halved && fate !== 'half') say(mine)(mine.halved + answer);
       if (fate === 'after') over(mine, true);
       return program;
     });

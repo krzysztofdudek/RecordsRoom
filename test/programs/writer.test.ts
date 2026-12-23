@@ -66,7 +66,9 @@ test('a second writer on the same folder ends without taking anything, and the f
   const first = start('writer');
   await said(first);
   const second = start('writer');
-  assert.deepEqual([await second.next(), await second.next()], ['{"log":"a call failed"}', undefined]);
+  // One at a time: a second writer that was let in says something else first, and then waits for a line.
+  assert.equal(await second.next(), '{"log":"a call failed"}');
+  assert.equal(await second.next(), undefined);
   first.say(take(1, 'three'));
   assert.deepEqual(await answer(first), { n: 1, answer: 'here' });
   await first.kill();
