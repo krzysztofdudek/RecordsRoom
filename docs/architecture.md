@@ -256,7 +256,8 @@ model/  copies/
 - **A file holds the things of one week,** by the time they were said, and has the name of its Monday, in UTC. A thing without a time that can be true goes into the week it came in.
 - **A file is closed** when it holds 256 MB of lines, or when its week is over and a day passed without anything for it. What comes later for that week opens the next part.
 - **A closed file is packed.** Its lines are pressed together in blocks of 16 MB, and the packer looks back over the whole block, because the same picture stands in a conversation many times.
-- **Every database is opened in one place.** Its settings write to the disk before the store says `here`, overwrite what was deleted, and keep large sorts in memory. The word index has a setting of its own for deleted words, and without it they stay in the file. The journal is cut after each deletion, for the same reason.
+- **Every database is opened in one place.** Its settings write to the disk before the store says `here`, overwrite what was deleted, and keep large sorts in memory. The word index has a setting of its own for deleted words, and without it they stay in the file. The journal is cut after each deletion, for the same reason. An open file has a journal beside it, and most of its newest lines may stand only there: a file is never copied, moved or replaced without it.
+- **One damaged file stops nobody else.** Its week goes on in the next part, the other files and areas go on, and the state names it. Only an answer that would need it says that it could not look.
 
 ### Made anew
 
@@ -276,7 +277,7 @@ Killed at any point, one whole file stands, and nothing takes the new one for da
 
 The writer takes numbers in rows of a thousand and notes the row before it uses it. After a power cut it goes on with the next row. None is used twice.
 
-**The same thing twice** is found in the register, by source, place, id and version. Of a file or a document only the newest version counts, so a text that was changed back comes in again. The register says up to which number it is complete. After a power cut the writer reads the records from there on and completes it.
+**The same thing twice** is found in the register, by source, place, id and version. The place is the conversation, the folder or the file. Of a file or a document only the newest version counts, so a text that was changed back comes in again. The register says up to which number it is complete, and which number is the highest in each file. After a power cut the writer reads the records from there on and completes it. When a file holds less than the register says, because it was damaged, taken away or put back from an older day, the register of that area is made anew. What is gone is then unknown, and the computers bring it again.
 
 **A conversation that both T3 and Claude Code keep** is joined when the index is made: by the id that T3 has of it, and where it has none, by the texts and times of its messages. T3 then says who wrote each message, the person or an agent, because Claude Code's file does not.
 
@@ -518,7 +519,7 @@ Goals, until `test/sizes/` measures them on invented archives.
 | a question by words over 300,000 entries | 300 ms; the first one after a quiet time 1 s | 18 kinds of question, 20 times each |
 | a question by meaning as well | 1 s with the model in memory, by words alone after 3 s | the same |
 | memory | store 100 MB, writer 500 MB, reader 250 MB, taker 150 MB, model 1.5 GB | the peak at 1 GB and at 10 GB of records is the same |
-| one step of the writer | 1 s | the longest step in the run |
+| one step of the writer | 1 s; packing a whole file 5 s | the longest step in the run |
 | from a message to finding it | 3 minutes by words, an hour by meaning on a small server | a day in the simulator; counting speed on the real machine |
 | a deletion of a conversation that ten others read | the key stops opening after 100 ms, all is done after a minute | real files |
 | a file with 256 MB of lines made anew | 10 s | real files |
