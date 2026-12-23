@@ -6,10 +6,12 @@
     "node": ">=24"
   },
   "scripts": {
+    "prepare": "git config core.hooksPath .githooks || echo 'No git here: the commit hook is not switched on.'",
     "test": "node test/run.mjs"
   },
   "devDependencies": {
     "@types/node": "24.19.5",
+    "lawcheck": "0.2.0",
     "typescript": "7.1.2"
   }
 }

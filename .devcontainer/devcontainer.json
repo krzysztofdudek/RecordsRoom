@@ -2,6 +2,6 @@
   "name": "Records Room",
   "image": "node:24-bookworm",
   "remoteUser": "node",
-  "postCreateCommand": "npm ci && npm install --global --prefix ~/.local lawcheck@0.1.0",
-  "remoteEnv": { "PATH": "/home/node/.local/bin:${containerEnv:PATH}" }
+  "postCreateCommand": "npm ci",
+  "remoteEnv": { "PATH": "${containerWorkspaceFolder}/node_modules/.bin:${containerEnv:PATH}" }
 }
