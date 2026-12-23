@@ -178,7 +178,7 @@ Results 5 to 7 are left out here. Answers 2 and 3 disagree. Records Room does no
 **Under the first heading** stands what you typed, said or answered, by one rule: **all the words stand in two neighbouring sentences of yours, taken together with the questions and the last sentence of the message you replied to.** Nothing is relaxed, and nothing comes by meaning.
 
 - "Does the pilot store wait for the audit?" finds result 4 here: its two sentences hold "pilot store" and "audit". "No, stop here for today" stays out when the message before it named the words only in passing.
-- What was agreed for a whole Workspace counts too, each decision by itself, as `the file's words`. A line in the `README.md` at its top names the file, usually `Agreed.md`, in the form of [House Rules](https://github.com/krzysztofdudek/HouseRules/blob/main/docs/design.md), part 7. What a Workspace above decided and this one did not take does not count. Without that line there are no such decisions, and the files are found like any other.
+- What was agreed for a whole Workspace counts too, each decision by itself, as `the file's words`. A line in the `README.md` at its top names the file, usually `Agreed.md`, in the form of [House Rules](https://github.com/krzysztofdudek/HouseRules/blob/main/docs/design.md), part 7. What a Workspace above decided counts only where this one says that it took it. Without that line there are no such decisions, and the files are found like any other.
 - On a team's board an answer may be somebody else's, and it stands here under their name.
 - At most five stand here, and the newest signed answer is always one of them. The rest are counted: `5 of 14 that hold these words. The others: records find`
 
