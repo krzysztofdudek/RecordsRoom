@@ -3,9 +3,9 @@ import { LOG_LINES, type LogLine } from '../../faults/offers.ts';
 import { fieldsOf, fromJson } from '../../json.ts';
 
 /** A thing on its way into the archive, as far as the store's programs look at it. */
-export type Thing = { area: string; source: string; text: string };
-/** What the store asks of the writer. `look`: the cards may have changed. */
-export type WriterLine = { do: 'look' } | { do: 'take'; computer: string; thing: Thing };
+export type Thing = { area: string; source: string; place: string; id: string; version: string; said?: string; names?: string[]; text: string };
+/** What the store asks of the writer. `look`: the cards may have changed. `tidy`: pack what takes nothing in any more. */
+export type WriterLine = { do: 'look' } | { do: 'tidy' } | { do: 'take'; computer: string; thing: Thing };
 
 export const ENDED = 'ended';
 /** No line is longer, in bytes. */

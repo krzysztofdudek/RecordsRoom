@@ -1,0 +1,94 @@
+import { fault } from '../../../../src/both/faults/offers.ts';
+import { numbersAfter } from '../../../../src/store/records/domain/numbers.ts';
+import { lastParts } from '../../../../src/store/records/domain/parts.ts';
+import type { Numbered } from '../../../../src/store/records/domain/piece.ts';
+import { FULL, isClosed, weekOf } from '../../../../src/store/records/domain/week.ts';
+import type { Records } from '../../../../src/store/records/ports/records.ts';
+
+/** Damaged in one line, which shows only when it is read, or as a whole, or not to be opened. */
+export type Part = { week: string; part: number; packed: boolean; pieces: Numbered[]; damaged?: 'a line' | 'whole' | 'shut' };
+/** What of the writer's disk outlives it, and what can go wrong with it. */
+export type Disk = {
+  noted: number;
+  areas: Map<string, Part[]>;
+  registers: Map<string, { sums: Set<string>; files: Record<string, number> }>;
+  places: { of: Map<string, { area: string; computer: string }>; upTo: Map<string, number> };
+  /** A writer holds it. */
+  held: boolean;
+  /** So many writes of each kind still fail: the disk is full. `note` is that of a number, `file` the making of a file. */
+  full: { note: number; file: number; records: number; register: number; places: number };
+};
+export const notFull = () => ({ note: 0, file: 0, records: 0, register: 0, places: 0 });
+export const emptyDisk = (): Disk => ({ noted: 0, areas: new Map(), registers: new Map(), places: { of: new Map(), upTo: new Map() }, held: false, full: notFull() });
+
+export function writing(disk: Disk, what: keyof Disk['full']) {
+  if (!disk.full[what]) return;
+  disk.full[what] -= 1;
+  throw new Error('the disk is full');
+}
+
+const size = (part: Part) => part.pieces.reduce((so, one) => so + Buffer.byteLength(one.text), 0);
+const closedAt = (part: Part, now: string, full: number) => isClosed({ week: part.week, bytes: size(part), lastCame: part.pieces.at(-1)?.came }, now, full);
+const highest = (part: Part) => part.pieces.at(-1)?.number ?? 0;
+const nameOf = ({ week, part }: Part) => `${week}.${part}`;
+
+export function recordsOn(disk: Disk, full: number = FULL): Records & { close(): void } {
+  if (disk.held) throw new Error('another writer holds the records');
+  disk.held = true;
+  const all = [...disk.areas.values()].flat();
+  if (!disk.noted && all.length) throw fault('records without their state');
+  /** Found damaged by this writer. */
+  const found = new Set<Part>();
+  const whole = (part: Part) => (!part.damaged || part.damaged === 'a line') && !found.has(part);
+  const wholeOf = (area: string) => (disk.areas.get(area) ?? []).filter(whole);
+  const last = lastParts();
+  for (const [area, parts] of disk.areas) for (const part of parts) last.saw(area, nameOf(part), whole(part) ? highest(part) : 0);
+  const next = numbersAfter(Math.max(disk.noted, ...all.filter(whole).map(highest)), (upTo) => {
+    writing(disk, 'note');
+    disk.noted = upTo;
+  });
+  return {
+    add: async (area, piece) => {
+      if (!piece.text.isWellFormed()) return 'unreadable';
+      const number = next();
+      const parts = disk.areas.get(area) ?? [];
+      disk.areas.set(area, parts);
+      const week = weekOf(piece.said, piece.came);
+      const seen = last.of(area, week);
+      let part = parts.findLast((one) => one.week === week);
+      if (!part || !whole(part) || part.part < seen.part || highest(part) < seen.number || part.packed || closedAt(part, piece.came, full)) {
+        writing(disk, 'file');
+        parts.push(part = { week, part: Math.max(part?.part ?? 0, seen.part) + 1, packed: false, pieces: [] });
+      }
+      writing(disk, 'records');
+      part.pieces.push({ ...structuredClone(piece), number });
+      last.saw(area, nameOf(part), number);
+      return { number, file: nameOf(part) };
+    },
+    after: async (area, number, most) => {
+      const parts = disk.areas.get(area) ?? [];
+      if (parts.some((part) => part.damaged)) throw fault('a damaged file of the records');
+      return structuredClone(parts.flatMap((part) => part.pieces).filter((one) => one.number > number).toSorted((a, b) => a.number - b.number).slice(0, most));
+    },
+    notedAfter: async (area, after, most) => wholeOf(area)
+      .flatMap((part) => part.pieces.map(({ source, place, id, version, computer, number }) => ({ source, place, id, version, computer, number, file: nameOf(part) })))
+      .filter((one) => one.number > after).toSorted((a, b) => a.number - b.number).slice(0, most),
+    files: async (area) => Object.fromEntries((disk.areas.get(area) ?? []).filter((part) => whole(part) || part.damaged === 'shut').map((part) => [nameOf(part), part.damaged === 'shut' ? Infinity : highest(part)])),
+    expect: async (area, files) => { for (const [name, number] of Object.entries(files)) last.saw(area, name, number); },
+    areas: async () => [...disk.areas.keys()],
+    tidy: async (now) => {
+      for (const part of [...disk.areas.values()].flat()) {
+        if (!whole(part) || part.packed || !closedAt(part, now, full)) continue;
+        if (part.damaged) {
+          found.add(part);
+          continue;
+        }
+        writing(disk, 'file');
+        part.packed = true;
+        return true;
+      }
+      return false;
+    },
+    close: () => { disk.held = false; },
+  };
+}

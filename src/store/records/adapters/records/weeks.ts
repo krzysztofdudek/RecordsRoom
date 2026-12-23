@@ -1,0 +1,195 @@
+import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { isSign } from '../../../../both/areas/offers.ts';
+import { holdAlone, isShut, openToWrite } from '../../../../both/database.ts';
+import { fault } from '../../../../both/faults/offers.ts';
+import { numbersAfter } from '../../domain/numbers.ts';
+import { lastParts } from '../../domain/parts.ts';
+import { FULL, isClosed, weekOf } from '../../domain/week.ts';
+import type { Numbered } from '../../domain/piece.ts';
+import type { Records } from '../../ports/records.ts';
+import { aboutOf, isDamaged, make, notedFrom, opened, reading, sealOf, settle, type File, type Row } from './file.ts';
+import { pack, piecesIn } from './pack.ts';
+
+const NAME = /^((\d{4}-\d\d-\d\d)\.(\d+))\.sqlite$/;
+/** So many files stay open. One conversation goes on in one week, and only an old archive comes in for many at once. */
+const OPEN = 8;
+type Held = { file: File; path: string; name: string; week: string; bytes: number; lastCame?: string };
+/** The files over which the writer's own work goes on, and why. */
+type Passed = 'damaged' | 'shut';
+
+const namesIn = (folder: string) => existsSync(folder) ? readdirSync(folder) : [];
+
+const highestIn = (file: File) => (file.prepare('select coalesce(max(number), 0) as n from pieces').get() as { n: number }).n;
+function factsOf(file: File) {
+  const { bytes } = file.prepare('select coalesce(sum(size), 0) as bytes from pieces').get() as { bytes: number };
+  const last = file.prepare('select came from pieces order by number desc limit 1').get() as { came: string } | undefined;
+  return { highest: highestIn(file), packed: !!file.prepare('select 1 from blocks limit 1').get(), bytes, lastCame: last?.came };
+}
+
+/** `archive` is the whole of it. */
+export function recordsIn(archive: string, full: number = FULL): Records & { close(): void } {
+  const folder = resolve(archive);
+  mkdirSync(folder, { recursive: true, mode: 0o700 });
+  const alone = holdAlone(`${folder}/writer.sqlite`);
+
+  /** Found since this start. */
+  const passed = new Map<string, Passed>();
+  /** The writer's own work goes on without a file that is damaged or may not be opened. Whoever reads for an answer does not come this way. */
+  const orPassed = <T extends object | number | boolean>(path: string, work: () => T): T | Passed => {
+    const why = passed.get(path);
+    if (why) return why;
+    try {
+      return work();
+    } catch (error) {
+      const found = isDamaged(error) ? 'damaged' : isShut(path, error) ? 'shut' : undefined;
+      if (!found) throw error;
+      passed.set(path, found);
+      return found;
+    }
+  };
+
+  const areasIn = () => namesIn(`${folder}/areas`).filter(isSign);
+  const folderOf = (area: string) => `${folder}/areas/${area}/records`;
+  const filesOf = (area: string) => namesIn(folderOf(area)).flatMap((file) => {
+    const [, name, week, part] = NAME.exec(file) ?? [];
+    return name && week ? [{ path: `${folderOf(area)}/${file}`, name, week, part: Number(part) }] : [];
+  }).toSorted((a, b) => a.part - b.part);
+
+  const state = openToWrite(`${folder}/state.sqlite`);
+  state.exec('create table if not exists numbers (upto integer primary key) strict');
+  let noted = (state.prepare('select coalesce(max(upto), 0) as n from numbers').get() as { n: number }).n;
+  // An archive with areas and no noted row has lost its state, and would give numbers again.
+  if (!noted && areasIn().some((area) => filesOf(area).length)) throw fault('records without their state');
+  const last = lastParts();
+  for (const area of areasIn()) {
+    // What a killed writer left half made.
+    for (const name of namesIn(folderOf(area))) if (name.includes('.new') || name.includes('.packed')) rmSync(`${folderOf(area)}/${name}`, { force: true });
+    // A state that came from a copy may be behind the records.
+    for (const { path, name } of filesOf(area)) {
+      const highest = orPassed(path, () => reading(path, highestIn));
+      const number = typeof highest === 'string' ? 0 : highest;
+      noted = Math.max(noted, number);
+      last.saw(area, name, number);
+    }
+  }
+  const next = numbersAfter(noted, (upTo) => { state.prepare('insert into numbers values (?)').run(upTo); });
+
+  /** The files that took in something since this start, by area and week. The one that was used longest ago stands first. */
+  const open = new Map<string, Held>();
+  const shut = (key: string) => {
+    open.get(key)?.file.close();
+    open.delete(key);
+  };
+
+  /** The file of the week that takes this piece: the last part while it is open and holds what it held, else the next. */
+  const fileFor = (area: string, week: string, came: string) => {
+    const key = `${area} ${week}`;
+    const held = open.get(key);
+    if (held && !passed.has(held.path) && !isClosed(held, came, full)) {
+      open.delete(key);
+      open.set(key, held);
+      return held;
+    }
+    shut(key);
+    const there = filesOf(area).findLast((one) => one.week === week);
+    const seen = last.of(area, week);
+    const facts = there && there.part >= seen.part && orPassed(there.path, () => reading(there.path, factsOf));
+    const goesOn = typeof facts === 'object' && facts.highest >= seen.number && !facts.packed && !isClosed({ week, ...facts }, came, full);
+    const part = Math.max(there?.part ?? 0, seen.part) + (goesOn ? 0 : 1);
+    const name = `${week}.${part}`;
+    const path = `${folderOf(area)}/${name}.sqlite`;
+    if (!goesOn) {
+      mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+      make(path);
+    }
+    // Also for a file that is there: whoever made it may have been killed before its name was on the disk.
+    for (let at = dirname(path); at.length >= folder.length; at = dirname(at)) settle(at);
+    last.saw(area, name, goesOn ? facts.highest : 0);
+    const fresh: Held = { file: opened(path), path, name, week, bytes: goesOn ? facts.bytes : 0, lastCame: goesOn ? facts.lastCame : undefined };
+    open.set(key, fresh);
+    if (open.size > OPEN) shut(open.keys().next().value!);
+    return fresh;
+  };
+
+  return {
+    add: async (area, piece) => {
+      if (!piece.text.isWellFormed()) return 'unreadable';
+      // Before a file is made: files without a noted number are an archive that lost its state.
+      const number = next();
+      const about = aboutOf(piece);
+      const line = Buffer.from(piece.text);
+      const week = weekOf(piece.said, piece.came);
+      const into = (held: Held) => {
+        held.file.prepare('insert into pieces values (?, ?, ?, ?, ?, ?, null, null)').run(number, sealOf(number, about, line), about, piece.came, line.length, line);
+        held.bytes += line.length;
+        held.lastCame = piece.came;
+        last.saw(area, held.name, number);
+        return { number, file: held.name };
+      };
+      const file = () => fileFor(area, week, piece.came);
+      const held = file();
+      const put = orPassed(held.path, () => into(held));
+      // Once: when the next file is damaged too, it is not the file.
+      return typeof put === 'string' ? into(file()) : put;
+    },
+    after: async (area, number, most) => {
+      const found: Numbered[] = [];
+      for (const { path } of filesOf(area)) {
+        reading(path, (file) => {
+          let taken = 0;
+          for (const [piece] of piecesIn(file, number)) {
+            found.push(piece);
+            if (++taken === most) break;
+          }
+        });
+        found.sort((a, b) => a.number - b.number).splice(most);
+      }
+      return found;
+    },
+    notedAfter: async (area, number, most) => {
+      for (let from = number; ;) {
+        // The numbers first, for each file could hold `most` of them, and with all they say of a piece that would fill the memory.
+        let numbers: number[] = [];
+        for (const { path } of filesOf(area)) {
+          const below = numbers.length === most ? numbers.at(-1)! : Number.MAX_SAFE_INTEGER;
+          const more = orPassed(path, () => reading(path, (file) => file.prepare('select number from pieces where number > ? and number < ? order by number limit ?').all(from, below, most).map((row) => row.number as number)));
+          if (typeof more !== 'string') numbers = numbers.concat(more).sort((a, b) => a - b).slice(0, most);
+        }
+        const upTo = numbers.at(-1);
+        if (upTo === undefined) return [];
+        const found = filesOf(area).flatMap(({ path, name }) => {
+          const rows = orPassed(path, () => reading(path, (file) => file.prepare('select number, about from pieces where number > ? and number <= ? order by number').all(from, upTo) as Pick<Row, 'number' | 'about'>[]));
+          return typeof rows === 'string' ? [] : rows.flatMap((row) => notedFrom(row, name));
+        });
+        if (found.length) return found.sort((a, b) => a.number - b.number);
+        // None of these can be read, and nothing here would say that no more come.
+        from = upTo;
+      }
+    },
+    files: async (area) => Object.fromEntries(filesOf(area).flatMap(({ path, name }) => {
+      const highest = orPassed(path, () => reading(path, highestIn));
+      return highest === 'damaged' ? [] : [[name, highest === 'shut' ? Infinity : highest]];
+    })),
+    expect: async (area, files) => { for (const [name, number] of Object.entries(files)) last.saw(area, name, number); },
+    areas: async () => areasIn(),
+    tidy: async (now) => {
+      for (const area of areasIn()) {
+        for (const { path, week } of filesOf(area)) {
+          const key = `${area} ${week}`;
+          const mine = open.get(key)?.path === path;
+          const facts = mine ? { packed: false, ...open.get(key)! } : orPassed(path, () => reading(path, factsOf));
+          if (typeof facts === 'string' || facts.packed || !isClosed({ ...facts, week }, now, full)) continue;
+          if (mine) shut(key);
+          if (orPassed(path, () => pack(path)) === true) return true;
+        }
+      }
+      return false;
+    },
+    close: () => {
+      for (const key of [...open.keys()]) shut(key);
+      state.close();
+      alone.close();
+    },
+  };
+}

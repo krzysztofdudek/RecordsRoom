@@ -8,7 +8,7 @@ const open = async (first: Move[] = []) => {
   const world = await openWorld(LAPTOP, first);
   return { world, kestrel: world.on('kestrel') };
 };
-const note = (text: string) => ({ area: 'Halden', source: 'claude-code', text });
+const note = (text: string) => ({ area: 'Halden', source: 'claude-code', place: 'returns', id: text, version: '1', text });
 const HALDEN = { area: 'Halden' };
 const READER = 'reader Halden';
 const of = (life: string[], name: string) => life.filter((one) => one.startsWith(name)).map((one) => one.slice(name.length + 1));
@@ -18,7 +18,7 @@ for (const how of ['before', 'done', 'after'] as const) {
   test(`a writer that fails as "${how}" is started again`, async () => {
     const { kestrel } = await open();
     await kestrel.kill('writer', how);
-    assert.deepEqual(said([await kestrel.bring([note('one')]), await kestrel.bring([note('two')])]), [['allowed'], ['allowed']]);
+    assert.deepEqual(said([await kestrel.bring([note('one')]), await kestrel.bring([note('two')])]), [['here'], ['here']]);
     assert.deepEqual(of(kestrel.life, 'writer'), ['started', 'ended', 'started']);
     assert.deepEqual(kestrel.log, ['a helper ended']);
   });
@@ -37,13 +37,13 @@ test('a writer that says half a line and stands is ended after 60 seconds, and a
   await world.pass(59);
   assert.equal(brought.said, undefined);
   await world.pass(1);
-  assert.deepEqual([brought.said, of(kestrel.life, 'writer')], [['allowed'], ['started', 'ended', 'started']]);
+  assert.deepEqual([brought.said, of(kestrel.life, 'writer')], [['here'], ['started', 'ended', 'started']]);
 });
 
 test('a thing over which the writer ends twice is put aside when the next one goes through', async () => {
   const { kestrel } = await open();
   await kestrel.fault('writer', 'poison', 'always');
-  assert.deepEqual((await kestrel.bring([note('poison'), note('two')])).said, ['aside', 'allowed']);
+  assert.deepEqual((await kestrel.bring([note('poison'), note('two')])).said, ['aside', 'here']);
   const before = kestrel.life.length;
   assert.deepEqual((await kestrel.bring([note('poison')])).said, ['aside']);
   assert.equal(kestrel.life.length, before, 'the writer is not asked again');
@@ -53,7 +53,7 @@ test('two bad things side by side are both put aside, and the next one may come 
   const { kestrel } = await open();
   await kestrel.fault('writer', 'poison', 'always');
   assert.deepEqual((await kestrel.bring([note('poison 1'), note('poison 2')])).said, ['failed', 'failed']);
-  assert.deepEqual((await kestrel.bring([note('poison 1'), note('poison 2'), note('three')])).said, ['aside', 'aside', 'allowed']);
+  assert.deepEqual((await kestrel.bring([note('poison 1'), note('poison 2'), note('three')])).said, ['aside', 'aside', 'here']);
 });
 
 const BAD = [1, 2, 3, 4, 5, 6, 7].map((n) => note(`poison ${n}`));
@@ -62,7 +62,7 @@ test('seven bad things at the head of a source do not block it', async () => {
   const { kestrel } = await open();
   await kestrel.fault('writer', 'poison', 'always');
   assert.deepEqual((await kestrel.bring([...BAD, note('good')])).said, Array(8).fill('failed'));
-  assert.deepEqual((await kestrel.bring([...BAD, note('good')])).said, [...Array(7).fill('aside'), 'allowed']);
+  assert.deepEqual((await kestrel.bring([...BAD, note('good')])).said, [...Array(7).fill('aside'), 'here']);
 });
 
 test('while the disk is full nothing is put aside', async () => {
@@ -70,7 +70,7 @@ test('while the disk is full nothing is put aside', async () => {
   await kestrel.fault('writer', '', 'always');
   for (let n = 0; n < 4; n++) assert.deepEqual((await kestrel.bring([...BAD, note('good')])).said, Array(8).fill('failed'));
   await kestrel.mend();
-  assert.deepEqual((await kestrel.bring([...BAD, note('good')])).said, Array(8).fill('allowed'));
+  assert.deepEqual((await kestrel.bring([...BAD, note('good')])).said, Array(8).fill('here'));
 });
 
 test('after a full disk is freed, a new thing that goes first puts no healthy one aside', async () => {
@@ -78,7 +78,7 @@ test('after a full disk is freed, a new thing that goes first puts no healthy on
   await kestrel.fault('writer', '', 'always');
   await kestrel.bring([note('one'), note('two')]);
   await kestrel.mend();
-  assert.deepEqual((await kestrel.bring([note('one'), note('two'), note('new')])).said, ['allowed', 'allowed', 'allowed']);
+  assert.deepEqual((await kestrel.bring([note('one'), note('two'), note('new')])).said, ['here', 'here', 'here']);
 });
 
 test('a disk that was freed once and is full again puts no healthy thing aside', async () => {
@@ -99,7 +99,7 @@ test('a healthy thing that was doubted with five bad ones is not held back by th
   await kestrel.bring(all);
   await kestrel.mend();
   await kestrel.fault('writer', 'poison', 'always');
-  assert.deepEqual((await kestrel.bring(all)).said, [...Array(5).fill('aside'), 'allowed']);
+  assert.deepEqual((await kestrel.bring(all)).said, [...Array(5).fill('aside'), 'here']);
 });
 
 test('a thing that was refused did not go through', async () => {
@@ -113,7 +113,7 @@ test('when the fault is gone, what failed goes through and nothing is put aside'
   await kestrel.fault('writer', 'poison', 'always');
   await kestrel.bring([note('poison 1'), note('poison 2')]);
   await kestrel.mend();
-  assert.deepEqual((await kestrel.bring([note('poison 1'), note('poison 2')])).said, ['allowed', 'allowed']);
+  assert.deepEqual((await kestrel.bring([note('poison 1'), note('poison 2')])).said, ['here', 'here']);
 });
 
 test('what was put aside is tried again a day later, whatever the clock says', async () => {
@@ -125,7 +125,7 @@ test('what was put aside is tried again a day later, whatever the clock says', a
   await world.pass(24 * 3600 - 1);
   assert.deepEqual((await kestrel.bring([note('poison')])).said, ['aside']);
   await world.pass(1);
-  assert.deepEqual((await kestrel.bring([note('poison')])).said, ['allowed']);
+  assert.deepEqual((await kestrel.bring([note('poison')])).said, ['here']);
 });
 
 test('one delivery at a time is at the writer, so the one behind is not blamed for the one before', async () => {
@@ -134,7 +134,7 @@ test('one delivery at a time is at the writer, so the one behind is not blamed f
   await kestrel.hold('writer');
   const [bad, good] = [await kestrel.bring([note('poison')]), await kestrel.bring([note('two')])];
   await kestrel.release('writer');
-  assert.deepEqual([good.said, bad.said], [['allowed'], ['failed']]);
+  assert.deepEqual([good.said, bad.said], [['here'], ['failed']]);
 });
 
 test('one question at a time is at a reader, so the one behind is not failed by the one before', async () => {
@@ -153,7 +153,7 @@ test('a writer that stands still for 60 seconds is ended, and the queue behind i
   for (let n = 0; n < 101; n++) all.push(await kestrel.bring([note(`${n}`)]));
   assert.deepEqual([all[99]!.said, all[100]!.said], [undefined, ['later']]);
   await world.pass(60);
-  assert.deepEqual([all[0]!.said, all[99]!.said], [['allowed'], ['allowed']]);
+  assert.deepEqual([all[0]!.said, all[99]!.said], [['here'], ['here']]);
 });
 
 test('a reader ends after two quiet minutes, counted from its last answer', async () => {

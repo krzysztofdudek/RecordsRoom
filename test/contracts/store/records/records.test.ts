@@ -1,0 +1,407 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, truncateSync, unlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import test, { after } from 'node:test';
+import { placesOn } from '../../../../sim/ports/store/records/places.ts';
+import { emptyDisk, recordsOn } from '../../../../sim/ports/store/records/records.ts';
+import { registerOn } from '../../../../sim/ports/store/records/register.ts';
+import { isDamaged, make } from '../../../../src/store/records/adapters/records/file.ts';
+import { recordsIn } from '../../../../src/store/records/adapters/records/weeks.ts';
+import { catchUp, type Piece } from '../../../../src/store/records/offers.ts';
+
+type Records = ReturnType<typeof recordsIn>;
+/** `open` is a writer's start on the same disk. `packed` counts the packed files. */
+type Side = { open(full?: number): Records; packed(): number; spoil(how: 'changed' | 'torn' | 'empty' | 'without its table' | 'shut' | 'gone' | 'older'): void; loseState(): void; failNote(): void; leaveEmpty(): void };
+
+const A1 = 'a1a1a1a1a1a1';
+const A2 = 'a2a2a2a2a2a2';
+const WEEK = '2026-12-14';
+
+const piece = (id: string, more: Partial<Piece> = {}): Piece => ({ source: 'claude-code', place: 'returns', id, version: '1', computer: 'kestrel', said: '2026-12-15T08:30:00.000Z', came: '2026-12-15T08:30:00.000Z', text: `After the audit, ${id}.`, ...more });
+const LATER = '2026-12-23T09:00:00.000Z';
+
+function contract(side: string, make: () => Side) {
+  const on = (name: string, work: (at: Side, open: Side['open']) => Promise<void>) => test(`${side} records: ${name}`, async () => {
+    const at = make();
+    const opened: Records[] = [];
+    try {
+      await work(at, (full) => {
+        const records = at.open(full);
+        const one = { ...records, close: () => { opened.splice(opened.indexOf(one), 1); records.close(); } };
+        opened.push(one);
+        return one;
+      });
+    } finally {
+      for (const records of [...opened]) records.close();
+    }
+  });
+
+  on('gives the pieces back as they were, lowest number first, over weeks and areas', async (_at, open) => {
+    const records = open();
+    const one = piece('one', { names: ['old/1'], text: 'caf\u00e9 \0 behind a zero \u2028' });
+    const two = piece('two', { said: '2026-11-02T10:00:00.000Z' });
+    assert.deepEqual([await records.add(A1, one), await records.add(A2, piece('three')), await records.add(A1, two)], [1, 2, 3].map((number) => ({ number, file: number === 3 ? '2026-11-02.1' : `${WEEK}.1` })));
+    assert.deepEqual(await records.after(A1, 0, 9), [{ ...one, number: 1 }, { ...two, number: 3 }]);
+    assert.deepEqual((await records.after(A1, 1, 9)).map((all) => all.id), ['two']);
+    assert.deepEqual((await records.after(A1, 0, 1)).map((all) => all.id), ['one']);
+    assert.deepEqual((await records.areas()).toSorted(), [A1, A2]);
+  });
+  on('a writer that starts again has all of it, and goes on with the next thousand', async (_at, open) => {
+    const first = open();
+    await first.add(A1, piece('one'));
+    first.close();
+    const again = open();
+    assert.deepEqual(await again.add(A1, piece('two')), { number: 1001, file: `${WEEK}.1` });
+    assert.deepEqual((await again.after(A1, 0, 9)).map((all) => [all.number, all.id]), [[1, 'one'], [1001, 'two']]);
+  });
+  on('a second writer is refused while the first holds it', async (_at, open) => {
+    open();
+    assert.throws(() => open());
+  });
+  on('a full file takes no more, and what comes opens the next part', async (at, open) => {
+    const records = open(10);
+    await records.add(A1, piece('one'));
+    await records.add(A1, piece('two'));
+    const NOW = '2026-12-15T09:00:00.000Z';
+    assert.deepEqual([await records.tidy(NOW), await records.tidy(NOW), await records.tidy(NOW)], [true, true, false]);
+    assert.equal(at.packed(), 2);
+    await records.add(A1, piece('three'));
+    assert.deepEqual((await records.after(A1, 0, 9)).map((all) => all.id), ['one', 'two', 'three']);
+  });
+  on('a week that is over is packed after a quiet day, reads the same, and what comes later opens the next part', async (at, open) => {
+    const records = open();
+    for (const id of ['one', 'two']) await records.add(A1, piece(id));
+    const before = await records.after(A1, 0, 9);
+    await records.tidy('2026-12-20T09:00:00.000Z');
+    assert.equal(at.packed(), 0, 'the week is not over');
+    await records.tidy(LATER);
+    assert.equal(at.packed(), 1);
+    await records.add(A1, piece('late', { came: LATER }));
+    const all = await records.after(A1, 0, 9);
+    assert.deepEqual(all.slice(0, 2), before);
+    assert.deepEqual(all.map((one) => one.id), ['one', 'two', 'late']);
+  });
+  on('a quiet day closes a week also before it is packed', async (at, open) => {
+    const records = open();
+    await records.add(A1, piece('one'));
+    await records.add(A1, piece('late', { came: LATER }));
+    await records.tidy(LATER);
+    assert.equal(at.packed(), 1, 'the first part, and the second still takes in');
+  });
+  on('the last one that came says how long a file was quiet, also when the clock was set back', async (at, open) => {
+    const records = open();
+    await records.add(A1, piece('one', { came: LATER }));
+    await records.add(A1, piece('two', { came: '2026-12-20T09:00:00.000Z' }));
+    records.close();
+    await open().tidy('2026-12-23T10:00:00.000Z');
+    assert.equal(at.packed(), 1);
+  });
+  on('tells what came in without the words, so many at a time, and how far each file is', async (_at, open) => {
+    const records = open();
+    for (const id of ['one', 'two', 'three']) await records.add(A1, piece(id, id === 'two' ? { said: '2026-11-02T10:00:00.000Z' } : {}));
+    const noted = (id: string, number: number, file: string) => ({ source: 'claude-code', place: 'returns', id, version: '1', computer: 'kestrel', number, file });
+    assert.deepEqual(await records.notedAfter(A1, 0, 2), [noted('one', 1, `${WEEK}.1`), noted('two', 2, '2026-11-02.1')]);
+    assert.deepEqual(await records.notedAfter(A1, 2, 2), [noted('three', 3, `${WEEK}.1`)]);
+    assert.deepEqual([await records.files(A1), await records.files(A2)], [{ [`${WEEK}.1`]: 3, '2026-11-02.1': 2 }, {}]);
+  });
+  on('a text with half a character in it is refused, and never changed', async (_at, open) => {
+    const records = open();
+    assert.equal(await records.add(A1, piece('half', { text: 'After \ud83d the audit' })), 'unreadable');
+    await records.add(A1, piece('whole', { text: 'After \ud83d\ude80 the audit' }));
+    assert.deepEqual((await records.after(A1, 0, 9)).map((all) => [all.number, all.text]), [[1, 'After \ud83d\ude80 the audit']]);
+  });
+  on('a number that could not be noted leaves an archive that starts again', async (at, open) => {
+    const first = open();
+    at.failNote();
+    await assert.rejects(async () => first.add(A1, piece('one')));
+    first.close();
+    const again = open();
+    await again.add(A1, piece('one'));
+    assert.deepEqual((await again.after(A1, 0, 9)).map((all) => all.id), ['one']);
+  });
+  on('a file in which nothing stands takes in the next piece, however old its week is', async (at, open) => {
+    const records = open();
+    await records.add(A2, piece('other'));
+    at.leaveEmpty();
+    assert.equal(await records.tidy('2026-12-15T09:00:00.000Z'), false);
+    assert.deepEqual(await records.add(A1, piece('one', { came: LATER })), { number: 2, file: `${WEEK}.1` });
+  });
+  for (const how of ['gone', 'older'] as const) {
+    on(`a week that is ${how} while a writer runs is not made again under its name`, async (at, open) => {
+      const first = open();
+      await first.add(A1, piece('one'));
+      await first.add(A1, piece('two'));
+      first.close();
+      const again = open();
+      at.spoil(how);
+      assert.deepEqual(await again.add(A1, piece('three')), { number: 1001, file: `${WEEK}.2` });
+      again.close();
+      assert.deepEqual(await open().files(A1), { ...how === 'older' ? { [`${WEEK}.1`]: 1 } : {}, [`${WEEK}.2`]: 1001 });
+    });
+  }
+  on('a file that was noted, and is gone or holds less, takes nothing in, and its name is not given again', async (_at, open) => {
+    const first = open();
+    await first.add(A1, piece('one'));
+    first.close();
+    const records = open();
+    await records.expect(A1, { [`${WEEK}.1`]: 7, '2026-11-02.3': 5 });
+    assert.deepEqual(await records.add(A1, piece('two')), { number: 1001, file: `${WEEK}.2` });
+    assert.deepEqual(await records.add(A1, piece('three', { said: '2026-11-02T10:00:00.000Z' })), { number: 1002, file: '2026-11-02.4' });
+  });
+  for (const how of ['gone', 'older'] as const) {
+    on(`the same for a week that this writer wrote, closed when others came, and that is ${how} since`, async (at, open) => {
+      const records = open();
+      for (const id of ['one', 'two']) await records.add(A1, piece(id));
+      for (let week = 1; week < 9; week++) await records.add(A2, piece(`${week}`, { said: new Date(Date.parse(WEEK) - week * 7 * 24 * 60 * 60_000).toISOString() }));
+      at.spoil(how);
+      assert.deepEqual(await records.add(A1, piece('three')), { number: 11, file: `${WEEK}.2` });
+    });
+  }
+  for (const how of ['changed', 'torn', 'empty', 'shut'] as const) {
+    on(`a file that is ${how} is a fault for whoever reads, and holds up nothing else`, async (at, open) => {
+      const first = open();
+      await first.add(A1, piece('one', { text: 'x'.repeat(100_000) }));
+      await first.add(A2, piece('two'));
+      first.close();
+      at.spoil(how);
+      const again = open();
+      await assert.rejects(async () => again.after(A1, 0, 9), /damaged|malformed|unable to open/);
+      assert.deepEqual(await again.files(A1), how === 'changed' ? { [`${WEEK}.1`]: 1 } : how === 'shut' ? { [`${WEEK}.1`]: Infinity } : {});
+      assert.deepEqual([await again.tidy(LATER), await again.tidy(LATER), at.packed()], [true, false, 1]);
+      assert.deepEqual(await again.add(A1, piece('three', { came: LATER })), { number: 1001, file: `${WEEK}.2` });
+      assert.deepEqual((await again.notedAfter(A1, 0, 9)).map((all) => all.id), ['three']);
+      await assert.rejects(async () => again.after(A1, 0, 9), /damaged|malformed|unable to open/);
+    });
+  }
+  on('a file that is damaged while a writer holds it takes no more, and the piece goes into the next part', async (at, open) => {
+    const records = open();
+    await records.add(A1, piece('one'));
+    at.spoil('without its table');
+    assert.deepEqual(await records.add(A1, piece('two')), { number: 2, file: `${WEEK}.2` });
+    assert.deepEqual((await records.notedAfter(A1, 0, 9)).map((all) => all.id), ['two']);
+  });
+  on('records without their state are not taken for new ones', async (at, open) => {
+    const first = open();
+    await first.add(A1, piece('one'));
+    first.close();
+    at.loseState();
+    assert.throws(() => open(), /records without their state/);
+  });
+}
+
+contract('simulated', () => {
+  const disk = emptyDisk();
+  const parts = () => [...disk.areas.values()].flat();
+  return {
+    open: (full) => recordsOn(disk, full),
+    packed: () => parts().filter((part) => part.packed).length,
+    spoil: (how) => {
+      if (how === 'gone') disk.areas.get(A1)!.pop();
+      else if (how === 'older') disk.areas.get(A1)!.at(-1)!.pieces.pop();
+      else for (const part of disk.areas.get(A1)!) part.damaged = how === 'changed' ? 'a line' : how === 'shut' ? 'shut' : 'whole';
+    },
+    loseState: () => { disk.noted = 0; },
+    failNote: () => { disk.full.note = 1; },
+    leaveEmpty: () => { disk.areas.set(A1, [{ week: WEEK, part: 1, packed: false, pieces: [] }]); },
+  };
+});
+
+const scratch = mkdtempSync(join(tmpdir(), 'records-'));
+after(() => rmSync(scratch, { recursive: true, force: true }));
+const filesIn = (folder: string) => readdirSync(folder).filter((name) => name.endsWith('.sqlite')).map((name) => join(folder, name));
+const isPacked = (path: string) => readFileSync(path).includes(Buffer.from([0x28, 0xb5, 0x2f, 0xfd]));
+contract('real', () => {
+  const folder = mkdtempSync(join(scratch, 'archive-'));
+  const week = () => join(folder, `areas/${A1}/records/2026-12-14.1.sqlite`);
+  return {
+    open: (full) => recordsIn(folder, full),
+    packed: () => readdirSync(join(folder, 'areas')).flatMap((area) => filesIn(join(folder, 'areas', area, 'records'))).filter((path) => statSync(path).isFile() && isPacked(path)).length,
+    spoil: (how) => {
+      if (how === 'torn') truncateSync(week(), Math.floor(statSync(week()).size / 2));
+      else if (how === 'empty') truncateSync(week(), 0);
+      else if (how === 'gone') for (const more of ['', '-wal', '-shm']) rmSync(`${week()}${more}`, { force: true });
+      else if (how === 'shut') {
+        // SQLite's answer to it is the one to a file without permission, which would open all the same for a test that runs as root.
+        rmSync(week());
+        mkdirSync(week());
+      } else if (how === 'older') {
+        const file = new DatabaseSync(week());
+        file.exec('delete from pieces where number = (select max(number) from pieces)');
+        file.close();
+      } else if (how === 'without its table') {
+        const file = new DatabaseSync(week());
+        file.exec('drop table pieces');
+        file.close();
+      }
+      else {
+        const bytes = readFileSync(week());
+        bytes[bytes.indexOf('xxxxxxxxxx') + 5] = 121;
+        writeFileSync(week(), bytes);
+      }
+    },
+    failNote: () => {
+      const state = new DatabaseSync(join(folder, 'state.sqlite'));
+      state.exec('drop table numbers');
+      state.close();
+    },
+    leaveEmpty: () => {
+      mkdirSync(dirname(week()), { recursive: true });
+      make(week());
+    },
+    loseState: () => { for (const name of ['state.sqlite', 'state.sqlite-wal']) rmSync(join(folder, name), { force: true }); },
+  };
+});
+
+test('real records: what a killed writer left half made is cleared at the next start', async () => {
+  const folder = mkdtempSync(join(scratch, 'half-'));
+  const first = recordsIn(folder);
+  await first.add(A1, piece('one'));
+  first.close();
+  for (const name of ['2026-12-14.2.sqlite.new', '2026-12-14.1.sqlite.packed', '2026-12-14.1.sqlite.packed.new']) writeFileSync(join(folder, `areas/${A1}/records`, name), 'half');
+  const again = recordsIn(folder);
+  again.close();
+  assert.deepEqual(readdirSync(join(folder, `areas/${A1}/records`)).filter((name) => name.endsWith('.sqlite') || name.includes('half') || name.includes('new') || name.includes('packed')), ['2026-12-14.1.sqlite']);
+});
+
+/** Another process, with the records under `recordsIn`. */
+const elsewhere = (code: string, cwd: string) => spawnSync(process.execPath, ['--no-warnings', '--input-type=module', '-e', `const { recordsIn } = await import(${JSON.stringify(new URL('../../../../src/store/records/adapters/records/weeks.ts', import.meta.url).href)}); ${code}`], { cwd, encoding: 'utf8', timeout: 10_000 });
+
+test('real records: a second start in the same process does not give the lock away', () => {
+  const folder = mkdtempSync(join(scratch, 'lock-'));
+  const records = recordsIn(folder);
+  try {
+    assert.throws(() => recordsIn(folder), /locked/);
+    assert.match(elsewhere("recordsIn('.')", folder).stderr, /locked/);
+  } finally {
+    records.close();
+  }
+  assert.equal(elsewhere("recordsIn('.')", folder).status, 0);
+});
+
+test('real records: the archive may be the folder in which the program stands', () => {
+  const folder = mkdtempSync(join(scratch, 'here-'));
+  const { stdout } = elsewhere(`const records = recordsIn('.'); console.log((await records.add('${A1}', ${JSON.stringify(piece('one'))})).number); records.close();`, folder);
+  assert.equal(stdout, '1\n');
+});
+
+test('real records: pieces that cannot be read do not end the reading of what came in', async () => {
+  const folder = mkdtempSync(join(scratch, 'unread-'));
+  const records = recordsIn(folder);
+  try {
+    for (const id of ['one', 'two', 'three']) await records.add(A1, piece(id));
+    const week = new DatabaseSync(join(folder, `areas/${A1}/records/${WEEK}.1.sqlite`));
+    week.exec("update pieces set about = '{}' where number < 3");
+    week.close();
+    assert.deepEqual((await records.notedAfter(A1, 0, 1)).map((one) => one.id), ['three']);
+  } finally {
+    records.close();
+  }
+});
+
+test('real records: no room beside a week stops the writer, and the week is not passed over', async () => {
+  const folder = mkdtempSync(join(scratch, 'room-'));
+  const records = recordsIn(folder);
+  await records.add(A1, piece('one'));
+  records.close();
+  // A link to nowhere in the place of the file that SQLite makes beside the week.
+  const beside = join(folder, `areas/${A1}/records/${WEEK}.1.sqlite-wal`);
+  symlinkSync(join(folder, 'no such folder/file'), beside);
+  assert.match(elsewhere("recordsIn('.')", folder).stderr, /unable to open/);
+  unlinkSync(beside);
+  assert.match(elsewhere(`console.log(await recordsIn('.').files('${A1}'))`, folder).stdout, /'2026-12-14.1': 1/);
+});
+
+/** To root every file is open, so there a missing permission has to change nothing. */
+const ROOT = process.getuid?.() === 0;
+for (const [what, more] of [['a week', ''], ['the journal of a week', '-wal'], ['the memory beside a week', '-shm']] as const) {
+  // SQLite reads on beside a folder in the place of its memory.
+  for (const how of more === '-shm' ? ['has no permission'] : ['has no permission', 'is a folder']) {
+    test(`real records: ${what} that ${how} holds up nothing else, and does not count as lost`, async () => {
+      const [from, folder] = [mkdtempSync(join(scratch, 'shut-')), mkdtempSync(join(scratch, 'shut-'))];
+      const first = recordsIn(from);
+      for (const area of [A1, A2]) await first.add(area, piece('one'));
+      // While it is open, so that the files beside each week are there, as a killed writer leaves them.
+      cpSync(from, folder, { recursive: true });
+      first.close();
+      const shut = join(folder, `areas/${A1}/records/${WEEK}.1.sqlite${more}`);
+      if (how === 'is a folder') {
+        rmSync(shut);
+        mkdirSync(shut);
+      } else chmodSync(shut, 0);
+      const records = recordsIn(folder);
+      try {
+        const opens = ROOT && how === 'has no permission';
+        assert.deepEqual(await records.files(A1), { [`${WEEK}.1`]: opens ? 1 : Infinity });
+        assert.deepEqual(await records.add(A1, piece('two')), { number: 1001, file: `${WEEK}.${opens ? 1 : 2}` });
+        assert.deepEqual(await records.add(A2, piece('two')), { number: 1002, file: `${WEEK}.1` });
+      } finally {
+        records.close();
+      }
+    });
+  }
+}
+
+test('real records: a lock that may only be read lets no two writers in', () => {
+  const folder = mkdtempSync(join(scratch, 'read-'));
+  recordsIn(folder).close();
+  chmodSync(join(folder, 'writer.sqlite'), 0o444);
+  if (ROOT) {
+    const records = recordsIn(folder);
+    assert.match(elsewhere("recordsIn('.')", folder).stderr, /locked/);
+    records.close();
+  } else assert.throws(() => recordsIn(folder), /permission denied/);
+  assert.deepEqual([statSync(join(folder, 'writer.sqlite')).size, existsSync(join(folder, 'writer.sqlite-journal'))], [0, false]);
+});
+
+test('real records: a first page that the disk does not give back is damage', () => {
+  assert.equal(isDamaged(Object.assign(new Error('disk I/O error'), { errcode: 8458 })), true);
+  assert.equal(isDamaged(Object.assign(new Error('database or disk is full'), { errcode: 13 })), false);
+});
+
+test('real records: a file that the disk did not take whole gets no name', () => {
+  const path = join(mkdtempSync(join(scratch, 'short-')), 'week.sqlite');
+  // The journal is written from its start again after the first row, so only the file itself grows over the limit.
+  const code = `const { make } = await import(${JSON.stringify(new URL('../../../../src/store/records/adapters/records/file.ts', import.meta.url).href)});
+    make(${JSON.stringify(path)}, (file) => { for (const size of [5e6, 1e6]) file.prepare('insert into blocks (bytes) values (zeroblob(?))').run(size); });`;
+  const { status } = spawnSync('bash', ['-c', 'ulimit -f 5400; exec "$0" "$@"', process.execPath, '--input-type=module', '-e', code]);
+  assert.deepEqual([status, existsSync(path)], [1, false]);
+});
+
+test('real records: what is no area, and a lock with something in it, do not stop a writer', async () => {
+  const folder = mkdtempSync(join(scratch, 'strange-'));
+  mkdirSync(join(folder, 'areas'));
+  writeFileSync(join(folder, 'areas/.DS_Store'), 'a view of a folder');
+  writeFileSync(join(folder, 'writer.sqlite'), 'no database, but long enough to be read as the head of one.'.repeat(400));
+  const records = recordsIn(folder);
+  try {
+    await records.add(A1, piece('one'));
+    assert.deepEqual(await records.areas(), [A1]);
+  } finally {
+    records.close();
+  }
+});
+
+test('real records: things of many weeks do not leave a file open for each', async () => {
+  const records = recordsIn(mkdtempSync(join(scratch, 'many-')));
+  const open = () => readdirSync('/dev/fd').length;
+  try {
+    const before = open();
+    for (let week = 0; week < 10; week++) await records.add(A1, piece(`${week}`, { said: new Date(Date.parse(LATER) - (week + 1) * 7 * 24 * 60 * 60_000).toISOString() }));
+    assert.ok(open() - before <= 3 * 8, `${open() - before} more are open`);
+    assert.equal((await records.after(A1, 0, 99)).length, 10);
+  } finally {
+    records.close();
+  }
+});
+
+test('the register and the places are made from more pieces than are read at once', async () => {
+  const disk = emptyDisk();
+  const pieces = Array.from({ length: 20_001 }, (_, at) => ({ ...piece(`${at}`), number: at + 1 }));
+  disk.noted = 21_000;
+  disk.areas.set(A1, [{ week: WEEK, part: 1, packed: false, pieces }]);
+  await catchUp({ records: recordsOn(disk), register: registerOn(disk), places: placesOn(disk) });
+  assert.deepEqual([disk.registers.get(A1)?.sums.size, disk.registers.get(A1)?.files, disk.places.upTo.get(A1)], [20_001, { [`${WEEK}.1`]: 20_001 }, 20_001]);
+});

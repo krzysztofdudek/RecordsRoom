@@ -12,6 +12,15 @@ const FRAMES = 'src/both/line/domain/lines.ts';
 const PIPES = 'src/both/line/adapters/helper-lines/pipes.ts';
 const LINES = 'test/behaviour/lines.test.ts';
 const SYSTEM_CLOCK = 'src/both/time/adapters/clock/system.ts';
+const TAKE = 'src/store/records/use-cases/take-in.ts';
+const WRITER = 'src/store/app/writer.ts';
+const WEEK = 'src/store/records/domain/week.ts';
+const NUMBERS = 'src/store/records/domain/numbers.ts';
+const WEEKS = 'src/store/records/adapters/records/weeks.ts';
+const CATCH_UP = 'src/store/records/use-cases/catch-up.ts';
+const DATABASE = 'src/both/database.ts';
+const FILE = 'src/store/records/adapters/records/file.ts';
+const PACK = 'src/store/records/adapters/records/pack.ts';
 const TYPES = 'the type check failed';
 const FORGED = 'Fault: a leave that the wall did not give';
 
@@ -92,7 +101,7 @@ export const FAULTS = [
   { what: 'a reader that died is not asked again', at: STORE, swap: ['if (said === ENDED && !late) said = await within(reader, question, HELD);', ''], by: 'is started again' },
   { what: 'a thing is put aside without waiting for the next one', at: STORE, swap: ['doubted.set(one.sum, false);', 'putAside(one.sum);'], by: 'nothing is put aside' },
   { what: 'five in a row do not stop the delivery', at: STORE, swap: ['if (failed === TOO_MANY) break;', ''], by: 'do not block it' },
-  { what: 'a refused thing counts as gone through', at: STORE, swap: ["} else if (one.said === 'allowed') {", '} else {'], by: 'did not go through' },
+  { what: 'a refused thing counts as gone through', at: STORE, swap: ["} else if (one.said === 'here') {", '} else {'], by: 'did not go through' },
   { what: 'the doubted are put aside without another try', at: STORE, swap: ['for (const sum of doubted.keys()) doubted.set(sum, true);', 'for (const sum of [...doubted.keys()]) putAside(sum);'], by: 'puts no healthy one aside' },
   { what: 'what went through in an earlier delivery still counts', at: STORE, swap: ['for (const sum of doubted.keys()) doubted.set(sum, false);', ''], by: 'full again' },
   { what: 'the doubted are not tried longest untried first', at: STORE, swap: ['doubted.delete(one.sum);\n                doubted.set(one.sum, false);', 'doubted.set(one.sum, false);'], by: 'not held back by them' },
@@ -124,4 +133,49 @@ export const FAULTS = [
   { what: 'the real clock does not take a call back', at: SYSTEM_CLOCK, swap: ['return () => clearTimeout(timer);', 'return () => {};'], by: 'FAILED real clock: calls in the order of time' },
   { what: 'the real clock calls in the order of asking', at: SYSTEM_CLOCK, swap: ['setTimeout(run, ms)', 'setTimeout(run, 0)'], by: 'FAILED real clock: calls in the order of time' },
   { what: 'a fault is logged with its words', at: 'src/store/doors/lines.ts', swap: ["return written({ n, answer: await answer(ask) ?? null });\n  } catch {", "return written({ n, answer: await answer(ask) ?? null });\n  } catch (cause) {\n    log.say(String(cause) as 'a call failed');"], by: 'leaves fixed lines' },
+  { what: 'here is said before the thing is written', at: TAKE, swap: ["const put = await ports.records.add(area, piece);", "const put = await ports.records.add(area, piece).catch(() => ({ number: 0, file: '' }));"], by: 'only when the thing is on the disk' },
+  { what: 'a thing brought again is written again', at: TAKE, swap: ["if (await ports.register.has(area, thingSum(thing))) return 'here';", ''], by: 'stands once' },
+  { what: 'nothing is made good at the start', at: WRITER, swap: ['await catchUp(ports);', ''], by: 'made good from the records' },
+  { what: 'a known place does not decide', at: WRITER, swap: ['const area = moved ? cards.find(({ name }) => signOf(name) === stands.area)?.name : thing.area;', 'const area = thing.area;'], by: 'a known place decides' },
+  { what: 'another computer may move a place', at: WRITER, swap: ["if (moved && stands.computer !== computer) return 'not-allowed';", ''], by: 'another computer brought first' },
+  { what: 'an impossible time is believed', at: WEEK, swap: ['told >= EARLIEST && told <= Date.parse(came) + AHEAD ? told', '!Number.isNaN(told) ? told'], by: 'impossible time' },
+  { what: 'a week closes while it is still on', at: WEEK, swap: ['Date.parse(now) >= Date.parse(file.week) + 7 * DAY && ', ''], by: 'the week is not over' },
+  { what: 'a killed writer takes its old numbers again', at: NUMBERS, swap: ['note(next + ROW - 1);', 'note(noted);'], by: 'the next thousand' },
+  { what: 'a second writer is let in', at: DATABASE, swap: ['begin exclusive; pragma incremental_vacuum(1)', ''], by: 'a second writer' },
+  { what: 'records without their state count as new', at: WEEKS, swap: ["throw fault('records without their state');", '{ /* nothing */ }'], by: 'without their state' },
+  { what: 'a changed byte is not seen', at: FILE, swap: ['sealOf(row.number, row.about, line).equals(row.seal)', 'row.seal.length'], by: 'a file that is changed' },
+  { what: 'half made files stay', at: WEEKS, swap: ["if (name.includes('.new') || name.includes('.packed'))", "if (name.includes('.new'))"], by: 'half made' },
+  { what: 'a file that the disk did not take whole gets its name', at: FILE, swap: ['    settleJournal(file);\n', ''], by: 'did not take whole' },
+  { what: 'a file is made before its number is noted', at: WEEKS, swap: [`      const number = next();\n      const about = aboutOf(piece);`, `      fileFor(area, weekOf(piece.said, piece.came), piece.came);\n      const number = next();\n      const about = aboutOf(piece);`], by: 'could not be noted' },
+  { what: 'a file that holds less than was noted is not seen', at: CATCH_UP, swap: ['await register.clear(area);', '{ /* nothing */ }'], by: 'taken again: older' },
+  { what: 'the register does not note how far a file is', at: 'src/store/records/adapters/register/file.ts', swap: ['note.run(name, number);', 'void [note, name];'], by: 'how far each file was' },
+  { what: 'one damaged file stops the writer', at: WEEKS, swap: ['if (!found) throw error;', 'if (!found || isDamaged(error)) throw error;'], by: 'holds up nothing else' },
+  { what: 'whoever reads for an answer hears nothing of a damaged file', at: WEEKS, swap: ['        reading(path, (file) => {\n          let taken', "        if (typeof orPassed(path, () => reading(path, (file) => [...piecesIn(file, 0)])) === 'string') continue;\n        reading(path, (file) => {\n          let taken"], by: 'a fault for whoever reads' },
+  { what: 'more is put into a damaged file', at: WEEKS, swap: ["return typeof put === 'string' ? into(file()) : put;", "if (typeof put === 'string') throw fault('a damaged file of the records');\n      return put;"], by: 'is damaged while' },
+  { what: 'a file without a piece counts as closed', at: WEEK, swap: ['file.lastCame !== undefined && (', "((file.lastCame ??= '2000-01-01T00:00:00Z') && "], by: 'however old its week is' },
+  { what: 'only the first pieces are read at the start', at: CATCH_UP, swap: ['some = await records.notedAfter(area, from, AT_ONCE)) {', 'some = []) {'], by: 'more pieces than are read at once' },
+  { what: 'the latest time counts, not the last piece', at: WEEKS, swap: ['select came from pieces order by number desc limit 1', 'select came from pieces order by came desc limit 1'], by: 'the clock was set back' },
+  { what: 'any name counts as an area', at: 'src/both/areas/domain/sign.ts', swap: ['/^[\\da-f]{12}$/.test(name)', 'name.length > 0'], by: 'what is no area' },
+  { what: 'something in the lock stops the writer', at: DATABASE, swap: ["    if (!isDamage(error)) throw error;\n    // Emptied", "    throw error;\n    // Emptied"], by: 'a lock with something in it' },
+  { what: 'one file is packed in an hour', at: STORE, swap: ["if (said === 'packed') tidy(); else clock", 'clock'], by: 'packed in the same hour' },
+  { what: 'every week stays open', at: WEEKS, swap: ['if (open.size > OPEN) shut(open.keys().next().value!);', ''], by: 'leave a file open for each' },
+  { what: 'half a character is changed silently', at: WEEKS, swap: ["if (!piece.text.isWellFormed()) return 'unreadable';", ''], by: 'half a character' },
+  { what: 'the journal of a week that is gone stays', at: FILE, swap: ['  forget(path);\n  giveName', '  giveName'], by: 'a week that is gone holds everything once' },
+  { what: 'the name of a week that is gone is given again', at: WEEKS, swap: ['Math.max(there?.part ?? 0, seen.part)', '(there?.part ?? 0)'], by: 'gone while a writer runs' },
+  { what: 'a week that holds less than before is gone on with', at: WEEKS, swap: ['facts.highest >= seen.number && ', ''], by: 'older while a writer runs' },
+  { what: 'what this writer put into a week is forgotten when it is closed', at: WEEKS, swap: ['        last.saw(area, held.name, number);\n', ''], by: 'closed when others came' },
+  { what: 'a first page that cannot be read stops the writer', at: DATABASE, swap: ['[1, 8, 8458]', '[1, 8]'], by: 'does not give back' },
+  { what: 'a file that may not be opened stops the writer', at: WEEKS, swap: ["isShut(path, error) ? 'shut' : undefined", 'undefined; void isShut'], by: 'that is shut' },
+  { what: 'a file beside which there is no room counts as one that may not be opened', at: DATABASE, swap: ['return !statSync(one).isFile();', 'return true;'], by: 'no room beside a week' },
+  { what: 'a file that may not be opened counts as lost', at: WEEKS, swap: ["highest === 'damaged' ? [] : [[name, highest === 'shut' ? Infinity : highest]]", "typeof highest === 'string' ? [] : [[name, highest]]"], by: 'that is shut' },
+  { what: 'the register forgets what is in a file that may not be opened', at: CATCH_UP, swap: ['if (lost && !Object.values(held).includes(Infinity))', 'if (lost)'], by: 'beside a file that may not be opened' },
+  { what: 'pieces that cannot be read end the reading', at: WEEKS, swap: ['if (found.length) return', 'if (found.length >= 0) return'], by: 'do not end the reading' },
+  { what: 'a lock that may only be read lets everybody in', at: DATABASE, swap: ['; pragma incremental_vacuum(1)', ''], by: 'may only be read' },
+  { what: 'a file beside a week that may not be opened stops the writer', at: DATABASE, swap: ['return [path, `${path}-wal`, `${path}-shm`]', 'return [path]'], by: 'the journal of a week that has no permission' },
+  { what: 'the records do not hear what the register noted', at: CATCH_UP, swap: ['    await records.expect(area, await register.files(area));\n', ''], by: 'does not hide the loss' },
+  { what: 'the name of a file that was noted is given again', at: WEEKS, swap: ['last.saw(area, name, number); },', 'void [area, name, number]; },'], by: 'its name is not given again' },
+  { what: 'a second start in one process gives the lock away', at: DATABASE, swap: ['  const hold = () => {', "  closeSync(openSync(path, 'w'));\n  const hold = () => {"], by: 'does not give the lock away' },
+  { what: 'the archive has to be named from the root', at: WEEKS, swap: ['resolve(archive)', 'archive; void resolve'], by: 'in which the program stands' },
+  { what: 'whoever has a file for a moment ends the writer', at: DATABASE, swap: ['const BUSY_MS = 5000;', 'const BUSY_MS = 0;'], by: 'does not end the writer' },
+  { what: 'packing loses the last piece', at: PACK, swap: ['  press();\n  fresh.exec', '  fresh.exec'], by: 'reads the same' },
 ];

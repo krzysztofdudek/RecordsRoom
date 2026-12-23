@@ -46,7 +46,14 @@ export async function openWorld({ firstDay, seed, computers }: World, first: Mov
       log: on.log,
       life: on.life,
       open: on.open,
-      bring: (things: Parameters<typeof on.bring>[0]) => { move(name, 'bring', things); return answered(on.bring(things)); },
+      bring: (things: Parameters<typeof on.bring>[0], from?: string) => { move(name, 'bring', things, ...from ? [from] : []); return answered(on.bring(things, from)); },
+      held: on.held,
+      places: on.places,
+      /** So many writes of this kind fail, for the disk is full. */
+      fill: (what: Parameters<typeof on.fill>[0], times: number) => made(['fill', what, times], () => on.fill(what, times)),
+      lose: (what: Parameters<typeof on.lose>[0]) => made(['lose', what], () => on.lose(what)),
+      /** The area's last file is damaged in one line or as a whole, may not be opened, is gone, or lies there as it was one piece earlier. Or all of them are mended. */
+      spoil: (area: string, how: Parameters<typeof on.spoil>[1]) => made(['spoil', area, how], () => on.spoil(area, how)),
       ask: (area: string, question: unknown) => { move(name, 'ask', area, question); return answered(on.ask(area, question)); },
       card: (file: string, said: object) => made(['card', file, said], () => on.card(file, said)),
       /** The card's file, cut off in the middle. */

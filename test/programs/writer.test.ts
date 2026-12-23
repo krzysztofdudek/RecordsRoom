@@ -1,0 +1,172 @@
+import assert from 'node:assert/strict';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import test, { after } from 'node:test';
+import { started } from '../driver/program.ts';
+
+const made: string[] = [];
+const archive = () => {
+  const folder = mkdtempSync(join(tmpdir(), 'programs-'));
+  made.push(folder);
+  mkdirSync(join(folder, 'cards'));
+  writeFileSync(join(folder, 'cards/This computer.txt'), 'kestrel\n');
+  writeFileSync(join(folder, 'cards/Halden.json'), JSON.stringify({ area: 1, name: 'Halden', agents_on: ['this computer'] }));
+  return folder;
+};
+const folder = archive();
+
+const running: { kill(): Promise<void> }[] = [];
+after(async () => {
+  for (const one of running) await one.kill();
+  for (const one of made) rmSync(one, { recursive: true, force: true });
+});
+const start = (name: string, given: { env?: Record<string, string>; limit?: number } = {}, on = folder) => {
+  const program = started(name.includes('/') ? name : `src/store/programs/${name}.ts`, on, given);
+  running.push(program);
+  return program;
+};
+
+const take = (n: number, id: string, text = 'After the audit.') => ({ n, ask: { do: 'take', computer: 'kestrel', thing: { area: 'Halden', source: 'claude-code', place: 'returns', id, version: '1', text } } });
+const said = async (program: ReturnType<typeof start>) => JSON.parse(await program.next() ?? 'null') as { told?: { cards: { name: string }[] }; n?: number; answer?: string } | null;
+/** The writer tells before each answer. */
+const answer = async (program: ReturnType<typeof start>) => {
+  let line = await said(program);
+  while (line?.told) line = await said(program);
+  return line;
+};
+const recordsOf = (on: string) => join(on, 'areas', readdirSync(join(on, 'areas'))[0]!, 'records');
+const held = (on = folder) => {
+  const area = recordsOf(on);
+  return readdirSync(area).filter((name) => name.endsWith('.sqlite')).flatMap((name) => {
+    const file = new DatabaseSync(join(area, name), { readOnly: true });
+    const rows = file.prepare('select about from pieces order by number').all() as { about: string }[];
+    file.close();
+    return rows.map(({ about }) => (JSON.parse(about) as { id: string }).id);
+  });
+};
+
+test('the shipped writer is told, takes, is killed, starts again, and what it said is here is there', async () => {
+  const first = start('writer');
+  assert.deepEqual((await said(first))?.told?.cards.map(({ name }) => name), ['Halden']);
+  first.say(take(1, 'one'));
+  assert.deepEqual(await answer(first), { n: 1, answer: 'here' });
+  await first.kill();
+  assert.deepEqual(held(), ['one']);
+  const again = start('writer');
+  again.say(take(2, 'one'));
+  again.say(take(3, 'two'));
+  assert.deepEqual([await answer(again), await answer(again)], [{ n: 2, answer: 'here' }, { n: 3, answer: 'here' }]);
+  await again.kill();
+  assert.deepEqual(held(), ['one', 'two']);
+});
+
+test('a second writer on the same folder ends without taking anything, and the first goes on', async () => {
+  const first = start('writer');
+  await said(first);
+  const second = start('writer');
+  assert.deepEqual([await second.next(), await second.next()], ['{"log":"a call failed"}', undefined]);
+  first.say(take(1, 'three'));
+  assert.deepEqual(await answer(first), { n: 1, answer: 'here' });
+  await first.kill();
+});
+
+test('a writer whose disk ends in the middle of a write says nothing is here, and the next one takes it once', async () => {
+  const short = start('writer', { limit: 2048 });
+  await said(short);
+  const big = 'x'.repeat(3_000_000);
+  short.say(take(1, 'big', big));
+  assert.notEqual((await answer(short))?.answer, 'here');
+  await short.kill();
+  assert.ok(!held().includes('big'));
+  const again = start('writer');
+  again.say(take(2, 'big', big));
+  assert.deepEqual(await answer(again), { n: 2, answer: 'here' });
+  await again.kill();
+  assert.equal(held().filter((id) => id === 'big').length, 1);
+});
+
+/** One byte in the middle of a file is another one. */
+const change = (path: string) => {
+  const bytes = readFileSync(path);
+  bytes[bytes.length >> 1]! ^= 255;
+  writeFileSync(path, bytes);
+};
+/** What can happen to the only week of an area while no writer is there. `before` is the file as it was after the first thing. */
+const LOSSES: Record<string, (week: string, before: string) => void> = {
+  'one byte of its journal is changed': (week) => change(`${week}-wal`),
+  'an older one lies in its place': (week, before) => { for (const more of ['', '-wal', '-shm']) if (existsSync(`${before}${more}`)) cpSync(`${before}${more}`, `${week}${more}`); else rmSync(`${week}${more}`, { force: true }); },
+  'nothing in it can be read': (week) => writeFileSync(week, 'x'.repeat(8192)),
+  'the folder of all areas is gone': (week) => rmSync(join(week, '../../..'), { recursive: true }),
+};
+for (const [what, lose] of Object.entries(LOSSES)) {
+  test(`a week of which something was lost takes it in again when it is brought again: ${what}`, async () => {
+    const on = archive();
+    const first = start('writer', {}, on);
+    const all = ['one', 'two', 'three'];
+    first.say(take(1, 'one'));
+    await answer(first);
+    const week = join(recordsOf(on), readdirSync(recordsOf(on)).find((name) => name.endsWith('.sqlite'))!);
+    for (const more of ['', '-wal']) cpSync(`${week}${more}`, join(on, `before${more}`));
+    for (const id of ['two', 'three']) {
+      first.say(take(1, id));
+      await answer(first);
+    }
+    await first.kill();
+    lose(week, join(on, 'before'));
+    const again = start('writer', {}, on);
+    for (const id of all) {
+      again.say(take(2, id));
+      assert.deepEqual(await answer(again), { n: 2, answer: 'here' });
+    }
+    await again.kill();
+    if (what.startsWith('nothing')) rmSync(week);
+    assert.deepEqual(held(on).toSorted(), all.toSorted());
+  });
+}
+
+for (const stays of [[], ['-wal'], ['-shm'], ['-wal', '-shm']]) {
+  test(`a week that is gone holds everything once when it is brought again: ${stays.join(' and ') || 'nothing'} of it stays`, async () => {
+    const things = ['one', 'two', 'three'].map((id) => [id, id.repeat(700_000)] as const);
+    const on = archive();
+    const bring = async () => {
+      const writer = start('writer', {}, on);
+      for (const [id, text] of things) {
+        writer.say(take(1, id, text));
+        assert.deepEqual(await answer(writer), { n: 1, answer: 'here' });
+      }
+      await writer.kill();
+    };
+    await bring();
+    const week = join(recordsOf(on), readdirSync(recordsOf(on)).find((name) => name.endsWith('.sqlite'))!);
+    for (const more of ['', '-wal', '-shm']) if (!stays.includes(more)) rmSync(`${week}${more}`);
+    await bring();
+    const file = new DatabaseSync(week);
+    const rows = file.prepare('select about, line from pieces order by number').all() as { about: string; line: Uint8Array }[];
+    file.close();
+    assert.deepEqual(rows.map(({ about }) => (JSON.parse(about) as { id: string }).id), things.map(([id]) => id));
+    assert.ok(rows.every(({ line }, at) => Buffer.from(line).toString() === things[at]![1]));
+  });
+}
+
+test('somebody else who has the week to himself for a moment does not end the writer', async () => {
+  const on = archive();
+  const first = start('writer', {}, on);
+  first.say(take(1, 'one'));
+  await answer(first);
+  await first.kill();
+  const other = start('test/driver/busy.ts', {}, join(recordsOf(on), readdirSync(recordsOf(on)).find((name) => name.endsWith('.sqlite'))!));
+  await other.next();
+  const again = start('writer', {}, on);
+  again.say(take(2, 'two'));
+  assert.deepEqual(await answer(again), { n: 2, answer: 'here' });
+  for (const one of [other, again]) await one.kill();
+});
+
+test('the shipped reader answers for the area it was started for', async () => {
+  const reader = start('reader', { env: { AREA: 'Halden' } });
+  reader.say({ n: 1, ask: { area: 'Studio' } });
+  assert.deepEqual(await said(reader), { n: 1, answer: { area: 'Halden' } });
+  await reader.kill();
+});

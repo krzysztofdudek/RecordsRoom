@@ -9,7 +9,8 @@ const HELD = 30_000;
 const STILL = 60_000;
 const PAUSE = 5_000;
 const QUIET = 2 * 60_000;
-const DAY = 24 * 60 * 60_000;
+const HOUR = 60 * 60_000;
+const DAY = 24 * HOUR;
 /** Deliveries that may wait for the writer. */
 const QUEUE = 100;
 /** So many things in a row that end the writer, and the delivery stops: the fault may lie elsewhere. */
@@ -63,6 +64,10 @@ export async function makeStore({ clock, helpers }: { clock: Clock; helpers: Hel
     clock.later(DAY, () => aside.delete(sum));
   };
 
+  /** One file at a time, and what waits for the writer goes between two of them. */
+  const tidy = () => { void toWriter(() => writer({ do: 'tidy' })).then((said) => { if (said === 'packed') tidy(); else clock.later(HOUR, tidy); }); };
+  clock.later(HOUR, tidy);
+
   const readings = new Map<string, Reading>();
   const readingOf = (area: string) => {
     const reading = readings.get(area) ?? { turn: inTurn(), open: 0 };
@@ -105,7 +110,7 @@ export async function makeStore({ clock, helpers }: { clock: Clock; helpers: Hel
                 failed += 1;
                 if (failed === TOO_MANY) break;
               }
-            } else if (one.said === 'allowed') {
+            } else if (one.said === 'here') {
               // What was refused was never taken, so it says nothing about the writer.
               failed = 0;
               for (const sum of doubted.keys()) doubted.set(sum, true);
