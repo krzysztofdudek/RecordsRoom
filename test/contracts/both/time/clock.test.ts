@@ -1,29 +1,42 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { movedTime } from '../../../../sim/ports/both/time/clock.ts';
 import { systemClock } from '../../../../src/both/time/adapters/clock/system.ts';
 import type { Clock } from '../../../../src/both/time/ports/clock.ts';
 
-/** `pass` lets the time go by where it does not by itself. */
-function contract(side: string, make: () => { clock: Clock; pass(): void }) {
-  test(`${side} clock: says a moment in UTC`, () => {
-    assert.match(make().clock.now(), /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
+type Side = { clock: Clock; pass(): unknown };
+
+/** `pass` lets 3 ms go by. The real clock's timers are moved by hand too: against the computer's time the order in which the calls are made would race their times. */
+function contract(side: string, make: (t: TestContext) => Side) {
+  test(`${side} clock: says a moment in UTC`, (t) => {
+    assert.match(make(t).clock.now(), /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
   });
-  test(`${side} clock: calls in the order of time, and not once a call was taken back`, async () => {
-    const { clock, pass } = make();
+  test(`${side} clock: calls in the order of time, and not once a call was taken back`, async (t) => {
+    const { clock, pass } = make(t);
     const called: string[] = [];
-    await new Promise<void>((done) => {
-      clock.later(3, () => { called.push('third'); done(); });
-      clock.later(1, () => called.push('taken back'))();
-      clock.later(2, () => called.push('second'));
-      clock.later(1, () => called.push('first'));
-      pass();
-    });
+    clock.later(3, () => called.push('third'));
+    clock.later(1, () => called.push('taken back'))();
+    clock.later(2, () => called.push('second'));
+    clock.later(1, () => called.push('first'));
+    await pass();
     assert.deepEqual(called, ['first', 'second', 'third']);
   });
 }
 contract('simulated', () => {
   const time = movedTime();
-  return { clock: time.clock('2026-12-15T08:30:00.000Z'), pass: () => { void time.pass(3); } };
+  return { clock: time.clock('2026-12-15T08:30:00.000Z'), pass: () => time.pass(3) };
 });
-contract('real', () => ({ clock: systemClock, pass: () => {} }));
+contract('real', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  return { clock: systemClock, pass: () => t.mock.timers.tick(3) };
+});
+
+/** The later call is also set later, so no stall can turn the two around. */
+test('real clock: calls by itself, when nobody moves the time', async () => {
+  const called: string[] = [];
+  await new Promise<void>((done) => {
+    systemClock.later(1, () => called.push('first'));
+    systemClock.later(2, () => { called.push('second'); done(); });
+  });
+  assert.deepEqual(called, ['first', 'second']);
+});

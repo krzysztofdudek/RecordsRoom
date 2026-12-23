@@ -573,7 +573,7 @@ It runs the real code of all programs in one process, in an invented world. Only
 - **Tests of behaviour run in one process** and wait for nothing but an event. The one real thing in them is SQLite in memory, because a second search engine would find other words.
 - **Made-up months are made once** and kept as a saved world.
 - **The run says where its time went.** It fails on a skipped test and above its budget, at first 30 seconds of processor time for all tests of behaviour.
-- **Builds and tests run in a container,** so they find the same Node and the same Lawcheck on every computer. GitHub runs the same checks without the container, on the same major version of Node. The file lies outside the folders in which the law asks for a type. Only what needs a Mac or a whole system to install on runs outside.
+- **Builds and tests run in a container,** so they find the same Node and the same Lawcheck on every computer. GitHub runs the same checks without the container, on the same major version of Node. The container's file lies outside the folders in which the law asks for a type. Only what needs a Mac or a whole system to install on runs outside.
 
 **What needs the real thing is tested apart:**
 

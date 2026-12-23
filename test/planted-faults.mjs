@@ -11,6 +11,7 @@ const TALK = 'src/both/line/domain/talk.ts';
 const FRAMES = 'src/both/line/domain/lines.ts';
 const PIPES = 'src/both/line/adapters/helper-lines/pipes.ts';
 const LINES = 'test/behaviour/lines.test.ts';
+const SYSTEM_CLOCK = 'src/both/time/adapters/clock/system.ts';
 const TYPES = 'the type check failed';
 const FORGED = 'Fault: a leave that the wall did not give';
 
@@ -120,5 +121,7 @@ export const FAULTS = [
   { what: 'a helper may write any words into the log', at: FRAMES, swap: ['const log = LOG_LINES.find((one) => one === fields.log);', "const log = fields.log as 'a call failed';"], by: 'is not on the list' },
   { what: 'the next program starts while the old one is there', at: PIPES, swap: ['gone = mine.exited;', ''], by: 'only once the old one is gone' },
   { what: 'waits come due in the order of their making', at: 'sim/ports/both/time/clock.ts', swap: ['.toSorted((a, b) => a.due - b.due)', ''], by: 'in the order of time' },
+  { what: 'the real clock does not take a call back', at: SYSTEM_CLOCK, swap: ['return () => clearTimeout(timer);', 'return () => {};'], by: 'FAILED real clock: calls in the order of time' },
+  { what: 'the real clock calls in the order of asking', at: SYSTEM_CLOCK, swap: ['setTimeout(run, ms)', 'setTimeout(run, 0)'], by: 'FAILED real clock: calls in the order of time' },
   { what: 'a fault is logged with its words', at: 'src/store/doors/lines.ts', swap: ["return written({ n, answer: await answer(ask) ?? null });\n  } catch {", "return written({ n, answer: await answer(ask) ?? null });\n  } catch (cause) {\n    log.say(String(cause) as 'a call failed');"], by: 'leaves fixed lines' },
 ];
