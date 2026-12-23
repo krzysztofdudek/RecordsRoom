@@ -1,0 +1,3 @@
+export type { Card, Cards, Why } from './domain/card.ts';
+export { areaBroughtTo, areaOf, mayBring, mayRead, type MayBring, type MayRead } from './domain/may-read.ts';
+export type { CardFiles } from './ports/card-files.ts';
