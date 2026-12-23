@@ -228,7 +228,7 @@ The taker judges whose a new thing is, because only it sees the folder, the repo
 state.sqlite              how far each computer is, the checksums, the losses
 orders.sqlite             what the person ordered: the passphrase, keys, rights, deletions, moves, the time for whole records, the hours for counting
 places.sqlite             in which area each place stands, without words
-areas/a1/                 one area, under a sign that says nothing
+areas/a1/                 one area, under a sign made from its name
   records/2026-12-14.1.sqlite  closed
   records/2026-12-14.2.sqlite  open
   files/<checksum>             attachments
@@ -312,7 +312,7 @@ SQLite's own word search does the work. A text goes in with small letters and wi
 - **What is counted.** A message is one text, and its first 6,000 characters count. A document is cut into parts of 1,500 characters that overlap by 200, each with the document's name in front.
 - **The store fetches the model once,** on the first day, and holds it to the checksum in the release. It calls nobody else.
 - **A port, `meaning-model`,** has one question: these texts, which numbers? A row says which file made it and from which text, by their checksums, and rows of two files are never compared.
-- **The store's computer counts,** the latest things first. A question goes before the counting. A small server with four cores counted 0.6 texts in a second, and 0.28 while other work ran.
+- **The store's computer counts,** the latest things first. A question goes before the counting. A small server counts less than one text in a second.
 - **The hours of counting** are the person's to set, for a store on a computer where people work. A question is answered at any hour. What waits for the evening is named in a line, and the answer still begins with `Looked through`.
 - **Rows can be brought in,** from the store's own computer only. An older archive that used the same model file hands over its rows, each with the checksum of its text, and the store takes those whose text waits to be counted.
 - **To compare** a question with 300,000 entries, the store first looks at one bit of each number and compares the best thousand in full. The rows are copied with the records, because to count them again takes days.
@@ -573,7 +573,7 @@ It runs the real code of all programs in one process, in an invented world. Only
 - **Tests of behaviour run in one process** and wait for nothing but an event. The one real thing in them is SQLite in memory, because a second search engine would find other words.
 - **Made-up months are made once** and kept as a saved world.
 - **The run says where its time went.** It fails on a skipped test and above its budget, at first 30 seconds of processor time for all tests of behaviour.
-- **Builds and tests run in a container,** so they find the same Node and the same Lawcheck on every computer. The file lies outside the folders in which the law asks for a type. Only what needs a Mac or a whole system to install on runs outside.
+- **Builds and tests run in a container,** so they find the same Node and the same Lawcheck on every computer. GitHub runs the same checks without the container, on the same major version of Node. The file lies outside the folders in which the law asks for a type. Only what needs a Mac or a whole system to install on runs outside.
 
 **What needs the real thing is tested apart:**
 
