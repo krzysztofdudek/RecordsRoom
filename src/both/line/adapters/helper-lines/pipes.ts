@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { areaOf, signOf, type Cards } from '../../../areas/offers.ts';
+import { areaOf, signOf } from '../../../areas/offers.ts';
 import type { Log } from '../../../faults/offers.ts';
-import { ENDED, written } from '../../domain/lines.ts';
+import { ENDED, written, type Told } from '../../domain/lines.ts';
 import { talk } from '../../domain/talk.ts';
 import type { Helper, HelperLines } from '../../ports/helper-lines.ts';
 
@@ -15,7 +15,7 @@ type Run = {
 };
 
 /** What Node writes beside the lines is thrown away, for it may quote a file, and other accounts may read the log. */
-function helper(start: () => ChildProcess, log: Log, hear?: (said: Cards) => void) {
+function helper(start: () => ChildProcess, log: Log, hear?: (said: Told) => void) {
   let run: Run | undefined;
   let gone = Promise.resolve();
   let asked = 0;
@@ -73,7 +73,7 @@ function helper(start: () => ChildProcess, log: Log, hear?: (said: Cards) => voi
 
 export function pipes(programs: string, folder: string, log: Log, node: string = process.execPath): HelperLines {
   const start = (name: string, where: string, more: Record<string, string> = {}) => () => spawn(node, [`${programs}/${name}.ts`, where], { env: { ...process.env, ...more }, stdio: ['pipe', 'pipe', 'ignore'] });
-  let hear = (_said: Cards) => {};
+  let hear = (_said: Told) => {};
   const writer = helper(start('writer', folder), log, (said) => hear(said));
   const readers = new Map<string, Helper>();
   return {

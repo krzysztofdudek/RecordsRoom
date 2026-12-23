@@ -6,14 +6,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after } from 'node:test';
 import { helpersOf, type Start } from '../../../../sim/ports/both/line/helper-lines.ts';
-import { mayRead, type Cards } from '../../../../src/both/areas/offers.ts';
+import { mayRead } from '../../../../src/both/areas/offers.ts';
 import type { Log } from '../../../../src/both/faults/ports/log.ts';
 import { pipes } from '../../../../src/both/line/adapters/helper-lines/pipes.ts';
-import { ENDED } from '../../../../src/both/line/domain/lines.ts';
+import { ENDED, type Told } from '../../../../src/both/line/domain/lines.ts';
 import type { Helper, HelperLines } from '../../../../src/both/line/ports/helper-lines.ts';
 
 const card = (name: string) => ({ name, read_by: ['kestrel'], agents_on: ['kestrel'], sources: [] });
-const TOLD: Cards = { cards: [card('Halden'), card('Studio')], unread: [], unknown: [] };
+const TOLD: Told = { cards: [card('Halden'), card('Studio')], unread: [], unknown: [], computers: [{ name: 'kestrel', key: 'the key of kestrel' }] };
 const leave = (area: string) => mayRead(TOLD.cards, 'kestrel', area)!;
 /** A helper answers how many lines this start of it has had, for which area, and the text of the line. The line says how it fails. */
 const askAgain = async (helper: Helper) => { const said = await helper.ask({}); return said === ENDED ? helper.ask({}) : said; };
@@ -36,7 +36,7 @@ function contract(side: string, open: Side) {
 
   test(`${side} helper-lines: hears the writer at each start, and says ended when it dies before its answer`, async () => {
     const helpers = make(log);
-    const heard: Cards[] = [];
+    const heard: Told[] = [];
     await helpers.told((said) => { heard.push(said); });
     assert.deepEqual([heard, await helpers.writer.ask({ die: 'before' })], [[TOLD], ENDED]);
     assert.deepEqual([await helpers.writer.ask({}), heard], [{ n: 1 }, [TOLD, TOLD]]);

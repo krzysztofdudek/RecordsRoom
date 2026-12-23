@@ -1,4 +1,4 @@
-export type { Card, Cards, Why } from './domain/card.ts';
+export { KINDS, type Card, type Cards, type Why } from './domain/card.ts';
 export { areaBroughtTo, areaOf, mayBring, mayRead, type MayBring, type MayRead } from './domain/may-read.ts';
 export type { CardFiles } from './ports/card-files.ts';
 export { isSign, signOf } from './domain/sign.ts';

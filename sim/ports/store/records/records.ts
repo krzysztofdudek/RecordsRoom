@@ -3,6 +3,7 @@ import { numbersAfter } from '../../../../src/store/records/domain/numbers.ts';
 import { lastParts } from '../../../../src/store/records/domain/parts.ts';
 import type { Numbered } from '../../../../src/store/records/domain/piece.ts';
 import { FULL, isClosed, weekOf } from '../../../../src/store/records/domain/week.ts';
+import type { Key } from '../../../../src/store/person/offers.ts';
 import type { Records } from '../../../../src/store/records/ports/records.ts';
 
 /** Damaged in one line, which shows only when it is read, or as a whole, or not to be opened. */
@@ -13,13 +14,14 @@ export type Disk = {
   areas: Map<string, Part[]>;
   registers: Map<string, { sums: Map<string, number>; files: Record<string, number> }>;
   places: { of: Map<string, { area: string; computer: string }>; upTo: Map<string, number> };
+  keys: Key[];
   /** A writer holds it. */
   held: boolean;
   /** So many writes of each kind still fail: the disk is full. `note` is that of a number, `file` the making of a file. */
   full: { note: number; file: number; records: number; register: number; places: number };
 };
 export const notFull = () => ({ note: 0, file: 0, records: 0, register: 0, places: 0 });
-export const emptyDisk = (): Disk => ({ noted: 0, areas: new Map(), registers: new Map(), places: { of: new Map(), upTo: new Map() }, held: false, full: notFull() });
+export const emptyDisk = (): Disk => ({ noted: 0, areas: new Map(), registers: new Map(), places: { of: new Map(), upTo: new Map() }, keys: [], held: false, full: notFull() });
 
 export function writing(disk: Disk, what: keyof Disk['full']) {
   if (!disk.full[what]) return;

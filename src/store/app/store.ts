@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { areaOf, mayRead, type Cards } from '../../both/areas/offers.ts';
-import { ENDED, type Helper, type HelperLines, type Thing, type WriterLine } from '../../both/line/offers.ts';
+import { areaOf, mayRead } from '../../both/areas/offers.ts';
+import { ENDED, type Answered, type Helper, type HelperLines, type Thing, type Told, type WriterLine } from '../../both/line/offers.ts';
 import type { Clock } from '../../both/time/offers.ts';
 
 const LATE = 5_000;
@@ -26,6 +26,8 @@ function inTurn() {
   };
 }
 
+type Caller = { computer: string };
+type Refused = { said: 'no-key' } | { said: 'key-taken-back'; at: string };
 type Reading = { turn: ReturnType<typeof inTurn>; open: number; reader?: Helper; quiet?: () => void };
 
 /** What the program at the network does: it knows who may, and hands the rest on. It has no way to a file of the archive, and it answers nobody before the writer has told it who may. */
@@ -40,7 +42,7 @@ export async function makeStore({ clock, helpers }: { clock: Clock; helpers: Hel
     }
   };
 
-  let known: Cards = { cards: [], unread: [], unknown: [] };
+  let known: Told = { cards: [], unread: [], unknown: [], computers: [] };
   for (;;) {
     const stop = clock.later(STILL, () => helpers.writer.end());
     const first = await helpers.told((said) => { known = said; });
@@ -48,6 +50,16 @@ export async function makeStore({ clock, helpers }: { clock: Clock; helpers: Hel
     if (first !== ENDED) break;
     await new Promise<void>((done) => { clock.later(PAUSE, done); });
   }
+
+  /** The text goes in by itself, for one more copy of it would be the longest thing in this program's memory. */
+  const sumOf = (computer: string, { text, ...about }: Thing) => createHash('sha256').update(JSON.stringify([computer, about])).update(text).digest('hex');
+
+  /** Whose key this is, by its public half. */
+  const callerOf = (key: string | undefined): Caller | Refused => {
+    const found = known.computers.find((one) => one.key === key);
+    if (!found) return { said: 'no-key' };
+    return found.takenBack === undefined ? { computer: found.name } : { said: 'key-taken-back', at: found.takenBack };
+  };
 
   const toWriter = inTurn();
   let queued = 0;
@@ -76,14 +88,19 @@ export async function makeStore({ clock, helpers }: { clock: Clock; helpers: Hel
   };
 
   return {
+    callerOf,
     cardsChanged: () => toWriter(() => writer({ do: 'look' })),
-    /** One answer for each thing. Whatever is `failed` or `later` is brought again. */
-    bring: async (computer: string, things: Thing[]) => {
-      if (queued >= QUEUE) return things.map(() => 'later');
+    /** One answer for each thing, or why this key brings nothing. Whatever is `failed` or `later` is brought again. */
+    bring: async (key: string | undefined, things: Thing[]): Promise<Answered[] | Refused> => {
+      if (queued >= QUEUE) return things.map(() => ({ said: 'later' }));
       queued += 1;
       try {
         return await toWriter(async () => {
-          const all = things.map((thing) => ({ thing, sum: createHash('sha256').update(JSON.stringify([computer, thing])).digest('hex'), said: 'failed' }));
+          // This key may have been taken back while the delivery waited, and the computer may have another by now.
+          const caller = callerOf(key);
+          if (!('computer' in caller)) return caller;
+          const { computer } = caller;
+          const all = things.map((thing) => ({ thing, sum: sumOf(computer, thing), answer: { said: 'failed' } as Answered }));
           // Only what goes through in this delivery counts: a disk freed once may be full again.
           for (const sum of doubted.keys()) doubted.set(sum, false);
           /** False when the writer ended over it. */
@@ -91,7 +108,7 @@ export async function makeStore({ clock, helpers }: { clock: Clock; helpers: Hel
             const said = await writer({ do: 'take', computer, thing: one.thing });
             if (said === ENDED) return false;
             doubted.delete(one.sum);
-            one.said = said as string;
+            one.answer = said as Answered;
             return true;
           };
           // What is doubted goes last, so that it cannot hold back what stands behind it.
@@ -110,7 +127,7 @@ export async function makeStore({ clock, helpers }: { clock: Clock; helpers: Hel
                 failed += 1;
                 if (failed === TOO_MANY) break;
               }
-            } else if (one.said === 'here') {
+            } else if (one.answer.said === 'here') {
               // What was refused was never taken, so it says nothing about the writer.
               failed = 0;
               for (const sum of doubted.keys()) doubted.set(sum, true);
@@ -118,7 +135,7 @@ export async function makeStore({ clock, helpers }: { clock: Clock; helpers: Hel
           }
           // Something went through, so what is doubted is tried once more: a full disk may have been freed.
           for (const one of all) if (!aside.has(one.sum) && doubted.get(one.sum) && !await give(one)) putAside(one.sum);
-          return all.map(({ sum, said }) => aside.has(sum) ? 'aside' : said);
+          return all.map(({ sum, answer }) => aside.has(sum) ? { said: 'aside' } : answer);
         });
       } finally {
         queued -= 1;
@@ -157,3 +174,4 @@ export async function makeStore({ clock, helpers }: { clock: Clock; helpers: Hel
     },
   };
 }
+export type Store = Awaited<ReturnType<typeof makeStore>>;

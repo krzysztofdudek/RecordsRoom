@@ -7,6 +7,9 @@ export type Thing = { area: string; source: string; place: string; id: string; v
 /** What the store asks of the writer. `look`: the cards may have changed. `tidy`: pack what takes nothing in any more. */
 export type WriterLine = { do: 'look' } | { do: 'tidy' } | { do: 'take'; computer: string; thing: Thing };
 
+/** What the writer tells the store: the cards, and which computer has which key, by its public half. */
+export type Told = Cards & { computers: { name: string; key: string; takenBack?: string }[] };
+
 export const ENDED = 'ended';
 /** No line is longer, in bytes. */
 export const LONGEST = 64 * 1024 * 1024;
@@ -36,13 +39,13 @@ export function linesOf() {
 }
 
 /** What a line of a helper says, or null when it is none of the three it may be. An answer has the number of its question, and a line for the log is a name from its list. */
-export function saidFrom(text: string): { told: Cards } | { n: number; answer: unknown } | { log: LogLine } | null {
+export function saidFrom(text: string): { told: Told } | { n: number; answer: unknown } | { log: LogLine } | null {
   const fields = fieldsOf(fromJson(text));
   if ('answer' in fields) return typeof fields.n === 'number' ? { n: fields.n, answer: fields.answer } : null;
   if ('log' in fields) {
     const log = LOG_LINES.find((one) => one === fields.log);
     return log ? { log } : null;
   }
-  const { cards, unread, unknown } = fieldsOf(fields.told);
-  return [cards, unread, unknown].every(Array.isArray) ? { told: fields.told as Cards } : null;
+  const { cards, unread, unknown, computers } = fieldsOf(fields.told);
+  return [cards, unread, unknown, computers].every(Array.isArray) ? { told: fields.told as Told } : null;
 }

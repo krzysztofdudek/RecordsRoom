@@ -1,7 +1,6 @@
-import type { Cards } from '../../both/areas/offers.ts';
 import type { Log } from '../../both/faults/offers.ts';
 import { fieldsOf, fromJson } from '../../both/json.ts';
-import { ENDED, linesOf, written } from '../../both/line/offers.ts';
+import { ENDED, linesOf, written, type Told } from '../../both/line/offers.ts';
 
 type Answer = (line: unknown) => Promise<unknown>;
 
@@ -31,7 +30,7 @@ export async function starting(log: Log, start: () => Promise<Answer>) {
   }
 }
 
-export const tellStore = (told: Cards) => { process.stdout.write(written({ told })); };
+export const tellStore = (told: Told) => { process.stdout.write(written({ told })); };
 
 /** How the store's own programs are spoken to. The store starts again one that a fault ended. */
 export async function linesDoor(start: () => Promise<Answer>) {

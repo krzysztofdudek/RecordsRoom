@@ -1,5 +1,6 @@
 import { openComputer, type Computer } from './computer.ts';
 import type { Fate } from './ports/both/line/helper-lines.ts';
+import type { Break } from './ports/both/line/store-line.ts';
 import { seededChance } from './ports/both/time/chance.ts';
 import { movedTime } from './ports/both/time/clock.ts';
 
@@ -47,6 +48,20 @@ export async function openWorld({ firstDay, seed, computers }: World, first: Mov
       life: on.life,
       open: on.open,
       bring: (things: Parameters<typeof on.bring>[0], from?: string) => { move(name, 'bring', things, ...from ? [from] : []); return answered(on.bring(things, from)); },
+      /** Its clock says this, or what the store's does. */
+      beat: (from?: string, now?: string) => { move(name, 'beat', ...from ? [from, ...now ? [now] : []] : []); return answered(on.beat(from, now)); },
+      /** A delivery over the network. `bring` hands it to the store behind the door. */
+      send: (things: Parameters<typeof on.send>[0], from?: string) => { move(name, 'send', things, ...from ? [from] : []); return answered(on.send(things, from)); },
+      breaks: (how: Break, from?: string) => made(['breaks', how, ...from ? [from] : []], () => on.breaks(how, from)),
+      arrive: (from?: string) => made(['arrive', ...from ? [from] : []], () => on.arrive(from)),
+      hangUp: (from?: string) => made(['hangUp', ...from ? [from] : []], () => on.hangUp(from)),
+      knock: (times: number, from?: string) => made(['knock', times, ...from ? [from] : []], () => on.knock(times, from)),
+      say: (knock: number, path: string, text?: string, length?: number) => { move(name, 'say', knock, path, ...text === undefined ? [] : [text, ...length ? [length] : []]); return answered(on.say(knock, path, text, length)); },
+      comes: (knock: number, text: string) => made(['comes', knock, text], () => on.comes(knock, text)),
+      knocks: on.knocks,
+      ended: on.ended,
+      joins: (computer: string, key?: string) => made(['joins', computer, ...key ? [key] : []], () => on.joins(computer, key)),
+      takeBack: (computer: string) => made(['takeBack', computer], () => on.takeBack(computer)),
       held: on.held,
       places: on.places,
       /** So many writes of this kind fail, for the disk is full. */

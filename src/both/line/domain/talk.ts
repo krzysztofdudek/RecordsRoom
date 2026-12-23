@@ -1,12 +1,11 @@
-import type { Cards } from '../../areas/offers.ts';
 import type { Log } from '../../faults/offers.ts';
-import { ENDED, linesOf, saidFrom } from './lines.ts';
+import { ENDED, linesOf, saidFrom, type Told } from './lines.ts';
 
 /**
  * The store's end of the line to one start of a helper: who waits, and what its bytes mean. `broken` is called for
  * anything a helper may not say, and whoever holds the helper ends it. `hear` is there for the writer alone, and `log` is the store's own.
  */
-export function talk(hear: ((said: Cards) => void) | undefined, broken: () => void, log: Log) {
+export function talk(hear: ((said: Told) => void) | undefined, broken: () => void, log: Log) {
   const waiting = new Map<number, (answer: unknown) => void>();
   let deaf = false;
   const read = linesOf();

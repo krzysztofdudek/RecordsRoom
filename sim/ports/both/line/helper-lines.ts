@@ -1,6 +1,6 @@
-import { areaOf, type Cards } from '../../../../src/both/areas/offers.ts';
+import { areaOf } from '../../../../src/both/areas/offers.ts';
 import type { Log } from '../../../../src/both/faults/ports/log.ts';
-import { ENDED, LONGEST, linesOf, written } from '../../../../src/both/line/domain/lines.ts';
+import { ENDED, LONGEST, linesOf, written, type Told } from '../../../../src/both/line/domain/lines.ts';
 import { talk } from '../../../../src/both/line/domain/talk.ts';
 import type { Helper, HelperLines } from '../../../../src/both/line/ports/helper-lines.ts';
 
@@ -16,7 +16,7 @@ export type Fate = 'before' | 'done' | 'after' | 'half' | 'garbled' | 'stray' | 
 /** `log` is the store's. */
 export type Watch = { fate(name: string, line: string): Fate; log: Log; life: string[]; stir(): void };
 
-function helper(name: string, start: Start, watch: Watch, hear?: (said: Cards) => void) {
+function helper(name: string, start: Start, watch: Watch, hear?: (said: Told) => void) {
   type Run = { talking: ReturnType<typeof talk>; turn: Promise<Program | typeof ENDED | undefined>; ended: PromiseWithResolvers<typeof ENDED>; halved?: string };
   let run: Run | undefined;
   const over = (mine: Run, byItself: boolean) => {
@@ -82,7 +82,7 @@ function helper(name: string, start: Start, watch: Watch, hear?: (said: Cards) =
 
 /** The store's own programs in this process. Each start is a new one, and `life` says when one started and ended. */
 export function helpersOf(programs: Programs, watch: Watch): HelperLines {
-  let hear = (_said: Cards) => {};
+  let hear = (_said: Told) => {};
   const writer = helper('writer', programs.writer, watch, (said) => hear(said));
   const readers = new Map<string, Helper>();
   return {

@@ -1,0 +1,14 @@
+import type { Thing } from '../domain/lines.ts';
+import type { Said } from '../domain/messages.ts';
+
+/** `away`: no answer came, so nobody knows whether the message arrived. `stranger`: somebody answered with another key than the store's, and heard nothing. */
+export type Heard = Said | { said: 'away' | 'stranger' };
+/**
+ * The store, as another computer sees it. One message at a time goes out, over one line that is kept. After `away` the next
+ * one opens a new line, and what is still under way on the old one is no longer taken.
+ */
+export type StoreLine = {
+  /** Opens each line: `bring` is answered with `beat-first` until it was heard. */
+  beat(now: string): Promise<Heard>;
+  bring(things: Thing[]): Promise<Heard>;
+};

@@ -29,7 +29,8 @@ const start = (name: string, given: { env?: Record<string, string>; limit?: numb
 };
 
 const take = (n: number, id: string, text = 'After the audit.') => ({ n, ask: { do: 'take', computer: 'kestrel', thing: { area: 'Halden', source: 'claude-code', place: 'returns', id, version: '1', text } } });
-const said = async (program: ReturnType<typeof start>) => JSON.parse(await program.next() ?? 'null') as { told?: { cards: { name: string }[] }; n?: number; answer?: string } | null;
+const HERE = { said: 'here', area: 'Halden' };
+const said = async (program: ReturnType<typeof start>) => JSON.parse(await program.next() ?? 'null') as { told?: { cards: { name: string }[] }; n?: number; answer?: { said: string; area?: string } } | null;
 /** The writer tells before each answer. */
 const answer = async (program: ReturnType<typeof start>) => {
   let line = await said(program);
@@ -51,13 +52,13 @@ test('the shipped writer is told, takes, is killed, starts again, and what it sa
   const first = start('writer');
   assert.deepEqual((await said(first))?.told?.cards.map(({ name }) => name), ['Halden']);
   first.say(take(1, 'one'));
-  assert.deepEqual(await answer(first), { n: 1, answer: 'here' });
+  assert.deepEqual(await answer(first), { n: 1, answer: HERE });
   await first.kill();
   assert.deepEqual(held(), ['one']);
   const again = start('writer');
   again.say(take(2, 'one'));
   again.say(take(3, 'two'));
-  assert.deepEqual([await answer(again), await answer(again)], [{ n: 2, answer: 'here' }, { n: 3, answer: 'here' }]);
+  assert.deepEqual([await answer(again), await answer(again)], [{ n: 2, answer: HERE }, { n: 3, answer: HERE }]);
   await again.kill();
   assert.deepEqual(held(), ['one', 'two']);
 });
@@ -70,7 +71,7 @@ test('a second writer on the same folder ends without taking anything, and the f
   assert.equal(await second.next(), '{"log":"a call failed"}');
   assert.equal(await second.next(), undefined);
   first.say(take(1, 'three'));
-  assert.deepEqual(await answer(first), { n: 1, answer: 'here' });
+  assert.deepEqual(await answer(first), { n: 1, answer: HERE });
   await first.kill();
 });
 
@@ -79,12 +80,12 @@ test('a writer whose disk ends in the middle of a write says nothing is here, an
   await said(short);
   const big = 'x'.repeat(3_000_000);
   short.say(take(1, 'big', big));
-  assert.notEqual((await answer(short))?.answer, 'here');
+  assert.notEqual((await answer(short))?.answer?.said, 'here');
   await short.kill();
   assert.ok(!held().includes('big'));
   const again = start('writer');
   again.say(take(2, 'big', big));
-  assert.deepEqual(await answer(again), { n: 2, answer: 'here' });
+  assert.deepEqual(await answer(again), { n: 2, answer: HERE });
   await again.kill();
   assert.equal(held().filter((id) => id === 'big').length, 1);
 });
@@ -120,7 +121,7 @@ for (const [what, lose] of Object.entries(LOSSES)) {
     const again = start('writer', {}, on);
     for (const id of all) {
       again.say(take(2, id));
-      assert.deepEqual(await answer(again), { n: 2, answer: 'here' });
+      assert.deepEqual(await answer(again), { n: 2, answer: HERE });
     }
     await again.kill();
     if (what.startsWith('nothing')) rmSync(week);
@@ -136,7 +137,7 @@ for (const stays of [[], ['-wal'], ['-shm'], ['-wal', '-shm']]) {
       const writer = start('writer', {}, on);
       for (const [id, text] of things) {
         writer.say(take(1, id, text));
-        assert.deepEqual(await answer(writer), { n: 1, answer: 'here' });
+        assert.deepEqual(await answer(writer), { n: 1, answer: HERE });
       }
       await writer.kill();
     };
@@ -158,11 +159,13 @@ test('somebody else who has the week to himself for a moment does not end the wr
   first.say(take(1, 'one'));
   await answer(first);
   await first.kill();
+  // Made anew at each start, and so it shows when the next writer is up.
+  rmSync(join(on, 'writer.sqlite'));
   const other = start('test/driver/busy.ts', {}, join(recordsOf(on), readdirSync(recordsOf(on)).find((name) => name.endsWith('.sqlite'))!));
   await other.next();
   const again = start('writer', {}, on);
   again.say(take(2, 'two'));
-  assert.deepEqual(await answer(again), { n: 2, answer: 'here' });
+  assert.deepEqual(await answer(again), { n: 2, answer: HERE });
   for (const one of [other, again]) await one.kill();
 });
 

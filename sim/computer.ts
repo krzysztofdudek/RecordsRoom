@@ -4,22 +4,29 @@ import { written, type Thing, type WriterLine } from '../src/both/line/offers.ts
 import { makeReader } from '../src/store/app/reader.ts';
 import { makeStore } from '../src/store/app/store.ts';
 import { makeWriter } from '../src/store/app/writer.ts';
+import { callsDoor, type OpenLine } from '../src/store/doors/calls.ts';
 import { lineLog, starting } from '../src/store/doors/lines.ts';
 import { cardsOf } from './ports/both/areas/card-files.ts';
 import { keptLog } from './ports/both/faults/log.ts';
 import { helpersOf, type Fate, type Start } from './ports/both/line/helper-lines.ts';
+import { networkTo, type Break } from './ports/both/line/store-line.ts';
+import { ordersOn } from './ports/store/person/orders.ts';
 import { placesOn } from './ports/store/records/places.ts';
 import { emptyDisk, notFull, recordsOn, type Disk } from './ports/store/records/records.ts';
 import { registerOn } from './ports/store/records/register.ts';
 
-export type Computer = { cards: Record<string, unknown> };
+/** `keys` names the computers that have joined. */
+export type Computer = { cards: Record<string, unknown>; keys: string[] };
 type Fault = { name: string; about: string; times: number | 'always' };
 
 /** One computer: its disk, its programs, and what may go wrong with each of them. */
-export function openComputer(name: string, { cards }: Computer, clock: Clock & { set(to: string): void }, stir: () => void) {
+export function openComputer(name: string, { cards, keys }: Computer, clock: Clock & { set(to: string): void }, stir: () => void) {
   const files = { ...cards };
   const [log, life]: string[][] = [[], []];
   const disk = emptyDisk();
+  const keyOf = (computer: string) => `the key of ${computer}`;
+  const orders = ordersOn(disk);
+  for (const one of keys) void orders.give(one, keyOf(one));
   const kills = new Map<string, Fate>();
   const holds = new Map<string, PromiseWithResolvers<void>>();
   const held = new Map<string, PromiseWithResolvers<void>>();
@@ -56,7 +63,7 @@ export function openComputer(name: string, { cards }: Computer, clock: Clock & {
       // As the door writes it to stdout.
       // The one before is gone, and the system gave up what it held.
       disk.held = false;
-      const writer = await makeWriter({ clock, cards: cardsOf(files, name), records: recordsOn(disk), register: registerOn(disk), places: placesOn(disk), tell: (told) => say(written({ told })) });
+      const writer = await makeWriter({ clock, cards: cardsOf(files, name), records: recordsOn(disk), register: registerOn(disk), places: placesOn(disk), orders, tell: (told) => say(written({ told })) });
       await writer({ do: 'look' });
       return (line) => writer(line as WriterLine);
     }),
@@ -73,12 +80,53 @@ export function openComputer(name: string, { cards }: Computer, clock: Clock & {
   });
   let store: ReturnType<typeof makeStore> | undefined;
   const opened = () => store ??= makeStore({ clock, helpers });
+  let door: Promise<ReturnType<typeof callsDoor>> | undefined;
+  /** The door opens once the store has started. */
+  const atDoor = () => door ??= opened().then((store) => callsDoor({ store, clock, log: keptLog(log) }));
+  const networks = new Map<string, ReturnType<typeof networkTo>>();
+  const network = async (from: string) => {
+    const line = networks.get(from) ?? networkTo(await atDoor(), keyOf(from), clock);
+    networks.set(from, line);
+    return line;
+  };
+  const knocks: { line: OpenLine; came?: (text: string) => void }[] = [];
+  const ended: number[] = [];
 
   return {
     log,
     life,
     open: () => { void opened(); },
-    bring: async (things: Thing[], from = name) => (await opened()).bring(from, things),
+    bring: async (things: Thing[], from = name) => {
+      const answers = await (await opened()).bring(keyOf(from), things);
+      return Array.isArray(answers) ? answers.map(({ said }) => said) : answers;
+    },
+    beat: async (from = name, now = clock.now()) => (await network(from)).beat(now),
+    send: async (things: Thing[], from = name) => (await network(from)).bring(things),
+    breaks: async (how: Break, from = name) => (await network(from)).breaks(how),
+    arrive: async (from = name) => (await network(from)).arrive(),
+    hangUp: async (from = name) => (await network(from)).close(),
+    /** Opens so many lines that nobody of ours opens, and shows this computer's key on each, or none. */
+    knock: async (times: number, from?: string) => {
+      const at = await atDoor();
+      for (let n = 0; n < times; n++) {
+        const knock = knocks.length;
+        const line = at.open(() => { ended.push(knock); });
+        knocks.push({ line });
+        if (from !== undefined) line.shows(keyOf(from));
+      }
+    },
+    knocks: () => knocks.length,
+    /** Something on one of these lines. Without the text the message stays on its way until it `comes`. */
+    say: async (knock: number, path: string, text?: string, length = Buffer.byteLength(text ?? 'x')) => {
+      const one = knocks[knock]!;
+      return one.line.message(path, length, () => text === undefined ? new Promise((done) => { one.came = (all) => done({ text: all }); }) : Promise.resolve({ text }));
+    },
+    comes: (knock: number, text: string) => knocks[knock]!.came?.(text),
+    /** Which of these lines the store has ended, in this order. */
+    ended: () => ended,
+    /** Gives this computer its key, or the one of this name. */
+    joins: async (computer: string, key = computer) => { await orders.give(computer, keyOf(key)); await (await opened()).cardsChanged(); },
+    takeBack: async (computer: string) => { await orders.takeBack(computer, clock.now()); await (await opened()).cardsChanged(); },
     /** The pieces of an area, as they lie on the disk. */
     held: (area: string) => (disk.areas.get(signOf(area)) ?? []).flatMap((part) => part.pieces.map((piece) => ({ ...piece, week: part.week, part: part.part, packed: part.packed, damaged: part.damaged }))),
     places: () => Object.fromEntries(disk.places.of),
