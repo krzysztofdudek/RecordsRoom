@@ -1,6 +1,6 @@
 # Records Room: architecture
 
-**None of this is built yet.** What people and agents see stands in [design.md](design.md). What another tool offers stands in [handing-over.md](handing-over.md). This document says how the promises there are kept, in the same invented world: harbor is the small server that keeps the archive, mill the computer for Halden's work, kestrel Lena Brandt's laptop with the assistant, finch an old laptop.
+**Most of this is not built yet.** So far there are the wall, the lines between the store's programs, and the bones of the simulator. What people and agents see stands in [design.md](design.md). What another tool offers stands in [handing-over.md](handing-over.md). This document says how the promises there are kept, in the same invented world: harbor is the small server that keeps the archive, mill the computer for Halden's work, kestrel Lena Brandt's laptop with the assistant, finch an old laptop.
 
 Five decisions carry the rest:
 
