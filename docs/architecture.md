@@ -31,7 +31,7 @@ Five decisions carry the rest:
 
 **On one computer the programs speak in lines of JSON,** over pipes. Three answer at a socket file in a folder that only their own user opens: the model, the writer for `sudo records passphrase`, and the taker for `records`. The lines between the store and its helpers are a port, `helper-lines`: ask, answer, ended, and what the writer tells by itself. So the simulator can lose a line, or let a helper die in the middle.
 
-**A program that ended is started again.** A thing is put aside only when the program ended twice over it and the next thing then went through. When the next one fails too, the fault lies elsewhere, and nothing is put aside. What was put aside is tried again each day and after an update, and the taker keeps it until it was taken.
+**A program that ended is started again.** When it ended twice over one thing, the next things are tried, up to five. As soon as one of them goes through, those that failed before it are put aside. When all of them fail, the fault lies elsewhere, and nothing is put aside. So two bad things side by side block nobody, and a full disk puts nothing aside. What was put aside is tried again each day and after an update, and the taker keeps it until it was taken. A line is at most 64 MB long. A helper that says anything else than a whole line of its own kind is ended, and so is a writer that stood still for a minute.
 
 **The log** gets fixed lines with numbers, and no word that anybody wrote, because other accounts may read it. No program writes into the system's temporary folder.
 
@@ -117,7 +117,7 @@ Whoever typed the command reads at once how it ended.
 
 **A clock that is far off.** The `beat` says what time it is on that computer. When it is more than five minutes from the store's, the store takes nothing from there and says why. When two or more computers agree against the store, its own clock is wrong. The state then names harbor, and nothing is shortened. No clock decides what came first, but a wrong one would file work under the wrong week.
 
-**A clock may go back,** when somebody sets it or the network does. No part relies on the opposite. When a wait began later than now, it is counted from now. What has grown shows by its size or its number, never by a later time.
+**A clock may go back,** when somebody sets it or the network does. No part relies on the opposite. A wait counts the time that passes and never looks at the clock. What has grown shows by its size or its number, never by a later time.
 
 ### When the line breaks
 
@@ -539,7 +539,7 @@ It runs the real code of all programs in one process, in an invented world. Only
 
 - somebody says, writes or opens something; a mail comes; a program deletes its old conversations, or copies one into a new file;
 - a computer sleeps, wakes, joins, is set up anew with an empty folder, or speaks the older version of the messages;
-- the clock of one computer is moved, or runs ahead of the others, the store's too;
+- time passes; the clock of one computer is set, or runs ahead of the others, the store's too;
 - the line breaks: the next message is lost on the way there, its answer is lost on the way back, or both are slow;
 - a program is killed while an operation is held, before or after it reached the disk, a reader or the writer alone too. The same disks get a new composition;
 - an agent sends any message with its computer's key, or changes what lies in the taker's folder;
