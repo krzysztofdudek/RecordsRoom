@@ -1,0 +1,48 @@
+import type { Cards } from '../../areas/offers.ts';
+import { LOG_LINES, type LogLine } from '../../faults/offers.ts';
+import { fieldsOf, fromJson } from '../../json.ts';
+
+/** A thing on its way into the archive, as far as the store's programs look at it. */
+export type Thing = { area: string; source: string; text: string };
+/** What the store asks of the writer. `look`: the cards may have changed. */
+export type WriterLine = { do: 'look' } | { do: 'take'; computer: string; thing: Thing };
+
+export const ENDED = 'ended';
+/** No line is longer, in bytes. */
+export const LONGEST = 64 * 1024 * 1024;
+
+/** The one way a line is written. Some readers break a line at U+2028 and U+2029, which JSON leaves as they are. */
+export const written = (value: unknown) => `${JSON.stringify(value).replace(/[\u2028\u2029]/g, (sign) => sign === '\u2028' ? '\\u2028' : '\\u2029')}\n`;
+
+/** Takes bytes as they come and gives the lines that are whole, or null when one grows too long. */
+export function linesOf() {
+  let parts: Uint8Array[] = [];
+  let size = 0;
+  return (bytes: Uint8Array): string[] | null => {
+    const lines: string[] = [];
+    for (let from = 0; ;) {
+      const end = bytes.indexOf(10, from);
+      const part = bytes.subarray(from, end < 0 ? bytes.length : end);
+      if (size + part.length > LONGEST) return null;
+      size += part.length;
+      parts.push(part);
+      if (end < 0) return lines;
+      lines.push(Buffer.concat(parts).toString('utf8'));
+      parts = [];
+      size = 0;
+      from = end + 1;
+    }
+  };
+}
+
+/** What a line of a helper says, or null when it is none of the three it may be. An answer has the number of its question, and a line for the log is a name from its list. */
+export function saidFrom(text: string): { told: Cards } | { n: number; answer: unknown } | { log: LogLine } | null {
+  const fields = fieldsOf(fromJson(text));
+  if ('answer' in fields) return typeof fields.n === 'number' ? { n: fields.n, answer: fields.answer } : null;
+  if ('log' in fields) {
+    const log = LOG_LINES.find((one) => one === fields.log);
+    return log ? { log } : null;
+  }
+  const { cards, unread, unknown } = fieldsOf(fields.told);
+  return [cards, unread, unknown].every(Array.isArray) ? { told: fields.told as Cards } : null;
+}

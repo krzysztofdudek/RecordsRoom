@@ -1,0 +1,87 @@
+import { openComputer, type Computer } from './computer.ts';
+import type { Fate } from './ports/both/line/helper-lines.ts';
+import { seededChance } from './ports/both/time/chance.ts';
+import { movedTime } from './ports/both/time/clock.ts';
+
+export type World = { firstDay: string; seed: string; computers: Record<string, Computer> };
+/** One move as the journal holds it: the computer, or '' for the world, the move and what it was given. */
+export type Move = [string, string, ...unknown[]];
+/** What somebody was told, once they were. */
+export type Said = { said?: unknown };
+
+/** The moves of `first` are made before any program starts. Each move is written into the journal, and the world has come to rest when it returns. */
+export async function openWorld({ firstDay, seed, computers }: World, first: Move[] = []) {
+  const chance = seededChance(seed);
+  const time = movedTime();
+  const journal: string[] = [];
+  const answers: Said[] = [];
+  let stirred = 0;
+  /** At rest when no program has read or written for many turns. */
+  const rest = async () => {
+    for (let seen = -1; seen !== stirred;) {
+      seen = stirred;
+      for (let turn = 0; turn < 100; turn++) await null;
+    }
+  };
+  const move = (...what: Move) => { journal.push(JSON.stringify(what)); };
+  const answered = async (answer: Promise<unknown>) => {
+    const one: Said = {};
+    answers.push(one);
+    void answer.then((said) => {
+      stirred += 1;
+      one.said = said;
+    });
+    await rest();
+    return one;
+  };
+
+  const moves = new Map(Object.entries(computers).map(([name, computer]) => {
+    const on = openComputer(name, computer, time.clock(firstDay), () => { stirred += 1; });
+    const made = async (what: unknown[], does: () => unknown) => {
+      move(name, ...what as [string]);
+      does();
+      await rest();
+    };
+    return [name, {
+      log: on.log,
+      life: on.life,
+      open: on.open,
+      bring: (things: Parameters<typeof on.bring>[0]) => { move(name, 'bring', things); return answered(on.bring(things)); },
+      ask: (area: string, question: unknown) => { move(name, 'ask', area, question); return answered(on.ask(area, question)); },
+      card: (file: string, said: object) => made(['card', file, said], () => on.card(file, said)),
+      /** The card's file, cut off in the middle. */
+      tear: (file: string) => made(['tear', file], () => on.card(file, undefined)),
+      /** The computer's clock is set to this moment. No time passes. */
+      set: (to: string) => made(['set', to], () => on.set(to)),
+      /** The program fails over its next line. The seed says how it dies, unless somebody does. */
+      kill: (program: string, how: Fate = (['before', 'done', 'after'] as const)[chance.bytes(1)[0]! % 3]) => made(['kill', program, how], () => on.kill(program, how)),
+      /** A fault in the program over its next lines that hold `about`. */
+      fault: (program: string, about = '', times: number | 'always' = 1) => made(['fault', program, about, times], () => on.fault(program, about, times)),
+      mend: () => made(['mend'], on.mend),
+      failStart: (program: string, times = 1) => made(['failStart', program, times], () => on.failStart(program, times)),
+      /** The program stands still at its next start or line, until it is released. */
+      hold: (program: string) => made(['hold', program], () => on.hold(program)),
+      release: (program: string) => made(['release', program], () => on.release(program)),
+    }] as const;
+  }));
+  const on = (name: string) => moves.get(name)!;
+
+  const world = {
+    journal,
+    answers,
+    on,
+    /** So many seconds pass, for every computer. */
+    pass: async (seconds: number) => {
+      move('', 'pass', seconds);
+      await time.pass(seconds * 1000, rest);
+      await rest();
+    },
+    play: async (what: Move[]) => {
+      for (const [name, does, ...given] of what) await (((name ? on(name) : world) as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>)[does]!)(...given);
+    },
+  };
+  await world.play(first);
+  for (const one of moves.values()) one.open();
+  await rest();
+  return world;
+}

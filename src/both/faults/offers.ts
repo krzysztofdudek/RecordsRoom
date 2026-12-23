@@ -1,2 +1,2 @@
 export { fault, type FaultLine } from './domain/fault.ts';
-export type { Log, LogLine } from './ports/log.ts';
+export { LOG_LINES, type Log, type LogLine } from './ports/log.ts';

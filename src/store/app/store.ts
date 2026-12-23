@@ -1,0 +1,154 @@
+import { createHash } from 'node:crypto';
+import { areaOf, mayRead, type Cards } from '../../both/areas/offers.ts';
+import { ENDED, type Helper, type HelperLines, type Thing, type WriterLine } from '../../both/line/offers.ts';
+import type { Clock } from '../../both/time/offers.ts';
+
+const LATE = 5_000;
+/** How long a reader may be at one question. */
+const HELD = 30_000;
+const STILL = 60_000;
+const PAUSE = 5_000;
+const QUIET = 2 * 60_000;
+const DAY = 24 * 60 * 60_000;
+/** Deliveries that may wait for the writer. */
+const QUEUE = 100;
+/** So many things in a row that end the writer, and the delivery stops: the fault may lie elsewhere. */
+const TOO_MANY = 5;
+
+/** Runs what it is given one after the other, so an end of a program is over the one line it was at. */
+function inTurn() {
+  let last: Promise<unknown> = Promise.resolve();
+  return <T>(work: () => Promise<T>) => {
+    const mine = last.then(work, work);
+    last = mine;
+    return mine;
+  };
+}
+
+type Reading = { turn: ReturnType<typeof inTurn>; open: number; reader?: Helper; quiet?: () => void };
+
+/** What the program at the network does: it knows who may, and hands the rest on. It has no way to a file of the archive, and it answers nobody before the writer has told it who may. */
+export async function makeStore({ clock, helpers }: { clock: Clock; helpers: HelperLines }) {
+  /** A program that stands still over a line is ended. */
+  const within = async (helper: Helper, line: unknown, ms: number) => {
+    const stop = clock.later(ms, () => helper.end());
+    try {
+      return await helper.ask(line);
+    } finally {
+      stop();
+    }
+  };
+
+  let known: Cards = { cards: [], unread: [], unknown: [] };
+  for (;;) {
+    const stop = clock.later(STILL, () => helpers.writer.end());
+    const first = await helpers.told((said) => { known = said; });
+    stop();
+    if (first !== ENDED) break;
+    await new Promise<void>((done) => { clock.later(PAUSE, done); });
+  }
+
+  const toWriter = inTurn();
+  let queued = 0;
+  const writer = async (line: WriterLine) => {
+    const said = await within(helpers.writer, line, STILL);
+    return said === ENDED ? within(helpers.writer, line, STILL) : said;
+  };
+  /** The things over which the writer ended twice, and whether something has gone through since, in this delivery. */
+  const doubted = new Map<string, boolean>();
+  const aside = new Set<string>();
+  const putAside = (sum: string) => {
+    doubted.delete(sum);
+    aside.add(sum);
+    clock.later(DAY, () => aside.delete(sum));
+  };
+
+  const readings = new Map<string, Reading>();
+  const readingOf = (area: string) => {
+    const reading = readings.get(area) ?? { turn: inTurn(), open: 0 };
+    readings.set(area, reading);
+    return reading;
+  };
+
+  return {
+    cardsChanged: () => toWriter(() => writer({ do: 'look' })),
+    /** One answer for each thing. Whatever is `failed` or `later` is brought again. */
+    bring: async (computer: string, things: Thing[]) => {
+      if (queued >= QUEUE) return things.map(() => 'later');
+      queued += 1;
+      try {
+        return await toWriter(async () => {
+          const all = things.map((thing) => ({ thing, sum: createHash('sha256').update(JSON.stringify([computer, thing])).digest('hex'), said: 'failed' }));
+          // Only what goes through in this delivery counts: a disk freed once may be full again.
+          for (const sum of doubted.keys()) doubted.set(sum, false);
+          /** False when the writer ended over it. */
+          const give = async (one: typeof all[number]) => {
+            const said = await writer({ do: 'take', computer, thing: one.thing });
+            if (said === ENDED) return false;
+            doubted.delete(one.sum);
+            one.said = said as string;
+            return true;
+          };
+          // What is doubted goes last, so that it cannot hold back what stands behind it.
+          // Among the doubted, the longest untried goes first.
+          const order = [...doubted.keys()];
+          const last = all.filter(({ sum }) => doubted.has(sum)).toSorted((a, b) => order.indexOf(a.sum) - order.indexOf(b.sum));
+          let failed = 0;
+          for (const one of [...all.filter((one) => !last.includes(one)), ...last]) {
+            if (aside.has(one.sum)) continue;
+            const passed = doubted.get(one.sum);
+            if (!await give(one)) {
+              if (passed) putAside(one.sum);
+              else {
+                doubted.delete(one.sum);
+                doubted.set(one.sum, false);
+                failed += 1;
+                if (failed === TOO_MANY) break;
+              }
+            } else if (one.said === 'allowed') {
+              // What was refused was never taken, so it says nothing about the writer.
+              failed = 0;
+              for (const sum of doubted.keys()) doubted.set(sum, true);
+            }
+          }
+          // Something went through, so what is doubted is tried once more: a full disk may have been freed.
+          for (const one of all) if (!aside.has(one.sum) && doubted.get(one.sum) && !await give(one)) putAside(one.sum);
+          return all.map(({ sum, said }) => aside.has(sum) ? 'aside' : said);
+        });
+      } finally {
+        queued -= 1;
+      }
+    },
+    ask: async (computer: string, area: string, question: unknown) => {
+      const leave = mayRead(known.cards, computer, area);
+      if (!leave) return 'not-allowed';
+      const reading = readingOf(areaOf(leave));
+      reading.quiet?.();
+      reading.open += 1;
+      let late = false;
+      let tooLate = () => {};
+      const lateness = new Promise<'late'>((done) => { tooLate = () => done('late'); });
+      const stop = clock.later(LATE, () => { late = true; tooLate(); });
+      const answered = reading.turn(async () => {
+        try {
+          if (late) return 'late';
+          // The card may have changed while the question waited.
+          const still = mayRead(known.cards, computer, area);
+          if (!still) return 'not-allowed';
+          const reader = reading.reader = helpers.reader(still);
+          let said = await within(reader, question, HELD);
+          if (said === ENDED && !late) said = await within(reader, question, HELD);
+          return said === ENDED ? 'failed' : said;
+        } finally {
+          reading.open -= 1;
+          if (!reading.open) reading.quiet = clock.later(QUIET, () => reading.reader?.end());
+        }
+      });
+      try {
+        return await Promise.race([answered, lateness]);
+      } finally {
+        stop();
+      }
+    },
+  };
+}

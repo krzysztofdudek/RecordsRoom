@@ -6,6 +6,11 @@ const WALL = 'src/both/areas/domain/may-read.ts';
 const READER = 'src/store/answering/use-cases/planted-reader.ts';
 const PLANTED = 'test/behaviour/planted.test.ts';
 const TABLE = 'test/behaviour/wall.test.ts';
+const STORE = 'src/store/app/store.ts';
+const TALK = 'src/both/line/domain/talk.ts';
+const FRAMES = 'src/both/line/domain/lines.ts';
+const PIPES = 'src/both/line/adapters/helper-lines/pipes.ts';
+const LINES = 'test/behaviour/lines.test.ts';
 const TYPES = 'the type check failed';
 const FORGED = 'Fault: a leave that the wall did not give';
 
@@ -82,4 +87,38 @@ export const FAULTS = [
   { what: 'a test under the name spec', at: 'test/behaviour/planted.spec.ts', add: test("test('a', () => {});"), by: 'is a test that no group runs' },
   { what: 'NODE_OPTIONS leaves tests out', env: { NODE_OPTIONS: '--test-name-pattern=reading' }, by: 'NODE_OPTIONS' },
   { what: 'the tests of behaviour take more than their budget', at: 'test/run.mjs', swap: ['BUDGET_MS = 30_000', 'BUDGET_MS = 1'], by: 'and may take' },
+  { what: 'a writer that died is not asked again', at: STORE, swap: ['return said === ENDED ? within(helpers.writer, line, STILL) : said;', 'return said;'], by: 'is started again' },
+  { what: 'a reader that died is not asked again', at: STORE, swap: ['if (said === ENDED && !late) said = await within(reader, question, HELD);', ''], by: 'is started again' },
+  { what: 'a thing is put aside without waiting for the next one', at: STORE, swap: ['doubted.set(one.sum, false);', 'putAside(one.sum);'], by: 'nothing is put aside' },
+  { what: 'five in a row do not stop the delivery', at: STORE, swap: ['if (failed === TOO_MANY) break;', ''], by: 'do not block it' },
+  { what: 'a refused thing counts as gone through', at: STORE, swap: ["} else if (one.said === 'allowed') {", '} else {'], by: 'did not go through' },
+  { what: 'the doubted are put aside without another try', at: STORE, swap: ['for (const sum of doubted.keys()) doubted.set(sum, true);', 'for (const sum of [...doubted.keys()]) putAside(sum);'], by: 'puts no healthy one aside' },
+  { what: 'what went through in an earlier delivery still counts', at: STORE, swap: ['for (const sum of doubted.keys()) doubted.set(sum, false);', ''], by: 'full again' },
+  { what: 'the doubted are not tried longest untried first', at: STORE, swap: ['doubted.delete(one.sum);\n                doubted.set(one.sum, false);', 'doubted.set(one.sum, false);'], by: 'not held back by them' },
+  { what: 'a late question is still given to the reader', at: STORE, swap: ["if (late) return 'late';", ''], by: 'late before its turn' },
+  { what: 'the quiet time starts while a question is left', at: STORE, swap: ['if (!reading.open) reading.quiet', 'reading.quiet'], by: 'no question of the area is left' },
+  { what: 'a program that was ended is started all the same', at: PIPES, swap: ['if (run === mine) launch(mine);', 'launch(mine);'], by: 'before it could start' },
+  { what: 'deliveries do not wait in turn', at: STORE, swap: ['return await toWriter(async () => {', 'return await inTurn()(async () => {'], by: 'one delivery at a time' },
+  { what: 'questions of an area do not wait in turn', at: STORE, swap: ['const answered = reading.turn(async () => {', 'const answered = inTurn()(async () => {'], by: 'one question at a time' },
+  { what: 'the queue of the writer has no limit', at: STORE, swap: ['queued >= QUEUE', 'queued >= Number.MAX_SAFE_INTEGER'], by: 'says later when it is full' },
+  { what: 'a writer may stand still for ever', at: STORE, swap: ['const STILL = 60_000;', 'const STILL = 6_000_000;'], by: 'stands still' },
+  { what: 'a reader is ended at five seconds', at: STORE, swap: ['late = true; tooLate();', 'late = true; tooLate(); reading.reader?.end();'], by: 'goes on for thirty' },
+  { what: 'a reader may stand still for ever', at: STORE, swap: ['const HELD = 30_000;', 'const HELD = 3_000_000;'], by: 'goes on for thirty' },
+  { what: 'a reader is never ended for being quiet', at: STORE, swap: ['reading.quiet = clock.later(QUIET, () => reading.reader?.end())', 'reading.quiet = () => {}'], by: 'two quiet minutes' },
+  { what: 'a waiting question is not asked about again', at: STORE, swap: ['const still = mayRead(known.cards, computer, area);', 'const still = leave;'], by: 'a question that waits' },
+  { what: 'the store answers before it was told', at: STORE, swap: ['const first = await helpers.told((said) => { known = said; });', 'void helpers.told((said) => { known = said; }); const first: unknown = 0;'], by: 'before the writer has told it' },
+  { what: 'a writer that failed before it told is not started again', at: STORE, swap: ['if (first !== ENDED) break;', 'break;'], by: 'after a pause' },
+  { what: 'a card is kept from the first telling', at: STORE, swap: ['known = said;', 'if (!known.cards.length) known = said;'], by: 'takes a right away' },
+  { what: 'a reader answers for the area the question names', at: 'src/store/app/reader.ts', swap: ['async (_question: unknown) => ({ area })', 'async (question: unknown) => ({ area: (question as { area?: string }).area ?? area })'], by: 'answers for it' },
+  { what: 'one reader for all areas', at: PIPES, swap: ['readers.get(area) ??', "readers.get('Halden') ??"], by: 'each area has its own reader' },
+  { what: 'a line a helper may not say is passed over', at: TALK, swap: ['} else return refuse();', '} else return;'], by: 'the tests of contracts ended before they were counted' },
+  { what: 'a written line keeps the signs that break lines', at: FRAMES, swap: ['replace(/[\\u2028\\u2029]/g', 'replace(/[\\u0000]/g'], by: 'the signs that break lines' },
+  { what: 'a line may be of any length', at: FRAMES, swap: ['if (size + part.length > LONGEST) return null;', ''], by: 'one too long is refused' },
+  { what: 'whoever waits for the telling never hears that the writer ended', at: PIPES, swap: ['void writer.begin().ended.promise.then(heard);', 'writer.begin();'], by: 'cannot be started' },
+  { what: 'a helper that ended by itself leaves no line', at: PIPES, swap: ["if (byItself) log.say('a helper ended');", ''], by: 'is not on the list' },
+  { what: 'the doubted go first again', at: STORE, swap: ['[...all.filter((one) => !last.includes(one)), ...last]', 'all'], by: 'do not block it' },
+  { what: 'a helper may write any words into the log', at: FRAMES, swap: ['const log = LOG_LINES.find((one) => one === fields.log);', "const log = fields.log as 'a call failed';"], by: 'is not on the list' },
+  { what: 'the next program starts while the old one is there', at: PIPES, swap: ['gone = mine.exited;', ''], by: 'only once the old one is gone' },
+  { what: 'waits come due in the order of their making', at: 'sim/ports/both/time/clock.ts', swap: ['.toSorted((a, b) => a.due - b.due)', ''], by: 'in the order of time' },
+  { what: 'a fault is logged with its words', at: 'src/store/doors/lines.ts', swap: ["return written({ n, answer: await answer(ask) ?? null });\n  } catch {", "return written({ n, answer: await answer(ask) ?? null });\n  } catch (cause) {\n    log.say(String(cause) as 'a call failed');"], by: 'leaves fixed lines' },
 ];
