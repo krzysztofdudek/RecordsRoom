@@ -29,6 +29,8 @@ const began = performance.now();
 const seconds = (ms) => `${(ms / 1000).toFixed(2)} s`;
 const slashed = (path) => path.split(sep).join('/');
 const found = (pattern) => globSync(pattern, { cwd: root }).map(slashed).sort();
+/** test/planted.mjs takes no verdict from a run that says this. */
+const told = (child) => { if (child.error?.code === 'ETIMEDOUT') console.log('STOPPED by the limit of time'); };
 const end = (faults) => { for (const one of faults) console.log(`FAULT ${one}`); process.exit(1); };
 /** Every file below some folders, the hidden ones too, which a glob leaves out. */
 const below = (tops) => tops.flatMap((top) => readdirSync(join(root, top), { recursive: true }).map((path) => slashed(join(top, path))));
@@ -39,6 +41,7 @@ function typeCheck() {
   if (base !== undefined || options.noCheck) end(['tsconfig.json may weaken or switch off the check: it takes no extends and no noCheck']);
   if (options.strict !== true || Object.entries(options).some(([name, on]) => /^(strict|noImplicit|useUnknown)/.test(name) && on === false)) end(['tsconfig.json does not ask for the strict check, all of it']);
   const tsc = spawnSync(process.execPath, [join(root, 'node_modules/typescript/bin/tsc'), '-p', 'tsconfig.json', '--listFiles', '--pretty', 'false'], { cwd: root, encoding: 'utf8', timeout: RUN_HANGS_MS });
+  told(tsc);
   // Without the list that --listFiles adds, whose lines alone begin with a slash.
   if (tsc.status !== 0) end([`the type check failed, and no test ran\n${tsc.stdout.split('\n').filter((line) => !line.startsWith('/')).join('\n')}${tsc.stderr}`]);
   const seen = new Set(tsc.stdout.split('\n').map((path) => slashed(relative(root, path.trim()))));
@@ -50,6 +53,7 @@ function typeCheck() {
 /** One process for a group, so that its processor time is all that the tests of it took. */
 function run({ files }) {
   const child = spawnSync(process.execPath, ['--test', '--test-isolation=none', `--test-timeout=${TEST_HANGS_MS}`, `--test-reporter=${new URL('reporter.mjs', import.meta.url)}`, ...files], { cwd: root, env: { ...process.env, TZ: ZONE }, encoding: 'utf8', timeout: RUN_HANGS_MS, killSignal: 'SIGKILL', maxBuffer: 1 << 26 });
+  told(child);
   const lines = child.stdout.split('\n').flatMap((line) => { try { return [JSON.parse(line)]; } catch { return []; } });
   // A hook that failed is told as a failure without a kind.
   const events = lines.filter((line) => line?.ok !== undefined);

@@ -1,38 +1,98 @@
 // Plants one fault at a time in a copy of the project and says whether test/run.mjs went red for it.
 //   node test/planted.mjs [<part of what a fault says>]
+// As many copies of the project take the faults side by side as the run may use processors, or PLANTED_COPIES says.
+// A run that the limit of time of test/run.mjs ended proves nothing. It is done once more, alone, after all others.
 // The faults of the law are planted by .lawcheck/faults/run.mjs.
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { availableParallelism, constants, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FAULTS } from './planted-faults.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
+const asked = Number(process.env.PLANTED_COPIES || availableParallelism());
+if (!Number.isInteger(asked) || asked < 1) { console.log(`PLANTED_COPIES is "${process.env.PLANTED_COPIES}", and it takes a whole number from 1`); process.exit(1); }
 const place = mkdtempSync(join(tmpdir(), 'planted-'));
-process.on('exit', () => rmSync(place, { recursive: true, force: true }));
-for (const path of ['src', 'sim', 'test', 'install', 'package.json', 'tsconfig.json'].filter((one) => existsSync(join(root, one)))) cpSync(join(root, path), join(place, path), { recursive: true });
-symlinkSync(join(root, 'node_modules'), join(place, 'node_modules'));
+const running = new Set();
+// A run starts programs of its own, so its whole group is ended.
+process.on('exit', () => {
+  for (const { pid } of running) try { process.kill(-pid, 'SIGKILL'); } catch { /* it has ended */ }
+  rmSync(place, { recursive: true, force: true, maxRetries: 5 });
+});
+// Whoever read the output has gone.
+process.stdout.on('error', (error) => { if (error.code !== 'EPIPE') throw error; process.exit(1); });
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => process.exit(128 + constants.signals[signal]));
 
-const run = (env) => spawnSync(process.execPath, ['test/run.mjs'], { cwd: place, encoding: 'utf8', env: { ...process.env, ...env } });
-const calm = run();
+/** A copy of the project, and beside it the temporary folder of its runs, so that a run broken off leaves nothing. */
+function copy(n) {
+  const project = join(place, `${n}`, 'project');
+  const temporary = join(place, `${n}`, 'temporary');
+  mkdirSync(temporary, { recursive: true });
+  for (const path of ['src', 'sim', 'test', 'install', 'package.json', 'tsconfig.json'].filter((one) => existsSync(join(root, one)))) cpSync(join(root, path), join(project, path), { recursive: true });
+  symlinkSync(join(root, 'node_modules'), join(project, 'node_modules'));
+  return { project, temporary };
+}
+
+const run = ({ project, temporary }, env) => new Promise((done, failed) => {
+  const child = spawn(process.execPath, ['test/run.mjs'], { cwd: project, detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, TMPDIR: temporary, ...env } });
+  running.add(child);
+  let stdout = '';
+  let stderr = '';
+  child.stdout.setEncoding('utf8').on('data', (text) => { stdout += text; });
+  child.stderr.setEncoding('utf8').on('data', (text) => { stderr += text; });
+  child.on('error', failed);
+  child.on('close', (status) => { running.delete(child); done({ status, stdout, stderr, stopped: stdout.split('\n').includes('STOPPED by the limit of time') }); });
+});
+
+const first = copy(0);
+let calm = await run(first);
+if (calm.stopped) calm = await run(first);
 if (calm.status !== 0) { console.log(`red before anything was planted\n${calm.stdout}${calm.stderr}`); process.exit(1); }
 
 const faults = FAULTS.filter(({ what }) => what.includes(process.argv[2] ?? ''));
 let caught = 0;
-for (const { what, at, add, swap, env, by } of faults) {
-  const path = at && join(place, at);
+
+/** Plants one fault in a copy, takes it out again, and says how it went. */
+async function plant(where, { what, at, add, swap, env, by }) {
+  const path = at && join(where.project, at);
   const before = path && existsSync(path) ? readFileSync(path, 'utf8') : undefined;
-  if (swap && before?.split(swap[0]).length !== 2) { console.log(`LOST   ${what}: "${swap[0]}" does not stand once in ${at}`); continue; }
+  if (swap && before?.split(swap[0]).length !== 2) return `LOST   ${what}: "${swap[0]}" does not stand once in ${at}`;
+  let made;
   if (path) {
-    mkdirSync(dirname(path), { recursive: true });
+    made = mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, swap ? before.replace(swap[0], () => swap[1]) : `${before ?? ''}${add}\n`);
   }
-  const { status, stdout } = run(env);
-  if (path) { if (before === undefined) rmSync(path); else writeFileSync(path, before); }
+  const { status, stdout, stopped } = await run(where, env);
+  // The folders made for the fault go too: what a copy holds must not depend on the faults it had before.
+  if (path) { if (before === undefined) rmSync(made ?? path, { recursive: true }); else writeFileSync(path, before); }
+  if (stopped) return { stopped: `STOPPED ${what}\n${stdout}` };
   const right = status !== 0 && stdout.includes(by);
   caught += right;
-  console.log(right ? `ok     ${what}` : `MISSED ${what}\n${stdout}`);
+  return right ? `ok     ${what}` : `MISSED ${what}\n${stdout}`;
+}
+
+const said = [];
+const again = [];
+let next = 0;
+let told = 0;
+// In the order of the list, each as soon as all before it are told.
+const tell = (n, line) => {
+  said[n] = line;
+  while (said[told] !== undefined) console.log(said[told++]);
+};
+const copies = Array.from({ length: Math.min(asked, faults.length) }, (_, n) => (n ? copy(n) : first));
+await Promise.all(copies.map(async (where) => {
+  while (next < faults.length) {
+    const n = next++;
+    const line = await plant(where, faults[n]);
+    if (line.stopped) again.push(n);
+    else tell(n, line);
+  }
+}));
+for (const n of again.sort((a, b) => a - b)) {
+  const line = await plant(first, faults[n]);
+  tell(n, line.stopped ?? line);
 }
 console.log(`${caught} of ${faults.length} planted faults caught`);
 process.exitCode = faults.length && caught === faults.length ? 0 : 1;
