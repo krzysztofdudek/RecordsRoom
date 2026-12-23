@@ -1,6 +1,6 @@
 # Records Room: architecture
 
-**Most of this is not built yet.** So far there are the wall, the lines between the store's programs, the records on the disk, what a line of Claude Code holds, and the bones of the simulator. What people and agents see stands in [design.md](design.md). What another tool offers stands in [handing-over.md](handing-over.md). This document says how the promises there are kept, in the same invented world: harbor is the small server that keeps the archive, mill the computer for Halden's work, kestrel Lena Brandt's laptop with the assistant, finch an old laptop.
+**Most of this is not built yet.** So far there are the wall, the lines between the store's programs, the line between a computer and the store, the records on the disk, what a line of Claude Code holds, and the bones of the simulator. What people and agents see stands in [design.md](design.md). What another tool offers stands in [handing-over.md](handing-over.md). This document says how the promises there are kept, in the same invented world: harbor is the small server that keeps the archive, mill the computer for Halden's work, kestrel Lena Brandt's laptop with the assistant, finch an old laptop.
 
 Five decisions carry the rest:
 
@@ -89,7 +89,7 @@ Whoever typed the command reads at once how it ended.
 
 - **Made** on the computer that uses it. It never leaves it.
 - **Given.** `computers add wren` in `records open`, or `sudo records computers add wren` on harbor for a tool that sets computers up, prints a word of eight signs. On wren somebody types `records join harbor 4F7Q-2MXA`. Neither end sends the word. Each sends a checksum of the word, of the two public keys it saw, and of which end it is, made slow on purpose. Somebody in between has shown each end a key of their own, so the checksums do not fit. Whoever sends an end its own checksum back is refused, because it names the wrong end. The word lives ten minutes and five wrong tries.
-- **Taken back.** The store crosses the public half out. From then on it answers this key with `key-taken-back` and nothing else.
+- **Taken back.** The store crosses the public half out. From then on it answers this key with `key-taken-back`, with the day and time, and nothing else.
 
 **The assistant has a key of its own.** It starts `records speak` as a child and speaks with it in lines. The call goes out with the key of kestrel. Then the store sends a random number, the assistant signs it, and only the signature travels. So its key never leaves the assistant, and it ends with the key of the computer.
 
@@ -106,14 +106,22 @@ Whoever typed the command reads at once how it ended.
 |---|---|---|---|
 | `join` | a new computer | its public key and the checksum of the word | the store's own checksum, and the sign of its keys, such as `ha` |
 | `beat` | the taker, each minute | its clock, its release, up to when it looked through each source, how long each agent's program keeps its files, its own trouble, which orders it carried out | for each source `here`, `safe`, `later`, `unreadable`; new orders |
-| `bring` | the taker | things of one source in that source's order, each with its place and version | up to where they are `here`, and in which area each place stands, or that it is none of this computer's |
+| `bring` | the taker | things of one source in that source's order, each with its place and version | one answer for each thing: `here`, with the area where its place stands, or why not |
 | `file` | the taker | a part of a file, under the file's checksum | which parts are there |
 | `ask` | `records` | the question, the area, the conversation, the asker's day and time zone, for the state the number of the newest release | the answer, as data and as the lines to print |
 | `order` | `records open`, or the assistant for a deletion | a word of the person, its proof, the number of the list, and an id made by the asker | the list to agree to, or what was done |
 
-**Versions.** Each message carries the version of the messages. A release speaks its own version and the one before, so the computers need not be updated on one day. An example of each message of both is kept for the tests. An older one gets `too-old`. When the store is the older one, `records` says so.
+**Versions.** Each message carries the version of the messages in its path, so the store hears it even of a message that it could not read. A release speaks its own version and the one before, so the computers need not be updated on one day. An example of each message of both is kept for the tests. An older one gets `too-old`. When the store is the older one, `records` says so.
 
 **Not yet, keep it.** The store answers `later` to a kind it does not know, and to a thing it may not take now. The taker keeps it, goes on with the next, and offers it again after the store was updated.
+
+**A message has a longest size,** 10 MiB for a delivery and 64 KiB for a beat, because the store and its writer hold it whole. One that is longer is `too-long`, and nothing of it is taken. The taker keeps such a thing, goes on with the next, names it among its own trouble, and offers it again when a release takes more.
+
+**One computer cannot keep the others out.** Each has one delivery under way. All long deliveries share the room of one of the longest, and another long one hears `later` and is sent again a little later, without waiting for an update. A delivery of up to 1 MiB and a beat always find room.
+
+**A new line ends the old one.** The taker's first message on a line is a `beat`, and a `bring` before it hears `beat-first`. `ask` and `order` need none, and end no line. From the beat on nothing is taken any more that still comes on its older line, so a late copy of an old text cannot become the newest.
+
+**Whoever has no key that the store knows** hears the same answer, whatever they ask. It names no release, no area and no time.
 
 **A clock that is far off.** The `beat` says what time it is on that computer. When it is more than five minutes from the store's, the store takes nothing from there and says why. When two or more computers agree against the store, its own clock is wrong. The state then names harbor, and nothing is shortened. No clock decides what came first, but a wrong one would file work under the wrong week.
 
@@ -450,7 +458,7 @@ One week can be fetched alone, `restore 2026-11-23`. All orders are carried out 
 **The kinds of another tool.** What it offers as a `message` is of the kind `teams`, a `mail` is `mail`, an `event` is `calendar`, and a `meeting` is `meetings`. An `answer` that the person gave it, and what it `handed` to an agent, are `assistant`. All that an older archive offers is `older`. There are no other kinds, and a new one comes with a release.
 
 - **It looks each minute** at what has grown, and reads on from the last place. A file that was cut or written anew is seen by a checksum of its beginning, and read from the start.
-- **One text of a file at a time.** A delivery never holds two texts of one file. A text that was sent is offered until the store answered `here` or `unreadable`, also when the file has changed back meanwhile, and only then the next text of that file goes. After `later` it waits too. Otherwise a delivery that is sent again would bring older texts back as the newest.
+- **One text of a file at a time.** A delivery never holds two texts of one file. A text that was sent is offered until the store answered `here`, `unreadable` or `too-long`, also when the file has changed back meanwhile, and only then the next text of that file goes. After `later` it waits too. Otherwise a delivery that is sent again would bring older texts back as the newest.
 - **It only reads.** It opens a database of another program where it lies, only for reading, in steps of less than a second, never holds it, and tries again when it is locked. A database whose program is closed is opened as one that nobody changes, because SQLite would otherwise lay files beside it.
 - **Another tool on the same computer** puts down one line that says how it is started. The taker starts it, speaks with it in lines and ends it. An older archive comes in the same way, with its old keys. For each source the store counts what was offered, what is here and what could not be read.
 - **One computer for each source,** the one its card names. Two takers on the same Workspace would each declare the other's files gone.
@@ -523,7 +531,7 @@ Goals, until `test/sizes/` measures them on invented archives.
 |---|---|---|
 | a question by words over 300,000 entries | 300 ms; the first one after a quiet time 1 s | 18 kinds of question, 20 times each |
 | a question by meaning as well | 1 s with the model in memory, by words alone after 3 s | the same |
-| memory | store 100 MB, writer 500 MB, reader 250 MB, taker 150 MB, model 1.5 GB | the peak at 1 GB and at 10 GB of records is the same |
+| memory | store 100 MB, and up to 400 MB while one of the longest deliveries comes in, writer 500 MB, reader 250 MB, taker 150 MB, model 1.5 GB | the peak at 1 GB and at 10 GB of records is the same |
 | one step of the writer | 1 s; packing a whole file 5 s | the longest step in the run |
 | from a message to finding it | 3 minutes by words, an hour by meaning on a small server | a day in the simulator; counting speed on the real machine |
 | a deletion of a conversation that ten others read | the key stops opening after 100 ms, all is done after a minute | real files |
