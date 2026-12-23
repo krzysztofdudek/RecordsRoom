@@ -16,7 +16,10 @@ jobs:
           - node test/run.mjs
           - lawcheck check --full --strict
           - node .lawcheck/faults/run.mjs
-          - node test/planted.mjs
+          - PLANTED_PART=1/4 node test/planted.mjs
+          - PLANTED_PART=2/4 node test/planted.mjs
+          - PLANTED_PART=3/4 node test/planted.mjs
+          - PLANTED_PART=4/4 node test/planted.mjs
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
