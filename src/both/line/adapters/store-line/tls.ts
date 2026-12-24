@@ -33,7 +33,7 @@ export function tlsLine({ host, port, key, store, clock }: { host: string; port:
     call.end(text);
   });
   return {
-    beat: (now) => say(pathOf('beat'), beatOf(now), 0),
+    beat: (now, trouble) => say(pathOf('beat'), beatOf(now, trouble), 0),
     bring: (things) => say(pathOf('bring'), deliveryOf(things), things.length),
   };
 }

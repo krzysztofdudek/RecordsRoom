@@ -53,6 +53,13 @@ function contract(side: string, make: (given: Given) => Promise<Side>) {
     assert.deepEqual([await at.line.beat(beat.text.now), await at.line.bring(bring.text.things)], [beat.answer, bring.answer]);
     assert.deepEqual(at.seen.map(({ line, path, text }) => [line, path, JSON.parse(text)]), [[1, '/1/beat', beat.text], [1, '/1/bring', bring.text]]);
   });
+  test(`${side} store-line: a beat says the trouble of its computer when there is any`, async (t) => {
+    const at = await make({ t });
+    const trouble = { ofNoArea: [{ folder: '~/garden', conversations: 2 }], unsure: [], noFolder: 1, missing: ['claude-code'], tooLong: 1, unread: 0, lostFrom: '2026-12-19' };
+    await at.line.beat(NOW, trouble);
+    await at.line.beat(NOW);
+    assert.deepEqual(at.seen.map(({ text }) => JSON.parse(text)), [{ now: NOW, trouble }, { now: NOW }]);
+  });
   test(`${side} store-line: one message goes out after the other, also when nobody waits`, async (t) => {
     const at = await make({ t });
     assert.deepEqual(await Promise.all([at.line.beat(NOW), at.line.bring([thing('one')]), at.line.bring([thing('two')])]), [{ said: 'heard' }, HERE, HERE]);

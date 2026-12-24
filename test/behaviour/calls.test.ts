@@ -224,10 +224,10 @@ test('names that mean something to the language are names like others', async ()
   assert.deepEqual(kestrel.held('__proto__').map((one) => [one.place, one.id, one.names]), odd.map((one) => [one, one, [one]]));
 });
 
-test('a kind that this release does not know is answered with later, whatever else it holds, and the next thing goes on', async () => {
+test('a kind that this release does not know is answered with not-yet, whatever else it holds, and the next thing goes on', async () => {
   const { kestrel } = await open();
   await kestrel.beat();
-  assert.deepEqual((await kestrel.send([note('one', { source: 'whiteboard', text: undefined, strokes: [1, 2] }), note('two')])).said, { said: 'taken', things: [{ said: 'later' }, { said: 'here', area: 'Halden' }] });
+  assert.deepEqual((await kestrel.send([note('one', { source: 'whiteboard', text: undefined, strokes: [1, 2] }), note('two')])).said, { said: 'taken', things: [{ said: 'not-yet' }, { said: 'here', area: 'Halden' }] });
 });
 
 /** What a key hears that was taken back at the world's first moment. */
@@ -436,4 +436,17 @@ test('a day of broken lines played back gives the same archive', async () => {
   const again = await open();
   await again.world.play(day.world.journal.map((line) => JSON.parse(line) as Move));
   assert.deepEqual([again.world.answers.map((one) => one.said), again.kestrel.held('Halden')], [day.world.answers.map((one) => one.said), day.kestrel.held('Halden')]);
+});
+
+test('the trouble of a computer is kept as it said it last, and what has another form is left out', async () => {
+  const { kestrel } = await open();
+  const beat = async (trouble: unknown) => {
+    await says(kestrel, [['/1/beat', message({ now: NOW, trouble })]]);
+    return kestrel.troubleOf('kestrel');
+  };
+  const good = { ofNoArea: [{ folder: '~/garden', conversations: 2 }], unsure: [{ folder: '~/sketches', conversations: 1 }], noFolder: 3, missing: ['claude-code'], tooLong: 1, unread: 0, lostFrom: '2026-12-19' };
+  const { lostFrom: _, ...calm } = good;
+  assert.deepEqual(await beat(good), good);
+  assert.deepEqual(await beat({ ...good, lostFrom: 7, note: 'a later release says more', ofNoArea: [{ folder: 7, conversations: 1 }, { folder: '~/garden', conversations: -1 }, null, ...good.ofNoArea] }), calm);
+  for (const none of [undefined, null, 'trouble', {}, { ...good, ofNoArea: 'none' }, { ...good, unsure: undefined }, { ...good, noFolder: -1 }, { ...good, missing: [7] }, { ...good, tooLong: '1' }, { ...good, unread: 0.5 }]) assert.equal(await beat(none), undefined);
 });

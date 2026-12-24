@@ -1,5 +1,5 @@
 import type { Log } from '../../both/faults/offers.ts';
-import { beatFrom, LONGEST_MESSAGE, messageFrom, namedBy, thingsFrom, TO_A_MESSAGE, type Said } from '../../both/line/offers.ts';
+import { beatFrom, FINDS_ROOM, LONGEST_MESSAGE, messageFrom, namedBy, thingsFrom, TO_A_MESSAGE, troubleFrom, type Said, type Trouble } from '../../both/line/offers.ts';
 import type { Clock } from '../../both/time/offers.ts';
 import type { Store } from '../app/store.ts';
 
@@ -11,8 +11,6 @@ const OF_A_COMPUTER = 20;
 const TO_SHOW_A_KEY = 10_000;
 /** The bytes of all long messages that are coming in or wait for their answer. */
 const AT_ONCE = LONGEST_MESSAGE;
-/** A message up to this length is not long. It always finds room, whatever others send. */
-const SMALL = 1024 * 1024;
 /** The longest of each message, in bytes. There are no others. */
 const MESSAGES: ReadonlyMap<string, number> = new Map([['beat', 64 * 1024], ['bring', LONGEST_MESSAGE]]);
 /** How far a computer's clock may be off. */
@@ -31,8 +29,8 @@ export function callsDoor({ store, clock, log }: { store: Store; clock: Clock; l
   const bringing = new Set<string>();
   const strangers = new Set<() => void>();
   const known = new Map<string, Set<() => void>>();
-  /** The line on which each computer said last what time it is there, and how far its clock was ahead. */
-  const beats = new Map<string, { line: number; ahead: number; end(): void }>();
+  /** The line on which each computer said last what time it is there, how far its clock was ahead, and what trouble it has. */
+  const beats = new Map<string, { line: number; ahead: number; trouble?: Trouble; end(): void }>();
 
   const take = async (computer: string, line: number, end: () => void, key: string | undefined, name: string, text: string): Promise<Reply> => {
     const fields = messageFrom(text);
@@ -42,7 +40,7 @@ export function callsDoor({ store, clock, log }: { store: Store; clock: Clock; l
       const moment = beatFrom(fields);
       if (moment === null) return { said: { said: 'no-message' }, last: false };
       if (before && before.line !== line) before.end();
-      beats.set(computer, { line, ahead: moment - Date.parse(clock.now()), end });
+      beats.set(computer, { line, ahead: moment - Date.parse(clock.now()), trouble: troubleFrom(fields), end });
     }
     const beat = beats.get(computer);
     // A newer line spoke while this came in. A late copy of an older text would become the newest one of its file.
@@ -58,6 +56,7 @@ export function callsDoor({ store, clock, log }: { store: Store; clock: Clock; l
   };
 
   return {
+    troubleOf: (computer: string) => beats.get(computer)?.trouble,
     /** `end` closes the line. */
     open: (end: () => void): OpenLine => {
       const line = ++count;
@@ -114,7 +113,7 @@ export function callsDoor({ store, clock, log }: { store: Store; clock: Clock; l
           if (length > most) return { said: { said: 'too-long' }, last: true };
           const brings = named.name === 'bring';
           if (brings && beats.get(caller.computer)?.line !== line) return { said: { said: 'beat-first' }, last: false };
-          const long = length > SMALL ? length : 0;
+          const long = length > FINDS_ROOM ? length : 0;
           if (brings && bringing.has(caller.computer) || held + long > AT_ONCE) return { said: { said: 'later' }, last: false };
           busy = true;
           held += long;

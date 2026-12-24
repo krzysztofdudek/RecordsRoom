@@ -14,6 +14,7 @@ import { ordersOn } from './ports/store/person/orders.ts';
 import { placesOn } from './ports/store/records/places.ts';
 import { emptyDisk, notFull, recordsOn, type Disk } from './ports/store/records/records.ts';
 import { registerOn } from './ports/store/records/register.ts';
+import { openTaker } from './taker.ts';
 
 /** `keys` names the computers that have joined. */
 export type Computer = { cards: Record<string, unknown>; keys: string[] };
@@ -89,12 +90,16 @@ export function openComputer(name: string, { cards, keys }: Computer, clock: Clo
     networks.set(from, line);
     return line;
   };
+  const taker = openTaker({ name, home: '/ada', clock, cards: files, stir, line: { beat: async (...given) => (await network(name)).beat(...given), bring: async (things) => (await network(name)).bring(things) }, hangUp: () => { networks.get(name)?.close(); } });
   const knocks: { line: OpenLine; came?: (text: string) => void }[] = [];
   const ended: number[] = [];
 
   return {
     log,
     life,
+    taker,
+    /** What the store heard last of this computer's own trouble. */
+    troubleOf: async (computer: string) => (await atDoor()).troubleOf(computer),
     open: () => { void opened(); },
     bring: async (things: Thing[], from = name) => {
       const answers = await (await opened()).bring(keyOf(from), things);
@@ -146,6 +151,10 @@ export function openComputer(name: string, { cards, keys }: Computer, clock: Clo
     ask: async (area: string, question: unknown) => (await opened()).ask(name, area, question),
     card: (file: string, said: unknown) => {
       files[file] = said;
+      void opened().then((one) => one.cardsChanged());
+    },
+    uncard: (file: string) => {
+      delete files[file];
       void opened().then((one) => one.cardsChanged());
     },
     set: (to: string) => clock.set(to),

@@ -7,7 +7,9 @@ const VERSION = 1;
 const OLDEST = 1;
 /** No message is longer, in bytes as it is written. */
 export const LONGEST_MESSAGE = 10 * 1024 * 1024;
-const MOST_THINGS = 100;
+/** A delivery up to this length always finds room at the store, whatever others send. */
+export const FINDS_ROOM = 1024 * 1024;
+export const MOST_THINGS = 100;
 const MOST_NAMES = 100;
 /** All but the text of a thing, in signs. */
 const LONGEST_FIELD = 4096;
@@ -16,8 +18,21 @@ export const TO_A_MESSAGE = 5 * 60_000;
 /** How long a computer waits for an answer once its message has left: longer than the minute for which the writer may stand still before it is started again. */
 export const PATIENCE = 2 * 60_000;
 
-/** What became of a thing. `here` is on the disk, in this area. `unreadable` need not be brought again. Everything else stays with the computer that brings it. */
-const OF_A_THING = ['here', 'unreadable', 'later', 'aside', 'failed', 'not-allowed'] as const;
+/**
+ * What a taker cannot mend by itself. `ofNoArea`: folders whose conversations no card has this computer bring, so they stay
+ * there. `unsure`: the same, but a card that cannot be read here, or that names a repository, may claim them. `noFolder`: so
+ * many conversations name no folder at all. `missing`: the kinds of source whose folder is not where it should be. `tooLong`:
+ * things that no message holds. `unread`: files, folders and copies of its own that cannot be read, and lines that were lost
+ * with one. `lostFrom`: there is no room for a copy, and from this day on something will be deleted that nobody else has.
+ */
+export type Trouble = { ofNoArea: Untaken[]; unsure: Untaken[]; noFolder: number; missing: string[]; tooLong: number; unread: number; lostFrom?: string };
+export type Untaken = { folder: string; conversations: number };
+
+/**
+ * What became of a thing. `here` is on the disk, in this area. `unreadable` need not be brought again. Everything else stays
+ * with the computer that brings it. `later`: there is no room now. `not-yet`: this store does not know its kind, and a newer one may.
+ */
+const OF_A_THING = ['here', 'unreadable', 'later', 'not-yet', 'aside', 'failed', 'not-allowed'] as const;
 export type Answered = { said: typeof OF_A_THING[number]; area?: string };
 
 /** `beat-first`: this line has not said yet what time it is there, or a newer one has. `too-long`: nothing of it was taken, and nothing will be. */
@@ -27,7 +42,7 @@ export type Said = { said: 'taken'; things: Answered[] } | { said: 'clock-off'; 
 
 /** The version stands in the path and not in the text, so that a store hears it of a message that it could not read. */
 export const pathOf = (name: 'beat' | 'bring') => `/${VERSION}/${name}`;
-export const beatOf = (now: string) => written({ now });
+export const beatOf = (now: string, trouble?: Trouble) => written({ now, trouble });
 export const deliveryOf = (things: Thing[]) => written({ things });
 
 const isOf = <T extends string>(words: readonly T[], one: unknown): one is T => words.some((word) => word === one);
@@ -65,10 +80,22 @@ export function beatFrom({ now }: Record<string, unknown>) {
   return Number.isNaN(moment) ? null : moment;
 }
 
+const isCount = (one: unknown): one is number => typeof one === 'number' && Number.isSafeInteger(one) && one >= 0;
+/** What stands in a beat besides the time. Whatever is no trouble in our form is left out. */
+export function troubleFrom({ trouble }: Record<string, unknown>): Trouble | undefined {
+  const { ofNoArea, unsure, noFolder, missing, tooLong, unread, lostFrom } = fieldsOf(trouble);
+  if (!Array.isArray(ofNoArea) || !Array.isArray(unsure) || !isCount(noFolder) || !isNames(missing) || !isCount(tooLong) || !isCount(unread)) return undefined;
+  const untaken = (all: unknown[]) => all.flatMap((one): Untaken[] => {
+    const { folder, conversations } = fieldsOf(one);
+    return isField(folder) && isCount(conversations) ? [{ folder, conversations }] : [];
+  });
+  return { ofNoArea: untaken(ofNoArea), unsure: untaken(unsure), noFolder, missing, tooLong, unread, ...isField(lostFrom) ? { lostFrom } : {} };
+}
+
 /** Looked at field by field, and what nobody knows is left out. A kind of a later release may have other fields, so it is asked first. */
-function thingFrom(one: unknown): Thing | 'later' | 'unreadable' {
+function thingFrom(one: unknown): Thing | 'not-yet' | 'unreadable' {
   const { area, source, place, id, version, said, names, text } = fieldsOf(one);
-  if (isField(source) && !KINDS.has(source)) return 'later';
+  if (isField(source) && !KINDS.has(source)) return 'not-yet';
   if (!isField(area) || !isField(source) || !isField(place) || !isField(id) || !isField(version) || typeof text !== 'string') return 'unreadable';
   if (said !== undefined && !isField(said) || names !== undefined && !isNames(names)) return 'unreadable';
   return { area, source, place, id, version, ...said === undefined ? {} : { said }, ...names === undefined ? {} : { names }, text };

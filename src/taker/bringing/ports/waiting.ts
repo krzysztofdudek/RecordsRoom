@@ -1,0 +1,16 @@
+import type { Conversation, Copy } from '../domain/copy.ts';
+
+/** The taker's own copy of all it has read, and how far each of them was sent. One taker holds it. */
+export type Waiting = {
+  /** The copies in the order in which they were begun. `aside`: so often the disk gave back nothing that could be read, and all of it was put beside for a person to look at. */
+  all(): Promise<{ copies: Copy[]; conversations: Map<string, Conversation>; aside: number }>;
+  /** Notes how a copy stands, and puts these bytes at its end: all of it or nothing. A new one has the number 0 and gets its own. `full`: the disk has no room, and nothing changed. */
+  keep(copy: Copy, bytes?: Uint8Array): Promise<number | 'full'>;
+  knows(id: string, conversation: Conversation): Promise<'known' | 'full'>;
+  /** The bytes of a copy from there on, as far as they were put there at once, and none at its end. `damaged`: the disk does not give back what was written. The bytes hold until the next call. */
+  read(number: number, from: number): Promise<Uint8Array | 'damaged'>;
+  /** Notes how a copy stands, and takes away what lies before its `kept`, as far as nothing behind it is lost: both or nothing. */
+  letGo(copy: Copy): Promise<'gone' | 'full'>;
+  /** Gives the room of what is gone back to the disk, as far as there is room to do it. What is left over is given back the next time. */
+  shrink(): Promise<void>;
+};

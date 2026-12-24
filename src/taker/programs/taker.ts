@@ -1,0 +1,46 @@
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { cardsIn } from '../../both/areas/adapters/card-files/folder.ts';
+import { stderrLog } from '../../both/faults/adapters/log/stderr.ts';
+import { keyIn } from '../../both/line/adapters/store-line/key.ts';
+import { tlsLine } from '../../both/line/adapters/store-line/tls.ts';
+import { certificateOf } from '../../both/line/offers.ts';
+import { roomAt } from '../../both/room/adapters/disk-room/statfs.ts';
+import { FLOOR } from '../../both/room/offers.ts';
+import { systemChance } from '../../both/time/adapters/chance/system.ts';
+import { systemClock } from '../../both/time/adapters/clock/system.ts';
+import { keepLooking, makeTaker } from '../app/taker.ts';
+import { noteIn } from '../bringing/adapters/note/file.ts';
+import { waitingIn } from '../bringing/adapters/waiting/sqlite.ts';
+import { sessionsIn } from '../sources/adapters/source-sessions/folder.ts';
+
+const [, , home = '', host = '127.0.0.1', port = '7373'] = process.argv;
+const end = () => {
+  stderrLog.say('a call failed');
+  process.exit(1);
+};
+// Node would print the words of what broke, and other accounts may read the log.
+process.on('uncaughtException', end);
+const folder = `${home}/.local/share/records-room`;
+const cards = `${home}/.config/areas`;
+const waiting = waitingIn(folder);
+const key = keyIn(folder, systemChance);
+const known = `${folder}/store.pem`;
+// Before the computer has joined, its own certificate stands for the store's. Nobody else has that key, so nobody hears anything.
+const store = existsSync(known) ? readFileSync(known, 'utf8') : certificateOf(key);
+// Without a name it copies all the same. Whoever names or joins the computer starts the taker again.
+const named = `${cards}/This computer.txt`;
+const here = existsSync(named) ? readFileSync(named, 'utf8').trim() : '';
+const taker = await makeTaker({
+  clock: systemClock,
+  here,
+  homes: [home, realpathSync(home)],
+  cards: cardsIn(cards, here, home),
+  sessions: sessionsIn(`${home}/.claude/projects`, `${home}/.claude/settings.json`),
+  waiting,
+  note: noteIn(folder),
+  room: roomAt(folder),
+  line: tlsLine({ host, port: Number(port), key, store, clock: systemClock }),
+  floor: FLOOR,
+});
+stderrLog.say('started');
+keepLooking(taker, systemClock, end);

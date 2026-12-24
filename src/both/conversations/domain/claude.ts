@@ -4,7 +4,7 @@ import type { Holds, Kind, Part } from './holds.ts';
 
 type Fields = Record<string, unknown>;
 /** A longer line is not looked through. Reading one that is all brackets takes many times its size in memory, and the longest that was seen had 7 million characters. */
-const LOOKED_THROUGH = 4 * 1024 * 1024;
+export const LOOKED_THROUGH = 4 * 1024 * 1024;
 
 const isText = (said: unknown) => typeof said === 'string';
 

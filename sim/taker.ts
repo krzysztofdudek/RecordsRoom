@@ -1,0 +1,149 @@
+import type { Clock } from '../src/both/time/offers.ts';
+import type { Heard, StoreLine, Thing } from '../src/both/line/offers.ts';
+import { keepLooking, makeTaker } from '../src/taker/app/taker.ts';
+import { cardsOf } from './ports/both/areas/card-files.ts';
+import { roomOn } from './ports/both/room/disk-room.ts';
+import { noteOn, type NoteFile } from './ports/taker/bringing/note.ts';
+import { newDisk, usedOn, waitingOn } from './ports/taker/bringing/waiting.ts';
+import { newProgram, sessionsOf, writes } from './ports/taker/sources/source-sessions.ts';
+
+/** The floor of free room. A disk is as big as this and what the taker may use. */
+const FLOOR = 1000;
+type Given = { name: string; home: string; clock: Clock; cards: Record<string, unknown>; line: StoreLine; stir: () => void; hangUp: () => void };
+
+/** The taker of one computer, with the folder of the agent's program that it reads and a folder of its own. It runs from its first `start` on. */
+export function openTaker({ name, home, clock, cards, line, stir, hangUp }: Given) {
+  const program = newProgram();
+  const links: Record<string, string> = {};
+  const note: NoteFile = {};
+  const room = { size: Infinity, used: () => usedOn(disk) };
+  let disk = newDisk();
+  let before = structuredClone(disk);
+  let run = 0;
+  let started = 0;
+  let steps = 0;
+  let killed: { at: number; how: 'before' | 'after' } | undefined;
+  const faults: unknown[] = [];
+  let unplugged = false;
+  let instead: { to: 'beat' | 'bring'; heard: Heard; times: number; about?: string } | undefined;
+  let hold: PromiseWithResolvers<void> | undefined;
+  /** The ids in each delivery that left, and `beat` for a beat. */
+  const sent: (string[] | 'beat')[] = [];
+  /** What leaves this computer, unless it is unplugged, and what somebody has it hear instead of the store's answer. */
+  const outside: StoreLine = {
+    beat: async (...given) => {
+      sent.push('beat');
+      return unplugged ? { said: 'away' } : answered('beat', []) ?? line.beat(...given);
+    },
+    bring: async (things: Thing[]) => {
+      const ids = things.map(({ id }) => id);
+      sent.push(ids);
+      const heard: Heard = unplugged ? { said: 'away' } : answered('bring', ids) ?? await line.bring(things);
+      await hold?.promise;
+      return heard;
+    },
+  };
+  const answered = (to: 'beat' | 'bring', ids: string[]) => {
+    if (instead?.to !== to || !instead.times || instead.about !== undefined && !ids.includes(instead.about)) return undefined;
+    instead.times -= 1;
+    return instead.heard;
+  };
+
+  /** Every call of a port of this run. A killed program does nothing any more: what it called reached the disk or did not, and nobody hears of it. */
+  const watched = <P extends object>(port: P, mine: number): P => Object.fromEntries(Object.entries(port).map(([call, does]) => [call, async (...given: unknown[]) => {
+    const never = new Promise<never>(() => {});
+    if (run !== mine) return never;
+    steps += 1;
+    stir();
+    const dies = killed?.at === steps ? killed.how : undefined;
+    if (dies) {
+      run += 1;
+      killed = undefined;
+    }
+    if (dies === 'before') return never;
+    const answer = await does(...given);
+    stir();
+    return run === mine ? answer : never;
+  }])) as P;
+
+  const start = async () => {
+    const mine = started = ++run;
+    steps = 0;
+    hangUp();
+    const own: Clock = { now: clock.now, later: (ms, does) => clock.later(ms, () => { if (run === mine) does(); }) };
+    const taker = await makeTaker({
+      clock: own,
+      here: name,
+      homes: [home],
+      cards: watched(cardsOf(cards, name, home, links), mine),
+      sessions: watched(sessionsOf(program), mine),
+      waiting: watched(waitingOn(() => disk), mine),
+      note: watched(noteOn(note), mine),
+      room: watched(roomOn(room), mine),
+      line: watched(outside, mine),
+      floor: FLOOR,
+    });
+    keepLooking(taker, own, (error) => { faults.push(error); });
+  };
+
+  return {
+    moves: {
+      start,
+      /** It dies now, or in front of its n-th step from its start or after it. */
+      kill: (at?: number, how: 'before' | 'after' = 'before') => {
+        if (at === undefined) run += 1;
+        killed = at === undefined ? undefined : { at, how };
+      },
+      /** The program writes a file anew, or behind what stands there, or removes it. */
+      writes: (way: string, text: string) => writes(program, way, Buffer.from(text), clock.now()),
+      grows: (way: string, text: string) => writes(program, way, Buffer.from(text), clock.now(), true),
+      removes: (way: string) => { program.files.delete(way); },
+      /** It keeps its conversations for so many days. */
+      keeps: (days: number) => { program.keeps = days; },
+      /** A file, or a folder with its `/`, may not be opened. */
+      shuts: (way: string) => { program.shut.add(way); },
+      opens: () => program.shut.clear(),
+      /** The disk has room for so many bytes above the floor, besides what waits there already. */
+      room: (bytes: number) => { room.size = FLOOR + usedOn(disk) + bytes; },
+      /** No write succeeds, whatever the system says about the room, or there is only too little to give room back. */
+      full: (is: boolean | 'to shrink') => {
+        disk.full = is;
+        note.full = is === true;
+      },
+      /** This folder is a link to that one, whether anything stands there or not. */
+      links: (from: string, to: string) => { links[from] = to; },
+      /** Its folder is copied, and later put back as it was then. It has to be started again. */
+      copiesFolder: () => { before = structuredClone(disk); },
+      putsBack: () => { disk = structuredClone(before); },
+      /** Nothing of its copy can be read when it is started again. */
+      breaks: () => { disk = { ...newDisk(), aside: disk.aside + 1 }; },
+      /** The computer is set up anew: the taker's folder is empty. */
+      loses: () => {
+        disk = newDisk();
+        delete note.text;
+      },
+      /** The store cannot be reached from here. */
+      unplugs: (is: boolean) => { unplugged = is; },
+      /** The next messages of this kind, or those of them that hold the line with this id, are answered so, and the store hears nothing of them. */
+      hears: (to: 'beat' | 'bring', heard: Heard, times = 1, about?: string) => { instead = { to, heard, times, ...about === undefined ? {} : { about } }; },
+      /** The answer to a delivery is on its way until it is let through. */
+      holds: () => { hold = Promise.withResolvers(); },
+      releases: () => {
+        hold?.resolve();
+        hold = undefined;
+      },
+      /** The disk does not give back what was written of any copy. */
+      spoils: () => { for (const number of disk.copies.keys()) disk.spoiled.add(number); },
+    },
+    /** What its note says. */
+    note: () => JSON.parse(note.text ?? '{}'),
+    copies: () => [...disk.copies.values()].map(({ about }) => JSON.parse(about)),
+    /** The files of the agent's program, as they are now. */
+    files: () => Object.fromEntries([...program.files].map(([way, { bytes }]) => [way, bytes.toString()])),
+    /** So many calls of its ports since its start, and whether it lives. */
+    steps: () => steps,
+    lives: () => run === started,
+    sent,
+    faults,
+  };
+}

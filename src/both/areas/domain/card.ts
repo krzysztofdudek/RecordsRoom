@@ -6,7 +6,10 @@ export type Card = {
   readonly read_by: readonly string[];
   readonly agents_on: readonly string[];
   readonly sources: readonly { readonly kind: string; readonly on: string }[];
+  readonly shows?: Shows;
 };
+/** By what a thing is known as the area's: `workspace` and `folders` are folders, and `folders` and `repositories` may hold a `*`. */
+export type Shows = { readonly workspace: readonly string[]; readonly folders: readonly string[]; readonly repositories: readonly string[]; readonly words: readonly string[]; readonly computers: readonly string[] };
 /** Why a file gives no card. */
 export type Why = 'torn' | 'newer form' | 'wrong field' | 'not readable' | 'two cards for one area' | 'a name nobody has';
 /**
@@ -32,14 +35,27 @@ function listOf<T>(said: unknown, is: (one: unknown) => one is T): T[] | null {
   return Array.isArray(said) && said.every(is) ? said : null;
 }
 
+/** What stands under `recognise`, or null when it has another form. A word that is not known there may shut something out. */
+function showsFrom(recognise: unknown, folder: unknown): Shows | null {
+  if (recognise !== undefined && (typeof recognise !== 'object' || recognise === null || Array.isArray(recognise))) return null;
+  const { folders, repositories, words, computers, ...more } = fieldsOf(recognise);
+  const [workspace, ...lists] = [folder === undefined ? [] : [folder], folders, repositories, words, computers].map((one) => listOf(one, isName));
+  const [places, addresses, names, on] = lists;
+  return workspace && places && addresses && names && on && !Object.keys(more).length ? { workspace, folders: places, repositories: addresses, words: names, computers: on } : null;
+}
+
+/** Whether a file in the folder of the cards is one. It is called `<name>.json`. One that only holds `.json`, as `Studio.json.txt`, was meant as a card and is none that can be read. */
+export const isCard = (file: string) => /\.json/i.test(file);
+
 /** One card, or why there is none. `here` is the computer it lies on. */
 export function cardFrom(said: unknown, here: string): Card | Why {
   if (said === NOT_READABLE) return 'not readable';
   if (said === undefined) return 'torn';
-  const { area, name, read_by, agents_on, sources } = fieldsOf(said);
+  const { area, name, read_by, agents_on, sources, recognise, workspace_folder } = fieldsOf(said);
   if (typeof area === 'number' && area > 1) return 'newer form';
   const [readers, agents, from] = [listOf(read_by, isName), listOf(agents_on, isName), listOf(sources, isSource)];
-  if (area !== 1 || !isName(name) || !readers || !agents || !from) return 'wrong field';
+  const shows = showsFrom(recognise, workspace_folder);
+  if (area !== 1 || !isName(name) || !readers || !agents || !from || !shows) return 'wrong field';
   if (name === OWNER || name === HERE || readers.includes(HERE) || agents.includes(OWNER) || from.some(({ on }) => on === OWNER)) return 'a name nobody has';
   const computer = (one: string) => one === HERE ? here : one;
   return {
@@ -47,6 +63,7 @@ export function cardFrom(said: unknown, here: string): Card | Why {
     agents_on: agents.map(computer),
     read_by: agents.includes(HERE) ? [...readers, here] : readers,
     sources: from.map(({ kind, on }) => ({ kind, on: computer(on) })),
+    ...recognise === undefined && workspace_folder === undefined ? {} : { shows: { ...shows, computers: shows.computers.map(computer) } },
   };
 }
 
@@ -55,7 +72,8 @@ export function cardFrom(said: unknown, here: string): Card | Why {
  * area is the one it names, else the one its file is named after. Only two cards that can both be read are told as two.
  */
 export function cardsFrom(files: Record<string, unknown>, here: string): Cards {
-  const all = Object.entries(files).map(([file, said]) => {
+  const all = Object.entries(files).filter(([file]) => isCard(file)).map(([file, text]) => {
+    const said = file.endsWith('.json') ? text : NOT_READABLE;
     const { name } = fieldsOf(said);
     return { file, area: isName(name) ? name : file.replace(/\.json$/, ''), card: cardFrom(said, here) };
   });

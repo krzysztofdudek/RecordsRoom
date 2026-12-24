@@ -1,4 +1,4 @@
-import { accessSync, closeSync, constants, existsSync, openSync, rmSync, statSync } from 'node:fs';
+import { accessSync, closeSync, constants, existsSync, openSync, renameSync, rmSync, statSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
 /** Somebody who opens or closes the same file holds it for a moment. */
@@ -16,6 +16,16 @@ export function openToWrite(path: string) {
   }
 }
 
+/** Gives back what was deleted, in steps, for each of them stands in the journal first and needs room there. */
+export function shrink(file: DatabaseSync) {
+  const free = () => (file.prepare('pragma freelist_count').get() as { freelist_count: number }).freelist_count;
+  for (let left = free(); left; left = free()) {
+    file.exec('pragma incremental_vacuum(4096)');
+    settleJournal(file);
+    if (free() >= left) return;
+  }
+}
+
 /** Brings the journal into the file. Closing does that too, and says nothing when it fails. */
 export const settleJournal = (file: DatabaseSync) => file.exec('pragma wal_checkpoint(truncate)');
 
@@ -26,6 +36,12 @@ export const settleJournal = (file: DatabaseSync) => file.exec('pragma wal_check
 export function isDamage(error: unknown) {
   const { errcode = 0 } = error as { errcode?: number };
   return [11, 26].includes(errcode & 0xff) || [1, 8, 8458].includes(errcode);
+}
+
+/** Whether there was no room. SQLite says so of a full disk, but of a quota that is used up only that a write failed, or that the index of the journal did not grow. */
+export function isFull(error: unknown) {
+  const { errcode = 0 } = error as { errcode?: number };
+  return (errcode & 0xff) === 13 || [778, 4874].includes(errcode);
 }
 
 /** Whether the file, or one that SQLite keeps beside it, is there and this account may not open it. SQLite says the same when a full disk has no room for those. */
@@ -65,25 +81,49 @@ export function holdAlone(path: string) {
   }
 }
 
+/** Opens a file, reads it through once, and makes its tables. */
+function openSound(path: string, tables: string) {
+  const file = openToWrite(path);
+  try {
+    const { quick_check: found } = file.prepare('pragma quick_check').get() as { quick_check: string };
+    if (found !== 'ok') throw Object.assign(new Error('damaged'), { errcode: 11 });
+    file.exec(tables);
+    return file;
+  } catch (error) {
+    file.close();
+    throw error;
+  }
+}
+
 /** For a file that can be made again from others: a damaged one gives way to an empty one. */
 export function openDerived(path: string, tables: string) {
+  try {
+    return openSound(path, tables);
+  } catch (error) {
+    if (!isDamage(error)) throw error;
+    for (const name of [path, `${path}-wal`, `${path}-shm`]) rmSync(name, { force: true });
+    return openSound(path, tables);
+  }
+}
+
+/** For a file that nobody else can make again, and that gives its room back to the disk. A damaged one is put beside, with its journal, and an empty one takes its place. */
+export function openKept(path: string, tables: string) {
   const open = () => {
-    const file = openToWrite(path);
-    try {
-      const { quick_check: found } = file.prepare('pragma quick_check').get() as { quick_check: string };
-      if (found !== 'ok') throw Object.assign(new Error('damaged'), { errcode: 11 });
-      file.exec(tables);
-      return file;
-    } catch (error) {
+    // It has to be said before the first table is made. Only then, for closing the file takes its journal away, and on a full disk there is no room to make that again.
+    if (!existsSync(path) || !statSync(path).size) {
+      const file = new DatabaseSync(path);
+      file.exec('pragma auto_vacuum = incremental; vacuum');
       file.close();
-      throw error;
     }
+    return openSound(path, tables);
   };
   try {
     return open();
   } catch (error) {
     if (!isDamage(error)) throw error;
-    for (const name of [path, `${path}-wal`, `${path}-shm`]) rmSync(name, { force: true });
+    let n = 1;
+    while (existsSync(`${path}.damaged-${n}`)) n += 1;
+    for (const end of ['-wal', '-shm', '']) if (existsSync(`${path}${end}`)) renameSync(`${path}${end}`, `${path}.damaged-${n}${end}`);
     return open();
   }
 }

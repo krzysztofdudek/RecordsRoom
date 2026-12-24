@@ -47,6 +47,10 @@ export async function openWorld({ firstDay, seed, computers }: World, first: Mov
       log: on.log,
       life: on.life,
       open: on.open,
+      troubleOf: on.troubleOf,
+      /** What the taker of this computer has and says, and a move of it or of the agent's program that it reads. */
+      takers: on.taker,
+      taker: <K extends keyof typeof on.taker.moves>(does: K, ...given: Parameters<typeof on.taker.moves[K]>) => made(['taker', does, ...given], () => (on.taker.moves[does] as (...all: typeof given) => unknown)(...given)),
       bring: (things: Parameters<typeof on.bring>[0], from?: string) => { move(name, 'bring', things, ...from ? [from] : []); return answered(on.bring(things, from)); },
       /** Its clock says this, or what the store's does. */
       beat: (from?: string, now?: string) => { move(name, 'beat', ...from ? [from, ...now ? [now] : []] : []); return answered(on.beat(from, now)); },
@@ -71,6 +75,8 @@ export async function openWorld({ firstDay, seed, computers }: World, first: Mov
       spoil: (area: string, how: Parameters<typeof on.spoil>[1]) => made(['spoil', area, how], () => on.spoil(area, how)),
       ask: (area: string, question: unknown) => { move(name, 'ask', area, question); return answered(on.ask(area, question)); },
       card: (file: string, said: object) => made(['card', file, said], () => on.card(file, said)),
+      /** The card's file is gone, as for a moment while somebody replaces it. */
+      uncard: (file: string) => made(['uncard', file], () => on.uncard(file)),
       /** The card's file, cut off in the middle. */
       tear: (file: string) => made(['tear', file], () => on.card(file, undefined)),
       /** The computer's clock is set to this moment. No time passes. */

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { NOT_READABLE, cardsFrom, type Why } from '../../src/both/areas/domain/card.ts';
-import { areaBroughtTo, areaOf, mayBring, mayRead, type MayBring, type MayRead } from '../../src/both/areas/offers.ts';
+import { areaBroughtTo, areaOf, mayBring, mayRead, whose, type MayBring, type MayRead } from '../../src/both/areas/offers.ts';
 
 const COMPUTERS = ['harbor', 'mill', 'kestrel', 'finch'];
 const halden = (more: object = {}) => ({ area: 1, name: 'Halden', agents_on: ['mill', 'kestrel'], ...more });
@@ -75,6 +75,13 @@ const UNREAD: [string, unknown, Why][] = [
   ['this computer in read_by', halden({ read_by: ['this computer'] }), 'a name nobody has'],
   ['owner in agents_on', halden({ agents_on: ['owner'] }), 'a name nobody has'],
   ['owner as the computer of a source', halden({ sources: [mail('owner')] }), 'a name nobody has'],
+  ['recognise that is a list', halden({ recognise: ['returns'] }), 'wrong field'],
+  ['recognise that is null', halden({ recognise: null }), 'wrong field'],
+  ['folders that are no list', halden({ recognise: { folders: '/work/returns' } }), 'wrong field'],
+  ['a number among the words', halden({ recognise: { words: [7] } }), 'wrong field'],
+  ['an empty word', halden({ recognise: { words: [''] } }), 'wrong field'],
+  ['something in recognise that nobody knows', halden({ recognise: { folders: [], except: ['/work/returns'] } }), 'wrong field'],
+  ['a Workspace that is no folder', halden({ workspace_folder: ['/work'] }), 'wrong field'],
 ];
 for (const [what, card, why] of UNREAD) test(`unread: ${what}`, () => { assert.deepEqual(read([card]).unread.map((one) => [one.file, one.why]), [['0.json', why]]); });
 
@@ -90,6 +97,13 @@ test('unread: two cards that can both be read are two cards for one area', () =>
 
 test('unread: a torn file shuts the area it is named after, and a good card for it does not count', () => {
   assert.deepEqual(unreadOf({ 'Halden.json': undefined, 'Returns.json': halden({ read_by: ['mill'] }) }), { cards: [], unread: [{ file: 'Halden.json', area: 'Halden', why: 'torn' }], unknown: [] });
+});
+
+test('unread: a file that only holds .json in its name is a card that cannot be read, whatever stands in it, and shuts no area that has a good one', () => {
+  for (const file of ['Halden.json.txt', 'Halden.JSON', 'Halden.json~', '.Halden.json.swp']) {
+    const { cards, unread } = unreadOf({ [file]: halden(), 'Halden.json': halden(), 'This computer.txt': 'harbor' });
+    assert.deepEqual([cards.length, unread], [1, [{ file, area: file, why: 'not readable' }]]);
+  }
 });
 
 test('unread: a card that names its area shuts that one, whatever its file is called', () => {
@@ -126,3 +140,42 @@ test('what the wall did not give is a fault, and one kind of leave is not the ot
   assert.throws(() => areaOf(bringing as unknown as MayRead), forged);
   assert.throws(() => areaBroughtTo(reading as unknown as MayBring), forged);
 });
+
+const at = (recognise?: object, more: object = {}) => ({ agents_on: ['this computer'], ...recognise ? { recognise } : {}, ...more });
+/** Whose a conversation is that began in this folder on harbor. */
+const WHOSE: [string, unknown[], string | undefined, string][] = [
+  ['a folder on a card', [halden(at({ folders: ['/work/returns'] })), studio()], '/work/returns', 'Halden'],
+  ['what lies below a folder on a card', [halden(at({ folders: ['/work/returns'] })), studio()], '/work/returns/shelves/left', 'Halden'],
+  ['a folder with a slash at its end', [halden(at({ folders: ['/work/returns/'] })), studio()], '/work/returns/shelves', 'Halden'],
+  ['a folder whose name only begins the same', [halden(at({ folders: ['/work/returns'] })), studio()], '/work/returns-old', 'nobody'],
+  ['what lies above a folder on a card', [halden(at({ folders: ['/work/returns'] })), studio()], '/work', 'nobody'],
+  ['other capitals and another spelling of a mark', [halden(at({ folders: ['/work/Caf\u00e9'] })), studio()], '/Work/cafe\u0301/plans', 'Halden'],
+  ['the Workspace of an area', [halden(at(undefined, { workspace_folder: '/work/Halden' })), studio()], '/work/Halden/Topics', 'Halden'],
+  ['the Workspace of one area inside a folder of another', [halden(at(undefined, { workspace_folder: '/work/Halden' })), studio(at({ folders: ['/work'] }))], '/work/Halden/Topics', 'Halden'],
+  ['a word in the name of a folder', [halden(at({ words: ['Returns'] })), studio()], '/work/old-returns/plans', 'Halden'],
+  ['a word over the seam of two folders', [halden(at({ words: ['k/ret'] })), studio()], '/work/returns', 'nobody'],
+  ['a folder before a word', [halden(at({ words: ['returns'] })), studio(at({ folders: ['/work/returns'] }))], '/work/returns', 'Studio'],
+  ['two cards that name one folder', [halden(at({ folders: ['/work'] })), studio(at({ folders: ['/work/returns'] }))], '/work/returns', 'nobody'],
+  ['two cards with a word that fits', [halden(at({ words: ['returns'] })), studio(at({ words: ['turn'] }))], '/work/returns', 'nobody'],
+  ['two that fit on one line, and one on the next', [halden(at({ folders: ['/work'], computers: ['harbor'] })), studio(at({ folders: ['/work'] }))], '/work', 'nobody'],
+  ['the only card', [halden(at())], '/anywhere', 'Halden'],
+  ['the only card, and no folder', [halden(at())], undefined, 'Halden'],
+  ['one of two cards, and no folder', [halden(at({ computers: ['harbor'] })), studio()], undefined, 'nobody'],
+  ['a card that names this computer', [halden(at({ computers: ['this computer'] })), studio()], '/anywhere', 'Halden'],
+  ['a card that names another computer', [halden(at({ computers: ['mill'] })), studio()], '/anywhere', 'nobody'],
+  ['nothing that fits', [halden(at({ folders: ['/work/returns'] })), studio()], '/anywhere', 'nobody'],
+  ['no card', [], '/work/returns', 'nobody'],
+  ['a folder of one area while another names a repository', [halden(at({ folders: ['/work/returns'] })), studio(at({ repositories: ['studio/*'] }))], '/work/returns', 'unsure'],
+  ['a folder of the area that names a repository itself', [halden(at({ folders: ['/work/returns'], repositories: ['halden/*'] })), studio()], '/work/returns', 'Halden'],
+  ['a Workspace while another area names a repository', [halden(at(undefined, { workspace_folder: '/work/Halden' })), studio(at({ repositories: ['studio/*'] }))], '/work/Halden', 'Halden'],
+  ['a folder with a star that this release cannot follow', [halden(at({ folders: ['/work/returns'] })), studio(at({ folders: ['/work/*/plans'] }))], '/work/returns', 'unsure'],
+  ['the only card that can be read, beside a torn one', [halden(at()), undefined], '/anywhere', 'unsure'],
+  ['the only card that can be read, beside a torn one, and no folder', [halden(at()), undefined], undefined, 'nobody'],
+  ['a folder on a card beside a torn one', [halden(at({ folders: ['/work/returns'] })), undefined], '/work/returns', 'unsure'],
+  ['a Workspace beside a torn card', [halden(at(undefined, { workspace_folder: '/work/Halden' })), undefined], '/work/Halden/Topics', 'Halden'],
+  ['nothing that fits, beside a card that names a repository', [halden(at({ folders: ['/work/returns'] })), studio(at({ repositories: ['studio/*'] }))], '/anywhere', 'unsure'],
+  ['a folder of one area while another names one without its whole way', [halden(at({ folders: ['/work/returns'] })), studio(at({ folders: ['studio'] }))], '/work/returns', 'unsure'],
+  ['a card that names this computer while another has its Workspace somewhere', [halden(at({ computers: ['harbor'] })), studio(at(undefined, { workspace_folder: 'Studio' }))], '/anywhere', 'unsure'],
+  ['a word beside a torn card', [halden(at({ words: ['returns'] })), undefined], '/work/returns', 'unsure'],
+];
+for (const [what, files, folder, area] of WHOSE) test(`whose: ${what}`, () => { assert.deepEqual(whose(read(files), 'harbor', folder === undefined ? undefined : [folder]), ['nobody', 'unsure'].includes(area) ? area : { area }); });

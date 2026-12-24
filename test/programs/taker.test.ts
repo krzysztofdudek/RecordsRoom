@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import { createPublicKey } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import test, { after } from 'node:test';
+import { connect } from 'node:tls';
+import { startedStore } from '../driver/store.ts';
+import { startedTaker } from '../driver/taker.ts';
+
+const scratch = mkdtempSync(join(tmpdir(), 'taker-'));
+const running: { kill(): Promise<void> }[] = [];
+after(async () => {
+  for (const one of running) await one.kill();
+  rmSync(scratch, { recursive: true, force: true });
+});
+const card = JSON.stringify({ area: 1, name: 'Halden', agents_on: ['this computer'], recognise: { folders: ['~/work/returns'] } });
+const line = (home: string, uuid: string) => `${JSON.stringify({ type: 'user', uuid, timestamp: '2026-12-15T08:30:00.000Z', cwd: `${home}/work/returns`, message: { role: 'user', content: `After the audit, ${uuid}.` } })}\n`;
+
+/** The home of somebody who works with Claude Code on kestrel. */
+function newHome(name: string) {
+  const home = join(scratch, name);
+  mkdirSync(join(home, '.config/areas'), { recursive: true });
+  writeFileSync(join(home, '.config/areas/This computer.txt'), 'kestrel\n');
+  writeFileSync(join(home, '.config/areas/Halden.json'), card);
+  mkdirSync(join(home, '.claude/projects/returns'), { recursive: true });
+  const path = join(home, '.claude/projects/returns/one.jsonl');
+  writeFileSync(path, `${line(home, 'a')}{"type":"mode","mode":"plan"}\n`);
+  return { home, path, own: join(home, '.local/share/records-room') };
+}
+const takerOf = (home: string, port = 1, quick = false) => {
+  const taker = startedTaker(home, port, quick);
+  running.push(taker);
+  return taker;
+};
+/** The certificate that the store shows, as a computer gets it when it joins. */
+async function certificateAt(port: number) {
+  const socket = connect({ port, host: '127.0.0.1', rejectUnauthorized: false });
+  await once(socket, 'secureConnect');
+  const { raw } = socket.getPeerCertificate();
+  socket.destroy();
+  return `-----BEGIN CERTIFICATE-----\n${raw.toString('base64')}\n-----END CERTIFICATE-----\n`;
+}
+
+test('the shipped taker copies before its computer has a name and has joined, and after a kill it brings what the program has deleted since', async () => {
+  const { home, path, own } = newHome('first');
+  const named = join(home, '.config/areas/This computer.txt');
+  rmSync(named);
+  const early = takerOf(home);
+  const { heard, waits } = await early.noted();
+  assert.deepEqual([heard, waits], ['away', statSync(path).size]);
+  await early.kill();
+  rmSync(path);
+  writeFileSync(named, 'kestrel\n');
+
+  const folder = join(scratch, 'archive');
+  mkdirSync(join(folder, 'cards'), { recursive: true });
+  writeFileSync(join(folder, 'cards/This computer.txt'), 'harbor\n');
+  writeFileSync(join(folder, 'cards/Halden.json'), JSON.stringify({ area: 1, name: 'Halden', agents_on: ['kestrel'] }));
+  const orders = new DatabaseSync(join(folder, 'orders.sqlite'));
+  orders.exec('create table keys (key text primary key, name text not null, takenback text) strict');
+  orders.prepare('insert into keys values (?, ?, null)').run(createPublicKey(readFileSync(join(own, 'key.pem'), 'utf8')).export({ type: 'spki', format: 'der' }).toString('base64'), 'kestrel');
+  orders.close();
+  const store = await startedStore(folder);
+  running.push(store);
+
+  const stranger = takerOf(home, store.port);
+  assert.equal((await stranger.noted()).heard, 'stranger');
+  await stranger.kill();
+  writeFileSync(join(own, 'store.pem'), await certificateAt(store.port));
+  const joined = takerOf(home, store.port, true);
+  const then = await joined.noted(undefined, ({ waits }) => waits === 0);
+  assert.deepEqual([then.heard, then.waits, then.trouble], ['heard', 0, { ofNoArea: [], unsure: [], noFolder: 0, missing: [], tooLong: 0, unread: 0 }]);
+  await joined.kill();
+  assert.equal(await joined.log(), 'started\n');
+  await store.kill();
+
+  const records = join(folder, 'areas', readdirSync(join(folder, 'areas'))[0]!, 'records');
+  const ids = readdirSync(records).filter((name) => name.endsWith('.sqlite')).flatMap((name) => {
+    const file = new DatabaseSync(join(records, name), { readOnly: true });
+    const rows = file.prepare('select about from pieces').all() as { about: string }[];
+    file.close();
+    return rows.map(({ about }) => (JSON.parse(about) as { id: string }).id);
+  });
+  assert.deepEqual(ids.toSorted(), ['a', 'a+1']);
+});
+
+test('a second taker of the same person ends and says no word of why, and only the owner opens what the first one has', async () => {
+  const { home, own } = newHome('second');
+  const first = takerOf(home);
+  await first.noted();
+  const second = takerOf(home);
+  assert.equal(await second.log(), 'a call failed\n');
+  assert.equal(statSync(own).mode & 0o777, 0o700);
+});

@@ -1,5 +1,5 @@
 import type { Thing } from '../domain/lines.ts';
-import type { Said } from '../domain/messages.ts';
+import type { Said, Trouble } from '../domain/messages.ts';
 
 /** `away`: no answer came, so nobody knows whether the message arrived. `stranger`: somebody answered with another key than the store's, and heard nothing. */
 export type Heard = Said | { said: 'away' | 'stranger' };
@@ -9,6 +9,6 @@ export type Heard = Said | { said: 'away' | 'stranger' };
  */
 export type StoreLine = {
   /** Opens each line: `bring` is answered with `beat-first` until it was heard. */
-  beat(now: string): Promise<Heard>;
+  beat(now: string, trouble?: Trouble): Promise<Heard>;
   bring(things: Thing[]): Promise<Heard>;
 };
