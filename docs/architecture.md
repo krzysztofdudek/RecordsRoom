@@ -1,6 +1,6 @@
 # Records Room: architecture
 
-**Most of this is not built yet.** So far there are the wall, the lines between the store's programs, the line between a computer and the store, the records on the disk, what a line of Claude Code holds, and the bones of the simulator. What people and agents see stands in [design.md](design.md). What another tool offers stands in [handing-over.md](handing-over.md). This document says how the promises there are kept, in the same invented world: harbor is the small server that keeps the archive, mill the computer for Halden's work, kestrel Lena Brandt's laptop with the assistant, finch an old laptop.
+**Most of this is not built yet.** So far there are the wall, the lines between the store's programs, the line between a computer and the store, the records on the disk, what a line of Claude Code holds, the taker for Claude Code, and the bones of the simulator. What people and agents see stands in [design.md](design.md). What another tool offers stands in [handing-over.md](handing-over.md). This document says how the promises there are kept, in the same invented world: harbor is the small server that keeps the archive, mill the computer for Halden's work, kestrel Lena Brandt's laptop with the assistant, finch an old laptop.
 
 Five decisions carry the rest:
 
@@ -113,11 +113,11 @@ Whoever typed the command reads at once how it ended.
 
 **Versions.** Each message carries the version of the messages in its path, so the store hears it even of a message that it could not read. A release speaks its own version and the one before, so the computers need not be updated on one day. An example of each message of both is kept for the tests. An older one gets `too-old`. When the store is the older one, `records` says so.
 
-**Not yet, keep it.** The store answers `later` to a kind it does not know, and to a thing it may not take now. The taker keeps it, goes on with the next, and offers it again after the store was updated.
+**Not yet, keep it.** The store answers `not-yet` to a kind it does not know. The taker keeps it, goes on with the next, and offers one such thing a minute until it is taken, because it cannot see that the store was updated. `later` means that there is no room now, and it is offered again soon.
 
 **A message has a longest size,** 10 MiB for a delivery and 64 KiB for a beat, because the store and its writer hold it whole. One that is longer is `too-long`, and nothing of it is taken. The taker keeps such a thing, goes on with the next, names it among its own trouble, and offers it again when a release takes more.
 
-**One computer cannot keep the others out.** Each has one delivery under way. All long deliveries share the room of one of the longest, and another long one hears `later` and is sent again a little later, without waiting for an update. A delivery of up to 1 MiB and a beat always find room.
+**One computer cannot keep the others out.** Each has one delivery under way. All long deliveries share the room of one of the longest, and another long one hears `later`. A delivery of up to 1 MiB and a beat always find room.
 
 **A new line ends the old one.** The taker's first message on a line is a `beat`, and a `bring` before it hears `beat-first`. `ask` and `order` need none, and end no line. From the beat on nothing is taken any more that still comes on its older line, so a late copy of an old text cannot become the newest.
 
@@ -161,7 +161,9 @@ The contract of `store-line` names each way in which a line can fail: refused, n
 | `read_by` | the names of the computers that may read besides that. `owner` is the person, once they have proved it, and never a computer. The name of an area opens nothing here: whoever means one writes its computers. Without this field it is the person alone |
 | `sources` | a field of ours, such as `{ "kind": "workspace", "on": "mill" }`: the one computer that may bring a Workspace, a board or another tool's things. `this computer` is the same one here as in `agents_on`, and only `agents_on` lets it read |
 
-`mayBring` also takes the row of a move, which lets one computer go on with one conversation. No other field decides anything here.
+`mayBring` also takes the row of a move, which lets one computer go on with one conversation. The wall reads no other field.
+
+The taker also reads `recognise` and `workspace_folder`. They say whose a new conversation is, and nothing about who may read it.
 
 **Who may bring what** depends on the kind of source. "The taker" names each kind.
 
@@ -169,7 +171,7 @@ The contract of `store-line` names each way in which a line can fail: refused, n
 - **Everything else** comes from the computer that `sources` names, and from nobody when it names none or two.
 - **A kind that does not stand there** is left out. Nobody brings it, the state names it, and the rest of the card holds.
 
-**A card that cannot be read** shuts its own area and no other, also when a second, good card names the same area. Its `name` says which area that is, or else the name of its file. The wall gives back each such card with its reason, and the state shows it:
+**A card that cannot be read** shuts its own area and no other, also when a second, good card names the same area. Only the new conversations of other areas wait beside it, unless they lie in an area's own Workspace, because the card might claim their folder. Its `name` says which area that is, or else the name of its file. The wall gives back each such card with its reason, and the state shows it:
 
 | Reason | When |
 |---|---|
@@ -457,16 +459,19 @@ One week can be fetched alone, `restore 2026-11-23`. All orders are carried out 
 
 **The kinds of another tool.** What it offers as a `message` is of the kind `teams`, a `mail` is `mail`, an `event` is `calendar`, and a `meeting` is `meetings`. An `answer` that the person gave it, and what it `handed` to an agent, are `assistant`. All that an older archive offers is `older`. There are no other kinds, and a new one comes with a release.
 
-- **It looks each minute** at what has grown, and reads on from the last place. A file that was cut or written anew is seen by a checksum of its beginning, and read from the start.
-- **One text of a file at a time.** A delivery never holds two texts of one file. A text that was sent is offered until the store answered `here`, `unreadable` or `too-long`, also when the file has changed back meanwhile, and only then the next text of that file goes. After `later` it waits too. Otherwise a delivery that is sent again would bring older texts back as the newest.
+- **It looks each minute** at what has grown, and reads on from the last place. A file that was cut or written anew is seen by the checksums of its beginning and of the last piece that was read, and read from the start.
+- **One text of a file at a time.** A delivery never holds two texts of one file. A text that was sent is offered until the store answered `here`, `unreadable` or `too-long`, also when the file has changed back meanwhile, and only then the next text of that file goes. After `later` and `not-yet` it waits too. Otherwise a delivery that is sent again would bring older texts back as the newest.
 - **It only reads.** It opens a database of another program where it lies, only for reading, in steps of less than a second, never holds it, and tries again when it is locked. A database whose program is closed is opened as one that nobody changes, because SQLite would otherwise lay files beside it.
 - **Another tool on the same computer** puts down one line that says how it is started. The taker starts it, speaks with it in lines and ends it. An older archive comes in the same way, with its old keys. For each source the store counts what was offered, what is here and what could not be read.
 - **One computer for each source,** the one its card names. Two takers on the same Workspace would each declare the other's files gone.
+- **When it is in doubt whose a conversation is, it waits,** and the store hears its folder. That is so beside a card that cannot be read or that names a repository, because the taker does not ask Git yet, and until the same cards were seen at two looks in a row. A card that somebody replaces is gone for a moment, and by the others alone its conversations would go to another area.
 - **What the card gives to nobody** stays where it is, and the state says that nobody was asked to bring it.
 
-**What it keeps.** The taker makes a compressed copy of all it reads itself and keeps it until it hears `safe`, because an agent's program may delete its conversations after a week. Another tool keeps its own things until then. When room gets short the taker first lets go of copies whose original still stands. At the floor of the card it stops, and `records check` says from which day on something will be lost.
+**What it keeps.** The taker makes a compressed copy of all it reads itself and keeps it until it hears `safe`, because an agent's program may delete its conversations after a week. Another tool keeps its own things until then. At the floor of the card it first lets go of copies that are in the store and whose original still stands. When that is not enough it stops, and `records check` says from which day on something will be lost.
 
 **Documents become text where they are found,** because an agent may delete one a minute later. A PDF goes through pdf.js, a Word or PowerPoint file is unpacked by our own code, and text is taken as it is. The document reader is a Node that may open no file and start no program, so a broken document does not stop the taker. A document written to break out of it would find the person's account behind it. A scan has no text, so the document is kept with its name, and only the name finds it.
+
+**The taker is started anew** when somebody names the computer or joins it, because it reads both only at its start. Its service starts it with the two settings of Node that keep it within its memory.
 
 **The first card.** On a computer without cards the taker asks for the name of the area and writes a card, unless another tool was faster. It never changes one that is there.
 
@@ -531,7 +536,7 @@ Goals, until `test/sizes/` measures them on invented archives.
 |---|---|---|
 | a question by words over 300,000 entries | 300 ms; the first one after a quiet time 1 s | 18 kinds of question, 20 times each |
 | a question by meaning as well | 1 s with the model in memory, by words alone after 3 s | the same |
-| memory | store 100 MB, and up to 400 MB while one of the longest deliveries comes in, writer 500 MB, reader 250 MB, taker 150 MB, model 1.5 GB | the peak at 1 GB and at 10 GB of records is the same |
+| memory | store 100 MB, and up to 400 MB while one of the longest deliveries comes in, writer 500 MB, reader 250 MB, taker 160 MB, and up to 260 MB while it brings one of the longest lines, model 1.5 GB | the peak at 1 GB and at 10 GB of records is the same |
 | one step of the writer | 1 s; packing a whole file 5 s | the longest step in the run |
 | from a message to finding it | 3 minutes by words, an hour by meaning on a small server | a day in the simulator; counting speed on the real machine |
 | a deletion of a conversation that ten others read | the key stops opening after 100 ms, all is done after a minute | real files |
