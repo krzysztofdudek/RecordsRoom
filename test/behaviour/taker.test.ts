@@ -612,6 +612,17 @@ test('a card that is gone for a moment while somebody replaces it gives nothing 
   }
 });
 
+test('cards that the disk lists in another order are the same cards, and nothing waits for them', async () => {
+  const { world, kestrel, does, ids } = await open([], { 'Halden.json': HALDEN, 'Studio.json': STUDIO });
+  await does('start');
+  await world.pass(2 * MINUTE);
+  await kestrel.uncard('Halden.json');
+  await kestrel.card('Halden.json', HALDEN);
+  await does('writes', RETURNS, lines(words('a')));
+  await world.pass(MINUTE);
+  assert.deepEqual([ids(), ids('Studio')], [['a'], []]);
+});
+
 test('a taker that starts while a card is gone for a moment gives nothing away either, and its first look ever decides nothing', async () => {
   const cards = { 'Halden.json': HALDEN, 'Studio.json': { ...STUDIO, recognise: { computers: ['this computer'] } } };
   for (const knows of [true, false]) {
