@@ -46,5 +46,8 @@ export const KNOWN_PLACES = {
   'nodejs.org': 'where the script that packs a release takes Node',
 };
 
-/** The one place for texts in another language, as 'path': 'why'. */
-export const OTHER_LANGUAGE = { 'sim/worlds/polish.ts': 'invented texts, with which the tests try the search in Polish' };
+/** The only places for words in another language, as 'path': 'why'. */
+export const OTHER_LANGUAGE = {
+  'sim/worlds/polish.ts': 'invented texts, with which the tests try the search in Polish',
+  'src/store/search/domain/languages.ts': 'the little words, endings and forms by which the search knows a language: data, and nothing that anybody reads',
+};

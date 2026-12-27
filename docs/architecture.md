@@ -662,7 +662,7 @@ It runs the real code of all programs in one process, in an invented world. Only
 | `english-only` | Whoever finds this repository can read all of it |
 | `document-names-the-law` | A rule nobody can explain is loosened by the first person it stops |
 
-**The exceptions** stand in `.lawcheck/rules/lib/allowed.mjs`, each with its reason: the ports `index` and `index-writing`, whose simulated side is SQLite in memory, what the inner rings may import, where each thing of `one-place-only` stands, and `sim/worlds/polish.ts`, the one file with invented texts in another language.
+**The exceptions** stand in `.lawcheck/rules/lib/allowed.mjs`, each with its reason: the ports `index` and `index-writing`, whose simulated side is SQLite in memory, what the inner rings may import, where each thing of `one-place-only` stands, `src/store/search/domain/languages.ts`, the one file with the words by which the search knows a language, and `sim/worlds/polish.ts`, the one file with invented texts in another language.
 
 ### What the law cannot see
 

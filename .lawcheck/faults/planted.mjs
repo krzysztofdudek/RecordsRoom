@@ -234,6 +234,8 @@ export const FAULTS = [
   { what: 'a document says something in Polish, without its letters', at: 'docs/handing-over.md', add: 'To jest kopia, a nie oryginal.', by: 'english-only' },
   { what: 'a test has a Polish name', at: BEHAVIOUR, add: "test('nic nie ginie', () => {});", by: 'english-only' },
   { what: 'a world for the search in Polish lies beside its one place', at: 'sim/worlds/warsaw.ts', add: "export const ASKED = 'zwroty za bilety';\nexport const SAID = 'Zwrot dla klienta idzie na kartę.';", by: 'english-only' },
+  { what: 'words for the search in Polish lie beside their one place', at: 'src/store/search/domain/little-words.ts', add: "export const LITTLE = ['jest', 'dla', 'gdzie'];", by: 'english-only' },
+  { what: 'nothing: the words by which the search knows Polish', at: 'src/store/search/domain/languages.ts', add: "export const LITTLE = ['jest', 'dla', 'gdzie'];" },
   { what: 'nothing: the world for the search in Polish', at: 'sim/worlds/polish.ts', add: "export const SAID = 'Zwrot nie idzie na kartę, tylko na konto.';" },
   { what: 'nothing: the search takes a mark off a letter by its number', at: FIND, add: "export const plain = (word: string) => word.normalize('NFD').replace(/\\p{M}/gu, '').replaceAll('\\u0142', 'l');" },
   { what: 'a new type that the document does not explain', at: LAW, add: '  poster:\n    about: A picture for the wall.\n    paths: ["posters/**"]', by: 'document-names-the-law' },
