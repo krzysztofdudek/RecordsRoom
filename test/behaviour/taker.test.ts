@@ -783,18 +783,6 @@ async function hour(kill?: { at: number; how: 'before' | 'after' }) {
   await revived();
   return { steps, ids: ids().toSorted(), studio: ids('Studio'), waits: takers.note().waits, faults: takers.faults };
 }
-test('killed at any step, the taker loses nothing and nothing stands twice', async () => {
-  const { steps, ...whole } = await hour();
-  assert.deepEqual([whole.ids, whole.studio, whole.faults], [['+1', 'a', 'a+1', 'b', 'b+1', 'c', 'c+1', 'd', 'e', 'e+1'], [], []]);
-  assert.ok(steps > 40);
-  for (let at = 1; at <= steps; at++) {
-    for (const how of ['before', 'after'] as const) {
-      const { steps: _, ...one } = await hour({ at, how });
-      assert.deepEqual({ at, how, ...one }, { at, how, ...whole });
-    }
-  }
-});
-
 test('a card that came a minute ago and is gone for a moment gives nothing of its own to another area', async () => {
   for (const again of [false, true]) {
     const { world, kestrel, does, ids } = await open([], { 'Halden.json': ALONE });
@@ -809,5 +797,18 @@ test('a card that came a minute ago and is gone for a moment gives nothing of it
     await kestrel.card('Studio.json', STUDIO);
     await world.pass(2 * MINUTE);
     assert.deepEqual([ids(), ids('Studio')], [[], ['a']]);
+  }
+});
+
+// Last in the file: it takes the longest, and a planted fault is over at the first test that says its words.
+test('killed at any step, the taker loses nothing and nothing stands twice', async () => {
+  const { steps, ...whole } = await hour();
+  assert.deepEqual([whole.ids, whole.studio, whole.faults], [['+1', 'a', 'a+1', 'b', 'b+1', 'c', 'c+1', 'd', 'e', 'e+1'], [], []]);
+  assert.ok(steps > 40);
+  for (let at = 1; at <= steps; at++) {
+    for (const how of ['before', 'after'] as const) {
+      const { steps: _, ...one } = await hour({ at, how });
+      assert.deepEqual({ at, how, ...one }, { at, how, ...whole });
+    }
   }
 });

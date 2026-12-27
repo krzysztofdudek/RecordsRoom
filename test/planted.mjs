@@ -3,10 +3,12 @@
 // Copies of the project take the faults side by side: as many as PLANTED_COPIES says, else as LEASE_CORES says (the cores
 // that a job queue gave the run), else as the run may use processors.
 // PLANTED_PART=2/4 takes the second of four parts: every fourth fault of the list, from the second.
+// A run ends as soon as a failed test or a red group has said the words of the fault, and only then; without them it is
+// whole. The calm run is always whole.
 // A run that the limit of time of test/run.mjs ended proves nothing. It is done once more, alone, after all others.
 // The faults of the law are planted by .lawcheck/faults/run.mjs.
 import { spawn } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { availableParallelism, constants, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,10 +25,21 @@ if (!(mine <= parts)) { console.log(`PLANTED_PART is "${part}", and it takes the
 if (!faults.length) { console.log(`no planted fault to run in part ${part}`); process.exit(1); }
 const place = mkdtempSync(join(tmpdir(), 'planted-'));
 const running = new Set();
+/** A test may take the permissions of its folders away, and a run that is broken off does not give them back. */
+const unlock = (folder) => {
+  try {
+    chmodSync(folder, 0o700);
+    for (const one of readdirSync(folder, { withFileTypes: true })) if (one.isDirectory()) unlock(join(folder, one.name));
+  } catch { /* it is gone */ }
+};
+const remove = (folder) => {
+  unlock(folder);
+  rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
+};
 // A run starts programs of its own, so its whole group is ended.
 process.on('exit', () => {
   for (const { pid } of running) try { process.kill(-pid, 'SIGKILL'); } catch { /* it has ended */ }
-  rmSync(place, { recursive: true, force: true, maxRetries: 5 });
+  remove(place);
 });
 // Whoever read the output has gone.
 process.stdout.on('error', (error) => { if (error.code !== 'EPIPE') throw error; process.exit(1); });
@@ -43,14 +56,25 @@ function copy(n) {
 }
 
 const run = ({ project, temporary }, env) => new Promise((done, failed) => {
-  const child = spawn(process.execPath, ['test/run.mjs'], { cwd: project, detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, TMPDIR: temporary, ...env } });
+  const child = spawn(process.execPath, ['test/run.mjs'], { cwd: project, detached: true, stdio: ['ignore', 'pipe', 'pipe', 'pipe'], env: { ...process.env, PLANTED_BY: '', TMPDIR: temporary, ...env } });
   running.add(child);
   let stdout = '';
   let stderr = '';
   child.stdout.setEncoding('utf8').on('data', (text) => { stdout += text; });
   child.stderr.setEncoding('utf8').on('data', (text) => { stderr += text; });
+  let caughtAtOnce = false;
+  child.stdio[3].on('data', () => {
+    caughtAtOnce = true;
+    try { process.kill(-child.pid, 'SIGKILL'); } catch { /* it has ended */ }
+  });
   child.on('error', failed);
-  child.on('close', (status) => { running.delete(child); done({ status, stdout, stderr, stopped: stdout.split('\n').includes('STOPPED by the limit of time') }); });
+  child.on('close', (status) => {
+    running.delete(child);
+    // A run that was broken off leaves its files behind, and the next one in this copy must not find them.
+    remove(temporary);
+    mkdirSync(temporary);
+    done({ status, stdout, stderr, caughtAtOnce, stopped: !caughtAtOnce && stdout.split('\n').includes('STOPPED by the limit of time') });
+  });
 });
 
 const first = copy(0);
@@ -70,11 +94,11 @@ async function plant(where, { what, at, add, swap, env, by }) {
     made = mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, swap ? before.replace(swap[0], () => swap[1]) : `${before ?? ''}${add}\n`);
   }
-  const { status, stdout, stopped } = await run(where, env);
+  const { status, stdout, stopped, caughtAtOnce } = await run(where, { ...env, PLANTED_BY: by });
   // The folders made for the fault go too: what a copy holds must not depend on the faults it had before.
   if (path) { if (before === undefined) rmSync(made ?? path, { recursive: true }); else writeFileSync(path, before); }
   if (stopped) return { stopped: `STOPPED ${what}\n${stdout}` };
-  const right = status !== 0 && stdout.includes(by);
+  const right = caughtAtOnce || (status !== 0 && stdout.includes(by));
   caught += right;
   return right ? `ok     ${what}` : `MISSED ${what}\n${stdout}`;
 }

@@ -27,6 +27,8 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const asked = process.argv.slice(2);
 const began = performance.now();
 const seconds = (ms) => `${(ms / 1000).toFixed(2)} s`;
+/** Set by test/planted.mjs alone: the words that a planted fault has to bring out. The run ends once they are said. */
+const wanted = process.env.PLANTED_BY;
 const slashed = (path) => path.split(sep).join('/');
 const found = (pattern) => globSync(pattern, { cwd: root }).map(slashed).sort();
 /** test/planted.mjs takes no verdict from a run that says this. */
@@ -52,7 +54,7 @@ function typeCheck() {
 
 /** One process for a group, so that its processor time is all that the tests of it took. */
 function run({ files }) {
-  const child = spawnSync(process.execPath, ['--test', '--test-isolation=none', `--test-timeout=${TEST_HANGS_MS}`, `--test-reporter=${new URL('reporter.mjs', import.meta.url)}`, ...files], { cwd: root, env: { ...process.env, TZ: ZONE }, encoding: 'utf8', timeout: RUN_HANGS_MS, killSignal: 'SIGKILL', maxBuffer: 1 << 26 });
+  const child = spawnSync(process.execPath, ['--test', '--test-isolation=none', `--test-timeout=${TEST_HANGS_MS}`, `--test-reporter=${new URL('reporter.mjs', import.meta.url)}`, ...files], { cwd: root, env: { ...process.env, TZ: ZONE }, stdio: ['pipe', 'pipe', 'pipe', ...(wanted ? [3] : [])], encoding: 'utf8', timeout: RUN_HANGS_MS, killSignal: 'SIGKILL', maxBuffer: 1 << 26 });
   told(child);
   const lines = child.stdout.split('\n').flatMap((line) => { try { return [JSON.parse(line)]; } catch { return []; } });
   // A hook that failed is told as a failure without a kind.
@@ -66,12 +68,19 @@ if (/--test/.test(process.env.NODE_OPTIONS ?? '')) end(['NODE_OPTIONS tells the 
 const checked = typeCheck();
 const all = GROUPS.flatMap(({ pattern }) => found(pattern));
 const groups = GROUPS.map((group) => ({ ...group, files: found(group.pattern).filter((file) => !asked.length || asked.includes(file)) }));
-const results = groups.filter(({ files }) => files.length).map((group) => ({ ...group, ...run(group) }));
-for (const { name, code, failed, said } of results) {
-  if (code === 0 && !failed.length) continue;
-  console.log(`FAILED ${name}, ended with ${code}`);
-  for (const one of failed) console.log(`FAILED ${one.name}\n  ${one.why ?? ''}`);
-  console.log(said);
+const red = ({ code, failed }) => code !== 0 || failed.length > 0;
+const report = ({ name, code, failed, said }) => [`FAILED ${name}, ended with ${code}`, ...failed.map((one) => `FAILED ${one.name}\n  ${one.why ?? ''}`), said].join('\n');
+/** The files that hold the words go first, and their group before the others. All still run when the words are not said. */
+const word = wanted?.replace(/^(FAILED )?((real|simulated) )?/, '');
+const holds = (file) => Boolean(word) && (file === word || readFileSync(join(root, file), 'utf8').includes(word));
+const first = (of, holding) => of.toSorted((a, b) => holding(b) - holding(a));
+const results = [];
+for (const group of first(groups.filter(({ files }) => files.length), ({ files }) => files.some(holds))) {
+  const result = { ...group, ...run({ files: first(group.files, holds) }) };
+  results.push(result);
+  if (!red(result)) continue;
+  console.log(report(result));
+  if (wanted && report(result).includes(wanted)) process.exit(1);
 }
 
 const sum = (of) => results.reduce((so, one) => so + of(one), 0);
@@ -92,4 +101,4 @@ const faults = [
   ...below(['test', 'sim']).filter((file) => file.endsWith('.ts') && ONLY.test(readFileSync(join(root, file), 'utf8'))).map((file) => `${file} holds an "only", and it keeps the tests beside it from running`),
   behaviour > BUDGET_MS && `the tests of behaviour took ${seconds(behaviour)} of processor time and may take ${seconds(BUDGET_MS)}`,
 ].filter(Boolean);
-if (faults.length || results.some(({ code, failed }) => code !== 0 || failed.length)) end(faults);
+if (faults.length || results.some(red)) end(faults);

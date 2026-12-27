@@ -1,5 +1,15 @@
 // Tells test/run.mjs, one JSON line for each, how each test ended and what processor time it all took. All of it goes out
 // once, at the end and after a line end, so that nothing a test does to stdout can take one line and leave the others.
+// A failure that says the words of PLANTED_BY is told at once, on the fourth pipe, to test/planted.mjs. Node hands the
+// events below to a reporter only when the tests stand still for a moment, so this listens where a test fails.
+import { subscribe } from 'node:diagnostics_channel';
+import { writeSync } from 'node:fs';
+
+const wanted = process.env.PLANTED_BY;
+if (wanted) subscribe('tracing:node.test:error', ({ name, error }) => {
+  if (`FAILED ${name}\n  ${error?.cause?.stack ?? error?.stack ?? error?.message ?? ''}`.includes(wanted)) writeSync(3, 'caught\n');
+});
+
 export default async function* (events) {
   const lines = [];
   for await (const { type, data } of events) {
