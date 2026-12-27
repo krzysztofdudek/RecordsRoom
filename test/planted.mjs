@@ -1,6 +1,7 @@
 // Plants one fault at a time in a copy of the project and says whether test/run.mjs went red for it.
 //   node test/planted.mjs [<part of what a fault says>]
-// As many copies of the project take the faults side by side as the run may use processors, or PLANTED_COPIES says.
+// Copies of the project take the faults side by side: as many as PLANTED_COPIES says, else as LEASE_CORES says (the cores
+// that a job queue gave the run), else as the run may use processors.
 // PLANTED_PART=2/4 takes the second of four parts: every fourth fault of the list, from the second.
 // A run that the limit of time of test/run.mjs ended proves nothing. It is done once more, alone, after all others.
 // The faults of the law are planted by .lawcheck/faults/run.mjs.
@@ -12,8 +13,9 @@ import { fileURLToPath } from 'node:url';
 import { FAULTS } from './planted-faults.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const asked = Number(process.env.PLANTED_COPIES || availableParallelism());
-if (!Number.isInteger(asked) || asked < 1) { console.log(`PLANTED_COPIES is "${process.env.PLANTED_COPIES}", and it takes a whole number from 1`); process.exit(1); }
+const given = ['PLANTED_COPIES', 'LEASE_CORES'].find((name) => process.env[name]);
+const asked = given ? Number(process.env[given]) : availableParallelism();
+if (!Number.isInteger(asked) || asked < 1) { console.log(`${given} is "${process.env[given]}", and it takes a whole number from 1`); process.exit(1); }
 const part = process.env.PLANTED_PART || '1/1';
 const [, mine, parts] = /^([1-9]\d*)\/([1-9]\d*)$/.exec(part)?.map(Number) ?? [];
 const faults = FAULTS.filter(({ what }) => what.includes(process.argv[2] ?? '')).filter((_, n) => n % parts === mine - 1);
