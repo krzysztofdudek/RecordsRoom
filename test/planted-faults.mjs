@@ -765,6 +765,7 @@ export const FAULTS = [
   { what: 'nobody hears of words that wait in doubt', at: 'src/taker/app/taker.ts', swap: ['...inDoubt ? { inDoubt } : {}', ''], by: 'words that wait because nobody knows whose they are' },
   { what: 'a T3 that is gone counts as one that never was', at: 'src/taker/app/taker.ts', swap: ["|| not === 'missing' && last?.t3 ?", '?'], by: 'a T3 that is gone from where it was' },
   { what: 'after a clock was set back the time from before still counts', at: 'src/taker/app/taker.ts', swap: ["if (tries.now < (upTo[area] ?? ''))", "if (tries.now < '')"], by: 'after a clock was set back an answer looked through nothing' },
+  { what: 'after a clock was set back only what is said from the next look on counts as open', at: 'src/taker/app/taker.ts', swap: ['Date.parse(tries.now) - DAY)', 'Date.parse(tries.now) - 1)'], by: 'what was said since, before the next look' },
   { what: 'the time goes on while T3 is gone', at: 'src/taker/app/taker.ts', swap: ["trouble.t3 && trouble.t3.why !== 'missing'", 'trouble.t3'], by: 'a T3 that is gone from where it was' },
   { what: 'a name longer than a page never ends', at: 'src/store/answering/use-cases/read-page.ts', swap: ['titleOf(outside(on))', 'outside(on)'], by: 'a name longer than a page' },
   { what: 'a delivery: its things go to the disk one by one', at: STORE, swap: ['if (sound.length > 1 && ', 'if (sound.length < 0 && '], by: 'a hundred things of one delivery' },
