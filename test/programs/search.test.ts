@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { closeSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -41,6 +41,12 @@ const index = async (writer: ReturnType<typeof start>) => {
   let said = await writer.ask({ do: 'index' });
   while (said === 'more') said = await writer.ask({ do: 'index' });
   return said;
+};
+let held = 0;
+/** By which this file is told from any other that ever stands in its place. A deleted file's number may go to the next new one, so a second name keeps the file. */
+const numberOf = (path: string) => {
+  linkSync(path, join(scratch, `held ${held++}`));
+  return statSync(path).ino;
 };
 /** The one area of an archive, and the folder of its index. */
 const area = (of = folder) => join(of, 'areas', readdirSync(join(of, 'areas'))[0]!);
@@ -168,7 +174,7 @@ test('an index that knows more than the archive, or was made in another life of 
   cpSync(own, join(scratch, 'backup'), { recursive: true });
   await brings('lost', 'The forklift and the scanner.');
   assert.deepEqual([(await finds('forklift'))?.toSorted(), await finds('scanner')], [['kept', 'lost'], ['lost']]);
-  const made = () => { const file = new DatabaseSync(join(indexOf(own), 'index.2.sqlite'), { readOnly: true }); const { name } = file.prepare('select name from life').get() as { name: string }; file.close(); return [name, statSync(join(indexOf(own), 'index.2.sqlite')).ino]; };
+  const made = () => { const file = new DatabaseSync(join(indexOf(own), 'index.2.sqlite'), { readOnly: true }); const { name } = file.prepare('select name from life').get() as { name: string }; file.close(); return [name, numberOf(join(indexOf(own), 'index.2.sqlite'))]; };
   const [, first] = made();
   rmSync(own, { recursive: true });
   cpSync(join(scratch, 'backup'), own, { recursive: true });
@@ -203,7 +209,7 @@ test('the index that an earlier release left among the records goes to its new p
   assert.deepEqual(await left(), [['index.2.sqlite'], []]);
   assert.deepEqual([await find('wrenlocker'), existsSync(join(indexesOf(folder), 'aaaaaaaaaaaa'))], [['last'], false]);
   // The new place has one already, and here lies another, as when somebody went back to the old release for a while.
-  const [{ ino }] = [statSync(join(mine, 'index.2.sqlite'))];
+  const ino = numberOf(join(mine, 'index.2.sqlite'));
   cpSync(join(mine, 'index.2.sqlite'), join(old, 'index.2.sqlite'));
   assert.deepEqual([await left(), statSync(join(mine, 'index.2.sqlite')).ino], [[['index.2.sqlite'], []], ino]);
   // What is damaged is made again.

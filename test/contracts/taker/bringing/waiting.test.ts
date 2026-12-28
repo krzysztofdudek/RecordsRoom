@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -199,6 +199,9 @@ test('real waiting: at a new start it takes the journal that a killed taker left
   const as = newFolder();
   cpSync(folder, as, { recursive: true });
   const journal = () => ['-wal', '-shm'].map((end) => statSync(join(as, `waiting.sqlite${end}`)).ino);
+  // A deleted file's number may go to the next new one, so a second name keeps these two.
+  const kept = newFolder();
+  for (const end of ['-wal', '-shm']) linkSync(join(as, `waiting.sqlite${end}`), join(kept, end));
   const before = journal();
   opened(as);
   assert.deepEqual(journal(), before);

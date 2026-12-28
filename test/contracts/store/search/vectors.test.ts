@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, existsSync, copyFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, existsSync, copyFileSync, linkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -143,6 +143,8 @@ test('real vectors: a row that is taken out leaves no byte of itself in the file
   assert.deepEqual(holds(), [true, true]);
   const file = () => statSync(join(folder, 'vectors', `${MON}.sqlite`)).ino;
   const first = file();
+  // A deleted file's number may go to the next new one, so a second name keeps this one.
+  linkSync(join(folder, 'vectors', `${MON}.sqlite`), join(folder, 'held'));
   await vectors.anew();
   assert.equal(file(), first, 'nothing was taken out of it');
   await vectors.put(MON, [A], [], NOW);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -225,6 +225,12 @@ contract('simulated', () => {
 });
 
 const scratch = mkdtempSync(join(tmpdir(), 'copies-'));
+let held = 0;
+/** By which this file is told from any other that ever stands in its place. A deleted file's number may go to the next new one, so a second name keeps the file. */
+const numberOf = (path: string) => {
+  linkSync(path, join(scratch, `held ${held++}`));
+  return statSync(path).ino;
+};
 const opened: { close(): void }[] = [];
 after(() => {
   for (const one of opened) one.close();
@@ -333,7 +339,7 @@ test('real copies: a packed file is copied once, and a new night does not read o
   while (await records.tidy(NEXT));
   await night(copy);
   await copy.take();
-  const of = () => readdirSync(join(place, 'closed')).map((name) => statSync(join(place, 'closed', name)).ino);
+  const of = () => readdirSync(join(place, 'closed')).map((name) => numberOf(join(place, 'closed', name)));
   const before = of();
   await night(copy, NEXT);
   await copy.take();
@@ -347,7 +353,7 @@ test('real copies: numbers in which nothing changed lie there once, and what is 
     await night(copy, at);
     await copy.take();
     const folder = join(taken(place), `areas/${A1}`);
-    return { file: statSync(join(folder, `vectors/${MONDAY}.sqlite`)).ino, waits: (await vectorsIn(folder).waiting(9)).length };
+    return { file: numberOf(join(folder, `vectors/${MONDAY}.sqlite`)), waits: (await vectorsIn(folder).waiting(9)).length };
   };
   const [first, second] = [await lies(AT), await lies(NEXT)];
   await vectors(A1).keep([{ sum: 'one' }]);
