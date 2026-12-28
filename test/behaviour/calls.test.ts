@@ -172,7 +172,7 @@ const WRONG: [string, string, string, unknown?][] = [
   ['no time', '/1/beat', message({})], ['a time that is a number', '/1/beat', message({ now: 1 })], ['a day without a time', '/1/beat', message({ now: '2026-12-15' })], ['a time in words', '/1/beat', message({ now: 'Tue, 15 Dec 2026 08:30:00 GMT' })], ['a time of no day', '/1/beat', message({ now: '2026-13-41T08:30:00Z' })],
   ['a time only by its prototype', '/1/beat', `{"__proto__":{"now":"${NOW}"}}`], ['a time that is a deep list', '/1/beat', DEEP.slice(0, 1000)],
   ['no things', '/1/bring', message({})], ['things that are none', '/1/bring', message({ things: null })], ['things by name', '/1/bring', message({ things: { 0: note('one') } })],
-  ['a hundred and one things', '/1/bring', message({ things: Array.from({ length: 101 }, (_, n) => note(`${n}`)) })], ['very many empty things', '/1/bring', message({ things: Array(30_000).fill({}) })],
+  ['five hundred and one things', '/1/bring', message({ things: Array.from({ length: 501 }, (_, n) => note(`${n}`)) })], ['very many empty things', '/1/bring', message({ things: Array(30_000).fill({}) })],
   ['very many values in a field nobody knows', '/1/bring', message({ more: Array(30_000).fill(0), things: [note('one')] })],
   ['very deep things', '/1/bring', `{"things":${'['.repeat(30_000)}${']'.repeat(30_000)}}`],
 ];

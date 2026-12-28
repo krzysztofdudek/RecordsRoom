@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, watch, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -163,6 +163,45 @@ for (const stays of [[], ['-wal'], ['-shm'], ['-wal', '-shm']]) {
     file.close();
     assert.deepEqual(rows.map(({ about }) => (JSON.parse(about) as { id: string }).id), things.map(([id]) => id));
     assert.ok(rows.every(({ line }, at) => Buffer.from(line).toString() === things[at]![1]));
+  });
+}
+
+/** So many things of an older archive, over a few weeks that take turns. */
+const OLDER = Array.from({ length: 450 }, (_, n) => ({ ...thing(`line/${n}`), source: 'older', place: 'cabinet', moved: true, said: new Date(Date.parse('2026-06-01T08:00:00Z') - (n % 9) * 7 * 24 * 60 * 60_000).toISOString(), text: JSON.stringify({ kind: 'message', words: `The till ${n}. `.repeat(50) }) }));
+for (const weeks of [1, 4, 9]) {
+  test(`a writer that is killed in a large delivery, at its week ${weeks}, has each thing once when that comes again`, async () => {
+    const on = archive();
+    named(homeOf(on), 'kestrel', { Halden: { ...CARD.Halden, sources: [{ kind: 'older', on: 'this computer' }] } });
+    mkdirSync(join(homeOf(on), CONFIG), { recursive: true });
+    writeFileSync(join(homeOf(on), CONFIG, 'older-floor.txt'), '0\n');
+    const ask = { do: 'take', computer: 'kestrel', things: OLDER };
+    const first = start('writer', {}, on);
+    first.say(take(1, 'one'));
+    await answer(first);
+    const records = join(on, 'areas', readdirSync(join(on, 'areas'))[0]!, 'older/records');
+    mkdirSync(records, { recursive: true });
+    const made = new Set<string>();
+    const seen = Promise.withResolvers<void>();
+    const watcher = watch(records, (_, name) => {
+      if (/^[\d.-]+\.sqlite$/.test(name ?? '')) made.add(name!);
+      if (made.size >= weeks) seen.resolve();
+    });
+    first.say({ n: 2, ask });
+    await seen.promise;
+    await first.kill();
+    watcher.close();
+    const again = start('writer', {}, on);
+    again.say({ n: 3, ask });
+    const { answer: all = [] } = (await answer(again))!;
+    assert.deepEqual([all.length, new Set(all.map(({ said }) => said))], [450, new Set(['here'])]);
+    await again.kill();
+    const rows = readdirSync(records).filter((name) => name.endsWith('.sqlite')).flatMap((name) => {
+      const file = new DatabaseSync(join(records, name), { readOnly: true });
+      const its = file.prepare('select about from pieces').all() as { about: string }[];
+      file.close();
+      return its.map(({ about }) => (JSON.parse(about) as { id: string }).id);
+    });
+    assert.deepEqual(rows.toSorted(), OLDER.map(({ id }) => id).toSorted());
   });
 }
 

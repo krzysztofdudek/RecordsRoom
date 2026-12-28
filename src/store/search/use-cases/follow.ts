@@ -34,9 +34,10 @@ function next(before: Attempt | undefined, after: number): Attempt {
  * whatever comes back is read, and nothing waits behind a file or a piece that cannot be read. A step says whether more
  * is left to do, or that the disk is full. What was passed over is tried again when the program starts, and so is a piece in
  * which something could not be read, because this release may know its form. `floor`: so many bytes stay free in the `room`
- * when an index of a new form is begun beside the one before. Until it fits, that one answers.
+ * when an index of a new form is begun beside the one before. Until it fits, that one answers. `mayTryAnew`: whether what could not
+ * be read is tried again now. Each of these takes as long as many new things, so it waits while an older archive comes in.
  */
-export function follower({ records: all, register, index, room, floor }: { records: Records; register: Register; index: IndexWriting; room: DiskRoom; floor: number }) {
+export function follower({ records: all, register, index, room, floor, mayTryAnew }: { records: Records; register: Register; index: IndexWriting; room: DiskRoom; floor: number; mayTryAnew(): boolean }) {
   const areas = new Map<string, State>();
   /** The files of an area and those that an older archive handed over for it, each by the name that the search has for it. */
   const inBoth = async (area: string, filesOf: (folder: string) => Promise<Record<string, number>>) => {
@@ -138,7 +139,7 @@ export function follower({ records: all, register, index, room, floor }: { recor
     const file = Object.keys(last).filter((one) => !state.passed.has(one) && (known[one]?.upTo ?? 0) < last[one]!).toSorted(latestFirst)[0];
     if (file === undefined) {
       // Last, so that nothing new waits for the room that writing the file anew needs.
-      return { isOlder: false, goesOn: async () => await index.finish(area) ?? await tryAnew(area, state) ?? await index.anew(area) ?? 'done' };
+      return { isOlder: false, goesOn: async () => await index.finish(area) ?? (mayTryAnew() ? await tryAnew(area, state) : undefined) ?? await index.anew(area) ?? 'done' };
     }
     const goesOn = async () => {
       state.full = await read(area, file, last[file]!, known[file], state) === 'full';

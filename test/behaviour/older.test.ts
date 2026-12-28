@@ -3,7 +3,10 @@ import test from 'node:test';
 import { openWorld } from '../../sim/world.ts';
 import { LAPTOP } from '../../sim/worlds/laptop.ts';
 import { olderFloorFrom } from '../../src/both/room/offers.ts';
+import type { Heard, Thing } from '../../src/both/line/offers.ts';
 import { sumOf as sumOfBytes } from '../../src/taker/bringing/domain/copy.ts';
+import { fitsOlder } from '../../src/taker/bringing/domain/delivery.ts';
+import { takeOffered, type Seen } from '../../src/taker/bringing/offers.ts';
 
 const MINUTE = 60;
 const HOUR = 60 * MINUTE;
@@ -58,7 +61,7 @@ test('whatever an older archive has comes over whole, each kind of it, and lies 
   const { kestrel, does, takers, ids, reached } = await open(all, { files: { 'file/5 words': 'Seven shelves.' } });
   await does('start');
   const halden = all.filter(({ area }) => area === 'Halden');
-  assert.deepEqual([ids(), ids('Studio')], [names([...halden.filter(({ at }) => at !== 5), halden[4]!]), names([all[6]!])]);
+  assert.deepEqual([ids(), ids('Studio')], [names([all[10]!, ...halden.filter(({ at }) => at !== 5 && at !== 11), halden[4]!]), names([all[6]!])]);
   const held = [...kestrel.older('Halden').held, ...kestrel.older('Studio').held];
   for (const one of all) assert.deepEqual(JSON.parse(held.find(({ id }) => id === `${String(one.kind)}/${String(one.id)}`)!.text), JSON.parse(JSON.stringify(itself(one))));
   assert.deepEqual(held.filter(({ id }) => /[237]$/.test(id) || id.startsWith('parcel')).map(({ source, version, said: when, names: was }) => [source, version, when, was]).toSorted(), [
@@ -439,12 +442,98 @@ test('it goes behind every other tool, and what it still has says nothing of how
 
 test('its weeks are packed while it comes in, and what comes for a packed week begins another file', async () => {
   const at = (n: number) => ({ said: new Date(Date.parse('2026-01-05T08:00:00Z') + (n % 4) * 7 * 24 * HOUR * 1000).toISOString() });
-  const { does, kestrel } = await open(Array.from({ length: 800 }, (_, n) => line(n + 1, `${n}`.repeat(9), at(n))));
+  const { does, kestrel } = await open(Array.from({ length: 8 * 450 }, (_, n) => line(n + 1, `${n}`.repeat(9), at(n))));
   await does('start');
   const files = Map.groupBy(kestrel.older('Halden').held, ({ week, part }) => `${week}.${part}`);
   const packed = [...files.values()].filter(([one]) => one!.packed);
   // One for each of the eight deliveries, and three weeks are open still.
-  assert.deepEqual([files.size, packed.length, kestrel.older('Halden').held.length], [11, 8, 800]);
+  assert.deepEqual([files.size, packed.length, kestrel.older('Halden').held.length], [11, 8, 8 * 450]);
+});
+
+/** So many things over a few weeks and both areas, as an older archive has them: the weeks and the areas take turns. */
+const many = (count: number) => Array.from({ length: count }, (_, n) => line(n + 1, `${n}`, { area: n % 3 ? 'Halden' : 'Studio', said: new Date(Date.parse('2026-06-01T08:00:00Z') - (n % 7) * 7 * 24 * HOUR * 1000).toISOString() }));
+const deliveriesOf = (sent: (string | string[])[]) => sent.filter((one) => one !== 'beat').map((one) => one.length);
+
+test('what an older archive has goes in large deliveries, each told to it once, and what is written lies week by week', async () => {
+  const { does, kestrel, takers, reached } = await open(many(1000));
+  await does('start');
+  const kept = takers.asked('cabinet').flatMap((one) => one.call === 'kept' ? [one.here] : []);
+  assert.deepEqual([deliveriesOf(takers.sent), kept, reached()], [[450, 450, 100], [450, 900, 1000], { series: 'one', here: 1000, older: true, whole: true, later: [] }]);
+  const held = ['Halden', 'Studio'].flatMap((area) => kestrel.older(area).held.map(({ id, number, week }) => ({ id, number, file: `${area} ${week}` }))).toSorted((a, b) => a.number - b.number);
+  assert.deepEqual(held.map(({ id }) => id).toSorted(), names(many(1000)).toSorted());
+  // Two areas of seven weeks each, in three deliveries.
+  assert.equal(held.filter(({ file }, n) => file !== held[n - 1]?.file).length, 3 * 14);
+});
+
+test('a thing that its area does not take holds back none of the answers before it, though these would go together', async () => {
+  const { does, ids, reached } = await open([...many(150), line(151, 'x', { area: 'Garden' }), ...many(400).slice(151)]);
+  await does('start');
+  assert.deepEqual([ids().length + ids('Studio').length, reached().here], [100, 100]);
+});
+
+test('a store that takes no large delivery, or has no room for one now, gets the same in small ones', async () => {
+  const cards = { cards: [{ name: 'Halden', agents_on: ['kestrel'], sources: [{ kind: 'older', on: 'kestrel' }] }], unread: [], unknown: [] };
+  const seen = async () => ({ cards, stand: true, isTaken: () => true }) as unknown as Seen;
+  const all = Array.from({ length: 1000 }, (_, n) => line(n + 1, 'x'));
+  for (const [said, large] of [['no-message', 1], ['later', 2]] as const) {
+    const [sent, kept]: [number[], number[]] = [[], []];
+    const came = new Set<string>();
+    const ask = async (_: string, call: object) => {
+      const { call: what, after = 0, most = 0, here } = call as { call: string; after?: number; most?: number; here?: number };
+      if (what === 'kept') return kept.push(here!);
+      const items = all.slice(after, after + most);
+      return { series: 'one', items, up_to: after + items.length };
+    };
+    const send = async (things: Thing[]): Promise<Heard> => {
+      sent.push(things.length);
+      if (things.length > 100) return { said };
+      for (const { id } of things) came.add(id);
+      return { said: 'taken', things: things.map(() => ({ said: 'here' })) };
+    };
+    const { how, reached } = await takeOffered({ now: '2026-12-15T08:00:00.000Z', tools: { ask }, seen, here: 'kestrel', store: '', send, say: async () => ({ said: 'later' }), isOver: () => false }, { name: 'cabinet', older: true }, undefined, false);
+    assert.deepEqual([how, reached?.here, came.size, sent.filter((one) => one > 100).length, kept.at(-1)], ['done', 1000, 1000, large, 1000]);
+  }
+});
+
+test('a message holds few enough bytes and values, however long the things of an older archive are', () => {
+  const [ready, limit] = [(size: number, names: number) => ({ size, thing: { names: Array<string>(names).fill('') } }), 8 * 1024 * 1024];
+  const one = ready(limit / 4, 0);
+  assert.deepEqual([fitsOlder([one, one, one], [one]), fitsOlder([one, one, one, one], [ready(1, 0)]), fitsOlder([], [ready(2 * limit, 0)])], [true, false, true]);
+  assert.deepEqual([6, 7].map((n) => fitsOlder(Array(n - 1).fill(ready(1, 3000)), [ready(1, 3000)])), [true, false]);
+  assert.deepEqual([450, 451].map((n) => fitsOlder(Array(n - 1).fill(ready(1, 0)), [ready(1, 0)])), [true, false]);
+});
+
+test('the keys of a thing open its last text, also when a later one names an earlier week', async () => {
+  const at = (version: number, said: string) => line(version, `text ${version}`, { id: 'session/1/line/1', version, said });
+  const { does, kestrel } = await open([at(1, '2026-06-03T08:00:00Z'), at(2, '2026-05-04T08:00:00Z'), at(3, '2026-06-03T08:00:00Z')]);
+  await does('start');
+  assert.deepEqual(kestrel.older('Halden').held.toSorted((a, b) => a.number - b.number).map(({ version }) => version), ['1', '2', '3']);
+});
+
+test('wherever the taker or the writer is killed within a large delivery, all of it is here once afterwards', async () => {
+  const things = [...many(320), line(321, 'z', { files: [attached('words', 'a plan')] })];
+  const files = { 'line/321 words': 'a plan' };
+  const wanted = names(things).toSorted();
+  const standsIn = ({ ids, reached }: Awaited<ReturnType<typeof open>>) => [[...ids(), ...ids('Studio')].toSorted(), reached()?.here, reached()?.later];
+  const whole = await open(things, { files });
+  await whole.does('start');
+  assert.deepEqual(standsIn(whole), [wanted, 321, []]);
+  const steps = whole.takers.steps();
+  for (let at = 1; at <= steps; at++) {
+    const one = await open(things, { files });
+    await one.does('kill', at, at % 2 ? 'before' : 'after');
+    await one.does('start');
+    await one.does('start');
+    await one.world.pass(MINUTE);
+    assert.deepEqual(standsIn(one), [wanted, 321, []], `killed at ${at}`);
+  }
+  for (const how of ['before', 'done', 'after'] as const) {
+    const one = await open(things, { files });
+    await one.kestrel.kill('writer', how);
+    await one.does('start');
+    await one.world.pass(2 * MINUTE);
+    assert.deepEqual(standsIn(one), [wanted, 321, []], `the writer as "${how}"`);
+  }
 });
 
 test('wherever the taker is killed, all of it is here once afterwards, with its files', async () => {

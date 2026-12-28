@@ -25,11 +25,13 @@ const LIBRARY = join(scratch, 'at-call.so');
 const thing = (id: string, area: string, said?: string) => ({ area, source: 'claude-code', place: `${area} 1`, id, version: '1', ...said ? { said: `2026-${said}T08:00:00.000Z` } : {}, text: `${id} ${id === 'half' ? '\ud83d' : ''}${'After the audit, the pilot store starts on Monday. '.repeat(80)}` });
 const take = (day: string, ...things: { id: string; area: string }[]): Line => ({ at: `2026-12-${day}T08:00:00.000Z`, line: { do: 'take', computer: 'kestrel', things } } as Line);
 const tidy = (day: string): Line => ({ at: `2026-12-${day}T09:00:00.000Z`, line: { do: 'tidy' } });
-/** One thing alone, and a delivery over two areas, two weeks and more than a full file, with one in the middle that is refused. */
+/** Of an older archive, with weeks and areas that take turns, so that they are not written in the order in which they came. */
+const older = Array.from({ length: 12 }, (_, n) => ({ ...thing(`older ${n}`, n % 2 ? 'Studio' : 'Halden', ['11-03', '10-06', '11-03', '09-01'][n % 4]), source: 'older', moved: true }));
+/** One thing alone, and a delivery over two areas, two weeks and more than a full file, with one in the middle that is refused. Then a delivery of an older archive. */
 const LINES = [
   take('15', thing('one', 'Halden')),
   take('15', thing('two', 'Studio'), thing('three', 'Halden'), thing('half', 'Halden'), thing('old', 'Halden', '11-03'), thing('five', 'Halden'), thing('six', 'Halden')),
-  tidy('15'), take('16', thing('one', 'Halden'), thing('four', 'Halden')), tidy('23'),
+  take('15', ...older), tidy('15'), take('16', thing('one', 'Halden'), thing('four', 'Halden')), tidy('23'),
 ];
 const answerTo = ({ line: { things } }: Line) => things?.map(({ id }) => id === 'half' ? 'unreadable' : 'here').join(' ') ?? 'tidied';
 
@@ -68,7 +70,7 @@ async function told(writer: ReturnType<typeof start>, line: Line) {
 
 /** Everything that stands in an archive but the numbers, for a killed writer goes on with the next thousand. */
 function held(folder: string) {
-  const areas = namesIn(join(folder, 'areas')).toSorted().map((area) => join(folder, 'areas', area));
+  const areas = namesIn(join(folder, 'areas')).toSorted().flatMap((area) => [join(folder, 'areas', area), join(folder, 'areas', area, 'older')]).filter((area) => existsSync(join(area, 'register.sqlite')));
   const numbers: number[] = [];
   const files = areas.flatMap((area) => namesIn(join(area, 'records')).filter((name) => !/-(wal|shm)$/.test(name)).toSorted().map((name) => {
     const file = new DatabaseSync(join(area, 'records', name));
@@ -107,7 +109,7 @@ function tooEarly(folder: string) {
 async function scene(name: string) {
   const folder = join(scratch, name);
   mkdirSync(join(folder, '.oma/areas'), { recursive: true });
-  for (const area of ['Halden', 'Studio']) writeFileSync(join(folder, '.oma/areas', `${area}.json`), JSON.stringify({ area: 1, name: area, agents_on: ['this computer'] }));
+  for (const area of ['Halden', 'Studio']) writeFileSync(join(folder, '.oma/areas', `${area}.json`), JSON.stringify({ area: 1, name: area, agents_on: ['this computer'], sources: [{ kind: 'older', on: 'this computer' }] }));
   writeFileSync(`${folder}.trace`, '');
   if (name === 'new') return folder;
   const writer = start(folder);

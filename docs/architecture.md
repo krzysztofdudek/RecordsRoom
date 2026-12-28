@@ -173,6 +173,8 @@ Whoever typed the command reads at once how it ended:
 
 **One computer cannot keep the others out.** Each has one delivery under way. All long deliveries share the room of one of the longest, and another long one hears `later`. A delivery of up to 1 MiB and a beat always find room.
 
+**An older archive comes in larger deliveries,** up to 450 things and 8 MiB, where any other source sends up to 100 things and 1 MiB. The disk takes about as long over many things as over few. When the store has no room for such a delivery, or is of a release that takes no more than 100, the same things go at once in small ones. The older archive hears once for each large delivery what became of it. The writer writes those things by area and week and not in the order in which they came. Two that share a key keep their order, for a key opens the last one.
+
 **A new line ends the old one.** The taker's first message on a line is a `beat`, and a `bring` before it hears `beat-first`. `ask` and `order` need none, and end no line. From the beat on nothing is taken any more that still comes on its older line, so a late copy of an old text cannot become the newest.
 
 **Whoever has no key that the store knows** hears the same answer, whatever they ask. It names no release, no area and no time.
@@ -425,7 +427,7 @@ What comes from an older archive stops earlier, at a number of its own ("An olde
 **One program part reads the records and fills the index: the follower.** It goes by the numbers. Entries, words and the last number it read are written together, so after a power cut it repeats a step and loses none.
 
 - **What commands and tools gave back** gets an entry and no words. A key opens it, and no search finds it.
-- **What cannot be read** is tried three times, then left out and counted.
+- **What cannot be read** is tried three times, then left out and counted. After a start it is tried again, last of all, and not while an older archive comes in: only once nothing of that came for an hour.
 - **Made again.** An index may be deleted at any moment ("Where everything lies"). It is made again beside the old one, a step at a time and the latest weeks first. The old one answers until the new one lacks nothing. When there is no old one, answers say from which day on the index knows everything.
 - **After a deletion** it is made again too, and after a move or keeping apart. SQLite overwrites the rows it deletes, but it leaves copies where it moved rows, and the beginnings of words. So the rows go from the old index at once, and a new file that never held them ends the deletion.
 - **When a release brings a new form,** the new index is begun once it fits beside the old one above the floor. Until then the old one answers and gets nothing new, and the state and an answer that lacks something say that there is no room. Once it is begun, only the new index gets what comes in, and after an hour an answer says so.

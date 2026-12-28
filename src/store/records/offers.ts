@@ -1,4 +1,5 @@
 export { apartOf, areaAround } from './domain/apart.ts';
+export { byWeek } from './domain/by-week.ts';
 export { countsOf, type Count } from './domain/count.ts';
 export { isChanging, isFile, placeSum, textSum, thingSum, type Numbered, type Piece, type Read } from './domain/piece.ts';
 export { signsOf } from './domain/key.ts';

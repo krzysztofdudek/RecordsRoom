@@ -181,6 +181,39 @@ test('what an earlier release could not read is read once a newer one starts, st
   assert.deepEqual([ids(await find('audit')), leftOut(await find('audit'))], [['late', 'early', 'both'], 1]);
 });
 
+test('while an older archive comes in nothing is read a second time, and an hour after its last thing all of it is, by itself and after a new start too', async () => {
+  const CARD = { area: 1, name: 'Halden', agents_on: ['this computer'], sources: ['workspace', 'older'].map((kind) => ({ kind, on: 'this computer' })) };
+  const older = (id: string) => ({ ...user(id, ''), source: 'older', text: JSON.stringify({ kind: 'message', words: 'The till.' }) });
+  const both = user('both', '', { text: JSON.stringify({ type: 'user', uuid: 'both', message: { role: 'user', content: [{ type: 'text', text: 'The audit of the quay.' }] } }) });
+  const { world, kestrel, find } = await open();
+  await kestrel.card('Halden.json', CARD);
+  await kestrel.allows();
+  await kestrel.readsLess(true);
+  await kestrel.bring([EARLY, both, LATE]);
+  await world.pass(20);
+  const quay = async () => ids(await find('quay'));
+  await kestrel.readsLess(false);
+  const restart = async () => {
+    await kestrel.kill('writer', 'before');
+    await kestrel.card('Halden.json', CARD);
+  };
+  // The beat that stands from before the start says that one is on its way.
+  await kestrel.beat(undefined, undefined, undefined, [{ area: 'Halden', waits: 0, older: ['cabinet'] }]);
+  await restart();
+  await kestrel.bring([]);
+  await world.pass(20);
+  assert.deepEqual(await quay(), []);
+  for (const id of ['one', 'two', 'three']) {
+    await world.pass(40 * 60);
+    assert.deepEqual((await kestrel.bring([older(id)])).said, ['here']);
+    await world.pass(20);
+    assert.deepEqual(await quay(), [], id);
+  }
+  // Nothing comes any more, and nobody asks for it.
+  await world.pass(2 * 60 * 60);
+  assert.deepEqual(await quay(), ['both']);
+});
+
 test('a film that an earlier release counted as not read is counted no more once a newer one starts, and a printout still is', async () => {
   const { world, kestrel, find, restart } = await open();
   const gives = (id: string, text: string, name: string, mimeType: string) => ({

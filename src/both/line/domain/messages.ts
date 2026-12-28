@@ -9,7 +9,8 @@ const OLDEST = 1;
 export const LONGEST_MESSAGE = 10 * 1024 * 1024;
 /** A delivery up to this length always finds room at the store, whatever others send. */
 export const FINDS_ROOM = 1024 * 1024;
-export const MOST_THINGS = 100;
+/** So many things the store takes at once. One of an earlier release takes 100. */
+export const MOST_THINGS = 500;
 const MOST_NAMES = 100;
 /** So many keys of an older archive open one thing: a long meeting has one for each few words. */
 const MOST_KEYS = 3000;
@@ -97,7 +98,7 @@ const isField = (one: unknown): one is string => typeof one === 'string' && one.
 const isNames = (one: unknown, most = MOST_NAMES): one is string[] => Array.isArray(one) && one.length <= most && one.every(isField);
 
 /** More than any delivery of ours has. */
-const MOST_VALUES = 20_000;
+export const MOST_VALUES = 20_000;
 /** Whether a text would become more values than a message may have. Counted without making one, for three million empty things would take a gigabyte. */
 function isCrowded(text: string) {
   let values = 0;

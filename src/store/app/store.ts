@@ -89,8 +89,8 @@ export async function makeStore({ clock, helpers, model }: { clock: Clock; helpe
     clock.later(DAY, () => aside.delete(sum));
   };
 
-  /** One file at a time, and what waits for the writer goes between two of them. */
-  const tidy = () => { void toWriter(() => writer({ do: 'tidy' })).then((said) => { if (said === 'packed') tidy(); else clock.later(HOUR, tidy); }); };
+  /** One file at a time, and what waits for the writer goes between two of them. Then the search is asked, for it may have put something off. */
+  const tidy = () => { void toWriter(() => writer({ do: 'tidy' })).then((said) => { if (said === 'packed') return tidy(); clock.later(HOUR, tidy); indexSoon(); }); };
   clock.later(HOUR, tidy);
 
   /** The same for the copy of the night. The writer says how long until it is to be asked again. */

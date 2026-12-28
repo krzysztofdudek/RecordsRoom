@@ -1,13 +1,15 @@
 import { mayBring } from '../../../both/areas/offers.ts';
-import { MOST_THINGS, type Areas, type FilePart, type Heard, type Later, type Nobodys, type Reached, type Thing } from '../../../both/line/offers.ts';
+import type { Areas, FilePart, Heard, Later, Nobodys, Reached, Thing } from '../../../both/line/offers.ts';
 import { OLDER } from '../../../both/conversations/offers.ts';
-import { bytesFrom, offerFrom, type NotOffered, type Offered, type SourceTools, type Tool } from '../../sources/offers.ts';
-import { fits } from '../domain/delivery.ts';
+import { bytesFrom, offerFrom, type NotOffered, type Offer, type Offered, type SourceTools, type Tool } from '../../sources/offers.ts';
+import { fits, fitsOlder, isLarge, MOST_OLDER, ROOM_OLDER } from '../domain/delivery.ts';
 import { lighter, sizeOf } from '../domain/lighter.ts';
 import { nobodysFrom } from '../domain/nobodys.ts';
 import { sendFile } from './send-files.ts';
 import type { Seen } from './whose-is-it.ts';
 
+/** So many things a tool is asked for at once. */
+const ASKED = 100;
 /** Of a tool from which the store cannot take so many things, nothing more is asked. Something is wrong then that somebody has to mend. */
 const MOST_LATER = 1000;
 /** The same for those that nobody can read. All of them are named to the tool each time. */
@@ -32,10 +34,10 @@ function areaFor({ cards: { cards, unread }, isTaken }: Seen, here: string, { ar
   return its !== undefined && isTaken(its, source) ? its : undefined;
 }
 
-function* groupsOf(ready: Ready[]) {
+function* groupsOf(ready: Ready[], isTogether: (all: Ready[], more: Ready[]) => boolean) {
   let group: Ready[] = [];
   for (const one of ready) {
-    if (!fits(group, [one])) {
+    if (!isTogether(group, [one])) {
       yield group;
       group = [];
     }
@@ -71,11 +73,24 @@ function withAreas(reached: Reached, areas: Areas): Reached {
 /** Brings what a tool offers behind the number that was reached. The tool keeps its things itself, so no copy of them is made here. `again`: what the store could not take before is tried once more. `areas`: what the person said of an older archive's things. */
 export async function takeOffered({ now, tools, seen, here, store, send, say, isOver }: Ports, { name: tool, older: isOlder }: Tool, before: Reached | undefined, again: boolean, areas?: Areas): Promise<{ how: How; reached: Reached | undefined }> {
   let reached = before;
+  /** Of an older archive several answers go together, until that does not go in this look. A store of an earlier release, for one, takes no large delivery. */
+  let isLargely = isOlder;
+  /** What goes together now came in more than one answer. */
+  let isGathered = false;
 
   const deliver = async (group: Ready[], settled: Settled, hasFiles = false): Promise<Ends | undefined> => {
     // A card came or went since this look began. The next one asks again whose these are.
     if (!(await seen()).stand) return 'over';
     const heard = await send(group.map(({ thing }) => thing));
+    if (heard.said !== 'taken' && isLarge(group) && ['later', 'too-long', 'no-message', 'failed'].includes(heard.said)) {
+      if (heard.said === 'no-message') isLargely = false;
+      // Beside the long one of another computer there is no room for this, and always for less.
+      for (const less of groupsOf(group, fits)) {
+        const how = await deliver(less, settled, hasFiles);
+        if (how) return how;
+      }
+      return undefined;
+    }
     if (heard.said !== 'taken') {
       if (heard.said !== 'failed' && heard.said !== 'too-long' && heard.said !== 'no-message') return 'stop';
       const [{ one, thing }] = group as [Ready];
@@ -149,11 +164,31 @@ export async function takeOffered({ now, tools, seen, here, store, send, say, is
       const thing: Thing = { area, source, place, id, version: `${numbered}`, ...said === undefined ? {} : { said }, ...names.length ? { names } : {}, ...one.area === undefined ? {} : { moved: true }, ...files.length ? { files } : {}, text };
       ready.push({ one: light, beside, thing, size: sizeOf(light) });
     }
-    for (const group of groupsOf(ready)) {
+    for (const group of groupsOf(ready, isLargely ? fitsOlder : fits)) {
       const how = await deliver(group, settled);
       if (how) return how;
     }
     return settled;
+  };
+  const ask = async (after: number, most: number) => offerFrom(await tools.ask(tool, { call: 'items', after, most }), after, isOlder);
+  /** What the tool has behind this number. Of an older archive as many answers as go into one delivery. Whatever is wrong with a further one shows when it is asked for again. */
+  const gathered = async (after: number): Promise<Offer | undefined> => {
+    isGathered = false;
+    let all = await ask(after, ASKED);
+    if (!all || !isLargely || reached && reached.series !== all.series) return all;
+    const bytesOf = ({ items }: Offer) => items.reduce((so, one) => so + ('not' in one ? 0 : sizeOf(one)), 0);
+    let last = bytesOf(all);
+    let room = ROOM_OLDER - last;
+    // The next answer is taken to be as long as the one before.
+    while (all.upTo > after && all.items.length < MOST_OLDER && room >= last && !isOver()) {
+      const more = await ask(all.upTo, Math.min(ASKED, MOST_OLDER - all.items.length));
+      if (!more || more.series !== all.series || more.upTo === all.upTo) break;
+      last = bytesOf(more);
+      room -= last;
+      isGathered = true;
+      all = { ...more, items: [...all.items, ...more.items] };
+    }
+    return all;
   };
   /** What is `gone` waits as well, else the tool would believe that it is here. */
   const kept = async ({ here, later, gone = [], unread = [] }: Reached) =>
@@ -196,7 +231,7 @@ export async function takeOffered({ now, tools, seen, here, store, send, say, is
   for (;;) {
     if (isOver()) return { how: 'over', reached };
     const after = reached?.here ?? 0;
-    const offer = offerFrom(await tools.ask(tool, { call: 'items', after, most: MOST_THINGS }), after, isOlder);
+    const offer = await gathered(after);
     if (!offer) return { how: 'broken', reached };
     const { series, upTo, last, items } = offer;
     if (reached && series !== reached.series) {
@@ -205,10 +240,19 @@ export async function takeOffered({ now, tools, seen, here, store, send, say, is
     }
     if (reached && upTo === after) return { how: 'done', reached: isOlder ? { ...reached, whole: true } : reached };
     const settled = await settle(items);
+    // Of what goes together one part may be fine. Answer by answer all of that is noted.
+    if (settled === 'refused' && isGathered) {
+      isLargely = false;
+      continue;
+    }
     if (typeof settled === 'string') return { how: settled, reached };
     const { later, gone } = passed({ later: [...reached?.later ?? [], ...settled.later], ...reached?.gone ? { gone: reached.gone } : {} }, settled.here);
     const more = withMore(reached ?? {}, settled);
-    if (later.length > MOST_LATER || (more.unread?.length ?? 0) > MOST_UNREAD) return { how: 'stuck', reached };
+    if (later.length > MOST_LATER || (more.unread?.length ?? 0) > MOST_UNREAD) {
+      if (!isGathered) return { how: 'stuck', reached };
+      isLargely = false;
+      continue;
+    }
     const nobodys = [...reached?.nobodys ?? [], ...settled.nobodys];
     reached = { series, here: upTo, ...last === undefined ? {} : { last }, ...more, ...isOlder ? { older: isOlder } : {}, ...reached?.whole ? { whole: true } : {}, ...reached?.broke === undefined ? {} : { broke: reached.broke }, later, ...gone.length ? { gone } : {}, ...nobodys.length ? { nobodys } : {} };
     if (!await kept(reached)) return { how: 'broken', reached };

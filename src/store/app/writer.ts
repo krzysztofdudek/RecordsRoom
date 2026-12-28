@@ -8,17 +8,28 @@ import { add, mayList, order, rightsIn, type Orders, type Proof } from '../perso
 import { accept, copiesOf, lacks, nightly, restore, type NightCopy, type WayBack } from '../copies/offers.ts';
 import { stateOf, type Computers } from '../state/offers.ts';
 import { counting, follower, hide, howFarSearched, unpacked, type Index, type Vectors } from '../search/offers.ts';
-import { areaAround, callsApart, catchUp, isChanging, isKnown, letGo, placeSum, searchedIn, takeIn, takePart, thingSum, type Count, type Files, type Places, type Records, type Register, type Stands } from '../records/offers.ts';
+import { areaAround, byWeek, callsApart, catchUp, isChanging, isKnown, letGo, placeSum, searchedIn, takeIn, takePart, thingSum, type Count, type Files, type Places, type Records, type Register, type Stands } from '../records/offers.ts';
 
 /** So long nobody asks for a copy again while there is no passphrase. */
 const HOUR = 60 * 60_000;
+/** Nothing of an older archive came for so long, so it is not coming in just now. */
+const QUIET = HOUR;
 /** `zone`: in which the night is one. `at`: where other computers reach the store, `unpacked` how many bytes of older archives may lie unpacked, `olderFloor` how many stay free while one comes in, and `shown` what it shows them of its key. */
 type Ports = { clock: Clock; chance: Chance; here: string; at?: string; shown: string; unpacked: number; cards: CardFiles; records: Records; files: Files; register: Register; places: Places; orders: Orders; proof: Proof; computers: Computers; copy: NightCopy; way: WayBack; room: DiskRoom; there: DiskRoom; floor: number; olderFloor(): number; zone: string; index: Parameters<typeof follower>[0]['index']; indexOf(area: string): Index; vectors(area: string): Vectors; tell(said: Told): void };
 
 /** The writer reads the cards and the keys for each line, counts of the cards what the person has let count, and tells the store what they say before it answers. */
 export async function makeWriter(ports: Ports) {
   await catchUp(ports);
-  const follow = follower(ports);
+  let isQuiet = true;
+  let stopQuiet = () => {};
+  const olderComes = () => {
+    stopQuiet();
+    isQuiet = false;
+    stopQuiet = ports.clock.later(QUIET, () => { isQuiet = true; });
+  };
+  // After a start only the last beats tell whether one was coming in.
+  if (Object.values(await ports.computers.all()).some(({ areas }) => Object.values(areas).some(({ older }) => older?.length))) olderComes();
+  const follow = follower({ ...ports, mayTryAnew: () => isQuiet });
   const count = counting({ ...ports, of: (area) => ({ index: ports.indexOf(area), vectors: ports.vectors(area) }), floor: async () => (await ports.records.marks()).length ? Math.max(ports.floor, ports.olderFloor()) : ports.floor });
   let isFull = false;
   const rights = rightsIn({ ...ports, now: ports.clock.now });
@@ -69,8 +80,11 @@ export async function makeWriter(ports: Ports) {
     const isShort = await isShortFor(things);
     for (const one of all) await one.hold();
     const isWithApart = callsApart(things);
-    const taken = [];
-    for (const thing of things) taken.push(await take(read, computer, thing, isWithApart, isShort));
+    const isOlders = things.length > 0 && things.every(({ source }) => source === OLDER);
+    if (isOlders && !isShort) olderComes();
+    const taken: Awaited<ReturnType<typeof take>>[] = [];
+    // The files of the weeks are written one after the other, and each change from one to another costs a wait for the disk.
+    for (const n of isOlders ? byWeek(things, ports.clock.now()) : things.keys()) taken[n] = await take(read, computer, things[n]!, isWithApart, isShort);
     for (const one of all) await one.settle();
     // One in each delivery, so that whoever waits behind it does not wait for long. It frees more than a delivery takes.
     if (things.some(({ source }) => source === OLDER)) await ports.records.press(ports.unpacked);
