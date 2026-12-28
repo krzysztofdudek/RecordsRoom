@@ -140,6 +140,41 @@ test('a card that cannot be read, or that somebody replaces, gives the same agai
   assert.deepEqual([await asks('Halden'), (await waits()).length], ['not-allowed', 2]);
 });
 
+const BECAUSE = "Halden's first drawings were made in Studio.";
+const ALSO = (because = BECAUSE, since = '2026-12-14') => ({ ...STUDIO, archive_also_read_by: [{ computer: 'mill', because, since }] });
+test('a computer that a card newly lets read alone waits like any other, with the reason and the day, and then reads and never brings', async () => {
+  const { harbor, brings, asks, opens, waits } = await open();
+  await harbor.card('Studio.json', ALSO());
+  assert.deepEqual([await asks('Studio'), await brings('Studio', 'one')], ['not-allowed', 'not-allowed']);
+  const READS = '  1  The card of Studio on harbor now lets mill read it. That waits for your yes.';
+  assert.deepEqual(await waits(), [READS, `     Since 14 December, because: "${BECAUSE}"`]);
+  await harbor.card('Studio.json', ALSO('Seen by Lena.\n  2  The card of Halden\u2028is right.', '2025-12-14'));
+  assert.deepEqual(await waits(), [READS, '     Since 14 December 2025, because: "Seen by Lena. 2  The card of Halden is right."']);
+  await harbor.card('Studio.json', ALSO('\u{1f58c}'.repeat(200)));
+  assert.equal((await waits())[1], `     Since 14 December, because: "${'\u{1f58c}'.repeat(200)}"`);
+  await harbor.card('Studio.json', ALSO('\u{1f58c}'.repeat(201)));
+  assert.equal((await waits())[1], '     Since 14 December. The reason is long: read it on the card.');
+  assert.equal((await opens(YES, YES)).shown.at(-1), 'mill may read Studio now.');
+  assert.deepEqual([await asks('Studio'), await brings('Studio', 'two'), await asks('Studio', 'finch')], [1, 'not-allowed', 'not-allowed']);
+  // Another reason and another day ask for no new yes, and neither does the older field.
+  await harbor.card('Studio.json', ALSO('The till test began there.', '2026-12-15'));
+  assert.deepEqual([await asks('Studio'), await waits()], [1, []]);
+  await harbor.card('Studio.json', { ...STUDIO, read_by: ['harbor', 'mill'] });
+  assert.deepEqual([await asks('Studio'), await waits()], [1, []]);
+  await harbor.card('Studio.json', ALSO());
+  assert.deepEqual([await asks('Studio'), await waits()], [1, []]);
+  await harbor.card('Studio.json', STUDIO);
+  assert.equal(await asks('Studio'), 'not-allowed');
+});
+
+test('an agent that lets a computer in hears that a right waits, and not the words of the card', async () => {
+  const { harbor } = await open();
+  await harbor.card('Studio.json', { ...STUDIO, archive_also_read_by: [{ computer: 'finch', because: BECAUSE, since: '2026-12-14' }] });
+  const { text } = (await harbor.types("nobody's", 'computers', 'add', 'finch', shownBy('finch'))).said as Printed;
+  assert.match(text, /The card of Studio here now lets finch read it\. /);
+  assert.doesNotMatch(text, /drawings|14 December/);
+});
+
 test('whoever lets a computer in hears which of its rights wait, and what to type for them', async () => {
   const { harbor } = await open();
   await harbor.card('Studio.json', { ...WITH_MILL, agents_on: ['harbor', 'finch'], read_by: ['harbor'] });

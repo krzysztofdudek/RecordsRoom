@@ -53,6 +53,7 @@ export const FAULTS = [
   // The promises of the archive.
   { what: 'the door looks into the card itself', at: DOOR, add: "export const open = (card: { read_by: string[] }, computer: string) => card.read_by.includes(computer);", by: 'wall-in-one-place' },
   { what: 'a use case takes the readers of a card apart', at: FIND, add: 'export const readers = ({ read_by }: { read_by: string[] }) => read_by;', by: 'wall-in-one-place' },
+  { what: 'a use case reads from the card who else may read the archive', at: FIND, add: 'export const others = (card: { archive_also_read_by: { computer: string }[] }) => card.archive_also_read_by.map(({ computer }) => computer);', by: 'wall-in-one-place' },
   { what: 'the composition reads from the card where agents run', at: STORE, add: "export const own = (card: { agents_on: string[] }, computer: string) => card.agents_on.includes(computer);", by: 'wall-in-one-place' },
   { what: 'a use case reads from the card what this computer only keeps', at: TAKE_IN, add: "export const kept = (card: { here: string }) => card.here === 'holds';", by: 'wall-in-one-place' },
   { what: 'nothing: the taker reads up to where its things are here', at: TAKER, add: "import type { Kept } from '../../both/line/offers.ts';\nexport const missing = (kept: Kept, last: number) => last - kept.here;" },

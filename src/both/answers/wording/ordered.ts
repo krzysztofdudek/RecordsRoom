@@ -3,6 +3,9 @@ import type { Copies, Missing, NoCopy, Ordered, Own, State } from '../domain/ans
 import { plain } from './fence.ts';
 import { counted, dayOf, recentIn, timesIn } from './times.ts';
 
+/** A longer reason would push all else out of the state. */
+const LONG = 200;
+
 /** What each computer may in each area, once for both. `does` names the area by `first`, and then as `it`. */
 function given(rights: Right[]) {
   const each = Map.groupBy(rights, ({ area, computer }) => JSON.stringify([computer, area]));
@@ -14,8 +17,15 @@ function given(rights: Right[]) {
       ...all.some(({ may, kind }) => may === 'bring' && kind === undefined) ? [(where: string) => `bring into ${where}`] : [],
       ...kinds.length ? [(where: string) => `bring ${kinds.join(', ')} into ${where}`] : [],
     ];
-    return { area: plain(area), computer: plain(computer), does: (first: string) => parts.map((part, n) => part(n ? 'it' : first)).join(' and ') };
+    const why = all.find(({ because }) => because !== undefined);
+    return { area: plain(area), computer: plain(computer), why, does: (first: string) => parts.map((part, n) => part(n ? 'it' : first)).join(' and ') };
   });
+}
+
+/** The words of a card for a computer that reads and does not work for the area, in one line whatever stands in them. */
+function whyLine({ because = '', since = '' }: Right, now: string, zone: string) {
+  const day = dayOf(since).replace(timesIn(zone).day(now).slice(-5), '');
+  return [...because].length > LONG ? `Since ${day}. The reason is long: read it on the card.` : `Since ${day}, because: "${plain(because).replace(/\s*\n\s*/g, ' ')}"`;
 }
 
 /** Rows with their columns below each other. */
@@ -104,7 +114,7 @@ function stateLines({ on, computers, waits = [], setAnew, copies }: State, now: 
   return [
     `Records Room on ${plain(on)} · ${timesIn(zone).full(now)}`, '',
     ...setAnew === undefined ? [] : [`A new passphrase was set ${recent(setAnew)}.`, ''],
-    ...waits.length ? ['WAITS FOR YOU', ...given(waits).map(({ area, computer, does }, n) => `  ${n + 1}  The card of ${area} on ${plain(on)} now lets ${computer} ${does('it')}. That waits for your yes.`), ''] : [],
+    ...waits.length ? ['WAITS FOR YOU', ...given(waits).flatMap(({ area, computer, does, why }, n) => [`  ${n + 1}  The card of ${area} on ${plain(on)} now lets ${computer} ${does('it')}. That waits for your yes.`, ...why ? [`     ${whyLine(why, now, zone)}`] : []]), ''] : [],
     ...troubles.length ? [...troubles, ''] : [],
     ...inColumns(rows),
     ...stayLines(computers),

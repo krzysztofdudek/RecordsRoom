@@ -1,15 +1,16 @@
 import { ITS_OWN, type Card } from './card.ts';
 
-/** One thing that a card lets a computer do in an area. With a `kind` it brings that one alone, because `sources` names it. */
-export type Right = { readonly area: string; readonly computer: string; readonly may: 'read' | 'bring'; readonly kind?: string };
+/** One thing that a card lets a computer do in an area. With a `kind` it brings that one alone, because `sources` names it. `because` and `since` are the words of a card for one that reads and does not work there. They decide nothing. */
+export type Right = { readonly area: string; readonly computer: string; readonly may: 'read' | 'bring'; readonly kind?: string; readonly because?: string; readonly since?: string };
 
 const signOf = ({ area, computer, may, kind }: Right) => JSON.stringify([area, computer, may, kind]);
 const signsOf = (rights: readonly Right[]) => new Set(rights.map(signOf));
 
 /** What a card gives. A kind that `sources` names on two computers comes from neither, and one that each computer brings for itself is only narrowed there. */
-function rightsOf({ name: area, read_by, agents_on, sources }: Card): Right[] {
+function rightsOf({ name: area, read_by, archive_also_read_by = [], agents_on, sources }: Card): Right[] {
   const alone = sources.filter(({ kind, on }) => !ITS_OWN.has(kind) && sources.every((one) => one.kind !== kind || one.on === on));
   const all: Right[] = [
+    ...archive_also_read_by.map((one) => ({ area, may: 'read' as const, ...one })),
     // The person is never a computer, and `read_by` names them.
     ...read_by.filter((one) => one !== 'owner').map((computer) => ({ area, computer, may: 'read' as const })),
     ...agents_on.map((computer) => ({ area, computer, may: 'bring' as const })),
@@ -37,8 +38,9 @@ export function counting(read: readonly Card[], kept?: readonly Right[]): { card
   const isWaiting = (area: string, computer: string, may: Right['may'], kind?: string) => waiting.has(signOf({ area, computer, may, ...kind === undefined ? {} : { kind } }));
   const areas = new Set(read.map(({ name }) => name));
   return {
-    cards: read.map((card) => ({
+    cards: read.map(({ archive_also_read_by: others, ...card }) => ({
       ...card,
+      ...others ? { archive_also_read_by: others.filter(({ computer }) => !isWaiting(card.name, computer, 'read')) } : {},
       read_by: card.read_by.filter((one) => !isWaiting(card.name, one, 'read')),
       agents_on: card.agents_on.filter((one) => !isWaiting(card.name, one, 'bring')),
       sources: card.sources.filter(({ kind, on }) => !isWaiting(card.name, on, 'bring', kind)),

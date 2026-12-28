@@ -3,7 +3,7 @@ import { child, textIn, walk } from './lib/tree.mjs';
 
 const WALL = 'both/areas';
 /** The fields of a card that say who may read, bring or keep an area. In a card's own spelling they count everywhere, else only on a card. */
-const FIELDS = /^(read_by|agents_on|works_for)$/;
+const FIELDS = /^(read_by|archive_also_read_by|agents_on|works_for)$/;
 const ON_A_CARD = /^(readBy|agentsOn|worksFor|holds|here|sources)$/;
 /** The two leaves, and a card that nobody looked at. */
 const LEAVE = /\bas\s+(unknown\s+as\s+)?(May(Read|Bring)|Cards?)$/;

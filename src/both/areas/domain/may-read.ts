@@ -33,7 +33,8 @@ const cardOf = (cards: readonly Card[], area: string) => cards.find((one) => one
 export function mayRead(cards: readonly Card[], computer: string, area: string): MayRead | null {
   // The person is never a computer, and `read_by` names them.
   if (computer === 'owner') return null;
-  const allowed = cardOf(cards, area)?.read_by.includes(computer);
+  const card = cardOf(cards, area);
+  const allowed = card?.read_by.includes(computer) || card?.archive_also_read_by?.some((one) => one.computer === computer);
   return allowed ? leaveFor(reads, area) as MayRead : null;
 }
 

@@ -24,7 +24,7 @@ Records Room does not sum up, pull out tasks or judge. Agents do that. What anot
 
 The computer that keeps the archive has the **store**. On each computer a small program, the **taker**, brings to it what arises there. With one laptop, both are on it.
 
-An **area** is the wall between work for different people. A **card** is a short file in the form of House Rules, the common ground of these tools. The card of an area names the computers its agents work on, its store, and who may read it. It names one computer each to bring a Workspace and what the assistant has. Conversations, the documents opened in them, collections and the answers of Front Desk come from each computer by itself. The card of a computer names its areas and how much room to keep free.
+An **area** is the wall between work for different people. A **card** is a short file in the form of House Rules, the common ground of these tools. The card of an area names the computers its agents work on, its store, and who may read it. It can also let a computer read its archive that does not work for it, with the reason and the day. It names one computer each to bring a Workspace and what the assistant has. Conversations, the documents opened in them, collections and the answers of Front Desk come from each computer by itself. The card of a computer names its areas and how much room to keep free.
 
 ## 1. The first line says how far it looked
 
@@ -567,6 +567,8 @@ No agent reads Halden, and nothing comes in for it. Its card Halden.json on harb
 The card of Halden names a source that Records Room on harbor does not know: whiteboard. The rest of the card holds.
   Mend the word, or type there: records update
 The card of Studio on harbor now lets mill read it and bring into it. That waits for your yes.
+The card of Studio on harbor now lets mill read it. That waits for your yes.
+  Since 14 December, because: "Halden's first drawings were made in Studio."
 The card of Halden names kestrel for the mail, and none has come since 1 December. Look at the assistant there.
 Front Desk on mill gives nothing out: its settings do not name mill for that.
 
@@ -594,6 +596,7 @@ mill may read Studio and bring into it now.
 
 - The yes is for what you were shown, as far as a card still gives it. When none of it is left: `The cards on harbor have changed meanwhile, and nothing was allowed. Look once more: records open`
 - Until then mill hears what every computer hears that may not read Studio (section 12, `not-allowed`), and agents there hear nothing of mill. After your yes it may take an hour until mill offers again what was refused.
+- **A computer that does not work for the area** can be let in to read its archive alone, by `archive_also_read_by` on the card. It brings nothing, and what is kept apart stays closed to its agents as to all others. The state shows the reason and the day, in the words of the card. In place of a reason longer than 200 signs it says: `Since 14 December. The reason is long: read it on the card.` Only `records open` shows them, because an agent may type the other commands.
 - What a card takes away and gives back later waits again. What the cards say when you choose the first passphrase counts as it is.
 
 ### `records check`

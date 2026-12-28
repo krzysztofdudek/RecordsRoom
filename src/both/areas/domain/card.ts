@@ -6,12 +6,15 @@ export type Card = {
   readonly read_by: readonly string[];
   readonly agents_on: readonly string[];
   readonly sources: readonly { readonly kind: string; readonly on: string }[];
+  readonly archive_also_read_by?: readonly AlsoReads[];
   readonly shows?: Shows;
   /** The person's own. Every other card is a client's, also one that does not say. */
   readonly isOwn?: true;
   /** It stood here once and was taken away. */
   readonly isGone?: true;
 };
+/** A computer that may read the archive of the area and does not work for it, with the reason and the day that the card gives. */
+export type AlsoReads = { readonly computer: string; readonly because: string; readonly since: string };
 /** By what a thing is known as the area's: `workspace` and `folders` are folders, and `folders` and `repositories` may hold a `*`. */
 export type Shows = { readonly workspace: readonly string[]; readonly folders: readonly string[]; readonly repositories: readonly string[]; readonly words: readonly string[]; readonly computers: readonly string[] };
 /** Why a file gives no card. */
@@ -33,6 +36,12 @@ export const KINDS: ReadonlySet<string> = new Set([...ITS_OWN, 'workspace', 'tea
 
 const isName = (said: unknown): said is string => typeof said === 'string' && said !== '';
 const isSource = (said: unknown): said is { kind: string; on: string } => isName(fieldsOf(said).kind) && isName(fieldsOf(said).on);
+const isDay = (said: unknown) => isName(said) && /^\d{4}-\d\d-\d\d$/.test(said) && new Date(`${said}T00:00:00Z`).toJSON()?.startsWith(said) === true;
+/** A word that is not known here, such as `until`, may take something back. */
+function isAlsoReads(said: unknown): said is AlsoReads {
+  const { computer, because, since, ...more } = fieldsOf(said);
+  return isName(computer) && isName(because) && because.trim() !== '' && isDay(since) && !Object.keys(more).length;
+}
 /** A list that is not there is empty. One of another form is no list: half a `sources` would widen who may bring. */
 function listOf<T>(said: unknown, is: (one: unknown) => one is T): T[] | null {
   if (said === undefined) return [];
@@ -55,18 +64,20 @@ export const isCard = (file: string) => /\.json/i.test(file);
 export function cardFrom(said: unknown, here: string): Card | Why {
   if (said === NOT_READABLE) return 'not readable';
   if (said === undefined) return 'torn';
-  const { area, name, kind, read_by, agents_on, sources, recognise, workspace_folder } = fieldsOf(said);
+  const { area, name, kind, read_by, archive_also_read_by, agents_on, sources, recognise, workspace_folder } = fieldsOf(said);
   if (typeof area === 'number' && area > 1) return 'newer form';
   const [readers, agents, from] = [listOf(read_by, isName), listOf(agents_on, isName), listOf(sources, isSource)];
+  const others = listOf(archive_also_read_by, isAlsoReads);
   const shows = showsFrom(recognise, workspace_folder);
-  if (area !== 1 || !isName(name) || !readers || !agents || !from || !shows) return 'wrong field';
-  if (name === OWNER || name === HERE || readers.includes(HERE) || agents.includes(OWNER) || from.some(({ on }) => on === OWNER)) return 'a name nobody has';
+  if (area !== 1 || !isName(name) || !readers || !agents || !from || !others || !shows) return 'wrong field';
+  if (name === OWNER || name === HERE || readers.includes(HERE) || agents.includes(OWNER) || from.some(({ on }) => on === OWNER) || others.some(({ computer }) => computer === OWNER || computer === HERE)) return 'a name nobody has';
   const computer = (one: string) => one === HERE ? here : one;
   return {
     name,
     agents_on: agents.map(computer),
     read_by: agents.includes(HERE) ? [...readers, here] : readers,
     sources: from.map(({ kind, on }) => ({ kind, on: computer(on) })),
+    ...others.length ? { archive_also_read_by: others } : {},
     ...kind === 'own' ? { isOwn: true } : {},
     ...recognise === undefined && workspace_folder === undefined ? {} : { shows: { ...shows, computers: shows.computers.map(computer) } },
   };

@@ -14,10 +14,14 @@ const read = (files: unknown[]) => cardsFrom(Object.fromEntries(files.map((card,
 const readers = (files: unknown[]) => COMPUTERS.filter((computer) => mayRead(read(files).cards, computer, 'Halden'));
 const bringers = (files: unknown[], source: string) => COMPUTERS.filter((computer) => mayBring(read(files).cards, computer, 'Halden', source));
 
+const also = (computer: string, more: object = {}) => ({ archive_also_read_by: [{ computer, because: 'The first drawings were made there.', since: '2026-12-14', ...more }] });
 const READING: [string, unknown[], string[]][] = [
   ['read_by names a computer', [halden({ read_by: ['finch'] })], ['finch']],
   ['a name in read_by is a computer, also when an area has that name', [halden({ read_by: ['Studio'] }), studio()], []],
   ['read_by names the owner, and no computer', [halden({ read_by: ['owner'] })], []],
+  ['archive_also_read_by names a computer that does not work there', [halden(also('finch'))], ['finch']],
+  ['archive_also_read_by beside read_by', [halden({ read_by: ['mill'], ...also('finch') })], ['mill', 'finch']],
+  ['a broken archive_also_read_by takes the whole card along', [halden({ read_by: ['mill'], ...also('finch', { until: '2027-01-31' }) })], []],
   ['no read_by: only the person', [halden()], []],
   ['this computer on a card written by hand may read', [halden({ agents_on: ['this computer'] })], ['harbor']],
   ['this computer in sources gives no reading', [halden({ sources: [{ kind: 'mail', on: 'this computer' }] })], []],
@@ -36,6 +40,8 @@ for (const [what, files, allowed] of READING) test(`reading: ${what}`, () => { a
 const mail = (on: string) => ({ kind: 'mail', on });
 const BRINGING: [string, unknown[], string, string[]][] = [
   ['conversations come from each computer in agents_on', [halden({ read_by: ['finch'] })], 'claude-code', ['mill', 'kestrel']],
+  ['a computer in archive_also_read_by brings nothing', [halden(also('finch'))], 'claude-code', ['mill', 'kestrel']],
+  ['a computer in archive_also_read_by brings a source only when that is given to it', [halden(also('finch'))], 'mail', []],
   ['a source the card gives to another computer', [halden({ sources: [mail('finch')] })], 'mail', ['finch']],
   ['a source the card gives to this computer', [halden({ sources: [mail('this computer')] })], 'mail', ['harbor']],
   ['a source the card names no computer for', [halden({ sources: [mail('mill')] })], 'workspace', []],
@@ -67,6 +73,17 @@ const UNREAD: [string, unknown, Why][] = [
   ['no name', halden({ name: '' }), 'wrong field'],
   ['read_by that is no list', halden({ read_by: 'mill' }), 'wrong field'],
   ['read_by with a number in it', halden({ read_by: ['mill', 7] }), 'wrong field'],
+  ['archive_also_read_by that is no list', halden({ archive_also_read_by: also('finch').archive_also_read_by[0] }), 'wrong field'],
+  ['archive_also_read_by with a bare name', halden({ archive_also_read_by: ['finch'] }), 'wrong field'],
+  ['a computer that reads too without a name', halden(also('')), 'wrong field'],
+  ['a computer that reads too without a reason', halden(also('finch', { because: undefined })), 'wrong field'],
+  ['a computer that reads too for a blank reason', halden(also('finch', { because: ' ' })), 'wrong field'],
+  ['a computer that reads too without a day', halden(also('finch', { since: undefined })), 'wrong field'],
+  ['a computer that reads too since a day that there is not', halden(also('finch', { since: '2026-02-30' })), 'wrong field'],
+  ['a computer that reads too since a moment', halden(also('finch', { since: '2026-12-14T08:00:00Z' })), 'wrong field'],
+  ['a computer that reads too with a word that nobody knows', halden(also('finch', { until: '2027-01-31' })), 'wrong field'],
+  ['this computer reads too', halden(also('this computer')), 'a name nobody has'],
+  ['the owner reads too', halden(also('owner')), 'a name nobody has'],
   ['agents_on that is no list', halden({ agents_on: 'mill' }), 'wrong field'],
   ['sources that is no list', halden({ sources: mail('mill') }), 'wrong field'],
   ['null in sources', halden({ sources: [null] }), 'wrong field'],
