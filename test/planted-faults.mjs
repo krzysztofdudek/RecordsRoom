@@ -61,6 +61,14 @@ const FIND = 'src/store/search/use-cases/find.ts';
 const FOLLOW = 'src/store/search/use-cases/follow.ts';
 const INDEX = 'src/store/search/adapters/index/words.ts';
 const PUTTING = 'src/store/search/adapters/index-writing/words.ts';
+const T3_FILES = 'src/both/conversations/domain/t3-files.ts';
+const KEYS = 'src/taker/documents/domain/looks-like-key.ts';
+const NAMED = 'src/taker/sources/domain/named.ts';
+const NAMED_FILES = 'src/taker/sources/adapters/source-t3/files.ts';
+const FETCHED = 'src/taker/bringing/domain/fetched.ts';
+const FETCH = 'src/taker/bringing/use-cases/fetch.ts';
+const SEND_FILES = 'src/taker/bringing/use-cases/send-files.ts';
+const ATTACHMENTS = 'src/store/records/adapters/files/folder.ts';
 const TYPES = 'the type check failed';
 const FORGED = 'Fault: a leave that the wall did not give';
 
@@ -148,9 +156,9 @@ export const FAULTS = [
   { what: 'a late question is still given to the reader', at: STORE, swap: ["if (late) return 'late';", ''], by: 'late before its turn' },
   { what: 'the quiet time starts while a question is left', at: STORE, swap: ['if (!reading.open) reading.quiet', 'reading.quiet'], by: 'no question of the area is left' },
   { what: 'a program that was ended is started all the same', at: PIPES, swap: ['if (run === mine) launch(mine);', 'launch(mine);'], by: 'before it could start' },
-  { what: 'deliveries do not wait in turn', at: STORE, swap: ['return await toWriter(async () => {', 'return await inTurn()(async () => {'], by: 'one delivery at a time' },
+  { what: 'deliveries do not wait in turn', at: STORE, swap: ['return await toWriter(async () => {\n          // This key', 'return await inTurn()(async () => {\n          // This key'], by: 'one delivery at a time' },
   { what: 'questions of an area do not wait in turn', at: STORE, swap: ['const answered = reading.turn(async () => {', 'const answered = inTurn()(async () => {'], by: 'one question at a time' },
-  { what: 'the queue of the writer has no limit', at: STORE, swap: ['queued >= QUEUE', 'queued >= Number.MAX_SAFE_INTEGER'], by: 'says later when it is full' },
+  { what: 'the queue of the writer has no limit', at: STORE, swap: ['queued >= QUEUE) return things', 'queued >= Number.MAX_SAFE_INTEGER) return things'], by: 'says later when it is full' },
   { what: 'a writer may stand still for ever', at: STORE, swap: ['const STILL = 60_000;', 'const STILL = 6_000_000;'], by: 'stands still' },
   { what: 'a reader is ended at five seconds', at: STORE, swap: ['late = true; tooLate();', 'late = true; tooLate(); reading.reader?.end();'], by: 'goes on for thirty' },
   { what: 'a reader may stand still for ever', at: STORE, swap: ['const HELD = 30_000;', 'const HELD = 3_000_000;'], by: 'goes on for thirty' },
@@ -174,7 +182,7 @@ export const FAULTS = [
   { what: 'the real clock calls in the order of asking', at: SYSTEM_CLOCK, swap: ['setTimeout(run, ms)', 'setTimeout(run, 0)'], by: 'FAILED real clock: calls in the order of time' },
   { what: 'a fault is logged with its words', at: 'src/store/doors/lines.ts', swap: ["return written({ n, answer: await answer(ask) ?? null });\n  } catch {", "return written({ n, answer: await answer(ask) ?? null });\n  } catch (cause) {\n    log.say(String(cause) as 'a call failed');"], by: 'leaves fixed lines' },
   { what: 'here is said before the thing is written', at: TAKE, swap: ["const put = await ports.records.add(area, piece);", "const put = await ports.records.add(area, piece).catch(() => ({ number: 0, file: '' }));"], by: 'only when the thing is on the disk' },
-  { what: 'a thing brought again is written again', at: TAKE, swap: ["if (number !== undefined && others.every((one) => one === number) && !namedBefore.includes(undefined)) return 'here';", 'void [number, others, namedBefore];'], by: 'stands once' },
+  { what: 'a thing brought again is written again', at: TAKE, swap: ["if (number !== undefined && others.every((one) => one === number) && !moreBefore.includes(undefined)) return 'here';", 'void [number, others, moreBefore];'], by: 'stands once' },
   { what: 'nothing is made good at the start', at: WRITER, swap: ['await catchUp(ports);', ''], by: 'made good from the records' },
   { what: 'a known place does not decide', at: WRITER, swap: ['(isNew && !thing.moved ? stands.at(-1)?.area : undefined) ?? said', 'said'], by: 'a known place decides' },
   { what: 'another computer may move a place', at: WRITER, swap: ["if (isNew && stands.some((one) => one.computer !== computer)) return { said: 'not-allowed' };", ''], by: 'another computer brought first' },
@@ -260,10 +268,10 @@ export const FAULTS = [
   { what: 'words behind a command of the program are a note', at: CLAUDE, swap: ["if (line.subtype === 'local_command') saying(line.content);", ''], by: 'words typed behind a command' },
   { what: 'the name of a conversation is a note', at: CLAUDE, swap: ["    case 'custom-title':\n", ''], by: 'the name that somebody gave' },
   { what: 'usage is not seen', at: CLAUDE, swap: ["      hold('usage', id);\n", ''], by: 'words of the agent, and usage' },
-  { what: 'a further name of a thing that stands is dropped', at: TAKE, swap: [' && !namedBefore.includes(undefined)', ' && namedBefore'], by: 'FAILED a further name of a thing' },
+  { what: 'a further name of a thing that stands is dropped', at: TAKE, swap: [' && !moreBefore.includes(undefined)', ' && moreBefore'], by: 'FAILED a further name of a thing' },
   { what: 'the same names in another order are new', at: PIECE, swap: ['names.map((name) => sum(...own, name))', 'names.length ? [sum(...own, names.join())] : []'], by: 'FAILED a further name of a thing' },
-  { what: 'the simulated records do not tell the names', at: 'sim/ports/store/records/records.ts', swap: ['computer, names, sum, number, file', 'computer, sum, number, file'], by: 'FAILED simulated records: tells what came in' },
-  { what: 'the real records do not tell the names', at: FILE, swap: ['computer, names, sum, number, file', 'computer, sum, number, file'], by: 'FAILED real register: a further name' },
+  { what: 'the simulated records do not tell the names', at: 'sim/ports/store/records/records.ts', swap: ['computer, names, ...files', 'computer, ...files'], by: 'FAILED simulated records: tells what came in' },
+  { what: 'the real records do not tell the names', at: FILE, swap: ['computer, names, ...files', 'computer, ...files'], by: 'FAILED real register: a further name' },
   { what: 'names that are no list stop the reading', at: FILE, swap: ['Array.isArray(names) ? names : [names, null]', 'Array.isArray(names) ? names : []'], by: 'do not end the reading' },
   { what: 'a time in any form counts', at: WEEK, swap: ['return isDay ? Date.parse(zone ? said : `${said}Z`) : NaN;', 'return Date.parse(isDay && !zone ? `${said}Z` : said);'], by: 'impossible time' },
   { what: '30 February is 2 March', at: WEEK, swap: ['const isDay = !!day && new Date(`${day}T00:00:00Z`).toJSON()?.startsWith(day);', 'const isDay = !!day;'], by: 'impossible time' },
@@ -369,9 +377,9 @@ export const FAULTS = [
   { what: 'the taker: each file is read in each minute', at: LOOK, swap: ["stamp: ends ? file.stamp : ''", "stamp: ''"], by: 'a minute in which nothing happens' },
   { what: 'the taker: what the program deletes goes from the copy too', at: LOOK, swap: ['{ ...shelf.copies.get(copy.number)!, over: true, whole: true }', 'settled({ ...shelf.copies.get(copy.number)!, over: true, whole: true })'], by: 'half a line at the end of a file that is gone' },
   { what: 'the taker: a folder that is shut makes its files deleted ones', at: LOOK, swap: [" && !shut.some((one) => path === one || path.startsWith(`${one}/`));", ' && shut.length >= 0;'], by: 'makes no file a deleted one' },
-  { what: 'the taker: it takes the last room of the disk', at: ROOM, swap: ['if (await room.free() >= floor) return true;', 'if (await room.free() >= -1) return true;'], by: 'at the floor the taker stops' },
-  { what: 'the taker: at the floor nothing is let go', at: ROOM, swap: ['if (copy.over || here <= copy.kept || !await stands(copy)) continue;', 'if (copy.number) continue;'], by: 'at the floor it first lets go' },
-  { what: 'the taker: at the floor it lets go of what stands nowhere else', at: ROOM, swap: ['if (copy.over || here <= copy.kept || !await stands(copy)) continue;', 'if (here <= copy.kept) continue;'], by: 'at the floor it first lets go' },
+  { what: 'the taker: it takes the last room of the disk', at: ROOM, swap: ['if (await room.free() >= floor + more) return true;', 'if (await room.free() >= -1) return true;'], by: 'at the floor the taker stops' },
+  { what: 'the taker: at the floor nothing is let go', at: ROOM, swap: ['if (copy.over || here <= copy.kept || !isHalf && !await stands(copy)) continue;', 'if (copy.number) continue;'], by: 'at the floor it first lets go' },
+  { what: 'the taker: at the floor it lets go of what stands nowhere else', at: ROOM, swap: ['if (copy.over || here <= copy.kept || !isHalf && !await stands(copy)) continue;', 'if (here <= copy.kept) continue;'], by: 'at the floor it first lets go' },
   { what: 'the taker: at the floor it lets go of a command that is held', at: COPY, swap: ['Math.min(next.byte, ...left.map(({ from }) => from))', 'next.byte + 0 * left.length'], by: 'keeps a command that is held' },
   { what: 'the taker: it forgets what it has just let go', at: LOOK, swap: ['shelf.copies.get(had?.number ?? 0) ?? begun(file)', 'had ?? begun(file)'], by: 'at the floor it first lets go' },
   { what: 'the taker: a full disk is passed over', at: LOOK, swap: [`if (kept === 'full') {
@@ -437,9 +445,9 @@ export const FAULTS = [
   { what: 'the taker: a number of days that no calendar has ends it', at: TAKER, swap: ['Math.min(oldest + await sessions.keeps() * DAY, LAST_DAY)', 'Math.max(oldest + await sessions.keeps() * DAY, 0 * LAST_DAY)'], by: 'for more days than there are' },
   { what: 'the taker: a full disk ends it when it lets go', at: WAITING, swap: ["letGo: async ({ number, ...about }) => orFull(() => {", 'letGo: async ({ number, ...about }) => ((does: () => \'gone\') => does())(() => {'], by: 'nothing is let go and no room given back' },
   { what: 'the taker: a full disk ends it when it gives room back', at: WAITING, swap: ["        if (!isFull(error)) throw error;\n      }\n    },\n    close", "        throw error;\n      }\n    },\n    close"], by: 'nothing is let go and no room given back' },
-  { what: 'the taker: room is given back only when something is let go', at: ROOM, swap: [`        copies.set(copy.number, next);
+  { what: 'the taker: room is given back only when something is let go', at: ROOM, swap: [`        (isFile ? shelf.files : shelf.copies).set(copy.number, next);
       }
-      await waiting.shrink();`, `        copies.set(copy.number, next);
+      await waiting.shrink();`, `        (isFile ? shelf.files : shelf.copies).set(copy.number, next);
         await waiting.shrink();
       }`], by: 'is given back at a later look' },
   { what: 'the taker: what could not be let go counts as gone', at: ROOM, swap: ["if (await waiting.letGo(next) === 'full') break;", 'await waiting.letGo(next);'], by: 'on a full disk the taker says so at each start' },
@@ -711,4 +719,61 @@ export const FAULTS = [
   { what: 'the world: the rows of a thread come in the wrong order', at: LOOK_T3, swap: ['const ready = rows.filter(', 'const ready = rows.toReversed().filter('], by: 'the order: ' },
   { what: 'the world: every thread has the same title', at: T3_ROWS, swap: ['{ title: { text: title,', "{ title: { text: 'Conversation',"], by: ': the title is ' },
   { what: 'who wrote: the role alone says it', at: T3_ROWS, swap: ["  if (said.createdBy === 'agent') return 'an agent';\n", "  if (said.role === 'user') return 'the person, typed or pasted';\n  if (said.createdBy === 'agent') return 'an agent';\n"], by: 'and the archive says the person, typed' },
+  { what: 'files: a row is here without its file', at: TAKE, swap: ['if (isBrought(one) && !await ports.files.has(area, one.sum)) return \'no-file\';', 'if (isBrought(one) && !one.sum) return \'no-file\';'], by: 'a thing is here only when each file that it names is' },
+  { what: 'files: a file goes into any area', at: WRITER, swap: ['return leave ? { said: \'parts\', upTo: await takePart(ports.files, leave, part) } : { said: \'not-allowed\' };', 'return { said: \'parts\', upTo: await takePart(ports.files, leave ?? mayBring([{ name: part.area, read_by: [], agents_on: [computer], sources: [] }], computer, part.area, part.source)!, part) };'], by: 'a file goes only into an area for which the computer may bring' },
+  { what: 'files: a part of a file needs no checksum', at: MESSAGES, swap: ['isField(area) && isField(source) && isSum(sum)', 'isField(area) && isField(source) && isField(sum)'], by: 'what is no part is no message' },
+  { what: 'files: a file may be of any size', at: MESSAGES, swap: ['const isSize = (one: unknown): one is number => isCount(one) && one <= LONGEST_FILE;', 'const isSize = (one: unknown): one is number => isCount(one);'], by: 'what is no part is no message' },
+  { what: 'files: the archive: a file that is not what its checksum says stays', at: ATTACHMENTS, swap: ['if (sumIn(part) !== sum) {', 'if (sumIn(part) === \'\') {'], by: 'bytes that do not give the checksum are thrown away' },
+  { what: 'files: the archive: half a file is one', at: ATTACHMENTS, swap: ['existsSync(`${folderOf(area)}/${sum}`)', 'existsSync(`${folderOf(area)}/${sum}`) || existsSync(`${folderOf(area)}/${sum}.part`)'], by: 'a file that comes in parts is there with its last one' },
+  { what: 'files: the archive: a part goes behind the others wherever it begins', at: ATTACHMENTS, swap: ['if (from !== came || !bytes', 'if (!bytes'], by: 'a part that does not begin where the others end' },
+  { what: 'files: T3: the rest of a result is not asked for', at: T3_FILES, swap: ['...isText(result) ? [', '...isText(result) && !result ? ['], by: 'the rest of a long result, a long written file' },
+  { what: 'files: T3: a written file that T3 cut is a whole one', at: T3_FILES, swap: ['isText(diff) && diff.endsWith(CUT) ?', 'isText(diff) && !diff ?'], by: 'the rest of a long result, a long written file' },
+  { what: 'files: T3: what was attached is not asked for', at: T3_FILES, swap: ['kept.attachments.slice(0, MOST)', 'kept.attachments.slice(MOST)'], by: 'the rest of a long result, a long written file' },
+  { what: 'files: T3: a change of a part says how the file begins', at: T3_FILES, swap: ['\\+1(,\\d+)? @@/', '\\+\\d+(,\\d+)? @@/'], by: 'a file of which only a later part was changed' },
+  { what: 'files: T3: a few signs tell a file', at: T3_FILES, swap: ['begins.length < ENOUGH', 'begins.length < 1'], by: 'a file of which T3 kept too little' },
+  { what: 'files: the taker: that T3 names no file is told to nobody', at: TAKER, swap: ['...newestRest(ofT3)?.named === false ? { cuts: true } : {},', ''], by: 'the beat tells when T3 names no file' },
+  { what: 'files: the taker: an older long result counts as the newest', at: TAKER, swap: ['rest && !(last?.rest && last.rest.at > rest.at) ? rest', 'rest ? rest'], by: 'the beat tells when T3 names no file' },
+  { what: 'files: the taker: that T3 deletes old commands is told to nobody', at: TAKER, swap: ['...deletes ? { deletes } : {},', ''], by: 'the beat tells when T3 is set to delete' },
+  { what: 'files: T3: without a word in its settings it deletes', at: NAMED_FILES, swap: ['deleteOldToolCalls === true', 'deleteOldToolCalls !== false'], by: 'deletes old commands only when its settings say so' },
+  { what: 'files: the line loses that T3 names no file', at: MESSAGES, swap: ['...cuts === true ? { cuts } : {},', ''], by: 'the beat tells when T3 names no file' },
+  { what: 'files: the line loses that T3 deletes', at: MESSAGES, swap: ['...deletes === true ? { deletes } : {},', ''], by: 'the beat tells when T3 is set to delete' },
+  { what: 'files: T3: a file that was changed after its row is the one of the row', at: NAMED, swap: ['return facts.changed <= Date.parse(at) &&', 'return facts.changed <= Infinity &&'], by: 'a picture that was written anew after the agent looked at it' },
+  { what: 'files: T3: a file whose own time was set back is an old one', at: NAMED_FILES, swap: ['[facts.mtimeMs, facts.ctimeMs]', '[facts.mtimeMs]'], by: 'a file that was changed or renamed after its row is gone' },
+  { what: 'files: T3: a link is followed at the end of a path', at: NAMED_FILES, swap: ['await lstat(path, { bigint: true })', 'await lstat(await realpath(path), { bigint: true })'], by: 'no link is followed at the end of a path' },
+  { what: 'files: T3: a file of another person is read', at: NAMED, swap: ['!facts.isOwn || ', ''], by: 'a file of another person is not what a row names' },
+  { what: 'files: T3: a file with a second name is read', at: NAMED, swap: [' || facts.names !== 1', ''], by: 'a file with a second name is not what a row names' },
+  { what: 'files: T3: a device is read', at: NAMED, swap: ['!facts.isFile || ', ''], by: 'a pipe or a device is not what a row names' },
+  { what: 'files: T3: a path may go back up', at: NAMED, swap: ['![\'\', \'.\', \'..\'].includes(one)', '![\'\', \'.\'].includes(one)'], by: 'a path that goes back up' },
+  { what: 'files: T3: a result may lie anywhere', at: NAMED, swap: ['if (is === \'result\' && !(', 'if (is === \'result\' && !facts.real && !('], by: 'the rest of a result lies only where Claude Code puts it' },
+  { what: 'files: T3: a result is judged by the path in its row and not by where it lies', at: NAMED_FILES, swap: ['size, real }, {', 'size, real: path }, {'], by: 'the rest of a result lies only where Claude Code puts it' },
+  { what: 'files: T3: what was attached to another thread is read', at: NAMED, swap: ['!id.startsWith(form) || ', ''], by: 'what was attached is found by its id, in its own thread' },
+  { what: 'files: T3: what was attached to a thread whose id only begins like this one is read', at: NAMED, swap: ['!BEHIND.test(id.slice(form.length))', 'id[form.length] !== \'-\''], by: 'what was attached is found by its id, in its own thread' },
+  { what: 'files: T3: the id of a thread stands in an attachment as it is', at: NAMED, swap: ['const form = formOf(thread);', 'const form = thread;'], by: 'in a thread whose id T3 writes in another way there' },
+  { what: 'files: T3: half a sign in the id of what was attached takes its whole message away', at: T3_FILES, swap: ['.slice(0, 200).toWellFormed()', '.slice(0, 200)'], by: 'the id of what was attached holds half a sign' },
+  { what: 'files: T3: the result of another thread is read', at: NAMED, swap: ['sessions.includes(folder)', 'folder.length > 0'], by: 'a result of another thread, which is in another area' },
+  { what: 'files: T3: the conversations of all threads count as those of one', at: LOOK_T3, swap: ['await t3.conversations(thread.id)', 'await t3.conversations()'], by: 'a result of another thread, which is in another area' },
+  { what: 'files: T3: a folder that became a link after it was looked at is followed', at: NAMED_FILES, swap: ['if (!isMac && await readlink(`/proc/self/fd/${file.fd}`) !== real) return \'gone\';', ''], by: 'a folder that is a link when the file is looked at and opened' },
+  { what: 'files: T3: the opening waits at a pipe', at: NAMED_FILES, swap: [': open(real, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);', ': open(real, \'r\');'], by: 'a pipe that stands in the place of a file' },
+  { what: 'files: T3: nobody asks whether what was opened is a file', at: NAMED_FILES, swap: ['if (!opened.isFile()) return \'elsewhere\';', ''], by: 'a pipe that stands in the place of a file' },
+  { what: 'files: T3: two files have the same stamp', at: NAMED_FILES, swap: ['[dev, ino, size, ctimeNs].join(\' \')', '[size, dev < 0, ino < 0, ctimeNs < 0].join(\' \')'], by: 'each piece says by its stamp which file it is of' },
+  { what: 'files: the taker: the pieces of two files make one', at: FETCHED, swap: ['if (stamp !== first) return \'gone\';', ''], by: 'a file that is another one behind its first piece' },
+  { what: 'files: the taker: a drawing begins with one comment at most', at: FETCHED, swap: ['-->\\s*)*<svg', '-->\\s*)?<svg'], by: 'a drawing with thousands of comments before it' },
+  { what: 'files: the archive: nobody looks again at a file that was all there when the writer stopped', at: ATTACHMENTS, swap: ['if (came !== size || !size) {', 'if (came >= 0) {'], by: 'when a writer was stopped with all of a file there' },
+  { what: 'files: T3: what was attached may have any size', at: NAMED, swap: ['(is !== \'attached\' || facts.size === size)', '(is !== \'attached\' || size !== -1)'], by: 'what was attached is found by its id, in its own thread' },
+  { what: 'files: a file is a key only by what it holds', at: FETCHED, swap: ['isCalledLikeKey(path) || ', ''], by: 'a picture whose path is that of a key' },
+  { what: 'files: the name under which something was attached says nothing', at: FETCHED, swap: ['isCalledLikeKey(name) || ', ''], by: 'an attachment that was called like a password' },
+  { what: 'files: the folder of the keys is one like any other', at: KEYS, swap: [' || FOLDERS.test(path)', ''], by: 'a picture that lies in the folder of the keys' },
+  { what: 'files: a file is a key only by its name', at: KEYS, swap: ['if (HELD.test(text)) return true;', ''], by: 'a result with a token in its last piece' },
+  { what: 'files: a key across two pieces is none', at: FETCHED, swap: ['holdsKey(before + text, isFirst)', 'holdsKey(text, isFirst)'], by: 'a private key where one piece ends' },
+  { what: 'files: a file of settings with a password is none', at: KEYS, swap: ['return lines.length > 0 &&', 'return lines.length < 0 &&'], by: 'nothing but settings, one of them a password' },
+  { what: 'files: the taker: a file may be of any size', at: FETCHED, swap: ['if (size > LONGEST_FILE) return \'too-long\';', ''], by: 'a result of more than 500 MB' },
+  { what: 'files: the taker: a picture may be anything', at: FETCHED, swap: ['if (isFirst && is === \'picture\' && !PICTURE.test(text)) return \'elsewhere\';', ''], by: 'a picture that is none' },
+  { what: 'files: the taker: a written file may begin in any way', at: FETCHED, swap: ['if (isFirst && begins !== undefined && !even(', 'if (isFirst && begins === path && !even('], by: 'a written file that does not begin as the agent wrote it' },
+  { what: 'files: the taker: what was fetched for a row is fetched again', at: FETCH, swap: ['if (one.whole && !one.damaged) {', 'if (one.whole && one.damaged) {'], by: 'what was fetched for a row stands' },
+  { what: 'files: the taker: a file without room stops its row', at: FETCH, swap: ['if (!await room.fits()) return \'full\';', 'return \'full\';'], by: 'without room for a file its row goes and says so' },
+  { what: 'files: the taker: at the floor no file goes', at: ROOM, swap: ['wanted.has(copy.place) ? 0 : copy.read', '0'], by: 'at the floor a file goes once its row is in the store' },
+  { what: 'files: the taker: a part of a file is sent from its beginning each time', at: SEND_FILES, swap: ['      from = upTo;\n', '      from = bytes ? upTo : 0;\n'], by: 'when the line breaks in the middle of a file' },
+  { what: 'files: the taker: a file that the disk does not give back is gone at once', at: SEND_FILES, swap: ['const got = await again(file);', 'const got: FileOf | \'full\' = file.size < 0 ? await again(file) : { of: file.of, not: \'gone\' };'], by: 'the file is fetched once more while it stands' },
+  { what: 'files: the taker: a row does not say what became of its files', at: BRING, swap: ['...unsure ? { unsure } : {}, ...filesAt(at), ', '...unsure ? { unsure } : {}, '], by: 'come in with their row, within the minute' },
+  { what: 'files: the taker: files that wait are not among what waits', at: TAKER, swap: ['waits: waits(all) + inFiles', 'waits: waits(all) + 0 * inFiles'], by: 'when the line breaks in the middle of a file' },
 ];

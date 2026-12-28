@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { constants, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import promises from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import test, { after } from 'node:test';
+import test, { after, type TestContext } from 'node:test';
+import { ATTACHED, filesOf, RESULTS, type Lying } from '../../../../sim/ports/taker/sources/files-of-t3.ts';
 import { newT3, t3Of, t3Program } from '../../../../sim/ports/taker/sources/source-t3.ts';
+import type { T3File } from '../../../../src/both/conversations/offers.ts';
+import { filesBeside } from '../../../../src/taker/sources/adapters/source-t3/files.ts';
 import { t3At } from '../../../../src/taker/sources/adapters/source-t3/sqlite.ts';
 import type { NotRead, SourceT3, Stamp } from '../../../../src/taker/sources/ports/source-t3.ts';
 import { openT3 } from '../../../driver/t3.ts';
@@ -251,6 +257,7 @@ function contract(side: string, make: () => Side) {
     one.does.session('one', 'a', 'native-1');
     one.does.session('two', 'b', 'native-2', 'codex');
     assert.deepEqual(read(await one.source.conversations()), new Set(['native-1', 'native-2']));
+    assert.deepEqual([read(await one.source.conversations('two')), read(await one.source.conversations('three'))], [new Set(['native-2']), new Set()]);
   });
 }
 contract('simulated', () => {
@@ -282,10 +289,11 @@ function real() {
     if (stale) file.has(t3);
     stale = false;
   };
-  const from = t3At(path);
+  const from = t3At(path, scratch);
   const source: SourceT3 = {
+    ...from,
     threads: () => { settled(); return from.threads(); },
-    conversations: () => { settled(); return from.conversations(); },
+    conversations: (...given) => { settled(); return from.conversations(...given); },
     changes: (...given) => { settled(); return from.changes(...given); },
     stamps: (...given) => { settled(); return from.stamps(...given); },
     rows: (...given) => { settled(); return from.rows(...given); },
@@ -308,7 +316,7 @@ contract('real', real);
 const all = async (source: SourceT3) => [await source.threads(), await source.conversations(), await source.changes('one', 'returns'), await source.stamps('one'), await source.rows('one', 'returns', ['messages/a'])];
 test('real source-t3: without a database T3 is missing, and none is made', async () => {
   const path = join(scratch, 'nothing', 'statev2.sqlite');
-  assert.deepEqual([...await all(t3At(path)), existsSync(path)], [...Array(5).fill('missing'), false]);
+  assert.deepEqual([...await all(t3At(path, scratch)), existsSync(path)], [...Array(5).fill('missing'), false]);
 });
 test('real source-t3: beside the database of a T3 that is closed no file is laid, and it is not changed', async () => {
   const one = real();
@@ -317,7 +325,7 @@ test('real source-t3: beside the database of a T3 that is closed no file is laid
   one.closes();
   const folder = join(one.path, '..');
   assert.deepEqual(readdirSync(folder), ['statev2.sqlite']);
-  const seen = await all(t3At(one.path));
+  const seen = await all(t3At(one.path, scratch));
   assert.ok(seen.every((got) => typeof got !== 'string'));
   assert.deepEqual(readdirSync(folder), ['statev2.sqlite']);
 });
@@ -326,7 +334,7 @@ test('real source-t3: when T3 starts in the middle of a step, nothing that was r
   begin(one);
   one.does.says('one', 'a', 'When?');
   one.closes();
-  const source = t3At(one.path);
+  const source = t3At(one.path, scratch);
   const steps = [() => source.threads(), () => source.conversations(), () => source.changes('one', 'returns'), () => source.stamps('one'), () => source.rows('one', 'returns', ['messages/a'])];
   const { exec } = DatabaseSync.prototype;
   for (const step of steps) {
@@ -353,7 +361,7 @@ test('real source-t3: rows that stand only in the journal of a T3 that crashed a
   for (const ends of [['', '-wal', '-shm'], ['', '-wal']]) {
     const folder = mkdtempSync(join(scratch, 'crashed-'));
     for (const end of ends) cpSync(`${one.path}${end}`, join(folder, `statev2.sqlite${end}`));
-    const got = await t3At(join(folder, 'statev2.sqlite')).rows('one', 'returns', ['messages/a']);
+    const got = await t3At(join(folder, 'statev2.sqlite'), scratch).rows('one', 'returns', ['messages/a']);
     assert.equal(read(got).length, 1, ends.join());
   }
 });
@@ -398,11 +406,208 @@ test('real source-t3: a table or a column that is read is gone or of another typ
     one.does.says('one', 'a', 'When?');
     await one.source.threads();
     one.file.file.exec(change);
-    for (const got of await all(t3At(one.path))) assert.equal(typeof got === 'string' ? got : 'object', says, change);
+    for (const got of await all(t3At(one.path, scratch))) assert.equal(typeof got === 'string' ? got : 'object', says, change);
   }
 });
 test('real source-t3: a file that is no database, or a damaged one, cannot be read, and nothing is taken from it', async () => {
   const path = join(mkdtempSync(join(scratch, 'broken-')), 'statev2.sqlite');
   writeFileSync(path, 'no database. '.repeat(1000));
-  assert.deepEqual(await all(t3At(path)), Array(5).fill('unreadable'));
+  assert.deepEqual(await all(t3At(path, scratch)), Array(5).fill('unreadable'));
+});
+
+/** Nobody can set back when a real name was last changed, so what a row names here was looked at long after that. */
+const [SOON, FAR] = ['2998-01-01T00:00:00.000Z', '2999-01-01T00:00:00.000Z'];
+const LONG_AGO = '2001-01-01T00:00:00.000Z';
+type Beside = Pick<SourceT3, 'file' | 'deletes'>;
+/** `on` gives the path at which this stands now, below the person's home or in one of the folders of the two programs. */
+type OnDisk = { source: Beside; on(way: string, stood: Partial<Lying>): string; settings(text: string): void };
+const WORDS = Buffer.from('The scanners land on 18 January.');
+const said = (got: Awaited<ReturnType<Beside['file']>>) => typeof got === 'string' ? got : Buffer.from(got.bytes).toString();
+const picture = (path: string, more: Partial<T3File> = {}): T3File => ({ of: 'viewedImagePath', is: 'picture', path, at: FAR, ...more });
+const result = (path: string, sessions = ['native-1']): T3File => ({ of: 'savedOutputPath', is: 'result', path, at: FAR, sessions });
+/** What was attached to the thread `one`, as T3 calls it. */
+const MINE = 'one-a7000000-0000-4000-8000-0000000000a1';
+const attached = (path: string, more: Partial<T3File> = {}): T3File => ({ of: path, is: 'attached', path, at: FAR, thread: 'one', size: WORDS.length, ...more });
+
+function named(side: string, make: () => OnDisk) {
+  test(`${side} source-t3: a file that a row names is read in pieces, with its size and where it lies, and nothing behind its end`, async () => {
+    const { source, on } = make();
+    const path = on('pictures/plan.png', { bytes: WORDS });
+    const got = await source.file(picture(path), 4, 8);
+    assert.ok(typeof got !== 'string');
+    assert.deepEqual([said(got), got.size, got.path], ['scanners', WORDS.length, path]);
+    assert.deepEqual([said(await source.file(picture(path), WORDS.length, 8)), said(await source.file(picture(path), 0, 0)), said(await source.file(picture(path), 0, 999))], ['', '', WORDS.toString()]);
+  });
+  test(`${side} source-t3: a file that was changed or renamed after its row is gone, and so is one that nobody finds, or whose row has no time`, async () => {
+    const { source, on } = make();
+    const path = on('pictures/plan.png', { bytes: WORDS, changed: SOON });
+    assert.equal(said(await source.file(picture(path), 0, 99)), WORDS.toString());
+    for (const at of ['2997-01-01T00:00:00.000Z', LONG_AGO, '', 'on Tuesday']) assert.equal(await source.file(picture(path, { at }), 0, 99), 'gone', at);
+    // Its own time was set back, and the disk knows better.
+    const back = on('pictures/back.png', { bytes: WORDS });
+    assert.deepEqual([await source.file(picture(back, { at: '2011-01-01T00:00:00.000Z' }), 0, 99), await source.file(picture(`${path}.old`), 0, 99)], ['gone', 'gone']);
+  });
+  const ODD: [string, Partial<Lying>][] = [['a folder', { is: 'folder' }], ['a pipe or a device', { is: 'pipe' }], ['a file with a second name', { bytes: WORDS, names: 2 }], ['a file of another person', { bytes: WORDS, isOthers: true }]];
+  for (const [what, stood] of ODD) {
+    test(`${side} source-t3: ${what} is not what a row names`, async () => {
+      const { source, on } = make();
+      assert.equal(await source.file(picture(on('pictures/odd.png', stood)), 0, 99), 'elsewhere');
+    });
+  }
+  test(`${side} source-t3: no link is followed at the end of a path, and one on the way says where the file really lies`, async () => {
+    const { source, on } = make();
+    const path = on('private/plan.png', { bytes: WORDS });
+    const link = on('pictures/link.png', { to: path });
+    const folder = on('shown', { to: path.slice(0, path.lastIndexOf('/')) });
+    const got = await source.file(picture(`${folder}/plan.png`), 0, 99);
+    assert.deepEqual([await source.file(picture(link), 0, 99), typeof got === 'string' ? got : got.path], ['elsewhere', path]);
+  });
+  test(`${side} source-t3: a path that goes back up, is not from the root on, or names nothing is not followed`, async () => {
+    const { source, on } = make();
+    const path = on('pictures/plan.png', { bytes: WORDS });
+    const folder = path.slice(0, path.lastIndexOf('/'));
+    for (const one of [`${folder}/../pictures/plan.png`, `${folder}/./plan.png`, `${folder}//plan.png`, 'pictures/plan.png', '', `${path}\0`, `~/pictures/plan.png`]) assert.equal(await source.file(picture(one), 0, 99), 'elsewhere', one);
+  });
+  test(`${side} source-t3: the rest of a result lies only where Claude Code puts it, also when a link says so`, async () => {
+    const { source, on } = make();
+    const good = on('results/returns/native-1/tool-results/rest.txt', { bytes: WORDS });
+    assert.equal(said(await source.file(result(good, ['native-0', 'native-1']), 0, 99)), WORDS.toString());
+    // Another thread's, and one of which nobody knows a conversation.
+    for (const sessions of [['native-2'], ['returns/native-1'], ['rest.txt'], ['tool-results'], []]) assert.equal(await source.file(result(good, sessions), 0, 99), 'elsewhere', sessions[0]);
+    const other = on('private/native-1/tool-results/rest.txt', { bytes: WORDS });
+    const link = on('results/returns/linked', { to: other.slice(0, other.indexOf('/native-1')) });
+    const words = on('results/returns/native-1/one.jsonl', { bytes: WORDS });
+    for (const one of [other, `${link}/native-1/tool-results/rest.txt`, words]) assert.equal(await source.file(result(one), 0, 99), 'elsewhere', one);
+  });
+  test(`${side} source-t3: what was attached is found by its id, in its own thread and with its own size`, async () => {
+    const { source, on } = make();
+    on(`attached/${MINE}.png`, { bytes: WORDS });
+    // Half of it, and its text, which T3 lays beside it.
+    on(`attached/${MINE}.part`, { bytes: WORDS });
+    on(`attached/${MINE}.png.txt`, { bytes: WORDS });
+    assert.equal(said(await source.file(attached(MINE), 0, 99)), WORDS.toString());
+    assert.deepEqual([await source.file(attached(MINE, { size: 3 }), 0, 99), await source.file(attached(`${MINE.slice(0, -1)}2`), 0, 99)], ['gone', 'gone']);
+    // The one of `one-two` begins as those of `one` do.
+    for (const id of [MINE.replace('one', 'two'), MINE.replace('one', 'one-two'), `${MINE}-`, `${MINE}-mp4-mp4`, 'one-a1', '../settings', 'one-/../../settings', '']) {
+      if (/^[\w-]+$/.test(id)) on(`attached/${id}.png`, { bytes: WORDS });
+      assert.equal(await source.file(attached(id), 0, 99), 'elsewhere', id);
+    }
+  });
+  test(`${side} source-t3: what was attached is found in a thread whose id T3 writes in another way there, and with an ending behind the id`, async () => {
+    const { source, on } = make();
+    const uuid = MINE.slice(4);
+    for (const [thread, form] of [['mcp:one', 'mcp-one'], ['thread:Task%3Aone:', 'thread-task-3aone'], [`${'x'.repeat(79)}:one`, 'x'.repeat(79)], ['x'.repeat(90), 'x'.repeat(80)]]) {
+      for (const id of [`${form}-${uuid}`, `${form}-${uuid}-mp4`]) {
+        on(`attached/${id}.mp4`, { bytes: WORDS });
+        assert.equal(said(await source.file(attached(id, { thread: thread! }), 0, 99)), WORDS.toString(), id);
+      }
+    }
+  });
+  test(`${side} source-t3: each piece says by its stamp which file it is of`, async () => {
+    const { source, on } = make();
+    const [path, other] = [on('pictures/plan.png', { bytes: WORDS }), on('pictures/other.png', { bytes: WORDS })];
+    const stampOf = async (one: string, from = 0) => {
+      const got = await source.file(picture(one), from, 8);
+      return typeof got === 'string' ? got : got.stamp;
+    };
+    const first = await stampOf(path);
+    assert.equal(await stampOf(path, 8), first);
+    assert.notEqual(await stampOf(other, 8), first);
+  });
+  test(`${side} source-t3: an attachment that is a link to elsewhere is not read`, async () => {
+    const { source, on } = make();
+    on(`attached/${MINE}.png`, { to: on('private/plan.png', { bytes: WORDS }) });
+    assert.equal(await source.file(attached(MINE), 0, 99), 'elsewhere');
+  });
+  test(`${side} source-t3: it deletes old commands only when its settings say so`, async () => {
+    const { source, settings } = make();
+    const heard = [];
+    for (const text of ['{}', '{"deleteOldToolCalls":true}', '{"deleteOldToolCalls":false}', '{"deleteOldToolCalls":"no"}']) {
+      settings(text);
+      heard.push(await source.deletes());
+    }
+    assert.deepEqual(heard, [false, true, false, false]);
+  });
+}
+
+named('simulated', () => {
+  const beside = { at: new Map<string, Lying>(), settings: '{}' };
+  return {
+    source: { file: (...given) => filesOf(beside).file(...given), deletes: () => filesOf(beside).deletes() },
+    on: (way, stood) => {
+      const path = way.startsWith('results/') ? RESULTS + way.slice(7) : way.startsWith('attached/') ? ATTACHED + way.slice(8) : `/home/lena/${way}`;
+      beside.at.set(path, { changed: AT, ...stood });
+      return path;
+    },
+    settings: (text) => { beside.settings = text; },
+  };
+});
+
+const onDisk = (): OnDisk => {
+  const home = realpathSync(mkdtempSync(join(scratch, 'home-')));
+  const folder = join(home, '.t3/userdata');
+  const results = join(home, '.claude/projects');
+  for (const one of [join(folder, 'attachments'), results]) mkdirSync(one, { recursive: true });
+  return {
+    source: filesBeside(folder, results),
+    on: (way, { bytes, changed, to, is, isOthers, names }) => {
+      if (is === 'pipe') return '/dev/null';
+      if (isOthers) return '/etc/passwd';
+      const path = way.startsWith('results/') ? results + way.slice(7) : way.startsWith('attached/') ? join(folder, 'attachments') + way.slice(8) : join(home, way);
+      mkdirSync(is ? path : dirname(path), { recursive: true });
+      if (to !== undefined) symlinkSync(to, path);
+      else if (!is) writeFileSync(path, bytes!);
+      if (names) linkSync(path, `${path}.second`);
+      if (!is && to === undefined) utimesSync(path, 0, Date.parse(changed ?? LONG_AGO) / 1000);
+      return path;
+    },
+    settings: (text) => writeFileSync(join(folder, 'settings.json'), text),
+  };
+};
+named('real', onDisk);
+
+test('real source-t3: without its settings and its folder T3 deletes nothing, and nothing was attached', async () => {
+  const source = filesBeside(join(scratch, 'nothing'), join(scratch, 'none'));
+  assert.deepEqual([await source.deletes(), await source.file(attached(MINE), 0, 99), await source.file(result(join(scratch, 'none/native-1/tool-results/b')), 0, 99)], [false, 'gone', 'gone']);
+});
+
+/** What happens on the disk right before the taker takes one of its steps there. */
+function before(t: TestContext, steps: Partial<Record<'lstat' | 'realpath' | 'open', (path: string, how: unknown) => void>>) {
+  for (const [name, happens] of Object.entries(steps) as [keyof typeof steps, (path: string, how: unknown) => void][]) {
+    const does = promises[name] as (...given: unknown[]) => unknown;
+    t.mock.method(promises, name, (path: string, ...more: unknown[]) => {
+      happens(path, more[0]);
+      return does(path, ...more);
+    });
+  }
+  syncBuiltinESMExports();
+  t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
+}
+
+test('real source-t3: a folder that is a link when the file is looked at and opened, and not when it is asked where that lies, does not pass for another', async (t) => {
+  const { source, on } = onDisk();
+  const path = on('shown/plan.png', { bytes: WORDS });
+  const hidden = dirname(on('private/plan.png', { bytes: Buffer.from('The harbour code is 4711.') }));
+  const shown = dirname(path);
+  const links = () => {
+    renameSync(shown, `${shown} aside`);
+    symlinkSync(hidden, shown);
+  };
+  before(t, { lstat: links, realpath: (one) => {
+    if (one !== path) return;
+    unlinkSync(shown);
+    renameSync(`${shown} aside`, shown);
+  }, open: links });
+  assert.equal(await source.file(picture(path), 0, 99), 'gone');
+});
+
+test('real source-t3: a pipe that stands in the place of a file by the time it is opened holds nobody up and is not read', async (t) => {
+  const { source, on } = onDisk();
+  const path = on('pictures/plan.png', { bytes: WORDS });
+  before(t, { open: (_, how) => {
+    if (!(Number(how) & constants.O_NONBLOCK)) throw new Error('Opened like this, a pipe waits for somebody who writes.');
+    unlinkSync(path);
+    execFileSync('mkfifo', [path]);
+  } });
+  assert.equal(await source.file(picture(path), 0, 99), 'elsewhere');
 });

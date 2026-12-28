@@ -1,8 +1,8 @@
 import { toldAs, type CardFiles, type Cards } from '../../both/areas/offers.ts';
-import type { Moved, StoreLine, TakersNote, Thing, Trouble, Untaken } from '../../both/line/offers.ts';
+import type { Heard, Moved, StoreLine, TakersNote, Thing, Trouble, Untaken } from '../../both/line/offers.ts';
 import type { DiskRoom } from '../../both/room/offers.ts';
 import type { Clock } from '../../both/time/offers.ts';
-import { areaFor, bring, eitherOf, findFolders, look, lookAtT3, roomFor, sumOf, tellFolder, triesFrom, waitsOf, type Copy, type Look, type LookAtT3, type Note, type Seen, type Shelf, type Waiting } from '../bringing/offers.ts';
+import { areaFor, bring, eitherOf, fetchAgain, findFolders, heldFile, look, lookAtT3, roomFor, sendFiles, sumOf, tellFolder, triesFrom, waitsOf, wantedOf, type Copy, type Look, type LookAtT3, type Note, type Seen, type Shelf, type Waiting } from '../bringing/offers.ts';
 import type { SourceSessions, SourceT3 } from '../sources/offers.ts';
 
 const MINUTE = 60_000;
@@ -23,9 +23,10 @@ export const sumOfCards = ({ cards, unread }: Cards) => sumOf(Buffer.from([...ca
 /** The taker: what it does in each minute. */
 export async function makeTaker({ clock, here, homes, cards, sessions, t3, waiting, note, room, line, floor }: Ports) {
   const { copies, conversations, aside } = await waiting.all();
-  const shelf: Shelf = { copies: new Map(copies.map((one) => [one.number, one])), conversations };
-  for (const one of copies) tellFolder(shelf, one);
-  const tries = triesFrom(copies, clock.now());
+  const numbered = (files: boolean) => new Map(copies.filter(({ source }) => (source === 'file') === files).map((one) => [one.number, one]));
+  const shelf: Shelf = { copies: numbered(false), files: numbered(true), fresh: new Set(), conversations };
+  for (const one of shelf.copies.values()) tellFolder(shelf, one);
+  const tries = triesFrom(shelf.copies.values(), clock.now());
   let held = 0;
   const looked = new Map<number, number>();
   let last = await note.read();
@@ -44,7 +45,9 @@ export async function makeTaker({ clock, here, homes, cards, sessions, t3, waiti
     return { cards: all, stand: sumOfCards(all) === settled, namesOf };
   };
 
-  const troubleOf = async ({ behind, unread, lost, missing }: Look, ofT3: LookAtT3): Promise<Trouble> => {
+  const newestRest = ({ rest }: LookAtT3) => rest && !(last?.rest && last.rest.at > rest.at) ? rest : last?.rest;
+
+  const troubleOf = async ({ behind, unread, lost, missing }: Look, ofT3: LookAtT3, deletes: boolean): Promise<Trouble> => {
     const now = await seen();
     const [nobodys, unsure] = [new Map<string, number>(), new Map<string, number>()];
     let noFolder = 0;
@@ -72,6 +75,8 @@ export async function makeTaker({ clock, here, homes, cards, sessions, t3, waiti
       ofNoArea: untaken(nobodys), unsure: untaken(unsure), noFolder, missing: [...not === 'missing' ? ['t3'] : [], ...missing ? ['claude-code'] : []], tooLong, unread: unread + lost + ofT3.lost + aside,
       ...not === 'changed' || not === 'unreadable' || not === 'busy' && held >= HOUR ? { t3: { why: not, ...last?.t3 ? { since: last.t3 } : {} } } : {},
       ...threads.length ? { moved: threads } : {},
+      ...newestRest(ofT3)?.named === false ? { cuts: true } : {},
+      ...deletes ? { deletes } : {},
     };
     if (!behind.length && !ofT3.behind) return trouble;
     const oldest = behind.reduce((so, { changed }) => Math.min(so, Date.parse(changed)), Infinity);
@@ -106,7 +111,7 @@ export async function makeTaker({ clock, here, homes, cards, sessions, t3, waiti
     const files = () => listing ??= sessions.files();
     const threads = await t3.threads();
     const stands = new Set(typeof threads === 'string' ? [] : threads.flatMap(({ id, gone }) => gone ? [] : [id]));
-    const isThere = async ({ source, place, path }: Copy) => source === 't3' ? stands.has(place) : (await files()).files.some((one) => one.path === path);
+    const isThere = async ({ source, place, path, file }: Copy) => file ? typeof await t3.file(file, 0, 0) !== 'string' : source === 't3' ? stands.has(place) : (await files()).files.some((one) => one.path === path);
     const space = roomFor({ waiting, room, floor }, shelf, isThere);
     const ofT3 = await lookAtT3({ t3, waiting, room: space, now: tries.now, before: last?.t3, isOver: () => late }, shelf, threads);
     enough();
@@ -118,34 +123,54 @@ export async function makeTaker({ clock, here, homes, cards, sessions, t3, waiti
     const found = await look({ sessions, waiting, room: space, files, known }, shelf);
     await findFolders(waiting, shelf, looked);
     const seenAt = ofT3.not || ofT3.more || ofT3.behind ? last?.t3 : tries.now;
-    const trouble = await troubleOf(found, ofT3);
+    const deletes = await t3.deletes();
+    const trouble = await troubleOf(found, ofT3, deletes);
     const beat = () => line.beat(clock.now(), trouble);
     /** The line may have broken since the beat, and a new one hears a beat first. */
-    const send = async (things: Thing[]) => {
-      const heard = await line.bring(things);
+    const afterABeat = async (say: () => Promise<Heard>) => {
+      const heard = await say();
       if (heard.said !== 'beat-first') return heard;
       const again = await beat();
-      return again.said === 'heard' ? line.bring(things) : again;
+      return again.said === 'heard' ? say() : again;
     };
+    const send = (things: Thing[]) => afterABeat(() => line.bring(things));
 
     let over = false;
     const stop = clock.later(MINUTE, () => { over = true; });
     const { said } = await beat();
     let takes = said === 'heard';
-    for (const number of takes ? await inOrder() : []) {
+    const bringAll = async (number: number) => {
       let how = 'on';
       while (how === 'on' && !over) how = await bring({ seen, here, waiting, send }, shelf, tries, shelf.copies.get(number)!);
       takes = how !== 'stop';
+    };
+    for (const number of takes ? await inOrder() : []) {
+      await bringAll(number);
       if (!takes || over) break;
+    }
+    // Words first, for a file may take many minutes.
+    const again = (file: { of: string; sum: string }) => fetchAgain({ t3, waiting, room: space }, shelf, file);
+    for (const [key, { number }] of takes ? [...tries.files] : []) {
+      if (over) break;
+      const how = await sendFiles({ waiting, say: (part) => afterABeat(() => line.file(part)), isOver: () => over, again }, shelf, tries, key);
+      takes = how !== 'stop';
+      if (how === 'sent') await bringAll(number);
+      if (!takes) break;
     }
     stop();
 
     const now = clock.now();
-    last = { heard: said, since: last?.heard === said ? last.since : now, cards: settled ?? '', ...seenAt === undefined ? {} : { t3: seenAt } };
+    const rest = newestRest(ofT3);
+    last = { heard: said, since: last?.heard === said ? last.since : now, cards: settled ?? '', ...seenAt === undefined ? {} : { t3: seenAt }, ...rest ? { rest } : {} };
     const isAlone = ({ source, over, place, path }: Copy) => source === 't3' ? ofT3.threads !== undefined && ofT3.threads.get(place)?.gone !== false : over || found.there?.has(path) === false;
     const waits = (some: Copy[]) => some.reduce((so, one) => so + waitsOf(one), 0);
     const all = [...shelf.copies.values()];
-    const says: TakersNote = { at: now, ...last, waits: waits(all), alone: waits(all.filter(isAlone)), free: await room.free(), floor, trouble: await troubleOf(found, ofT3) };
+    let [inFiles, aloneInFiles] = [0, 0];
+    for (const held of [...wantedOf(shelf)].map((sum) => heldFile(shelf, sum))) {
+      inFiles += held?.read ?? 0;
+      if (held && !await isThere(held)) aloneInFiles += held.read;
+    }
+    const says: TakersNote = { at: now, ...last, waits: waits(all) + inFiles, alone: waits(all.filter(isAlone)) + aloneInFiles, free: await room.free(), floor, trouble: await troubleOf(found, ofT3, deletes) };
     await note.write(says);
     return takes && over || ofT3.more;
   };

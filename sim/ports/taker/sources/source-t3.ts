@@ -1,12 +1,13 @@
 import { BOX_ANSWERED, rowText } from '../../../../src/both/conversations/offers.ts';
 import type { NotRead, SourceT3, Stamp } from '../../../../src/taker/sources/ports/source-t3.ts';
+import { filesOf, type Beside, type Lying } from './files-of-t3.ts';
 
 type Value = string | number | null;
 export type Columns = Record<string, Value>;
 type Table = 'threads' | 'messages' | 'turn_items' | 'runs' | 'provider_threads' | 'subagents' | 'runtime_requests';
 /** T3 as its database shows it. `not`: why nobody can read it just now. `spoiled`: threads of which the disk does not give back the rows. `began`: in which project each thread did. `commands`: what T3 carried out, in its order, whatever the clock said, each with the time when it began. `slow`: so many seconds ago the command that ends now began, and T3 looked at the clock only then. `nodes`: the turn to which the node of each question box belongs. In a table that nobody reads anything may change. */
-export type T3 = { not?: NotRead; spoiled: Set<string>; began: Map<string, string>; commands: { thread: string; type: string; id: string; at: string }[]; slow: number; projects: Map<string, { title: string; folder: string; gone?: string }>; tables: Record<Table, Map<string, Columns>>; nodes: Map<string, string | null>; unread: string; rowid: number };
-export const newT3 = (): T3 => ({ spoiled: new Set(), began: new Map(), commands: [], slow: 0, projects: new Map(), tables: { threads: new Map(), messages: new Map(), turn_items: new Map(), runs: new Map(), provider_threads: new Map(), subagents: new Map(), runtime_requests: new Map() }, nodes: new Map(), unread: '', rowid: 0 });
+export type T3 = { not?: NotRead; spoiled: Set<string>; began: Map<string, string>; commands: { thread: string; type: string; id: string; at: string }[]; slow: number; projects: Map<string, { title: string; folder: string; gone?: string }>; tables: Record<Table, Map<string, Columns>>; nodes: Map<string, string | null>; unread: string; rowid: number; beside: Beside };
+export const newT3 = (): T3 => ({ spoiled: new Set(), began: new Map(), commands: [], slow: 0, projects: new Map(), tables: { threads: new Map(), messages: new Map(), turn_items: new Map(), runs: new Map(), provider_threads: new Map(), subagents: new Map(), runtime_requests: new Map() }, nodes: new Map(), unread: '', rowid: 0, beside: { at: new Map(), settings: '{}' } });
 
 type Fields = Record<string, unknown>;
 /** `run` is the turn, and `at` when it was said. Everything else stands in what the row keeps as JSON. */
@@ -90,6 +91,12 @@ export function t3Program(t3: T3, clock: () => string) {
     session: (thread: string, id: string, native: string, driver = 'claudeAgent') => put('provider_threads', id, thread, { provider: driver, driver, status: 'idle', updated_at: now() }, { driver, status: 'idle', updatedAt: now(), nativeThreadRef: { driver, nativeId: native, strength: 'strong' } }),
     /** What comes now began so many seconds ago. */
     slow: (seconds: number) => { t3.slow = seconds; },
+    /** This stands at that path from now on, a sign for each byte, or nothing does. */
+    file: (path: string, text?: string, more: Partial<Lying> = {}) => {
+      if (text === undefined) t3.beside.at.delete(path);
+      else t3.beside.at.set(path, { bytes: Buffer.from(text, 'latin1'), changed: now(), ...more });
+    },
+    settings: (text: string) => { t3.beside.settings = text; },
     /** Something happens in a table that no taker reads. */
     elsewhere: () => { t3.unread += 'x'; },
     /** It cannot be read any more, for this reason, or it can again. */
@@ -141,8 +148,9 @@ export const t3Of = (t3: T3): SourceT3 => {
   const rowsOf = (thread: string) => rowsIn(t3, (row) => row.thread_id === thread);
   const orRefused = <T>(does: () => T): T | NotRead => t3.not ?? does();
   return {
+    ...filesOf(t3.beside),
     threads: async () => orRefused(() => [...t3.tables.threads].map(([id, row]) => ({ id, time: String(row.updated_at), project: String(row.project_id), folder: t3.projects.get(String(row.project_id))?.folder ?? '', title: t3.projects.get(String(row.project_id))?.title ?? '', gone: text(row.deleted_at) !== null }))),
-    conversations: async () => orRefused(() => new Set([...t3.tables.provider_threads.values()].map((row) => (JSON.parse(String(row.payload_json)) as { nativeThreadRef: { nativeId: string } }).nativeThreadRef.nativeId))),
+    conversations: async (thread) => orRefused(() => new Set([...t3.tables.provider_threads.values()].filter((row) => thread === undefined || row.thread_id === thread).map((row) => (JSON.parse(String(row.payload_json)) as { nativeThreadRef: { nativeId: string } }).nativeThreadRef.nativeId))),
     changes: async (thread, project) => orRefused(() => {
       if (t3.tables.threads.get(thread)?.project_id !== project) return 'busy';
       const its = t3.commands.filter((one) => one.thread === thread);

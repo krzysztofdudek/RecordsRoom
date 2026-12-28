@@ -49,9 +49,9 @@ const BREAKS: { how: Break; said: string; came: boolean }[] = [
 function contract(side: string, make: (given: Given) => Promise<Side>) {
   test(`${side} store-line: a beat and what follows it go over one line, as the saved messages say`, async (t) => {
     const at = await make({ t, does: (path) => ({ said: SAVED[path].answer, last: false }) });
-    const [beat, bring] = [SAVED['/1/beat'], SAVED['/1/bring']];
-    assert.deepEqual([await at.line.beat(beat.text.now), await at.line.bring(bring.text.things)], [beat.answer, bring.answer]);
-    assert.deepEqual(at.seen.map(({ line, path, text }) => [line, path, JSON.parse(text)]), [[1, '/1/beat', beat.text], [1, '/1/bring', bring.text]]);
+    const [beat, bring, file] = [SAVED['/1/beat'], SAVED['/1/bring'], SAVED['/1/file']];
+    assert.deepEqual([await at.line.beat(beat.text.now), await at.line.bring(bring.text.things), await at.line.file(file.text)], [beat.answer, bring.answer, file.answer]);
+    assert.deepEqual(at.seen.map(({ line, path, text }) => [line, path, JSON.parse(text)]), [[1, '/1/beat', beat.text], [1, '/1/bring', bring.text], [1, '/1/file', file.text]]);
   });
   test(`${side} store-line: a beat says the trouble of its computer when there is any`, async (t) => {
     const at = await make({ t });
@@ -112,7 +112,7 @@ function contract(side: string, make: (given: Given) => Promise<Side>) {
   });
   const none: Record<string, unknown> = {
     'nothing': null, 'a word nobody knows': { said: 'welcome' }, 'a word for a thing': { said: 'here' }, 'no word for a thing': { said: 'taken' }, 'one word too few': { said: 'taken', things: [] },
-    'one too many': { said: 'taken', things: [{ said: 'here' }, { said: 'here' }] }, 'a good word and a wrong one': { said: 'taken', things: [{ said: 'here' }, { said: 'heard' }] }, 'a thing nobody knows a word for': { said: 'taken', things: [{ said: 'heard' }] }, 'no number': { said: 'clock-off', ahead: 'far' }, 'no moment': { said: 'key-taken-back' }, 'a moment in words': { said: 'key-taken-back', at: 'on Tuesday' },
+    'one too many': { said: 'taken', things: [{ said: 'here' }, { said: 'here' }] }, 'a good word and a wrong one': { said: 'taken', things: [{ said: 'here' }, { said: 'heard' }] }, 'a thing nobody knows a word for': { said: 'taken', things: [{ said: 'heard' }] }, 'no number': { said: 'clock-off', ahead: 'far' }, 'no moment': { said: 'key-taken-back' }, 'a moment in words': { said: 'key-taken-back', at: 'on Tuesday' }, 'half a byte': { said: 'parts', upTo: 1.5 },
   };
   for (const [what, said] of Object.entries(none)) {
     test(`${side} store-line: what is no answer to this message is away: ${what}`, async (t) => {

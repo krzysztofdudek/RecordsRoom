@@ -11,5 +11,9 @@
       ]
     },
     "answer": { "said": "taken", "things": [{ "said": "here", "area": "Halden" }, { "said": "not-yet" }] }
+  },
+  "/1/file": {
+    "text": { "area": "Halden", "source": "claude-code", "sum": "4f0a2f3e1a4c0f0f3f7ab7a3c4a0f1e1b7f0b0c0d0e0f0a0b0c0d0e0f0a0b0c0", "size": 24, "from": 0, "bytes": "QWZ0ZXIgdGhl" },
+    "answer": { "said": "parts", "upTo": 9 }
   }
 }

@@ -3,9 +3,19 @@ import { LOG_LINES, type LogLine } from '../../faults/offers.ts';
 import { fieldsOf, fromJson } from '../../json.ts';
 
 /** A thing on its way into the archive, as far as the store's programs look at it. `moved`: its computer saw the conversation go to this area, and what it brings of it from then on was said here. `unsure`: its computer cannot tell in which area it was said, so only a store that has it already from the same computer takes it. `project`: how the one is called in which it was said. */
-export type Thing = { area: string; source: string; place: string; id: string; version: string; said?: string; names?: string[]; moved?: true; unsure?: true; project?: string; text: string };
-/** What the store asks of the writer. `look`: the cards may have changed. `tidy`: pack what takes nothing in any more. `index`: read on for the search. */
-export type WriterLine = { do: 'look' } | { do: 'tidy' } | { do: 'index' } | { do: 'take'; computer: string; thing: Thing };
+export type Thing = { area: string; source: string; place: string; id: string; version: string; said?: string; names?: string[]; moved?: true; unsure?: true; project?: string; files?: FileOf[]; text: string };
+/**
+ * A file that a thing names and does not hold. `of` says which: the field of the thing, or the id of what was attached. Its bytes
+ * come apart, under their checksum, or `not` says why they never do. `gone`: nothing is there any more, or another file.
+ * `like-a-key`: it may be a key or a password. `elsewhere`: it is none that such a thing may name. `no-room`: the taker had none for it.
+ */
+export type FileOf = { of: string; sum: string; size: number } | { of: string; not: typeof MISSING[number] };
+export const MISSING = ['gone', 'like-a-key', 'too-long', 'elsewhere', 'no-room'] as const;
+export const isBrought = (file: FileOf): file is Extract<FileOf, { sum: string }> => 'sum' in file;
+/** Bytes of a file from there on, in base64. Without any it only asks how much of the file is there. */
+export type FilePart = { area: string; source: string; sum: string; size: number; from: number; bytes: string };
+/** What the store asks of the writer. `look`: the cards may have changed. `tidy`: pack what takes nothing in any more. `index`: read on for the search. `part`: put a part of a file to the others. */
+export type WriterLine = { do: 'look' } | { do: 'tidy' } | { do: 'index' } | { do: 'take'; computer: string; thing: Thing } | { do: 'part'; computer: string; part: FilePart };
 
 /** What the writer tells the store: the cards, and which computer has which key, by its public half. */
 export type Told = Cards & { computers: { name: string; key: string; takenBack?: string }[] };

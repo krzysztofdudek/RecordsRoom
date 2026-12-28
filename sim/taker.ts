@@ -1,5 +1,5 @@
 import type { Clock } from '../src/both/time/offers.ts';
-import type { Heard, StoreLine, TakersNote, Thing } from '../src/both/line/offers.ts';
+import type { FilePart, Heard, StoreLine, TakersNote, Thing } from '../src/both/line/offers.ts';
 import { keepLooking, makeTaker } from '../src/taker/app/taker.ts';
 import type { SourceT3 } from '../src/taker/sources/offers.ts';
 import type { Copy } from '../src/taker/bringing/domain/copy.ts';
@@ -9,6 +9,7 @@ import { noteOn, type NoteFile } from './ports/taker/bringing/note.ts';
 import { newDisk, usedOn, waitingOn, type TakersDisk } from './ports/taker/bringing/waiting.ts';
 import { newProgram, sessionsOf, writes } from './ports/taker/sources/source-sessions.ts';
 import { newT3, stoodIn, t3Of, t3Program, type Stood, type T3 } from './ports/taker/sources/source-t3.ts';
+export { ATTACHED, RESULTS } from './ports/taker/sources/files-of-t3.ts';
 
 /** The floor of free room. A disk is as big as this and what the taker may use. */
 const FLOOR = 1000;
@@ -21,7 +22,7 @@ type Given = { name: string; home: string; saved?: TakersThings; clock: Clock; c
 /** The taker of one computer, with the folder of the agent's program that it reads and a folder of its own. It runs from its first `start` on. */
 export function openTaker({ name, home, saved, clock, cards, line, stir, hangUp }: Given) {
   const program = newProgram();
-  const t3 = saved?.t3 ?? newT3();
+  const t3 = { ...newT3(), ...saved?.t3 };
   const t3Does = t3Program(t3, clock.now);
   const links: Record<string, string> = {};
   const note: NoteFile = saved?.note ?? {};
@@ -58,10 +59,12 @@ export function openTaker({ name, home, saved, clock, cards, line, stir, hangUp 
     } },
   };
   let unplugged = false;
-  let instead: { to: 'beat' | 'bring'; heard: Heard; times: number; about?: string } | undefined;
+  let instead: { to: keyof StoreLine; heard: Heard; times: number; about?: string } | undefined;
   let hold: PromiseWithResolvers<void> | undefined;
   /** The ids in each delivery that left, and `beat` for a beat. */
   const sent: (string[] | 'beat')[] = [];
+  /** The parts of files that left. */
+  const parts: FilePart[] = [];
   /** What leaves this computer, unless it is unplugged, and what somebody has it hear instead of the store's answer. */
   const outside: StoreLine = {
     beat: async (...given) => {
@@ -76,6 +79,10 @@ export function openTaker({ name, home, saved, clock, cards, line, stir, hangUp 
       unheard += Number(heard.said === 'away');
       return heard;
     },
+    file: async (part) => {
+      parts.push(part);
+      return unplugged ? { said: 'away' } : answered('file', [`${part.from}`]) ?? line.file(part);
+    },
   };
   /** The rows of T3 that were read whole. */
   const read: string[] = [];
@@ -85,8 +92,14 @@ export function openTaker({ name, home, saved, clock, cards, line, stir, hangUp 
     read.push(...ids);
     if (isSlow) await (gate = Promise.withResolvers()).promise;
     return source.rows(thread, project, ids);
+  }, file: async (...given) => {
+    const got = await source.file(...given);
+    if (meanwhile && !--meanwhile.reads) meanwhile.does();
+    return got;
   } });
-  const answered = (to: 'beat' | 'bring', ids: string[]) => {
+  /** What happens on the disk once so many more pieces of files were read. */
+  let meanwhile: { reads: number; does: () => void } | undefined;
+  const answered = (to: keyof StoreLine, ids: string[]) => {
     if (instead?.to !== to || !instead.times || instead.about !== undefined && !ids.includes(instead.about)) return undefined;
     instead.times -= 1;
     return instead.heard;
@@ -180,8 +193,8 @@ export function openTaker({ name, home, saved, clock, cards, line, stir, hangUp 
       },
       /** The store cannot be reached from here. */
       unplugs: (is: boolean) => { unplugged = is; },
-      /** The next messages of this kind, or those of them that hold the line with this id, are answered so, and the store hears nothing of them. */
-      hears: (to: 'beat' | 'bring', heard: Heard, times = 1, about?: string) => { instead = { to, heard, times, ...about === undefined ? {} : { about } }; },
+      /** The next messages of this kind, or those of them that hold the line with this id or the part of a file from this byte on, are answered so, and the store hears nothing of them. */
+      hears: (to: keyof StoreLine, heard: Heard, times = 1, about?: string) => { instead = { to, heard, times, ...about === undefined ? {} : { about } }; },
       /** The answer to a delivery is on its way until it is let through. */
       holds: () => { hold = Promise.withResolvers(); },
       releases: () => {
@@ -191,6 +204,10 @@ export function openTaker({ name, home, saved, clock, cards, line, stir, hangUp 
       /** Each reading of rows from T3 takes until it is let through. */
       slow: (is: boolean) => { isSlow = is; },
       goesOn: () => { gate?.resolve(); },
+      /** This happens to T3 or its files once so many more pieces of files were read. */
+      during: (reads: number, does: keyof typeof t3Does, ...given: unknown[]) => { meanwhile = { reads, does: () => (t3Does[does] as (...all: unknown[]) => void)(...given) }; },
+      /** The disk does not give back what was fetched of any file. */
+      spoilsFiles: () => { for (const [number, { about }] of disk.copies) if ((JSON.parse(about) as { source: string }).source === 'file') disk.spoiled.add(number); },
       /** The disk does not give back what was written of any copy. */
       spoils: () => { for (const number of disk.copies.keys()) disk.spoiled.add(number); },
     },
@@ -227,6 +244,7 @@ export function openTaker({ name, home, saved, clock, cards, line, stir, hangUp 
     changes: () => changed ??= [],
     lives: () => run === started,
     sent,
+    parts,
     faults,
   };
 }

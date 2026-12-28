@@ -3,15 +3,17 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after } from 'node:test';
+import { filesOn } from '../../../../sim/ports/store/records/files.ts';
 import { emptyDisk, recordsOn } from '../../../../sim/ports/store/records/records.ts';
 import { registerOn } from '../../../../sim/ports/store/records/register.ts';
+import { attachmentsIn } from '../../../../src/store/records/adapters/files/folder.ts';
 import { registersIn } from '../../../../src/store/records/adapters/register/file.ts';
 import { placesOn } from '../../../../sim/ports/store/records/places.ts';
 import { movedTime } from '../../../../sim/ports/both/time/clock.ts';
 import { mayBring } from '../../../../src/both/areas/offers.ts';
 import { placesIn } from '../../../../src/store/records/adapters/places/file.ts';
 import { recordsIn } from '../../../../src/store/records/adapters/records/weeks.ts';
-import { catchUp, takeIn, type Places, type Records, type Register } from '../../../../src/store/records/offers.ts';
+import { catchUp, takeIn, type Files, type Places, type Records, type Register } from '../../../../src/store/records/offers.ts';
 
 /** `open` is a writer's start on the same disk. */
 type Side = { open(): Register; spoil(): void };
@@ -67,7 +69,7 @@ contract('real', () => {
   };
 });
 
-type Ports = { records: Records; register: Register; places: Places };
+type Ports = { records: Records; files: Files; register: Register; places: Places };
 type Brought = { source: string; version: string; names?: string[]; text: string };
 /** What is decided when a thing comes, over all three ports of the records. `open` is a writer's start on the same disk. */
 function decided(side: string, make: () => { open(): Ports }) {
@@ -108,7 +110,7 @@ decided('simulated', () => {
   return {
     open: () => {
       disk.held = false;
-      return { records: recordsOn(disk), register: registerOn(disk), places: placesOn(disk) };
+      return { records: recordsOn(disk), files: filesOn(disk), register: registerOn(disk), places: placesOn(disk) };
     },
   };
 });
@@ -119,7 +121,7 @@ decided('real', () => {
       for (const one of opened.splice(0)) one.close();
       const ports = { records: recordsIn(folder), register: registersIn(folder), places: placesIn(folder) };
       opened.push(...Object.values(ports));
-      return ports;
+      return { ...ports, files: attachmentsIn(folder) };
     },
   };
 });

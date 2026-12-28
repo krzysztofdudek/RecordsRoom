@@ -1,7 +1,7 @@
 import { tellsOf, type Tells } from '../../../both/conversations/offers.ts';
 import { FINDS_ROOM, LONGEST_MESSAGE, type Heard, type Thing } from '../../../both/line/offers.ts';
 import { named } from '../../sources/offers.ts';
-import type { Copy, Left } from '../domain/copy.ts';
+import { pending, type Copy, type Left } from '../domain/copy.ts';
 import { fits, itemOf, parted, type Item } from '../domain/delivery.ts';
 import type { Waiting } from '../ports/waiting.ts';
 import { giveUp, keep, type Shelf } from './make-room.ts';
@@ -14,9 +14,9 @@ const MINUTE = 60_000;
 
 /**
  * What the taker remembers of its tries while it runs. `look` is the number of the present one, `now` its moment, and `since` the one at which
- * a line was passed or refused. `rests`: before that look nothing more of a copy is tried, and then one thing alone.
+ * a line was passed or refused. `rests`: before that look nothing more of a copy is tried, and then one thing alone. `files`: rows that the store takes into this area once it has their files.
  */
-export type Tries = { look: number; now: string; since: Map<string, number>; rests: Map<number, number> };
+export type Tries = { look: number; now: string; since: Map<string, number>; rests: Map<number, number>; files: Map<string, { number: number; from: number; area: string }> };
 type Ports = { seen(): Promise<Seen>; here: string; waiting: Waiting; send(things: Thing[]): Promise<Heard> };
 /** `on`: this copy may have more. `nothing`: nothing of it may go now. `stop`: the store takes no more in this look. */
 type How = 'on' | 'nothing' | 'stop';
@@ -32,11 +32,11 @@ export function triesFrom(copies: Iterable<Copy>, now: string): Tries {
       if (passed >= 0) since.set(keyOf(copy, one), 1 - Math.min(passed, HOUR));
     }
   }
-  return { look: 0, now, since, rests: new Map() };
+  return { look: 0, now, since, rests: new Map(), files: new Map() };
 }
 
 /** Brings the next delivery of one copy. What may not go yet is noted and passed, so that nothing behind it waits. */
-export async function bring({ seen, here, waiting, send }: Ports, shelf: Shelf, { look, now, since, rests }: Tries, copy: Copy): Promise<How> {
+export async function bring({ seen, here, waiting, send }: Ports, shelf: Shelf, { look, now, since, rests, files }: Tries, copy: Copy): Promise<How> {
   const rest = rests.get(copy.number);
   if (rest !== undefined && look < rest) return 'nothing';
   // The cards of this moment: a right that was taken away since the last delivery is gone.
@@ -51,10 +51,14 @@ export async function bring({ seen, here, waiting, send }: Ports, shelf: Shelf, 
   // From the first project to the last each thing says itself where it was said.
   const moved = isRows && [...shelf.copies.values()].some((one) => one.place === place && (one.moved || one.conversation !== copy.conversation));
 
-  const noted = async (next: Copy): Promise<How> => await keep(waiting, shelf, next) === 'full' ? 'stop' : 'on';
+  const noted = async (next: Copy): Promise<How> => await keep(waiting, shelf, pending(next)) === 'full' ? 'stop' : 'on';
   const damaged = async (): Promise<How> => await giveUp(waiting, shelf, copy) === 'full' ? 'stop' : 'nothing';
+  const filesAt = ({ from }: Left) => {
+    const its = copy.files?.find((one) => one.from === from);
+    return its ? { files: its.all } : {};
+  };
   /** A row of T3 has a command together with its result. */
-  const itemAt = (at: Left, text: string, { version = '1', said }: Tells, free = isRows) => itemOf(at, { area, source, place, id: at.id, version, ...said === undefined ? {} : { said }, ...moved ? { moved } : {}, ...unsure ? { unsure } : {}, ...project === undefined || unsure ? {} : { project }, text }, free);
+  const itemAt = (at: Left, text: string, { version = '1', said }: Tells, free = isRows) => itemOf(at, { area, source, place, id: at.id, version, ...said === undefined ? {} : { said }, ...moved ? { moved } : {}, ...unsure ? { unsure } : {}, ...filesAt(at), ...project === undefined || unsure ? {} : { project }, text }, free);
   const again = async (one: Left): Promise<Item | 'damaged'> => {
     for await (const lines of linesOf(waiting, { ...copy, read: one.from + one.length, over: true }, one.from)) {
       if (lines === 'damaged') break;
@@ -133,7 +137,7 @@ export async function bring({ seen, here, waiting, send }: Ports, shelf: Shelf, 
   const isSettled = (word: string | undefined) => word === 'here' || word === 'unreadable';
   // It will not be taken however often it is sent. Sent alone, it is known which of them it was.
   const never = isAll('too-long') || isAll('no-message');
-  const isPassed = said.some((word) => isSettled(word) || word === 'aside' || word === 'unsure') || go.length === 1 && (never || rest !== undefined && isAll('failed'));
+  const isPassed = said.some((word) => isSettled(word) || word === 'aside' || word === 'unsure' || word === 'no-file') || go.length === 1 && (never || rest !== undefined && isAll('failed'));
   if (!isPassed) {
     const isLong = go.length === 1 && go[0]!.size > FINDS_ROOM;
     if (never) rests.set(copy.number, look);
@@ -147,11 +151,13 @@ export async function bring({ seen, here, waiting, send }: Ports, shelf: Shelf, 
   const refused = go.flatMap((one, n): Left[] => {
     since.delete(keyOf(copy, one));
     if (isSettled(said[n])) return [];
+    const its = heard.said === 'taken' ? heard.things[n]?.area : undefined;
+    if (said[n] === 'no-file' && its !== undefined) files.set(keyOf(copy, one), { number: copy.number, from: one.from, area: its });
     // The row before the writer was full. That is over in a moment.
     since.set(keyOf(copy, one), said[n] === 'later' ? look + 1 - HOUR : look);
     return [{ from: one.from, length: one.length, id: one.id, why: said[n] === 'too-long' || said[n] === 'unsure' ? said[n] : 'refused' }];
   });
-  const stands = heard.said === 'taken' ? heard.things.flatMap((one) => one.area ?? []).at(-1) : undefined;
+  const stands = heard.said === 'taken' ? heard.things.flatMap((one) => one.said === 'no-file' ? [] : one.area ?? []).at(-1) : undefined;
   const about = shelf.conversations.get(copy.conversation);
   if (stands !== undefined && stands !== about?.area && !copy.between) {
     if (await waiting.knows(copy.conversation, { ...about, area: stands }) === 'full') return 'stop';

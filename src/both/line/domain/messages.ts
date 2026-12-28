@@ -1,6 +1,6 @@
 import { KINDS } from '../../areas/offers.ts';
 import { fieldsOf, fromJson } from '../../json.ts';
-import { written, type Thing } from './lines.ts';
+import { MISSING, written, type FileOf, type FilePart, type Thing } from './lines.ts';
 
 /** The version of the messages that this release speaks, and the oldest one that it takes. */
 const VERSION = 1;
@@ -11,6 +11,8 @@ export const LONGEST_MESSAGE = 10 * 1024 * 1024;
 export const FINDS_ROOM = 1024 * 1024;
 export const MOST_THINGS = 100;
 const MOST_NAMES = 100;
+/** No file of a thing is longer, in bytes. */
+export const LONGEST_FILE = 500 * 1024 * 1024;
 /** All but the text of a thing, in signs. */
 const LONGEST_FIELD = 4096;
 /** How long a message may be on its way, and how long a line may be quiet. */
@@ -25,9 +27,10 @@ export const PATIENCE = 2 * 60_000;
  * things that no message holds. `unread`: files, folders and copies of its own that cannot be read, and lines that were lost
  * with one. `lostFrom`: there is no room for a copy, and from this day on something will be deleted that nobody else has.
  * `t3`: it cannot be read since that moment, or never could. `moved`: threads of T3 that went from one project to another, and
- * between these moments something was said in them of which nobody can tell where.
+ * between these moments something was said in them of which nobody can tell where. `cuts`: of the newest long result T3 names
+ * no file with the rest. `deletes`: it is set to delete old commands and their results.
  */
-export type Trouble = { ofNoArea: Untaken[]; unsure: Untaken[]; noFolder: number; missing: string[]; tooLong: number; unread: number; lostFrom?: string; t3?: { why: typeof OF_T3[number]; since?: string }; moved?: Moved[] };
+export type Trouble = { ofNoArea: Untaken[]; unsure: Untaken[]; noFolder: number; missing: string[]; tooLong: number; unread: number; lostFrom?: string; t3?: { why: typeof OF_T3[number]; since?: string }; moved?: Moved[]; cuts?: true; deletes?: true };
 export type Untaken = { folder: string; conversations: number };
 export type Moved = { conversation: string; from: string; to: string; since: string; until: string };
 /** `changed`: it has another form than this release reads. `busy`: somebody held it for an hour. */
@@ -38,19 +41,21 @@ const OF_T3 = ['changed', 'busy', 'unreadable'] as const;
  * in which its conversation goes on. An older word of it may stand in another. `unreadable` need not be brought again. Everything else stays
  * with the computer that brings it. `later`: there is no room now. `not-yet`: this store does not know its kind, and a newer one may.
  * `unsure`: this store has it not from the computer that asks, which does not know in which area it was said, and nothing of it was kept.
+ * `no-file`: a file that it names is not in `area` yet, and it is here only together with that.
  */
-const OF_A_THING = ['here', 'unreadable', 'later', 'not-yet', 'aside', 'failed', 'not-allowed', 'unsure'] as const;
+const OF_A_THING = ['here', 'unreadable', 'later', 'not-yet', 'aside', 'failed', 'not-allowed', 'unsure', 'no-file'] as const;
 export type Answered = { said: typeof OF_A_THING[number]; area?: string };
 
 /** `beat-first`: this line has not said yet what time it is there, or a newer one has. `too-long`: nothing of it was taken, and nothing will be. */
-const OF_A_MESSAGE = ['heard', 'beat-first', 'later', 'too-long', 'no-message', 'too-old', 'store-too-old', 'no-key', 'failed'] as const;
-/** What the store says to a message. `taken` has one answer for each thing, `clock-off` the milliseconds by which that computer's clock is ahead, `key-taken-back` the moment of it. */
-export type Said = { said: 'taken'; things: Answered[] } | { said: 'clock-off'; ahead: number } | { said: 'key-taken-back'; at: string } | { said: typeof OF_A_MESSAGE[number] };
+const OF_A_MESSAGE = ['heard', 'beat-first', 'later', 'too-long', 'no-message', 'too-old', 'store-too-old', 'no-key', 'failed', 'not-allowed'] as const;
+/** What the store says to a message. `taken` has one answer for each thing, `parts` how many bytes of a file are there from its beginning, `clock-off` the milliseconds by which that computer's clock is ahead, `key-taken-back` the moment of it. */
+export type Said = { said: 'taken'; things: Answered[] } | { said: 'parts'; upTo: number } | { said: 'clock-off'; ahead: number } | { said: 'key-taken-back'; at: string } | { said: typeof OF_A_MESSAGE[number] };
 
 /** The version stands in the path and not in the text, so that a store hears it of a message that it could not read. */
-export const pathOf = (name: 'beat' | 'bring') => `/${VERSION}/${name}`;
+export const pathOf = (name: 'beat' | 'bring' | 'file') => `/${VERSION}/${name}`;
 export const beatOf = (now: string, trouble?: Trouble) => written({ now, trouble });
 export const deliveryOf = (things: Thing[]) => written({ things });
+export const partOf = (part: FilePart) => written(part);
 
 const isOf = <T extends string>(words: readonly T[], one: unknown): one is T => words.some((word) => word === one);
 const isField = (one: unknown): one is string => typeof one === 'string' && one.length <= LONGEST_FIELD && one.isWellFormed();
@@ -90,7 +95,7 @@ export function beatFrom({ now }: Record<string, unknown>) {
 const isCount = (one: unknown): one is number => typeof one === 'number' && Number.isSafeInteger(one) && one >= 0;
 /** What stands in a beat besides the time. Whatever is no trouble in our form is left out. */
 export function troubleFrom({ trouble }: Record<string, unknown>): Trouble | undefined {
-  const { ofNoArea, unsure, noFolder, missing, tooLong, unread, lostFrom, t3, moved } = fieldsOf(trouble);
+  const { ofNoArea, unsure, noFolder, missing, tooLong, unread, lostFrom, t3, moved, cuts, deletes } = fieldsOf(trouble);
   const { why, since } = fieldsOf(t3);
   if (!Array.isArray(ofNoArea) || !Array.isArray(unsure) || !isCount(noFolder) || !isNames(missing) || !isCount(tooLong) || !isCount(unread)) return undefined;
   const untaken = (all: unknown[]) => all.flatMap((one): Untaken[] => {
@@ -103,24 +108,43 @@ export function troubleFrom({ trouble }: Record<string, unknown>): Trouble | und
     ...isField(lostFrom) ? { lostFrom } : {},
     ...isOf(OF_T3, why) ? { t3: { why, ...isField(since) ? { since } : {} } } : {},
     ...threads.length ? { moved: threads } : {},
+    ...cuts === true ? { cuts } : {},
+    ...deletes === true ? { deletes } : {},
   };
+}
+
+/** The store names a file after it, so it is never anything else. */
+const isSum = (one: unknown): one is string => typeof one === 'string' && /^[0-9a-f]{64}$/.test(one);
+const isSize = (one: unknown): one is number => isCount(one) && one <= LONGEST_FILE;
+function fileFrom(one: unknown): FileOf | undefined {
+  const { of, sum, size, not } = fieldsOf(one);
+  if (!isField(of)) return undefined;
+  return isSum(sum) && isSize(size) ? { of, sum, size } : isOf(MISSING, not) ? { of, not } : undefined;
+}
+/** A part of a file, or null when it is none. */
+export function partFrom({ area, source, sum, size, from, bytes }: Record<string, unknown>): FilePart | null {
+  const isPart = isField(area) && isField(source) && isSum(sum) && isSize(size) && isSize(from) && typeof bytes === 'string' && /^[\w+/]*={0,2}$/.test(bytes);
+  return isPart ? { area, source, sum, size, from, bytes } : null;
 }
 
 /** Looked at field by field, and what nobody knows is left out. A kind of a later release may have other fields, so it is asked first. */
 function thingFrom(one: unknown): Thing | 'not-yet' | 'unreadable' {
-  const { area, source, place, id, version, said, names, moved, unsure, project, text } = fieldsOf(one);
+  const { area, source, place, id, version, said, names, moved, unsure, project, files, text } = fieldsOf(one);
   if (isField(source) && !KINDS.has(source)) return 'not-yet';
   if (!isField(area) || !isField(source) || !isField(place) || !isField(id) || !isField(version) || typeof text !== 'string') return 'unreadable';
   if (said !== undefined && !isField(said) || names !== undefined && !isNames(names) || project !== undefined && !isField(project)) return 'unreadable';
-  return { area, source, place, id, version, ...said === undefined ? {} : { said }, ...names === undefined ? {} : { names }, ...moved === true ? { moved } : {}, ...unsure === true ? { unsure } : {}, ...project === undefined ? {} : { project }, text };
+  const all = files === undefined ? [] : Array.isArray(files) && files.length <= MOST_NAMES ? files.map(fileFrom) : [undefined];
+  if (all.includes(undefined)) return 'unreadable';
+  return { area, source, place, id, version, ...said === undefined ? {} : { said }, ...names === undefined ? {} : { names }, ...moved === true ? { moved } : {}, ...unsure === true ? { unsure } : {}, ...project === undefined ? {} : { project }, ...all.length ? { files: all as FileOf[] } : {}, text };
 }
 /** The things of a delivery, or null when it is none. One that is no thing holds nobody up: it stands as what is said to it. */
 export const thingsFrom = ({ things }: Record<string, unknown>) => Array.isArray(things) && things.length <= MOST_THINGS ? things.map(thingFrom) : null;
 
 /** What the store said to a message with so many things, or null when that is no answer to it. */
 export function answerFrom(text: string, count: number): Said | null {
-  const { said, things, ahead, at } = fieldsOf(fromJson(text));
+  const { said, things, ahead, at, upTo } = fieldsOf(fromJson(text));
   if (said === 'clock-off') return typeof ahead === 'number' ? { said, ahead } : null;
+  if (said === 'parts') return isSize(upTo) ? { said, upTo } : null;
   if (said === 'key-taken-back') return typeof at === 'string' && !Number.isNaN(momentOf(at)) ? { said, at } : null;
   if (said !== 'taken') return isOf(OF_A_MESSAGE, said) ? { said } : null;
   if (!Array.isArray(things) || things.length !== count) return null;

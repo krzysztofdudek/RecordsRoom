@@ -20,7 +20,8 @@ after(async () => {
 const card = JSON.stringify({ area: 1, name: 'Halden', agents_on: ['this computer'], recognise: { folders: ['~/work/returns'] } });
 const line = (home: string, uuid: string) => `${JSON.stringify({ type: 'user', uuid, timestamp: '2026-12-15T08:30:00.000Z', cwd: `${home}/work/returns`, message: { role: 'user', content: `After the audit, ${uuid}.` } })}\n`;
 
-/** The home of somebody who works with T3 on kestrel, and before with Claude Code alone. T3 has one thread with a message. */
+const PLAN = Buffer.from('\x89PNG\r\n\x1a\n The plan of the hall.', 'latin1');
+/** The home of somebody who works with T3 on kestrel, and before with Claude Code alone. T3 has one thread with two messages, and a picture was attached to one. Nobody can set back when a real file came, so its message is from long after that. */
 function newHome(name: string) {
   const home = join(scratch, name);
   mkdirSync(join(home, '.config/areas'), { recursive: true });
@@ -34,7 +35,11 @@ function newHome(name: string) {
   t3.project('returns', 'Returns', `${home}/work/returns`);
   t3.put('threads', { thread_id: 'thread', project_id: 'returns', title: 'The pilot', created_at: at, updated_at: at, payload_json: '{}' });
   t3.put('messages', { message_id: 'asks', thread_id: 'thread', run_id: 'run-1', role: 'user', streaming: 0, created_at: at, updated_at: at, payload_json: JSON.stringify({ id: 'asks', role: 'user', text: 'When does the pilot start?', createdBy: 'user', creationSource: 'web' }) });
+  const later = '2999-01-01T00:00:00.000Z';
+  t3.put('messages', { message_id: 'gives', thread_id: 'thread', run_id: 'run-1', role: 'user', streaming: 0, created_at: later, updated_at: later, payload_json: JSON.stringify({ id: 'gives', role: 'user', text: 'Here is the plan.', createdBy: 'user', creationSource: 'web', attachments: [{ type: 'image', id: 'thread-a7000000-0000-4000-8000-0000000000a1', name: 'plan.png', mimeType: 'image/png', sizeBytes: PLAN.length }] }) });
   t3.close();
+  mkdirSync(join(home, '.t3/userdata/attachments'));
+  writeFileSync(join(home, '.t3/userdata/attachments/thread-a7000000-0000-4000-8000-0000000000a1.png'), PLAN);
   return { home, path, own: join(home, '.local/share/records-room') };
 }
 const takerOf = (home: string, port = 1, minute?: number) => {
@@ -85,14 +90,16 @@ test('the shipped taker copies before its computer has a name and has joined, an
   assert.equal(await joined.log(), 'started\n');
   await store.kill();
 
-  const records = join(folder, 'areas', readdirSync(join(folder, 'areas'))[0]!, 'records');
+  const area = join(folder, 'areas', readdirSync(join(folder, 'areas'))[0]!);
+  const records = join(area, 'records');
   const ids = readdirSync(records).filter((name) => name.endsWith('.sqlite')).flatMap((name) => {
     const file = new DatabaseSync(join(records, name), { readOnly: true });
     const rows = file.prepare('select about from pieces').all() as { about: string }[];
     file.close();
     return rows.map(({ about }) => (JSON.parse(about) as { id: string }).id);
   });
-  assert.deepEqual(ids.toSorted(), ['a', 'a+1', 'messages/asks', 'threads/thread/returns']);
+  assert.deepEqual(ids.toSorted(), ['a', 'a+1', 'messages/asks', 'messages/gives', 'threads/thread/returns']);
+  assert.deepEqual(readdirSync(join(area, 'files')).map((name) => readFileSync(join(area, 'files', name))), [PLAN]);
 });
 
 test('a second taker of the same person ends and says no word of why, and only the owner opens what the first one has', async () => {

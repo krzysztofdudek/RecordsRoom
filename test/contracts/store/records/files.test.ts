@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test, { after } from 'node:test';
+import { filesOn } from '../../../../sim/ports/store/records/files.ts';
+import { emptyDisk } from '../../../../sim/ports/store/records/records.ts';
+import { attachmentsIn } from '../../../../src/store/records/adapters/files/folder.ts';
+import type { Files } from '../../../../src/store/records/ports/files.ts';
+
+const WHOLE = Buffer.from('The scanners land on 18 January.');
+const sum = createHash('sha256').update(WHOLE).digest('hex');
+const part = (from: number, to: number, more: object = {}) => ({ sum, size: WHOLE.length, from, bytes: WHOLE.subarray(from, to), ...more });
+
+/** `open` is a writer's start on the same disk. `left`: a writer was stopped once all of these had come, before it looked at them. */
+function contract(side: string, make: () => { open(): Files; left(area: string, bytes: Uint8Array): void }) {
+  test(`${side} files: a file that comes in parts is there with its last one, in its area alone, also when the writer starts in between`, async () => {
+    const at = make();
+    assert.equal(await at.open().put('a1', part(0, 10)), 10);
+    assert.deepEqual([await at.open().has('a1', sum), await at.open().put('a1', part(0, 0))], [false, 10]);
+    assert.equal(await at.open().put('a1', part(10, 99)), WHOLE.length);
+    const again = at.open();
+    assert.deepEqual([await again.has('a1', sum), await again.has('a2', sum), await again.put('a1', part(0, 10))], [true, false, WHOLE.length]);
+  });
+  test(`${side} files: a part that does not begin where the others end is not put there, and neither is one that is too long`, async () => {
+    const files = make().open();
+    await files.put('a1', part(0, 10));
+    assert.deepEqual([await files.put('a1', part(0, 10)), await files.put('a1', part(20, 99)), await files.put('a1', part(10, 99, { size: 12 }))], [10, 10, 10]);
+    assert.equal(await files.put('a1', part(10, 99)), WHOLE.length);
+  });
+  test(`${side} files: bytes that do not give the checksum are thrown away, and it can come again`, async () => {
+    const files = make().open();
+    assert.deepEqual([await files.put('a1', part(0, 99, { bytes: Buffer.from('The scanners land on 11 January.') })), await files.has('a1', sum)], [0, false]);
+    assert.deepEqual([await files.put('a1', part(0, 99)), await files.has('a1', sum)], [WHOLE.length, true]);
+  });
+  test(`${side} files: when a writer was stopped with all of a file there, the next one looks at it, and it is there or comes again`, async () => {
+    const { open, left } = make();
+    left('a1', WHOLE);
+    const files = open();
+    assert.equal(await files.has('a1', sum), false);
+    assert.deepEqual([await files.put('a1', part(0, 0)), await files.has('a1', sum)], [WHOLE.length, true]);
+    left('a2', Buffer.from('The scanners land on 11 January.'));
+    assert.deepEqual([await files.put('a2', part(0, 0)), await files.has('a2', sum)], [0, false]);
+    assert.deepEqual([await files.put('a2', part(0, 99)), await files.has('a2', sum)], [WHOLE.length, true]);
+  });
+  test(`${side} files: an empty file is one too`, async () => {
+    const files = make().open();
+    const none = createHash('sha256').digest('hex');
+    assert.deepEqual([await files.put('a1', { sum: none, size: 0, from: 0, bytes: new Uint8Array() }), await files.has('a1', none)], [0, true]);
+  });
+}
+
+contract('simulated', () => {
+  const disk = emptyDisk();
+  return { open: () => filesOn(disk), left: (area, bytes) => { disk.files.set(`${area} ${sum}`, { bytes, whole: false }); } };
+});
+
+const scratch = mkdtempSync(join(tmpdir(), 'files-'));
+after(() => rmSync(scratch, { recursive: true, force: true }));
+contract('real', () => {
+  const folder = mkdtempSync(join(scratch, 'archive-'));
+  return {
+    open: () => attachmentsIn(folder),
+    left: (area, bytes) => {
+      mkdirSync(join(folder, 'areas', area, 'files'), { recursive: true });
+      writeFileSync(join(folder, 'areas', area, 'files', `${sum}.part`), bytes);
+    },
+  };
+});
+
+test('real files: only the owner reads one, and it stands under its checksum as it came', async () => {
+  const folder = mkdtempSync(join(scratch, 'archive-'));
+  await attachmentsIn(folder).put('a1', part(0, 99));
+  const its = join(folder, 'areas/a1/files');
+  assert.deepEqual([readdirSync(its), readFileSync(join(its, sum)), statSync(join(its, sum)).mode & 0o777, statSync(its).mode & 0o777], [[sum], WHOLE, 0o600, 0o700]);
+});

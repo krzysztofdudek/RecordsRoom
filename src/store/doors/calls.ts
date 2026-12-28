@@ -1,5 +1,5 @@
 import type { Log } from '../../both/faults/offers.ts';
-import { beatFrom, FINDS_ROOM, LONGEST_MESSAGE, messageFrom, namedBy, thingsFrom, TO_A_MESSAGE, troubleFrom, type Said, type Trouble } from '../../both/line/offers.ts';
+import { beatFrom, FINDS_ROOM, LONGEST_MESSAGE, messageFrom, namedBy, partFrom, thingsFrom, TO_A_MESSAGE, troubleFrom, type Said, type Trouble } from '../../both/line/offers.ts';
 import type { Clock } from '../../both/time/offers.ts';
 import type { Store } from '../app/store.ts';
 
@@ -12,7 +12,7 @@ const TO_SHOW_A_KEY = 10_000;
 /** The bytes of all long messages that are coming in or wait for their answer. */
 const AT_ONCE = LONGEST_MESSAGE;
 /** The longest of each message, in bytes. There are no others. */
-const MESSAGES: ReadonlyMap<string, number> = new Map([['beat', 64 * 1024], ['bring', LONGEST_MESSAGE]]);
+const MESSAGES: ReadonlyMap<string, number> = new Map([['beat', 64 * 1024], ['bring', LONGEST_MESSAGE], ['file', FINDS_ROOM]]);
 /** How far a computer's clock may be off. */
 const FAR = 5 * 60_000;
 
@@ -47,6 +47,11 @@ export function callsDoor({ store, clock, log }: { store: Store; clock: Clock; l
     if (beat?.line !== line) return { said: { said: 'beat-first' }, last: false };
     if (Math.abs(beat.ahead) > FAR) return { said: { said: 'clock-off', ahead: beat.ahead }, last: false };
     if (name === 'beat') return { said: { said: 'heard' }, last: false };
+    if (name === 'file') {
+      const part = partFrom(fields);
+      const said = part ? await store.file(key, part) : { said: 'no-message' as const };
+      return { said, last: said.said === 'no-key' || said.said === 'key-taken-back' };
+    }
     const all = thingsFrom(fields);
     if (!all) return { said: { said: 'no-message' }, last: false };
     // Nothing may be waited for between the look at the beat and this call: it takes the delivery's place in the row.
@@ -111,7 +116,7 @@ export function callsDoor({ store, clock, log }: { store: Store; clock: Clock; l
           const most = MESSAGES.get(named.name);
           if (!most || !length) return { said: { said: 'no-message' }, last: true };
           if (length > most) return { said: { said: 'too-long' }, last: true };
-          const brings = named.name === 'bring';
+          const brings = named.name !== 'beat';
           if (brings && beats.get(caller.computer)?.line !== line) return { said: { said: 'beat-first' }, last: false };
           const long = length > FINDS_ROOM ? length : 0;
           if (brings && bringing.has(caller.computer) || held + long > AT_ONCE) return { said: { said: 'later' }, last: false };

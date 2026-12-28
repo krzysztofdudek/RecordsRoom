@@ -56,7 +56,7 @@ const timed = async <T>(step: () => Promise<T>) => {
   longest = Math.max(longest, performance.now() - began);
   return got as Exclude<T, string>;
 };
-const source = t3At(path);
+const source = t3At(path, '');
 await timed(() => source.threads());
 await timed(() => source.conversations());
 const through = async () => {

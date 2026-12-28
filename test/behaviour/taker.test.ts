@@ -821,6 +821,7 @@ test('a call that goes over the line is one beside which a kill counts, though t
   const taker = openTaker({ name: 'kestrel', home: '/ada', clock, cards: {}, stir: () => {}, hangUp: () => {}, line: {
     beat: () => { beaten.resolve(); return Promise.reject(new Error('the line broke')); },
     bring: async () => ({ said: 'away' }),
+    file: async () => ({ said: 'away' }),
   } });
   const changes = taker.changes();
   await taker.moves.start();

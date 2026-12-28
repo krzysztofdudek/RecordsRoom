@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { openWorld, type Move } from '../../sim/world.ts';
 import { LAPTOP } from '../../sim/worlds/laptop.ts';
+import { sumOf } from '../../src/taker/bringing/offers.ts';
 import saved from '../saved-messages/1.json' with { type: 'json' };
 
 const open = async () => {
@@ -449,4 +450,47 @@ test('the trouble of a computer is kept as it said it last, and what has another
   assert.deepEqual(await beat(good), good);
   assert.deepEqual(await beat({ ...good, lostFrom: 7, note: 'a later release says more', ofNoArea: [{ folder: 7, conversations: 1 }, { folder: '~/garden', conversations: -1 }, null, ...good.ofNoArea] }), calm);
   for (const none of [undefined, null, 'trouble', {}, { ...good, ofNoArea: 'none' }, { ...good, unsure: undefined }, { ...good, noFolder: -1 }, { ...good, missing: [7] }, { ...good, tooLong: '1' }, { ...good, unread: 0.5 }]) assert.equal(await beat(none), undefined);
+});
+
+const FILE = Buffer.from('The plan of the hall.');
+const SUM = sumOf(FILE);
+const part = (from: number, to: number, more: object = {}) => ({ area: 'Halden', source: 'claude-code', sum: SUM, size: FILE.length, from, bytes: FILE.subarray(from, to).toString('base64'), ...more });
+const parts = (upTo: number) => ({ said: 'parts', upTo });
+const FILES = [{ of: 'picture', sum: SUM, size: FILE.length }, { of: 'more', not: 'gone' }];
+const naming = () => note('one', { files: FILES });
+
+test('a thing is here only when each file that it names is, and says what became of the others', async () => {
+  const { kestrel } = await open();
+  await kestrel.beat();
+  assert.deepEqual([(await kestrel.send([naming(), note('two')])).said, texts(kestrel).length], [{ said: 'taken', things: [{ said: 'no-file', area: 'Halden' }, { said: 'here', area: 'Halden' }] }, 1]);
+  assert.deepEqual(await saying(kestrel, [['/1/beat', BEAT], ['/1/file', message(part(0, 7))], ['/1/file', message(part(0, 0))], ['/1/bring', message({ things: [naming()] })], ['/1/file', message(part(7, 99))], ['/1/bring', message({ things: [naming()] })]]), [HEARD, parts(7), parts(7), { said: 'taken', things: [{ said: 'no-file', area: 'Halden' }] }, parts(FILE.length), here('Halden')]);
+  assert.deepEqual([kestrel.held('Halden').at(-1)?.files, kestrel.files('Halden')], [FILES, [SUM]]);
+});
+
+test('a file goes only into an area for which the computer may bring, and an invented one sounds the same', async () => {
+  const { kestrel } = await open();
+  const all = ['Halden', 'Nowhere'].map((area): [string, string] => ['/1/file', message(part(0, 99, { area }))]);
+  assert.deepEqual(await saying(kestrel, [['/1/beat', BEAT], ...all], 'mill'), [HEARD, { said: 'not-allowed' }, { said: 'not-allowed' }]);
+  assert.deepEqual(kestrel.files('Halden'), []);
+});
+
+test('a part of a file waits for the beat like a delivery, and what is no part is no message', async () => {
+  const { kestrel } = await open();
+  assert.deepEqual(await saying(kestrel, [['/1/file', message(part(0, 99))]]), [FIRST]);
+  const odd = [{ sum: '../../cards/Halden.json' }, { sum: SUM.toUpperCase() }, { size: 500 * 1024 * 1024 + 1 }, { size: -1 }, { from: 0.5 }, { bytes: 'No base64!' }, { bytes: 7 }, { area: undefined }, { source: 7 }];
+  assert.deepEqual(await saying(kestrel, [['/1/beat', BEAT], ...odd.map((more): [string, string] => ['/1/file', message(part(0, 99, more))])]), [HEARD, ...odd.map(() => ({ said: 'no-message' }))]);
+});
+
+test('a thing that says of a file what nobody knows is unreadable', async () => {
+  const { kestrel } = await open();
+  await kestrel.beat();
+  for (const files of ['plan.png', [{ of: 'picture' }], [{ of: 'picture', sum: '../x', size: 1 }], [{ of: 'picture', not: 'lost' }], [{ not: 'gone' }], Array(101).fill({ of: 'picture', not: 'gone' })]) {
+    assert.deepEqual((await kestrel.send([note('one', { files })])).said, { said: 'taken', things: [{ said: 'unreadable' }] }, JSON.stringify(files).slice(0, 50));
+  }
+});
+
+test('a part for which the disk has no room is not there, and comes again', async () => {
+  const { kestrel } = await open();
+  await kestrel.fill('part', 2);
+  assert.deepEqual(await saying(kestrel, [['/1/beat', BEAT], ['/1/file', message(part(0, 99))], ['/1/file', message(part(0, 0))], ['/1/file', message(part(0, 99))]]), [HEARD, { said: 'failed' }, parts(0), parts(FILE.length)]);
 });

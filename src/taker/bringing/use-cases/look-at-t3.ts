@@ -1,7 +1,9 @@
-import { LONGEST_MESSAGE } from '../../../both/line/offers.ts';
+import { filesOf, restOf } from '../../../both/conversations/offers.ts';
+import { LONGEST_MESSAGE, type FileOf, type Rest } from '../../../both/line/offers.ts';
 import type { NotRead, SourceT3, Stamp, Thread } from '../../sources/offers.ts';
 import { begunThread, linesLeft, markOf, settled, stayOf, waitsOf, type Copy, type Noted } from '../domain/copy.ts';
 import type { Waiting } from '../ports/waiting.ts';
+import { fetchFile } from './fetch.ts';
 import { keep, type Room, type Shelf } from './make-room.ts';
 
 /** So many bytes of rows are read at once, and so many rows. */
@@ -13,8 +15,8 @@ const END = Buffer.from('\n');
 /** T3 may write once more in the moment that a time names. */
 const MOMENT = 1000;
 
-/** `not`: why something of T3 was not read. `threads`: all of them by their ids. `more`: the time was over before all were looked at. `behind`: there was no room. `lost`: so many lines stood in a damaged copy and stand nowhere else. */
-export type LookAtT3 = { not?: NotRead; threads?: Map<string, Thread>; more: boolean; behind: boolean; lost: number };
+/** `not`: why something of T3 was not read. `threads`: all of them by their ids. `more`: the time was over before all were looked at. `behind`: there was no room. `lost`: so many lines stood in a damaged copy and stand nowhere else. `rest`: of the newest long result that was read. */
+export type LookAtT3 = { rest?: Rest; not?: NotRead; threads?: Map<string, Thread>; more: boolean; behind: boolean; lost: number };
 /** `before`: when all of T3 was looked through last. */
 type Ports = { t3: SourceT3; waiting: Waiting; room: Room; now: string; before: string | undefined; isOver(): boolean };
 type How = 'read' | 'behind' | 'over' | NotRead;
@@ -36,6 +38,7 @@ export async function lookAtT3({ t3, waiting, room, now, before, isOver }: Ports
   /** Whether an unfinished row is waited for: until it was the same for an hour, by the time that T3 gave it. One whose time is far ahead, for the clock was set back, is not. */
   const isAwaited = ({ writing }: Stamp) => writing !== undefined && Math.abs(Date.parse(now) - Date.parse(writing)) < HOUR;
 
+  let rest: Rest | undefined;
   const take = async (thread: Thread): Promise<How> => {
     const mine = (copiesOf.get(thread.id) ?? []).map((number) => shelf.copies.get(number)!);
     const isSpoiled = mine.some((one) => one.damaged && waitsOf(one));
@@ -90,6 +93,7 @@ export async function lookAtT3({ t3, waiting, room, now, before, isOver }: Ports
     if (first && !await put(copyOf(from))) return 'behind';
     const stays = new Map([...mine.map(({ conversation }) => conversation), present, from, amid].map((one) => [signOfStay(one), one]));
     let awaits = false;
+    let sessions: string[] | undefined;
     for (let after: string | undefined, isLast = false; !isLast;) {
       const page = await t3.stamps(thread.id, after);
       if (typeof page === 'string') return page;
@@ -124,10 +128,31 @@ export async function lookAtT3({ t3, waiting, room, now, before, isOver }: Ports
           const whole = got.filter(({ id, writing }) => !writing || some.some((one) => one.id === id && one.writing));
           awaits ||= whole.length < got.length;
           if (!whole.length) continue;
+          const files: Copy['files'] = [];
+          let from = 0;
+          for (const { id, text } of whole) {
+            const its: FileOf[] = [];
+            for (const file of filesOf(text)) {
+              if (isOver()) return 'over';
+              if (file.is === 'result' && !sessions) {
+                const its = await t3.conversations(thread.id);
+                if (typeof its === 'string') return its;
+                sessions = [...its];
+              }
+              const got = await fetchFile({ t3, waiting, room }, shelf, JSON.stringify([thread.id, id, file.path, file.at]), { ...file, ...file.is === 'result' ? { sessions } : {} });
+              if (got === 'full') return 'behind';
+              its.push(got);
+            }
+            if (its.length) files.push({ from, all: its });
+            from += Buffer.byteLength(text) + END.length;
+            const cut = restOf(text);
+            if (cut && !(rest && rest.at > cut.at)) rest = cut;
+          }
           const bytes = Buffer.concat(whole.flatMap(({ text }) => [Buffer.from(text), END]));
           const copy = copyOf(conversation);
           const still = copy.long?.filter((id) => !whole.some((one) => one.id === id));
-          if (!await put({ ...copy, read: copy.read + bytes.length, lines: copy.lines + whole.length, ...still ? { long: still } : {} }, bytes, new Map(whole.map((one) => [markOf(one.id), { stay, says: markOf(one.stamp) }])))) return 'behind';
+          if (!await put({ ...copy, read: copy.read + bytes.length, lines: copy.lines + whole.length, ...files.length ? { files: [...copy.files ?? [], ...files.map(({ from, all }) => ({ from: copy.read + from, all }))] } : {}, ...still ? { long: still } : {} }, bytes, new Map(whole.map((one) => [markOf(one.id), { stay, says: markOf(one.stamp) }])))) return 'behind';
+          shelf.fresh.clear();
         }
       }
       after = page.next;
@@ -145,6 +170,7 @@ export async function lookAtT3({ t3, waiting, room, now, before, isOver }: Ports
     return 'read';
   };
 
+  shelf.fresh.clear();
   let how: How = 'read';
   let not: NotRead | undefined;
   for (const thread of all.toSorted((a, b) => a.time < b.time ? 1 : -1)) {
@@ -156,7 +182,7 @@ export async function lookAtT3({ t3, waiting, room, now, before, isOver }: Ports
   }
   if (how === 'busy' || how === 'changed' || how === 'missing') not = how;
   const lost = [...shelf.copies.values()].filter((one) => one.source === 't3' && one.damaged && threads.get(one.place)?.gone !== false);
-  return { ...not ? { not } : {}, threads, more: how === 'over', behind: how === 'behind', lost: lost.reduce((so, one) => so + (waitsOf(one) ? linesLeft(one) : 0), 0) };
+  return { ...not ? { not } : {}, ...rest ? { rest } : {}, threads, more: how === 'over', behind: how === 'behind', lost: lost.reduce((so, one) => so + (waitsOf(one) ? linesLeft(one) : 0), 0) };
 }
 
 /** Whose a thread is, its folder tells, and each copy of it names that one. */

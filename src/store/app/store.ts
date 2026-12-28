@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { areaOf, mayRead } from '../../both/areas/offers.ts';
-import { ENDED, type Answered, type Helper, type HelperLines, type Thing, type Told, type WriterLine } from '../../both/line/offers.ts';
+import { ENDED, type Answered, type FilePart, type Helper, type HelperLines, type Said, type Thing, type Told, type WriterLine } from '../../both/line/offers.ts';
 import type { Clock } from '../../both/time/offers.ts';
 
 const LATE = 5_000;
@@ -152,6 +152,21 @@ export async function makeStore({ clock, helpers }: { clock: Clock; helpers: Hel
       } finally {
         queued -= 1;
         indexSoon();
+      }
+    },
+    /** How much of the file is there, now that this part came. */
+    file: async (key: string | undefined, part: FilePart): Promise<Said> => {
+      if (queued >= QUEUE) return { said: 'later' };
+      queued += 1;
+      try {
+        return await toWriter(async () => {
+          const caller = callerOf(key);
+          if (!('computer' in caller)) return caller;
+          const said = await writer({ do: 'part', computer: caller.computer, part });
+          return said === ENDED ? { said: 'failed' } : said as Said;
+        });
+      } finally {
+        queued -= 1;
       }
     },
     ask: async (computer: string, area: string, question: unknown) => {

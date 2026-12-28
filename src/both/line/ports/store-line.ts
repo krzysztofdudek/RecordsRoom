@@ -1,4 +1,4 @@
-import type { Thing } from '../domain/lines.ts';
+import type { FilePart, Thing } from '../domain/lines.ts';
 import type { Said, Trouble } from '../domain/messages.ts';
 
 /** `away`: no answer came, so nobody knows whether the message arrived. `stranger`: somebody answered with another key than the store's, and heard nothing. */
@@ -8,7 +8,8 @@ export type Heard = Said | { said: 'away' | 'stranger' };
  * one opens a new line, and what is still under way on the old one is no longer taken.
  */
 export type StoreLine = {
-  /** Opens each line: `bring` is answered with `beat-first` until it was heard. */
+  /** Opens each line: `bring` and `file` are answered with `beat-first` until it was heard. */
   beat(now: string, trouble?: Trouble): Promise<Heard>;
   bring(things: Thing[]): Promise<Heard>;
+  file(part: FilePart): Promise<Heard>;
 };

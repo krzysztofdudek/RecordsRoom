@@ -12,7 +12,7 @@ export function itemOf(at: Left, thing: Thing, free: boolean): Item {
   const parts = holdsOf(thing.source, thing.text)?.parts ?? [];
   const idsOf = (kind: string) => parts.flatMap(({ is, id }) => is === kind && id !== undefined ? [id] : []);
   // A quote and a backslash become two signs there. Written out only to be measured, the lines would take as much memory again.
-  return { ...at, thing, size: 2 * at.length + AROUND, calls: idsOf('command'), results: idsOf('result'), free };
+  return { ...at, thing, size: 2 * at.length + AROUND + JSON.stringify(thing.files ?? '').length, calls: idsOf('command'), results: idsOf('result'), free };
 }
 
 /** Whether these may go with those. A short delivery always finds room at the store. A longer one holds a single line, with the commands that its results belong to. */

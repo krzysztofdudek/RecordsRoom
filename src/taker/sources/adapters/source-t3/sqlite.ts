@@ -1,7 +1,9 @@
 import { existsSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { BOX_ANSWERED, rowText } from '../../../../both/conversations/offers.ts';
 import { isClosed, isFormed, isFromTheFile, isHeld, openToRead } from '../../../../both/database.ts';
 import { fieldsOf, fromJson } from '../../../../both/json.ts';
+import { filesBeside } from './files.ts';
 import type { Changes, NotRead, RowNow, SourceT3, Stamp, Thread } from '../../ports/source-t3.ts';
 
 type File = ReturnType<typeof openToRead>;
@@ -72,9 +74,11 @@ function step<T>(path: string, work: (file: File) => T): T | NotRead {
 
 const projectOf = (file: File, thread: string) => file.prepare(`select project_id as now from ${nameOf('threads')} where thread_id = ?`).get(thread)?.now;
 
-export const t3At = (path: string): SourceT3 => ({
+/** `path` is its database, beside which it keeps its settings and what was attached, and `results` the folder in which Claude Code keeps its own. */
+export const t3At = (path: string, results: string): SourceT3 => ({
+  ...filesBeside(dirname(path), results),
   threads: async () => step(path, (file) => (file.prepare(`select thread_id as id, threads.updated_at as time, threads.project_id as project, coalesce(workspace_root, '') as folder, coalesce(projects.title, '') as title, threads.deleted_at is not null as gone from ${nameOf('threads')} as threads left join ${PROJECTS} as projects on projects.project_id = threads.project_id`).all() as (Omit<Thread, 'gone'> & { gone: number })[]).map((one) => ({ ...one, gone: one.gone === 1 }))),
-  conversations: async () => step(path, (file) => new Set(file.prepare(`select json_extract(payload_json, '$.nativeThreadRef.nativeId') as id from ${nameOf('provider_threads')}`).all().flatMap(({ id }) => typeof id === 'string' ? [id] : []))),
+  conversations: async (thread) => step(path, (file) => new Set(file.prepare(`select json_extract(payload_json, '$.nativeThreadRef.nativeId') as id from ${nameOf('provider_threads')} where thread_id = coalesce(?, thread_id)`).all(thread ?? null).flatMap(({ id }) => typeof id === 'string' ? [id] : []))),
   changes: async (thread, project) => step(path, (file) => {
     if (projectOf(file, thread) !== project) return 'busy';
     if (!file.prepare(`select 1 from ${COMMANDS} where ${ITS_COMMANDS} and ${IS_CHANGE} limit 1`).get(thread)) return { at: [] };

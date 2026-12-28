@@ -37,7 +37,7 @@ const taker = await makeTaker({
   homes: [home, realpathSync(home)],
   cards: cardsIn(cards, here, home),
   sessions: sessionsIn(`${home}/.claude/projects`, `${home}/.claude/settings.json`),
-  t3: t3At(`${home}/.t3/userdata/statev2.sqlite`),
+  t3: t3At(`${home}/.t3/userdata/statev2.sqlite`, `${home}/.claude/projects`),
   waiting,
   note: noteIn(folder),
   room: roomAt(folder),

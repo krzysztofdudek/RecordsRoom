@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import type { T3File } from '../../../both/conversations/offers.ts';
+import type { FileOf } from '../../../both/line/offers.ts';
 import { BEGINNING, type At, type SessionFile, type Thread } from '../../sources/offers.ts';
 
 /** A line that was passed on the way and is not settled yet: a command without its result, or what the store said to it. `unsure`: nobody knows in which area it was said. `at`: since when a command is held. */
@@ -23,8 +25,12 @@ export type Copy = {
   moved?: true;
   /** It holds words of which T3 does not say in which project they were said: the conversations before and behind them, and the time between. `among`: the folders of all projects, when the thread may have been in any of them. */
   between?: { from: string; to: string; since: string; until: string; among?: string[] };
+  /** What became of the files that a row names, by the first byte of its line, until the row is in the store. */
+  files?: { from: number; all: FileOf[] }[];
+  /** This is the copy of such a file, and `place` its checksum once it is `whole`. It goes to the store in parts, each beside a row that names it. */
+  file?: T3File;
 };
-export type Source = 'claude-code' | 't3';
+export type Source = 'claude-code' | 't3' | 'file';
 /** `folder` is the one in which it began, and `area` the one that the store named last. Of a thread that moved, `project` is the one in which the last look found it, and `changes` how many of its changes were seen. */
 export type Conversation = { folder?: string; area?: string; project?: string; changes?: number };
 /** A row of a thread that was seen: in which stay of it first, and by a mark what it said when it was taken into the copy. Before that, `says` is empty. */
@@ -42,11 +48,18 @@ export const begun = ({ path, conversation, place }: SessionFile): Copy => ({ ..
 export const stayOf = ({ id, project }: Pick<Thread, 'id' | 'project'>) => `${id} ${project}`;
 export const begunThread = ({ id }: Thread, conversation: string): Copy => ({ ...EMPTY, source: 't3', path: `t3/${id}`, conversation, place: id, left: [] });
 
+export const begunFile = (path: string, file: T3File): Copy => ({ ...EMPTY, source: 'file', path, conversation: '', place: '', file, left: [] });
+
 /** So many bytes of it are not in the store. */
 export const waitsOf = ({ read, next, left }: Copy) => left.reduce((so, { length }) => so + length, read - next.byte);
 /** So many lines of it are not in the store. */
 export const linesLeft = ({ lines, next, left }: Copy) => lines - next.lines + left.length;
 /** Everything before this byte is in the store. */
 export const hereOf = ({ next, left }: Copy) => Math.min(next.byte, ...left.map(({ from }) => from));
+/** Without the files of the rows that nobody sends any more. */
+export function pending({ files, ...copy }: Copy): Copy {
+  const all = files?.filter(({ from }) => from >= copy.next.byte || copy.left.some((one) => one.from === from));
+  return { ...copy, ...all?.length ? { files: all } : {} };
+}
 /** Nothing of it is waited for any more. */
-export const settled = ({ long: _, ...copy }: Copy): Copy => ({ ...copy, next: { ...copy.next, byte: copy.read, lines: copy.lines }, left: [] });
+export const settled = ({ long: _, files: __, ...copy }: Copy): Copy => ({ ...copy, next: { ...copy.next, byte: copy.read, lines: copy.lines }, left: [] });

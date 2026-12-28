@@ -13,6 +13,7 @@ import { keptLog } from './ports/both/faults/log.ts';
 import { helpersOf, type Fate, type Start } from './ports/both/line/helper-lines.ts';
 import { networkTo, type Break } from './ports/both/line/store-line.ts';
 import { ordersOn } from './ports/store/person/orders.ts';
+import { filesOn } from './ports/store/records/files.ts';
 import { placesOn } from './ports/store/records/places.ts';
 import { emptyDisk, notFull, recordsOn, type Disk } from './ports/store/records/records.ts';
 import { registerOn } from './ports/store/records/register.ts';
@@ -29,7 +30,7 @@ type Fault = { name: string; about: string; times: number | 'always' };
 export function openComputer(name: string, { cards, keys }: Computer, clock: Clock & { set(to: string): void }, chance: Chance, stir: () => void, saved?: Things) {
   const files = { ...cards };
   const [log, life]: string[][] = [[], []];
-  const disk = saved?.disk ?? emptyDisk();
+  const disk = { ...emptyDisk(), ...saved?.disk };
   const keyOf = (computer: string) => `the key of ${computer}`;
   const orders = ordersOn(disk);
   for (const one of keys) void orders.give(one, keyOf(one));
@@ -88,7 +89,7 @@ export function openComputer(name: string, { cards, keys }: Computer, clock: Clo
       // As the door writes it to stdout.
       // The one before is gone, and the system gave up what it held.
       disk.held = false;
-      const writer = await makeWriter({ clock, cards: cardsOf(files, name), records: recordsOn(disk), register: registerOn(disk), places: placesOn(disk), orders, index: indexWriting(), tell: (told) => say(written({ told })) });
+      const writer = await makeWriter({ clock, cards: cardsOf(files, name), records: recordsOn(disk), files: filesOn(disk), register: registerOn(disk), places: placesOn(disk), orders, index: indexWriting(), tell: (told) => say(written({ told })) });
       await writer({ do: 'look' });
       return (line) => writer(line as WriterLine);
     }),
@@ -125,7 +126,7 @@ export function openComputer(name: string, { cards, keys }: Computer, clock: Clo
     networks.set(from, line);
     return line;
   };
-  const taker = openTaker({ name, home: '/ada', saved: saved?.taker, clock, cards: files, stir, line: { beat: async (...given) => (await network(name)).beat(...given), bring: async (things) => (await network(name)).bring(things) }, hangUp: () => { networks.get(name)?.close(); } });
+  const taker = openTaker({ name, home: '/ada', saved: saved?.taker, clock, cards: files, stir, line: { beat: async (...given) => (await network(name)).beat(...given), bring: async (things) => (await network(name)).bring(things), file: async (part) => (await network(name)).file(part) }, hangUp: () => { networks.get(name)?.close(); } });
   const knocks: { line: OpenLine; came?: (text: string) => void }[] = [];
   const ended: number[] = [];
 
@@ -175,13 +176,16 @@ export function openComputer(name: string, { cards, keys }: Computer, clock: Clo
     takeBack: async (computer: string) => { await orders.takeBack(computer, clock.now()); await (await opened()).cardsChanged(); },
     /** The pieces of an area, as they lie on the disk. */
     held: (area: string) => (disk.areas.get(signOf(area)) ?? []).flatMap((part) => part.pieces.map((piece) => ({ ...piece, week: part.week, part: part.part, packed: part.packed, damaged: part.damaged }))),
+    /** The checksums of the whole files of an area. */
+    files: (area: string) => [...disk.files].flatMap(([name, { whole }]) => whole && name.startsWith(`${signOf(area)} `) ? [name.split(' ')[1]!] : []),
     places: () => Object.fromEntries(disk.places.of),
     fill: (what: keyof Disk['full'], times: number) => { disk.full[what] = times; },
     /** What a deletion does to the index. */
     forget: (area: string, numbers: number[]) => forget(indexWriting(), signOf(area), numbers),
     proven: (area: string, numbers: number[]) => proven(indexWriting(), signOf(area), numbers),
-    lose: (what: 'register' | 'places' | 'index') => {
+    lose: (what: 'register' | 'places' | 'index' | 'files') => {
       if (what === 'index') for (const files of indexes.values()) files.forms().forEach(files.remove);
+      else if (what === 'files') disk.files.clear();
       else if (what === 'register') disk.registers.clear();
       else disk.places = { of: new Map(), upTo: new Map() };
     },
