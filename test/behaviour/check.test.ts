@@ -42,7 +42,7 @@ test('records check says of a computer that it belongs to no archive, has just b
   assert.deepEqual(read(await checks()), [5, `Not joined yet. On the computer that keeps the archive type: records computers add kestrel ${shownBy('kestrel')}`]);
   await joins();
   // Its taker does not run yet.
-  assert.deepEqual(read(await checks()), [1, 'Broken. Records Room on kestrel does not answer.', 'The words wait in T3, unless you delete a thread there. Pictures and long results of this time may be lost.', 'Type here: sh ~/.local/lib/records-room/current/install', 'It starts Records Room again, or says why that does not start. If it does not help, start kestrel anew.']);
+  assert.deepEqual(read(await checks()), [1, 'Broken. Records Room on kestrel does not answer.', 'The words wait in T3, unless you delete a thread there. Pictures and long results of this time may be lost.', 'Type here: sh ~/.oma/records-room/program/current/install', 'It starts Records Room again, or says why that does not start. If it does not help, start kestrel anew.']);
   await does('t3', 'project', 'plans', '/work/plans', 'Plans');
   await does('t3', 'thread', 'one', 'plans', 'The ramps');
   await does('t3', 'says', 'one', 'ours', 'Count the ramps.');
@@ -63,6 +63,20 @@ test('records check says of a computer that it belongs to no archive, has just b
   assert.deepEqual(read(await checks()).slice(0, 2), [1, 'Broken. Records Room on kestrel does not answer. It was last at work today, 10:52.']);
 });
 
+test('when the archive is not in the folder that a setting names, open and check say so on its computer alone, and it is all there once the disk is back', async () => {
+  const { harbor, kestrel, joins, checks, minutes } = await open();
+  await joins();
+  await harbor.taker('start');
+  await minutes(3);
+  const works = read(await checks(harbor));
+  await harbor.unplugArchive('/srv/records');
+  const GONE = 'The archive is not in /srv/records, which archive.txt names. Connect the disk, or mend ~/.oma/records-room/config/archive.txt.';
+  assert.deepEqual([(await harbor.opens('open', [])).said, read(await checks(harbor)).slice(0, 2)], [{ code: 1, shown: [GONE] }, [1, `Broken. ${GONE}`]]);
+  assert.equal((await checks(kestrel)).text.includes('archive.txt'), false);
+  await harbor.unplugArchive(undefined);
+  assert.deepEqual(read(await checks(harbor)), works);
+});
+
 test('where words wait because nobody knows whose they are, records check names their folders and no area, and what does not come here not at all', async () => {
   const { kestrel, does, joins, checks, minutes } = await open({ 'Halden.json': HALDEN, 'Studio.json': STUDIO, 'Garden.json': GARDEN });
   // Two clients name this one, the next two are gone, nobody can look into the one after them, no card names the next, and the last belongs to an area that harbor does not have.
@@ -78,7 +92,7 @@ test('where words wait because nobody knows whose they are, records check names 
   const [code, ...lines] = read(await checks());
   assert.deepEqual([code, lines], [4, [
     'Waits for a person. 8 conversations stay on kestrel, because nobody knows whose they are.',
-    'The cards are in ~/.config/areas',
+    'The cards are in ~/.oma/areas',
     '2 in ~/studio/tools: two cards claim it. Take it off one of them.',
     '1 in ~/closed: a card may claim it, and nobody can tell. A card cannot be read, or a place on it cannot be looked up.',
     '3 in ~/trials and ~/ropes: these folders are gone, so nobody can tell whose they are.',
@@ -114,7 +128,7 @@ test('where only the folders are gone, records check says so, with the number of
   const [code, first, ...lines] = read(await checks());
   const its = `~/${'t'.repeat(180)}`;
   assert.deepEqual([code, first, lines], [4, 'Waits for a person. 120 conversations stay on kestrel, because nobody knows whose they are.', [
-    'The cards are in ~/.config/areas',
+    'The cards are in ~/.oma/areas',
     `120 in ${its}/one, ${its}/two, ${its}/three and 111 more: these folders are gone, so nobody can tell whose they are.`,
     'Say whose they are, or leave them here for good: records open waiting',
   ]]);
@@ -206,6 +220,12 @@ const NOW = '2026-12-15T08:15:00.000Z';
 const LEFT: Left = { at: NOW, heard: 'away', since: '2026-12-02T07:15:00.000Z', waits: 2.6 * GB, free: 10.8 * GB, floor: 10 * GB, trouble: CALM };
 /** As the person reads it, or an agent. */
 const troubles = (left: Left, isPerson = true) => troublesIn(left, NOW, isPerson);
+test('records check names each folder in which cards lie', () => {
+  const doubt: Health = { is: 'person', why: 'doubt', stays: [{ why: 'no-folder', conversations: 1 }], folders: { claimed: [], unsure: [], ofNoArea: [], moved: [] } };
+  const named = (...cards: string[]) => healthLines(doubt, 'kestrel', 'harbor', at, 'Europe/Berlin', cards)[1];
+  assert.deepEqual([named('~/.config/areas'), named('~/.oma/areas', '~/.config/areas')], ['The cards are in ~/.config/areas', 'The cards are in ~/.oma/areas and ~/.config/areas']);
+});
+
 const linesOf = (all: Health[]) => all.flatMap((one) => healthLines(one, 'kestrel', 'harbor', NOW, 'Europe/Berlin'));
 
 test('an archive that is away for long: what waits, how much room there is, and until when', () => {
@@ -442,7 +462,7 @@ test('what the store says in place of taking anything has its own words, with wh
 test('on the computer of the archive nobody is sent there', () => {
   assert.deepEqual(healthLines({ is: 'broken', why: 'takes nothing', since: '2026-12-15T06:05:00.000Z', isOwn: true }, 'harbor', 'harbor', NOW, 'Europe/Berlin'), ['Broken. harbor has taken nothing in since today, 07:05. What was said since waits here.', 'Look whether the disk here is full.']);
   assert.deepEqual(healthLines({ is: 'broken', why: 'late', conversations: 1, since: '2026-12-15T06:05:00.000Z', isOwn: true }, 'harbor', 'harbor', NOW, 'Europe/Berlin').slice(1), ['It stays here, and harbor goes on offering it.', 'A newer release may take it. Bring the newest release of Records Room to harbor.']);
-  assert.deepEqual(healthLines({ is: 'broken', why: 'not there' }, 'harbor', 'harbor', NOW, 'Europe/Berlin'), ['Broken. The archive on harbor does not answer.', 'Type here: sh ~/.local/lib/records-room/current/install', 'It starts Records Room again, or says why that does not start. If it does not help, start harbor anew.']);
+  assert.deepEqual(healthLines({ is: 'broken', why: 'not there' }, 'harbor', 'harbor', NOW, 'Europe/Berlin'), ['Broken. The archive on harbor does not answer.', 'Type here: sh ~/.oma/records-room/program/current/install', 'It starts Records Room again, or says why that does not start. If it does not help, start harbor anew.']);
 });
 
 test('each reason for which the store takes nothing has the words of the design', () => {
@@ -470,7 +490,7 @@ test('the words of the design for what stays on a computer, whatever the number 
   } as const satisfies Health;
   assert.deepEqual(linesOf([doubt]), [
     'Waits for a person. 11 conversations stay on kestrel, because nobody knows whose they are.',
-    'The cards are in ~/.config/areas',
+    'The cards are in ~/.oma/areas',
     '2 in ~/studio/tools: two cards claim it. Take it off one of them.',
     '1 in ~/trials: a card may claim it, and nobody can tell. A card cannot be read, or a place on it cannot be looked up.',
     '3 in ~/plans: the folder is gone, so nobody can tell whose they are.',

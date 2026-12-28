@@ -1,5 +1,5 @@
 import { REASONS, type Right, type Staying } from '../../areas/offers.ts';
-import type { Copies, Missing, NoCopy, Ordered, Own, State } from '../domain/answer.ts';
+import type { Copies, Missing, NoCopy, Ordered, Own, Searched, State } from '../domain/answer.ts';
 import { inColumns } from './columns.ts';
 import { plain } from './fence.ts';
 import { counted, dayOf, recentIn, timesIn } from './times.ts';
@@ -104,7 +104,18 @@ function stayLines(computers: State['computers']) {
   ] : [];
 }
 
-function stateLines({ on, computers, waits = [], setAnew, copies, noRoom }: State, now: string, zone: string) {
+const NOT_BY_MEANING = { off: 'switched off', none: 'nothing yet', broken: 'does not answer' };
+function searchLines({ words, meaning }: Searched, now: string, zone: string) {
+  const recent = recentIn(now, zone);
+  const byMeaning = meaning === undefined ? [] : [typeof meaning === 'string' ? `by meaning: ${NOT_BY_MEANING[meaning]}` : `by meaning up to ${recent(meaning.upTo)}`];
+  return [
+    '', 'SEARCH',
+    `  ${[words === undefined ? 'by words: nothing yet' : `by words up to ${recent(words)}`, ...byMeaning].join(' · ')}`,
+    ...typeof meaning === 'object' && meaning.from !== undefined ? [`  What was said before ${recent(meaning.from)}, still waits to be counted by meaning.`] : [],
+  ];
+}
+
+function stateLines({ on, computers, waits = [], setAnew, copies, noRoom, noModel, search }: State, now: string, zone: string) {
   const recent = recentIn(now, zone);
   const rows = [['COMPUTERS', 'works for', 'last word'], ...computers.map(({ name, areas, at }) => [`  ${plain(name)}`, areas.map(plain).join(', ') || 'no area', at === undefined ? 'none yet' : recent(at)])];
   const troubles = copies ? copyTroubles(copies, plain(on), now, zone) : [];
@@ -113,9 +124,11 @@ function stateLines({ on, computers, waits = [], setAnew, copies, noRoom }: Stat
     ...setAnew === undefined ? [] : [`A new passphrase was set ${recent(setAnew)}.`, ''],
     ...waits.length ? ['WAITS FOR YOU', ...given(waits).flatMap(({ area, computer, does, why }, n) => [`  ${n + 1}  The card of ${area} on ${plain(on)} now lets ${computer} ${does('it')}. That waits for your yes.`, ...why ? [`     ${whyLine(why, now, zone)}`] : []]), ''] : [],
     ...noRoom ? [`There is no room on ${plain(on)} for the index, so what comes in is not searched. Make room there, and it goes on by itself.`, ''] : [],
+    ...noModel === undefined ? [] : [`The model for the search by meaning has not come from Hugging Face since ${recent(noModel)}. ${plain(on)} tries again each hour. With a file of your own: records open meaning on <file>`, ''],
     ...troubles.length ? [...troubles, ''] : [],
     ...inColumns(rows),
     ...stayLines(computers),
+    ...search ? searchLines(search, now, zone) : [],
     ...copies ? ['', 'COPIES', ...inColumns([[`  on ${plain(on)}`, ...copies.at === undefined ? ['none yet', ''] : [recent(copies.at), 'read back, can be restored']]])] : [],
   ];
 }
@@ -133,8 +146,19 @@ function addedLines({ name, on, at, key, brings, reads, waits }: Extract<Ordered
     ...given(waits).map(({ area, computer, does }) => `The card of ${area} here now lets ${computer} ${does('it')}. The person says yes to that in a terminal of their own: records open`),
     ...hasRights || waits.length ? [] : [`So name ${plain(name)} on the card of its area, under agents_on, here and on ${plain(name)}.`],
     ...at === undefined
-      ? [`${plain(on)} listens to nobody but itself yet, so ${plain(name)} cannot come. Type here first, with an address of ${plain(on)} that ${plain(name)} reaches: sh ~/.local/lib/records-room/current/install --address <address>`, 'Then type this once more.']
+      ? [`${plain(on)} listens to nobody but itself yet, so ${plain(name)} cannot come. Type here first, with an address of ${plain(on)} that ${plain(name)} reaches: sh ~/.oma/records-room/program/current/install --address <address>`, 'Then type this once more.']
       : [`On ${plain(name)} type: records join ${typed(on)} ${at} ${key}`],
+  ];
+}
+
+/** What a word about the search by meaning will do, before the yes to it. */
+function meansLines({ on, means, file, fetches }: Extract<Ordered, { ordered: 'may mean' }>) {
+  if (means === 'off') return ['The search by meaning ends, and gives back its memory, about 1.5 GB.', '  Stays           what was counted, and the model. It goes on from there with: records open meaning on', '  From then on    each question is searched by words alone, and the answer says so.'];
+  const when = means === 'on' ? 'at any hour' : `from ${means.from} to ${means.to}`;
+  return [
+    `${plain(on)} searches by meaning at any hour. For that it counts each text once, ${when}, behind all other work.`,
+    ...file === undefined ? [] : [`  Copied          the model, 1.2 GB, from ${plain(file)}`],
+    ...fetches ? [`  Fetched         the model, 1.2 GB, once, from Hugging Face. Nothing of yours goes there, but it sees the address of ${plain(on)}.`, '                  With a file of your own instead: records open meaning on <file>'] : [],
   ];
 }
 
@@ -142,7 +166,7 @@ function linesOf(what: Ordered, now: string, zone: string): string[] {
   switch (what.ordered) {
     case 'asks for a first one': return [...what.isEmpty ? ['This archive is new and empty.'] : [], 'Choose a passphrase. It opens all areas, and it deletes. Only you should know it.'];
     case 'asks for the passphrase': return [];
-    case 'begun': return ['It begins now, the latest conversations first.'];
+    case 'begun': return ['It begins now, the latest conversations first.', ...what.fetches ? ['Once all of it is found by words, the search by meaning fetches its model from Hugging Face, 1.2 GB, once.', `Nothing of yours goes there, but it sees the address of ${plain(what.on)}. Without it: records open meaning off`] : []];
     case 'set anew': return [`Set, today, ${timesIn(zone).time(now)}. The state shows this.`];
     case 'state': return stateLines(what, now, zone);
     case 'wrong': return ['That is not the passphrase.'];
@@ -166,6 +190,13 @@ function linesOf(what: Ordered, now: string, zone: string): string[] {
     case 'another key': return [`${plain(what.name)} has another key here, so nothing was changed. If ${plain(what.name)} was set up anew, that key has to end, and it never counts again. ${personTypes(what)}`];
     case 'another name': return [`This key belongs to ${plain(what.before)} here, so nothing was changed. If that computer is called ${plain(what.name)} now, it has the areas of ${plain(what.name)} from then on. ${personTypes(what)}`];
     case 'key ended': return [`This key was taken back on ${timesIn(zone).full(what.ended)}, and never counts again.`];
+    case 'may mean': return meansLines(what);
+    case 'means': return [what.means === 'off' ? 'The search by meaning is switched off.' : what.means === 'on' ? 'The search by meaning is switched on.' : `${plain(what.on)} counts from ${what.means.from} to ${what.means.to} from now on.`];
+    case 'another model': return [`${plain(what.file)} is not the file that this release needs, and nothing was changed. It needs ${what.needs.name}, with the checksum ${what.needs.sum}`];
+    case 'no model': return [what.why === 'full' ? `There is no room on ${plain(what.on)} for a copy of ${plain(what.file)}, and nothing was changed.` : `${plain(what.file)} cannot be read on ${plain(what.on)}, and nothing was changed.`];
+    case 'model there': return [`Only ${plain(what.on)} takes a file for the search by meaning. Type it there.`];
+    case 'no meaning': return [`The release on ${plain(what.on)} has no search by meaning, and nothing was changed.`];
+    case 'model may come':
     case 'lists may begin':
     case 'lists under way': return [];
     case 'other lists under way': return ['Other lists are being written just now. Type it once more when they are done.'];

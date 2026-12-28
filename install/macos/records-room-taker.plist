@@ -4,14 +4,14 @@
   <key>Label</key><string>records-room-taker</string>
   <key>ProgramArguments</key>
   <array>
-    <string>%h/.local/lib/records-room/current/node</string>
+    <string>%h/.oma/records-room/program/current/node</string>
     <string>--disable-warning=ExperimentalWarning</string>
-    <string>%h/.local/lib/records-room/current/src/taker/programs/taker.ts</string>
+    <string>%h/.oma/records-room/program/current/src/taker/programs/taker.ts</string>
     <string>%h</string>
   </array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>Umask</key><integer>63</integer>
-  <key>StandardErrorPath</key><string>%h/Library/Logs/records-room-taker.log</string>
+  <key>StandardErrorPath</key><string>%h/.oma/records-room/program/records-room-taker.log</string>
 </dict>
 </plist>

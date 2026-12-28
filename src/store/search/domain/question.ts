@@ -6,6 +6,7 @@ import { endingsOf } from './endings.ts';
 import type { Term } from './excerpt.ts';
 import { formsOf } from './forms.ts';
 import { wordsOfAll } from './language.ts';
+import { askedWith } from './meaning.ts';
 import { askedParts, inRows, isEverywhere, isPicture, partsOf, placed, stemOf, termOf } from './words.ts';
 
 /** Each of these has to stand, in one of its ways, the first of which is the word as it was asked for. */
@@ -82,6 +83,9 @@ function momentsOf(said: string, zone: string) {
   return Number.isNaN(from) ? undefined : { from, to: from + 1 };
 }
 
+/** The words of a text that are not little ones, each as it was typed, with its ways. */
+export const namedIn = (text: string) => typedIn(text, MOST_WORDS).filter((one) => !isLittle(one)).map((one) => ({ said: one.typed, query: queryOf([one]) }));
+
 /** Whether a text with these words has all that is asked for. */
 export function holdsAll(words: string[], query: Query) {
   const all = new Set(words);
@@ -115,10 +119,19 @@ export function sieveOf(sieves: Iterable<Sieve>): Sieve {
   return { about: all.flatMap(({ about }) => about), ...from.length ? { from: Math.max(...from) } : {}, ...to.length ? { to: Math.min(...to) } : {} };
 }
 
-/** `question` is for the search by meaning, which is not here yet. */
+/** The wording that is searched by meaning: the question itself, or else its words. Nothing where nobody searches that way. */
+export function meantBy(question: unknown): string | undefined {
+  const { words, question: said, before, by, read, next } = fieldsOf(question);
+  if (by === 'words' || read !== undefined || next !== undefined) return undefined;
+  const put = typeof before === 'string' ? before : said;
+  const wording = typeof put === 'string' && put.trim() ? put : (Array.isArray(words) ? words : [words]).filter((one) => typeof one === 'string').join(' ');
+  return askedWith(wording) || undefined;
+}
+
 export function askedFrom(question: unknown, { zone, day }: When): Asked | Refused {
-  const { words: given, limit = LIMIT, question: _, ...others } = fieldsOf(question);
+  const { words: given, limit = LIMIT, question: _, by, ...others } = fieldsOf(question);
   if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > MOST_RESULTS) return { refused: 'no such limit' };
+  if (by !== undefined && by !== 'words') return { refused: 'no such value', about: 'by' };
   const filters = new Map<string, Sieve>();
   const texts: Record<string, string> = {};
   const days: Record<string, string> = { today: day, yesterday: dayAfter(day, -1) };

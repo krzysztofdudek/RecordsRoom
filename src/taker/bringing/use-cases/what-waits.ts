@@ -8,7 +8,7 @@ import type { Waiting } from '../ports/waiting.ts';
 import { pathIn } from './fetch.ts';
 import type { Shelf } from './make-room.ts';
 import { linesOf } from './read-lines.ts';
-import { areaFor, clientsOf, folderOfFile, isFileGone, isGone, mayGoAlong, staysMoved, type IsTaken, type Seen } from './whose-is-it.ts';
+import { areaFor, claimsOn, claimsOnFile, clientsOf, folderOfFile, isFileGone, isGone, mayGoAlong, staysMoved, type IsTaken, type Seen } from './whose-is-it.ts';
 
 /** The first words stand near the beginning. So much of a conversation is looked through for them, in bytes, and no more than so many signs of them are told. */
 const NEAR = 1024 * 1024;
@@ -50,7 +50,7 @@ async function beginningOf(waiting: Waiting, copies: Copy[]): Promise<First> {
 /**
  * What waits on this computer because nobody knows whose it is, and what the person says of it. Only what was shown since the start of
  * the taker can be settled, and only as long as nothing about it has changed. Only one folder at a time goes into an area: beside a person's
- * own words a client's may lie in the next one. And one that a client's card names goes to that client alone.
+ * own words a client's may lie in the next one. And one that a client's card names goes to that client alone, and one that two cards claim to one of the two.
  */
 export function makeWaits({ clock, waiting, repositories, seen, here, homes, isTaken }: Ports, shelf: Shelf) {
   const shown = new Map<string, Shown>();
@@ -75,7 +75,7 @@ export function makeWaits({ clock, waiting, repositories, seen, here, homes, isT
     };
     const all = new Map<string, Shown>();
     let moved = 0;
-    const tell = async (copies: Copy[], about: Pick<Waits, 'why' | 'of' | 'file' | 'clients'>, folder?: string, files: string[] = []) => {
+    const tell = async (copies: Copy[], about: Pick<Waits, 'why' | 'of' | 'file' | 'clients' | 'claims'>, folder?: string, files: string[] = []) => {
       const { conversation, source } = copies[0]!;
       const id = wordKey(conversation, ...files);
       const first = begins.get(conversation) ?? await beginningOf(waiting, copies);
@@ -93,10 +93,11 @@ export function makeWaits({ clock, waiting, repositories, seen, here, homes, isT
       const whose = said === 'stays' ? await areaFor(now, here, unanswered, last) : said;
       const why = whose === 'no folder' ? 'no-folder' : whose === 'nobody' ? 'no-area' : whose === 'two cards' ? 'claimed'
         : whose === 'unsure' ? await isGone(now, folder ?? '') ? 'gone' : 'unsure' : undefined;
-      // Of two cards that claim it, the person says which one is right.
       const clients = typeof whose === 'object' ? now.cards.cards.filter(({ name, isOwn }) => name === whose.area && !isOwn).map(({ name }) => name)
         : why === 'claimed' || folder === undefined ? [] : clientsAt(now.cards, await now.namesOf(folder));
-      if (why || said === 'stays') await tell(copies, { ...why ? { why } : {}, ...clients.length ? { clients } : {} }, folder);
+      // Of two cards that claim it, the person says which one is right.
+      const claims = why === 'claimed' && folder !== undefined ? await claimsOn(now, here, folder) : [];
+      if (why || said === 'stays') await tell(copies, { ...why ? { why } : {}, ...clients.length ? { clients } : {}, ...claims.length ? { claims } : {} }, folder);
       else if (whose === 'moved' && await staysMoved(now, here, shelf, last)) moved += 1;
       if (typeof said !== 'object' || !isTaken(said.area, last.source)) continue;
       const unknown = new Set<string>();
@@ -105,8 +106,10 @@ export function makeWaits({ clock, waiting, repositories, seen, here, homes, isT
       }
       // One file that several rows name stands there once.
       for (const [path, files] of Map.groupBy(unknown, pathIn)) {
-        const [gone, clients] = [await Promise.all(files.map((file) => isFileGone(now, shelf, file))), [...new Set((await Promise.all(files.map((file) => clientsOf(now, shelf, file)))).flat())]];
-        await tell(copies, { why: gone.every(Boolean) ? 'gone' : 'unsure', of: said.area, file: toldAs(path, homes), ...clients.length ? { clients } : {} }, folderOfFile(files[0]!), files);
+        const ofAll = async (areas: (file: string) => Promise<string[]>) => [...new Set((await Promise.all(files.map(areas))).flat())];
+        const [gone, claims] = [await Promise.all(files.map((file) => isFileGone(now, shelf, file))), await ofAll((file) => claimsOnFile(now, here, shelf, file))];
+        const clients = claims.length ? [] : await ofAll((file) => clientsOf(now, shelf, file));
+        await tell(copies, { why: claims.length ? 'claimed' : gone.every(Boolean) ? 'gone' : 'unsure', of: said.area, file: toldAs(path, homes), ...clients.length ? { clients } : {}, ...claims.length ? { claims } : {} }, folderOfFile(files[0]!), files);
       }
     }
     return { all, moved };
@@ -124,7 +127,7 @@ export function makeWaits({ clock, waiting, repositories, seen, here, homes, isT
     const all = ids.flatMap((id) => { const one = now?.all.get(id); return one && JSON.stringify(one) === JSON.stringify(shown.get(id)) ? [one] : []; });
     if (!all.length || all.length < ids.length) return 'not shown';
     if (area !== undefined && new Set(all.map(({ its: { id, folder } }) => folder ?? id)).size > 1) return 'many folders';
-    if (area !== undefined && all.some(({ its: { clients } }) => clients && !clients.includes(area))) return "a client's";
+    if (area !== undefined && all.some(({ its: { clients, claims } }) => clients && !clients.includes(area) || claims && !claims.includes(area))) return "a client's";
     if (area !== undefined && !all.every(({ source }) => isTaken(area, source))) return 'not let';
     const word = { ...area === undefined ? {} : { area }, at: clock.now() };
     const words = new Map(all.flatMap(({ its: { id, conversation }, files }) => files.length ? files.map((file) => [wordKey(conversation, file), word] as const) : [[id, word] as const]));

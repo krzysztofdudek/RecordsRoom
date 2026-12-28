@@ -4,7 +4,7 @@ import { why } from '../domain/why.ts';
 import { notHere, type Done, type Ports } from './order.ts';
 
 /** Has the lists of an older archive written, and comes back when they stand there. `withApart` takes the person and their passphrase, which is said again each time, for whoever may not have them must not hear of them either. */
-export async function olderLists({ caller, terminal, store, on, zone }: Ports, asked: ListsAsked): Promise<Done> {
+export async function olderLists({ caller, terminal, store, on, zone }: Omit<Ports, 'ownStore'>, asked: ListsAsked): Promise<Done> {
   const not = asked.withApart && await notHere({ caller, terminal }, 'open older lists <folder>');
   if (not) return not;
   const says = async (proof?: string) => {

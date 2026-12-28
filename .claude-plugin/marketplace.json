@@ -1,0 +1,13 @@
+{
+  "name": "records-room-marketplace",
+  "owner": {
+    "name": "Records Room"
+  },
+  "plugins": [
+    {
+      "name": "records-room",
+      "source": "./plugin",
+      "description": "Tells an agent that there is an archive of what was said and written at work, and how to look there."
+    }
+  ]
+}

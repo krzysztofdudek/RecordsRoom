@@ -10,7 +10,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test, { after } from 'node:test';
 import { connect as connectTls } from 'node:tls';
 import { startedStore } from '../driver/store.ts';
-import { hasChosen } from '../driver/person.ts';
+import { archiveIn, CONFIG, homeOf, newArchive, OWN } from '../driver/home.ts';
 
 type Shown = { key: string; cert: string };
 /** Made by another program than ours, and with a name in it. */
@@ -26,11 +26,7 @@ const publicHalf = ({ cert }: Shown) => new X509Certificate(cert).publicKey.expo
 const scratch = mkdtempSync(join(tmpdir(), 'store-'));
 /** The folder of a store that knows two computers and has nothing yet. */
 function archive(name: string) {
-  const folder = join(scratch, name);
-  mkdirSync(join(folder, '.config/areas'), { recursive: true });
-  writeFileSync(join(folder, '.config/areas/This computer.txt'), 'kestrel\n');
-  writeFileSync(join(folder, '.config/areas/Halden.json'), JSON.stringify({ area: 1, name: 'Halden', agents_on: ['this computer', 'finch'] }));
-  hasChosen(folder);
+  const folder = newArchive(join(scratch, name), 'kestrel', { Halden: { agents_on: ['this computer', 'finch'] } });
   const orders = new DatabaseSync(join(folder, 'orders.sqlite'));
   orders.exec('create table keys (key text primary key, name text not null, takenback text) strict');
   for (const [shown, name, takenBack] of [[KESTREL, 'kestrel', null], [FINCH, 'finch', '2026-12-15T08:34:00.000Z']] as const) orders.prepare('insert into keys values (?, ?, ?)').run(publicHalf(shown), name, takenBack);
@@ -215,6 +211,34 @@ test('a store that has lost its key does not start, one that has lost its orders
   await (await started(empty)).kill();
   rmSync(join(empty, 'key.pem'));
   assert.deepEqual((await started(empty)).log, ['the key of the store is gone']);
+  // Also when nothing beside the archive says any more that it is of this computer.
+  rmSync(join(empty, '../store.pem'));
+  assert.deepEqual((await started(empty)).log, ['the key of the store is gone']);
+});
+
+test('a store whose whole archive is away does not begin a new one, in its own place or in one that a setting names', async () => {
+  const [own, there, never] = [archive('moved'), join(scratch, 'big disk'), archive('never there')];
+  const config = (of: string) => join(homeOf(of), CONFIG);
+  const starts = async (of: string) => {
+    const { log, kill } = await started(of);
+    await kill();
+    return log[0]?.replace(/ \d+$/, '');
+  };
+  assert.equal(await starts(own), 'started');
+  renameSync(own, there);
+  assert.deepEqual([await starts(own), existsSync(own)], ['the key of the store is gone', false]);
+  mkdirSync(config(own));
+  writeFileSync(join(config(own), 'archive.txt'), `${there}\n`);
+  assert.equal(await starts(own), 'started');
+  renameSync(there, `${there} away`);
+  assert.deepEqual([await starts(own), existsSync(own), existsSync(there)], ['the key of the store is gone', false, false]);
+  // An empty folder is where a disk is hung in, and a computer that joined another store had no archive.
+  mkdirSync(there);
+  assert.equal(await starts(own), 'the key of the store is gone');
+  rmSync(never, { recursive: true });
+  mkdirSync(join(homeOf(never), OWN), { recursive: true });
+  assert.equal(await starts(never), 'started');
+  assert.equal(never, archiveIn(homeOf(never)));
 });
 
 test('a first start that was cut short goes on', async () => {

@@ -37,6 +37,7 @@ export const ONE_PLACE = [
   { name: 'a line that takes any key', find: /^rejectUnauthorized$/, where: ['src/store/doors/computers.ts'], why: 'whoever answers would pass for the store. The door may, because it compares the key itself' },
   { name: 'the environment', find: /^env$/, where: ['src/both/line/adapters/helper-lines/', 'src/both/limits.ts', 'src/store/programs/reader.ts', 'src/asker/asking/adapters/caller/'], given: ['src/taker/sources/adapters/source-tools/programs.ts'], why: 'every program of the person can read it, so no passphrase and no key comes from there. The store hands a reader its area in it, `records` finds its conversation there, and a program that starts itself anew sets there what the C library reads only at a start. The taker starts tools that are not ours, and gives each an environment with HOME and a fixed PATH alone, so that nothing of its own reaches them' },
   { name: 'a program put in the place of this one', find: /^execve$/, where: ['src/both/limits.ts'], why: 'it would run under the name of ours, and nobody would see it' },
+  { name: 'a folder of the profile', find: /(^|\/)\.oma(\/|$)/, where: ['src/both/places.ts'], why: 'a program that looks in another folder than the rest finds nothing there and begins anew' },
   { name: 'every address of the machine', find: /^(0\.0\.0\.0|::)$/, where: [], why: 'the store listens only at addresses that somebody named' },
 ];
 

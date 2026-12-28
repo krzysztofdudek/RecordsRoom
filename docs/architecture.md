@@ -52,19 +52,60 @@ Five decisions carry the rest:
 
 | | The computer with the store | A computer with only a taker |
 |---|---|---|
-| Programs, with their own Node | `~/.local/lib/records-room/`, one folder for each release, and the command `~/.local/bin/records` | the same |
-| Files | `~/.local/share/records-room/archive/`, and what stands beside | `~/.local/share/records-room/`: the key, what waits, what was laid out |
+| Folder | `~/.oma/records-room/`, with the archive in it | `~/.oma/records-room/`, without one |
 | Started by | systemd or launchd, for the person | the same |
 
 - **A single laptop** has both. The taker and `records` speak to the store there as from another computer, with a key made at the first start.
 - **After a restart** Linux starts both services also when nobody is signed in. The installer switches this on for the account, `loginctl enable-linger`, and systemd asks for no password then. Where a computer refuses it, the installer says so. macOS starts them once the person has signed in.
-- **The computer's name** stands beside the cards in `This computer.txt`, as House Rules has it. The installer writes it where it is missing, with the name that the computer gives itself.
+- **The computer's name** stands beside the cards in `This computer.txt`, as House Rules has it. Where it is missing the installer writes it into the folder in which the cards are read ("The wall"), with the name that the computer gives itself.
 - **Why the store brings its own Node.** Its SQLite is the one that was tested, and nobody has to install anything first.
 - **The folders open for this account alone.** That keeps out other accounts, and no program of the person's.
 
+### Where everything lies
+
+All of it lies in one folder of the person's profile, the same on macOS and on Linux: `~/.oma/records-room/`.
+
+| Folder | What lies there | When it is gone |
+|---|---|---|
+| `config/` | the settings: `address.txt`, `copies.txt`, `archive.txt`, `older-floor.txt`, and `tools/` with one file for each tool that hands something over | somebody sets them again |
+| `data/` | what must not be lost: `archive/`, the key of this computer, the store it belongs to, the taker's note, and what waits | it is lost, unless a copy has it |
+| `cache/` | what can be made again: `index/<area>/`, and later `model/`, and `files/` with what was laid out for an agent *(both not built yet)* | it is made or fetched again |
+| `program/` | the releases, one folder for each, `current`, and on a Mac the log, because launchd opens it before our program runs and needs its folder | somebody installs one |
+
+- **Outside it stand only two things that have to:** the files by which systemd or launchd starts our services, and the command `~/.local/bin/records`, because a shell looks for commands there. Both only point into `program/current`.
+- **`cache/` may go at any moment.** The index is made again from the records, 70 seconds for a million things on a fast disk. Until then an answer says from which day on the index knows everything, or `no-index`. The writer looks each minute whether the file it writes into still stands in its place, and begins a new one when it does not. Otherwise it would go on writing into a file that nobody can open any more, until the next start.
+- **An index belongs to the records it was made from.** It notes the name of the archive's life. When that is another one, the writer deletes the index and begins anew. When the index knows a higher number than a file of the records holds, all that it has of that file goes first and is read again, and then the index is made anew. So going back to a copy, and a `data/` that somebody brought back from a backup, never meet an index with words that they do not have.
+- **Three things can be made again and are still `data`.** The numbers for the search by meaning take days. Without the register and the places the store takes nothing in.
+- **`archive.txt` names another folder for the archive,** such as one on a larger disk, alone in the file. The store never makes that folder, because an empty one would lie in its place while the disk is away. The index stays in `cache/`, and the floor counts for each disk ("Room").
+- **A store without its archive never begins a new one** on a computer that kept one before. It knows that by the certificate of its own store in `data/`. Without the archive it has no key either and answers nobody, so `records open` and `records check` on that computer look for the folder themselves and say where it should be.
+- **A backup is `config/` and `data/`.** The open files of the archive can be trusted there only when Records Room was stopped meanwhile. `data/archive/copies/` holds the whole of last night at any time, and `restore` goes back to that.
+- **One file names all these folders,** `src/both/places.ts`, for every program. The installer, the services and the command have to name them too, and the trial of installing holds both together.
+
+### How a computer leaves the old places
+
+Until this release the programs lay in `~/.local/lib/records-room/` and all else in `~/.local/share/records-room/`, settings and index among the rest. The installer brings a computer over in the same step in which it brings the release in. This release changes places and no form of a file.
+
+**The new release knows both places.** As long as `data/` is not there and the old folder is, it reads and writes in the old one. So no step leaves a program that does not find its files:
+
+1. The release is laid into `program/`. The files of the services and the command are written for it, and it is started. It works in the old places and has to show that it does, as at every update. When it does not, those files are written back and the old release goes on.
+2. Both services are stopped, and the settings are copied into `config/`. While `data/` is not there, nobody reads them.
+3. **One rename makes `~/.local/share/records-room/` into `data/`.** That takes no room and no time, whatever the archive holds. Keys, passphrase and rights are in it and stay as they are, so no other computer notices anything. Links between the files of the copies hold, because the files are the same.
+4. **A file takes the place of the old folder,** with one sentence that says where everything is. It lies ready beside that folder before the rename. A release that knows only the old places would else make a new folder there, with a new key and an empty archive. With a file in its way it ends at its start. On a Mac the log comes over too, from `~/Library/Logs/`.
+5. Both services start in the new places. The writer moves each index that it finds in the archive to `cache/`, with its journal brought in first. When one stands there already it deletes the one in the archive, because no deletion would reach that any more.
+6. The release has to show once more that it works. When it does not, the rename is taken back, and it goes on in the old places as in step 1. `cache/` is deleted then, because an index that stands still would keep what is deleted meanwhile, and a new one is made. The installer says so.
+7. Only now the settings are deleted from `data/`, because they are in `config/`.
+
+- **Killed before step 3,** all of it stands in the old places, and the next start works there. **Killed after it,** the next start works in the new ones. The taker puts the file of step 4 in its place then, and does no more. The rest waits until somebody types the command again: the release shows that it works there, and the old settings go. The services may be stopped until then, or until the computer starts again. What was said meanwhile waits in T3.
+- **When the two places are on different disks,** nothing is copied. The release goes on in the old places, and the installer says so. An archive that is only a link to another disk moves as a link.
+- **When both are there,** `data/` counts. Nothing of the old folder is taken over or deleted, and the installer names it.
+- **When `This computer.txt` gives another name in each folder of the cards,** the installer changes nothing and names both.
+- **An `archive.txt` that stands in `config/` before the move** is dropped, because the archive comes over in `data/`. Whoever wants it elsewhere sets it afterwards.
+- **Going back by hand** is `sh ~/.oma/records-room/program/current/install --back`. It takes the steps back, with the settings as they are now, and starts the old release, which can read what came in meanwhile and makes its index anew. That release does not know `archive.txt`, so an archive on another disk gets a link in the old place. It refuses when both folders are there, and when `data/archive/` stands beside the one that `archive.txt` names. That works as long as the old release lies in `~/.local/lib/records-room/`. **The next update takes that folder away, and from then on this computer cannot go back to a release that knows only the old places.**
+- **Every later release can bring a computer over,** because one may have been off for months.
+
 ### How an update comes in
 
-**Nothing is replaced by itself.** Somebody types `records update` on this computer, the person or an agent. That one command does the rest:
+**Nothing is replaced by itself.** Somebody types `records update` on this computer *(not built yet)*, the person or an agent. That one command does the rest:
 
 1. **It takes the newest release** of the public repository from one fixed address, and only when its number is higher than that of the running one and the file fits the checksum published with it.
 2. **It unpacks the release beside the running one,** points the name `current` at it, and has the programs started again from there.
@@ -163,7 +204,11 @@ The contract of `store-line` names each way in which a line can fail: refused, n
 - **A copy allows nothing,** and neither does one that other code made. Code that uses one has a defect, and fails there.
 - **It is asked for anew for each question** and never kept. So a card that takes a right away holds for the next one.
 
-**What they read of a card.** The cards have the form of House Rules, one file for each area in `~/.config/areas/`. A computer has the name there under which it joined.
+**Where the cards lie.** In `~/.oma/areas/`, one file for each area, and before House Rules 0.0.4 in `~/.config/areas/`. Both folders are read, anew each time, as long as they exist. A card that stands in only one of them counts, so none is lost while somebody moves them. The old folder is read first. So a card that is on its way at that moment is found in one of the two. Moving the cards is the work of House Rules, and we never do it.
+
+**The same file in both,** the same to the letter, is one card. When the two differ, that is a card that cannot be read: it shuts its area, and new conversations of all areas wait beside it. When they name two areas, it shuts both. Beside a folder that cannot be opened no card counts, because it may say something else. Whoever takes a card away has to take it out of both. `This computer.txt` is read in the same way, and when the two give different names, nobody knows what this computer is called. When one folder is a link to the other, they are one.
+
+**What they read of a card.** The cards have the form of House Rules. A computer has the name there under which it joined.
 
 | Field | What it means here |
 |---|---|
@@ -197,7 +242,7 @@ The taker also reads `recognise`, `workspace_folder` and `kind`. They say whose 
 - **Everything else** comes from the computer that `sources` names, and from nobody when it names none or two.
 - **A kind that does not stand there** is left out. Nobody brings it, the state names it, and the rest of the card holds.
 
-**A card that cannot be read** shuts its own area and no other, also when a second, good card names the same area. Only the new conversations of other areas wait beside it, unless they lie in an area's own Workspace, because the card might claim their folder. Its `name` says which area that is, or else the name of its file. The wall gives back each such card with its reason, and the state shows it:
+**A card that cannot be read** shuts its own area and no other, also when a second, good card names the same area. Only the new conversations of other areas wait beside it, unless they lie in an area's own Workspace, because the card might claim their folder. Its `name` says which area that is, or else the name of its file. The wall gives back each such card with its reason, and the state shows it *(not built yet)*:
 
 | Reason | When | The words after `No agent reads Halden, and nothing comes in for it.` |
 |---|---|---|
@@ -206,6 +251,7 @@ The taker also reads `recognise`, `workspace_folder` and `kind`. They say whose 
 | `newer form` | `area` is higher than the number we know | `Its card Halden.json on harbor has a newer form than Records Room there knows. Type there: records update` |
 | `wrong field` | a field of the table has another form, be it one entry of a list | `In its card Halden.json on harbor a field is not written as House Rules sets it.` |
 | `a name nobody has` | `owner` or `this computer` stands where a name belongs | `Its card Halden.json on harbor has "owner" or "this computer" where the name of an area or a computer belongs.` |
+| `not the same in both` | both folders hold this file, and not the same to the letter | `Its card Halden.json is not the same in ~/.oma/areas and ~/.config/areas on harbor. Leave the right one in ~/.oma/areas, and take the other one away.` |
 | `two cards for one area` | both can be read, and neither counts | `Two cards on harbor are for it: Halden.json and Halden 2.json. Keep one.` |
 
 **So the type check is a part of the wall.** Node takes the types out and never looks at them. The check runs before the tests, in the same command, and a planted reader without leave has to turn it red. A leave that slips past it, such as one made by a cast, fails at the wall when it is used. A value from outside starts as `unknown`: one file reads JSON, and the word `any` stands nowhere.
@@ -282,11 +328,12 @@ areas/a1/                 one area, under a sign made from its name
   given/2026-12-14.sqlite      which conversation was handed which keys
   vectors/2026-12-14.sqlite    the numbers for the search by meaning
   register.sqlite              which thing stands where, under which key
-  index.sqlite                 the words
   older/                       the records and files that came from an older archive
   apart/                       the same again, for what is kept apart
-model/  copies/
+copies/                   the nights
 ```
+
+This is `data/archive/`, or the folder that `archive.txt` names. The words lie in `cache/index/a1/index.sqlite`, with the same again for what is kept apart, and the model in `cache/model/`.
 
 | File | In the nightly copy | When it is damaged or gone | What a deletion does there |
 |---|---|---|---|
@@ -298,6 +345,8 @@ model/  copies/
 | `places.sqlite`, `register.sqlite` | not | made again from the records and the orders | takes the rows out, with the names |
 | `writer.sqlite` | not | made anew at the next start. Whoever takes it away while the store runs lets a second writer in | nothing, it holds no words |
 | `index.sqlite`, and one that is being made beside it | not | made again from the records | takes out entries, words and rows |
+| `cache/model/` | not | fetched again, and held against its checksum | nothing, it holds no words |
+| the settings in `config/` | not | somebody sets them again. The installer writes `address.txt` | nothing, they hold no words |
 | `apart/` | as its area | the same | the same |
 | `older/` | only after `copies include` | until then it comes from the older archive again | as its area |
 | an archive that a copy replaced, kept for a day | not | | removes it whole, at once |
@@ -366,7 +415,7 @@ All of these, and every other sign of this kind, stand in one place, beside the 
 
 ### Room
 
-There is one floor: the free room that the computer's card asks for, or 10 GB without a card. An index of a new form is made only when it fits above the floor. Below the floor the store takes nothing in, and the computers keep what they have. Deleting goes on, because the floor is there for it. A copy is begun only when all that it has to copy fits above the floor, and it looks again before each step. When other programs have taken that room too, a deletion waits before a file or the index is made anew, and the state says so. The forecast in the state comes from the last eight weeks.
+There is one floor for each disk on which something of ours lies: the free room that the computer's card asks for, or 10 GB without a card. An index of a new form is made only when it fits above the floor. Below the floor the store takes nothing in, and the computers keep what they have. Deleting goes on, because the floor is there for it. A copy is begun only when all that it has to copy fits above the floor, and it looks again before each step. When other programs have taken that room too, a deletion waits before a file or the index is made anew, and the state says so. The forecast in the state comes from the last eight weeks.
 
 What comes from an older archive stops earlier, at a number of its own ("An older archive").
 
@@ -376,7 +425,7 @@ What comes from an older archive stops earlier, at a number of its own ("An olde
 
 - **What commands and tools gave back** gets an entry and no words. A key opens it, and no search finds it.
 - **What cannot be read** is tried three times, then left out and counted.
-- **Made again.** An index is made again beside the old one, a step at a time and the latest weeks first. The old one answers until the new one lacks nothing. When there is no old one, answers say from which day on the index knows everything.
+- **Made again.** An index may be deleted at any moment ("Where everything lies"). It is made again beside the old one, a step at a time and the latest weeks first. The old one answers until the new one lacks nothing. When there is no old one, answers say from which day on the index knows everything.
 - **After a deletion** it is made again too, and after a move or keeping apart. SQLite overwrites the rows it deletes, but it leaves copies where it moved rows, and the beginnings of words. So the rows go from the old index at once, and a new file that never held them ends the deletion.
 - **When a release brings a new form,** the new index is begun once it fits beside the old one above the floor. Until then the old one answers and gets nothing new, and the state and an answer that lacks something say that there is no room. Once it is begun, only the new index gets what comes in, and after an hour an answer says so.
 - **In steps, because one step would be too long.** To write an index of a million things anew at once took 11 seconds on a fast disk, and the store ends a writer that is silent for a minute. Made again in steps it takes 70 seconds there and longer on a slow disk, and nothing waits for it. After a power cut it goes on where it was.
@@ -408,19 +457,19 @@ SQLite's own word search does the work. A text goes in with small letters and wi
 
 ### Before you ask
 
-**The strict first heading** has a table of its own in the index. For each pair of neighbouring sentences that the person wrote, said or answered, it has one row: these two sentences, all questions of the message they replied to, and that message's last sentence. A single sentence has a row alone. An entry stands under the first heading when one of its rows holds all the words but for the little ones. Words are the same when their stems are. The search by meaning is not asked. Five places are there, one of them always for the newest answer from Front Desk, and the rest is counted.
+**The strict first heading** has no table of its own. When somebody asks, the store takes the conversations that have every word somewhere, and in them holds each pair of neighbouring sentences that the person wrote, said or answered against the words, with all questions of the message they replied to and that message's last sentence. A single sentence stands alone. A message stands under the first heading when one such pair holds all the words but for the little ones. Words are the same when their stems are. The search by meaning is not asked. Five places are there, one of them always for the newest answer from Front Desk *(not built yet)*, and the rest is counted. The messages are gone through the newest first, and only until 200 are counted or 0.8 seconds are over. The count then says `more than`, and after the time the answer says that older ones may hold the words too.
 
-**The second heading** is the ordinary search with one thing before it. A reply of one or two sentences has a mark in the same table, with the whole message before it. When the words stand there, the reply leads, and the message comes with it.
+**The second heading** is the ordinary search with one thing before it. A reply of one or two sentences leads it when the words stand in the message before, and that message comes with it. It is found in the same pass.
 
-**What has a row there.** A message that T3 cannot tell from a paste has one, and the line says `typed or pasted`. A paste that T3 keeps as a file has none. Of a message with a quotation the comment has one, and the passage none. A row of `probably the person` is marked, and counts only under the second heading.
+**What counts there.** A message that T3 cannot tell from a paste counts, and the line says `typed or pasted`. A paste that T3 keeps as a file does not. Of a message with a quotation the comment counts, and the passage does not. What is only `probably the person` counts only under the second heading.
 
-**An answer from Front Desk** has a row with its question, and stands as `the person, answering`. Front Desk signs nothing, so nothing is checked here. An answer that an agent wrote there under the person's name stands as the person's ("What still gets past this").
+**An answer from Front Desk** counts with its question, and stands as `the person, answering`. Front Desk signs nothing, so nothing is checked here. An answer that an agent wrote there under the person's name stands as the person's ("What still gets past this").
 
 - **It stands once,** whichever computers of its area bring it, and in the area that Front Desk names for it.
-- **Words to the coordinator** answer no question, so they have a row alone.
+- **Words to the coordinator** answer no question, so they count alone.
 - **How the taker asks for them** is left open here until Front Desk has settled the form in which it hands them over.
 
-**What was agreed for a whole Workspace** has a row for each decision. A line in the `README.md` at its top names the file, usually `Agreed.md`, in the form that [House Rules](https://github.com/krzysztofdudek/HouseRules/blob/main/docs/design.md) sets in part 7. Of what came from a Workspace above, under `## From above`, only an entry that says exactly `Taken:` has a row. So a slip may hide a decision that was taken, and never brings back one that was refused. Without that line nobody guesses by a file's name: there is no such decision, and the files are found like any other. When the line changes, the rows are made again.
+**What was agreed for a whole Workspace** counts each decision by itself *(not built yet)*. A line in the `README.md` at its top names the file, usually `Agreed.md`, in the form that [House Rules](https://github.com/krzysztofdudek/HouseRules/blob/main/docs/design.md) sets in part 7. Of what came from a Workspace above, under `## From above`, only an entry that says exactly `Taken:` counts. So a slip may hide a decision that was taken, and never brings back one that was refused. Without that line nobody guesses by a file's name: there is no such decision, and the files are found like any other.
 
 ### How far it looked
 
@@ -462,7 +511,7 @@ A question takes these steps:
 It lies in `plugin/`: the skill of the design, the start of a session, and what each agent's program wants to read of a plugin. Each program fetches it from the public repository with its own command. Our installer changes no settings of theirs.
 
 - **The start runs `records hello`.** That asks the taker on this computer, and never the store: which area this is, whether this computer may read it, and whether the thread works for another one. The taker knows the first two. For the third it looks at the thread's own row in T3 at that moment, because a thread that has just begun stands in none of its looks. `records` prints the three sentences, or nothing. The command gives its own process over to Node, so whoever ends it ends all of it.
-- **When `records` is missing, fails, or says nothing for two seconds,** the start ends it, and looks whether the taker's folder holds the store's key. If so it prints the sentence for that, and otherwise nothing.
+- **When `records` is missing, fails, or says nothing for two seconds,** the start ends it, and looks whether `data/` holds the store's key, or `~/.local/share/records-room/` does, because the plugin and the release come in at different times. If so it prints the sentence for that, and otherwise nothing.
 
 ## Deleting and moving
 
@@ -470,7 +519,7 @@ It lies in `plugin/`: the skill of the design, the start of a session, and what 
 |---|---|---|
 | 1 | The writer collects the thing, every copy that was handed out, the copies of those copies, and what agents wrote after they read it. Nothing changes | the list before the yes |
 | 2 | The yes writes the deletion down: its number, and marks for all that goes. From here on nothing with these marks comes in. The readers of the area are ended, so none still holds the thing, and new ones begin with the list | `This is deletion 7` |
-| 3 | The index drops the entries, words, rows for "before you ask" and rows of numbers, also in one that is being made. The keys stop opening | |
+| 3 | The index drops the entries, words and rows of numbers, also in one that is being made. The keys stop opening | |
 | 4 | The files of the records and of the numbers are made anew, then the index | `Nobody can find or open it any more`, when it takes longer than a minute |
 | 5 | The proof: each new file was held against the old one and the list. The new index was begun after the deletion, has none of its entries, and the old one is gone | `None of it is left in its files` |
 | 6 | Each computer that works for this area or may read it hears it with its next `beat`. It throws away what waits there, removes laid-out files, and tells the tools that gave the thing | one line for each computer |
@@ -499,7 +548,7 @@ copies/
 
 **Each closed file has one real copy.** When a file is closed or made anew, the store writes it a second time under `closed/`. A night's folder only links to it. So a night costs the open files, at most a few hundred megabytes. All copies together take about as much room as the records. Links to the records themselves would protect from nothing: a link is the same file.
 
-A file `copies.txt` in the folder of the archive may name another folder for this, such as one on another disk. The store never makes that folder, because an empty one would lie in its place while the disk is away. While it is not there the copy fails, and the state says so.
+`config/copies.txt` may name another folder for this, such as one on another disk. The store never makes that folder, because an empty one would lie in its place while the disk is away. While it is not there the copy fails, and the state says so.
 
 **One night is kept, the last good one.** At 03:10, or within an hour after the computer is back:
 
@@ -605,7 +654,7 @@ One week can be fetched alone, `restore 2026-11-23`. All orders are carried out 
 
 Its program is started and asked by the taker, like another tool. What it offers goes into `older/` of its area, in the form of all other records. So the nightly copy can leave it out, shortening passes it by, and `older undo` takes that folder away and nothing else. What T3 brought as well stands in both, and the index shows it once.
 
-- **It leaves more room free than all else,** because it brings in days what otherwise comes in years. The number stands in `~/.local/share/records-room/older-floor.txt`, in GiB, and is 45 without that file. The taker asks an older archive only while 4 GiB more than that are free: 2 may lie unpacked in the store, and as much again is needed to pack them. The store looks as well and takes nothing of it below the number. When something else than a number stands in the file, nothing of an older archive comes in, because a slip there could fill the disk.
+- **It leaves more room free than all else,** because it brings in days what otherwise comes in years. The number stands in `~/.oma/records-room/config/older-floor.txt`, in GiB, and is 45 without that file. The taker asks an older archive only while 4 GiB more than that are free: 2 may lie unpacked in the store, and as much again is needed to pack them. The store looks as well and takes nothing of it below the number. When something else than a number stands in the file, nothing of an older archive comes in, because a slip there could fill the disk.
 - **Without an area a conversation is not taken.** It waits in the older archive, and the store hears nothing of it. The taker on that computer notes of each its id, kind, program, folder, title and time, also of what stays behind, and beside that the last proposal, as ids with their areas.
 - **At the taker's socket** `records` asks for that list, without folders and titles for an agent. For `records open` it asks for all of it, and only after the store has taken the passphrase. An agent that opens the taker's folder itself reads the titles there, as it can in the older archive.
 - **The file of a proposal** `records` reads through a port of its own, `proposal`, up to 1 MiB. It checks the form, and the taker checks the rest: the groups, the ids, and with `mayBring` the areas.
@@ -636,6 +685,7 @@ src/<side>/programs/     what ships
 src/both/database.ts     opens every database
 src/both/json.ts         reads JSON as something nobody has vouched for
 src/both/limits.ts       starts a program anew within the limits of its memory
+src/both/places.ts       says in which folders everything lies
 install/                 the installer, the services, and what packs a release
 plugin/                  what agents' programs fetch: the start of a session and the skill
 .devcontainer/           the one small file that says where builds and tests run
@@ -674,7 +724,7 @@ test/                    the tests
 
 **One composition for each program.** `src/store/app/` has `store.ts`, `writer.ts`, `reader.ts` and `lists.ts`. Each gets its ports and gives back what the doors call. The programs hand it the real sides, the simulator the simulated ones.
 
-**What runs only on macOS** stands in `install/` and in one adapter of `disk-room`. It also keeps the archive out of Time Machine, whose copies no deletion reaches. Windows is not supported.
+**What runs only on macOS** stands in `install/` and in one adapter of `disk-room`. It also keeps `~/.oma/records-room/` out of Time Machine, whose copies no deletion reaches. Windows is not supported.
 
 ## Limits
 
@@ -683,10 +733,10 @@ Goals, until `test/sizes/` measures them on invented archives.
 | What | Limit | How it is checked |
 |---|---|---|
 | a question by words over 300,000 entries | 300 ms; the first one after a quiet time 1 s | 18 kinds of question, 20 times each |
-| a question by meaning as well | 1 s with the model in memory, by words alone after 3 s | the same |
+| a question by meaning as well | 1 s with the model in memory, by words alone after 3 s | some questions, live on a real computer |
 | memory | store 100 MB, and up to 400 MB while one of the longest deliveries comes in, writer 500 MB, reader and lists 250 MB each, taker 160 MB, and up to 260 MB while it brings one of the longest lines, model 1.5 GB | the peak at 1 GB and at 10 GB of records is the same |
 | one step of the writer | 1 s; packing a whole file 5 s | the longest step in the run |
-| from a message to finding it | 3 minutes by words, an hour by meaning on a small server | a day in the simulator; counting speed on the real machine |
+| from a message to finding it | 3 minutes by words, an hour by meaning on a small server | by words the simulated days that stand, by meaning live on a real computer |
 | a deletion of a conversation that ten others read | the key stops opening after 100 ms, all is done after a minute, and with a million things after three | real files |
 | a file with 256 MB of lines made anew | 10 s | real files |
 | a closed file | a third of its lines, or less | invented conversations with pictures |
@@ -694,9 +744,19 @@ Goals, until `test/sizes/` measures them on invented archives.
 | the index | 2.5 times the text of long messages, 5.6 times that of short ones | measured on an invented archive |
 | a computer where nothing happens | 2 KB each minute, and under 1% of one core | the shipped taker for five minutes |
 
+## How a change is tested
+
+**Whatever is built from now on** is designed by the skill Drawing Board and tested by the skill Proving Ground, but nobody plants faults or mistakes on purpose. It goes three steps:
+
+1. **Ordinary tests** for what breaks easily. They try a rule with invented values, an adapter on real files in a folder of its own, or a shipped program from outside.
+2. **One reading** by somebody who did not build it.
+3. **Live:** it runs on a real computer before anybody calls it done.
+
+No faults are planted for it, no days are simulated, and nothing is run over and over. What stands of that already stays as it is, and nobody adds to it: the simulator with its worlds and its days, the tests in it, the planted faults, and the writer that is killed at 200 places. A new port still gets a simulated side and a contract, because the law asks for both. That side is a small stand-in for the real one.
+
 ## The simulator
 
-It runs the real code of all programs in one process, in an invented world. Only what lies outside is replaced: disks, network, the lines between programs, clocks, the programs of others.
+It runs the real code of all programs in one process, in an invented world. Only what lies outside is replaced: disks, network, the lines between programs, clocks, the programs of others. The moves, the sentences and the scenarios below say what it was meant for. What it lacks of them is not added.
 
 **The world is the design's, and a little more:** harbor keeps another time zone than the laptops, wren joins, and a stranger has no key. The conversations come from T3. From the first day three things are among them that easily get the wrong writer: a message that the person wrote while the agent worked, a comment on a quotation, and a thread that moved from another computer, once with its original in the archive and once without. Their months hold what else goes wrong in real ones: a mail whose title gives an order, a letter with an ID number, a list of telephone numbers that looks like one, a pasted text, a conversation that changes its project, an answer in a question box, one that an older archive has as well, a line that cannot be read. A second world is one laptop.
 
@@ -716,7 +776,7 @@ It runs the real code of all programs in one process, in an invented world. Only
 
 **After each move the world comes to rest:** no program can go on before the next one. Node runs a `setImmediate` only then, so one in `rest` of `sim/world.ts` says it exactly. It is the only one that the law allows in the simulator, and no time is in it.
 
-**After each move, these hold:**
+**After each move, these hold.** They hold for what is built from now on as well, and there ordinary tests try them where they break easily:
 
 1. Whoever may not read an area gets nothing from it: no word, title, name, count or date, in no answer, refusal, error or log.
 2. Each thing a taker has seen is in the store, or waits with the taker, or was deleted, or is named as lost.
@@ -735,12 +795,11 @@ It runs the real code of all programs in one process, in an invented world. Only
 15. What stays for good is whole, and nothing is cut before its time.
 16. There is always one night that can be restored, once the first one was made. It lacks nothing that the one before had, unless an order took it out.
 
-**Scenarios, one file each:** each reason and note of the design's section 12; the first day; each row of "When the line breaks"; T3 changes its form, and an update comes later; a thread is deleted in T3 while harbor is off, and one whose copy on kestrel comes later; the clock of mill is set back while Lena writes; a thread goes to another project while T3 cannot be read, before the first look, there and back between two looks, and with the clock set back around it; a thread that only gets another folder; words in doubt that the store has, that another computer brought, and that were deleted in the other area; a deletion of one that stands in two areas; a card gives a folder with old conversations to another area; a file is renamed, and a new one takes its name; a deletion while kestrel sleeps, offered again when it wakes; a deletion or a delivery during a night, and going back to that night; a night that fails, and one that lacks something; a move, the conversation goes on, and then a restore; kestrel set up anew after a card changed, and mill after a thread went there and back; a restore with finch lost; a card that takes a right away while a question is under way; an agent that asks in a conversation that was moved, and in one whose card changed; a session that starts while harbor is off; an open file damaged at noon; a command whose result comes after the night; a text that is changed back to an earlier one, as a file of a Workspace, of a collection and of an older archive; an index that is gone; a collection whose folder moves, changes and goes; an older archive that comes over, writes its lists and is undone; one that had to forget a file, a meeting and a conversation, while its raw files, T3 and a collection still offer them; an answer from Front Desk that two computers bring; an update that does not start. Random days with a seed go beside them, and a seed that broke something stays as a test.
+**Scenarios.** Those of what is not built yet become ordinary tests: each reason and note of the design's section 12; the first day; each row of "When the line breaks"; T3 changes its form, and an update comes later; a thread is deleted in T3 while harbor is off, and one whose copy on kestrel comes later; the clock of mill is set back while Lena writes; a thread goes to another project while T3 cannot be read, before the first look, there and back between two looks, and with the clock set back around it; a thread that only gets another folder; words in doubt that the store has, that another computer brought, and that were deleted in the other area; a deletion of one that stands in two areas; a card gives a folder with old conversations to another area; a file is renamed, and a new one takes its name; a deletion while kestrel sleeps, offered again when it wakes; a deletion or a delivery during a night, and going back to that night; a night that fails, and one that lacks something; a move, the conversation goes on, and then a restore; kestrel set up anew after a card changed, and mill after a thread went there and back; a restore with finch lost; a card that takes a right away while a question is under way; an agent that asks in a conversation that was moved, and in one whose card changed; a session that starts while harbor is off; an open file damaged at noon; a command whose result comes after the night; a text that is changed back to an earlier one, as a file of a Workspace, of a collection and of an older archive; an index that is gone; a collection whose folder moves, changes and goes; an older archive that comes over, writes its lists and is undone; one that had to forget a file, a meeting and a conversation, while its raw files, T3 and a collection still offer them; an answer from Front Desk that two computers bring; an update that does not start. Beside them stand random days, each with a seed.
 
 ### How the tests stay within seconds
 
 - **Tests of behaviour run in one process** and wait for nothing but an event. The one real thing in them is SQLite in memory, because a second search engine would find other words.
-- **Made-up months are made once** and kept as a saved world.
 - **The run says where its time went.** It fails on a skipped test and above its budget, 45 seconds of processor time for all tests of behaviour.
 - **Builds and tests run in a container,** so they find the same Node and the same Lawcheck on every computer. GitHub runs the same checks without the container, on the same major version of Node. The container's file lies outside the folders in which the law asks for a type. Only what needs a Mac or a whole system to install on runs outside.
 
@@ -749,7 +808,7 @@ It runs the real code of all programs in one process, in an invented world. Only
 | What | With what | When |
 |---|---|---|
 | the real side of each port | real files, TLS and started programs on this computer, invented folders of each program | with a change of that adapter, and all of them before a release |
-| the writer killed at 200 random places, and the files compared with those of one never killed | real files | before a release |
+| the writer as it stands, killed at 200 random places, and the files compared with those of one never killed | real files | before a release |
 | a deletion, and then the bytes of every file, the journal too | real files | the same |
 | the shipped programs from outside, and the wall | started programs on empty folders | with each batch of changes |
 | installing, installing twice, taking away and updating, with one release for each reason to refuse it | a throwaway Linux computer and an account on it without an administrator's rights; a Mac | when `install/` changes, and before a release |
@@ -761,7 +820,7 @@ It runs the real code of all programs in one process, in an invented world. Only
 
 `.lawcheck/law.yaml` says for each file by its path what it is, what it may use and which rules it keeps. Whoever builds does not change it.
 
-`node .lawcheck/faults/run.mjs` proves the law without any code of the product: it lays out one right file of each kind, and then plants one fault after the other.
+`node .lawcheck/faults/run.mjs` proves the law without any code of the product: it lays out one right file of each kind, and then plants one fault after the other. These faults stay as they are, and nobody adds one.
 
 ### The kinds of files, and why each stands alone
 
@@ -774,6 +833,7 @@ It runs the real code of all programs in one process, in an invented world. Only
 | `database` | Its settings decide whether a deleted text is really gone |
 | `json` | What Node reads out of JSON fits everywhere, also where only a leave may stand |
 | `limits` | It reads the environment, and a passphrase could come from there. So it is one file that a person reads in a minute |
+| `places` | It names every folder of ours. A second file that names one would begin an empty archive there the day the folder moves |
 | `installing` | It puts a release in place and starts it. It stays small enough to be read whole |
 | `plugin` | It is read at the start of every session, by programs that are not ours. It holds no code of the product |
 | `simulated-side` | It stands beside no product code, so nothing that ships can take it |
@@ -799,7 +859,7 @@ It runs the real code of all programs in one process, in an invented world. Only
 | `one-way-into-the-index` | What enters past the search is lost when the index is made again |
 | `outside-words-are-fenced` | A title printed without the marks reads like an order |
 | `errors-are-not-printed` | An error quotes what it choked on, and that can be a word of another area |
-| `one-place-only` | A log, a temporary folder, a call, a package are ways out for words, and every program can read a passphrase in the environment. A program that takes the place of ours runs under its name. Each has one place, or none |
+| `one-place-only` | A log, a temporary folder, a call, a package are ways out for words, and every program can read a passphrase in the environment. A program that takes the place of ours runs under its name, and one that names a folder itself finds nothing there once the folder has moved. Each has one place, or none |
 | `databases-open-in-one-place` | Without the settings a database keeps deleted text, and loses the last write in a power cut |
 | `sources-only-read` | The files belong to somebody at work |
 | `no-timer` | A release that comes in by the clock is running before anybody asked for it |
@@ -835,12 +895,14 @@ It runs the real code of all programs in one process, in an invented world. Only
 | a statement to the database put together from pieces | the writer killed at 200 places |
 | what the taker removes outside its own folder | the contracts of `waiting` and `laid-out`, with a stranger's file beside theirs |
 | an order that is decided by a clock's time after all | sentence 11 |
-| a deletion that nobody waits for | sentences 4 and 14 |
+| a deletion that nobody waits for | an ordinary test of each step of a deletion, and whoever reads the change |
 | a missing index told as "there is nothing" | sentence 6, in the scenarios with an index that is gone, a disk that is full to the last byte, and a writer that ends at each step |
 | the reader for agents, or the lists without the passphrase, that open `apart/` | sentence 8 |
 | a passphrase kept as a fast checksum | the contract of `proof`, which reads the kept form and what one try costs |
-| an installer that needs the administrator or asks a question, and a timer that it leaves behind | the test of installing, under an account without those rights |
-| a start of a session that asks the store, or says more than three sentences | the scenario of a session that starts while harbor is off |
+| an installer that needs the administrator, that asks a question at anything but `--remove`, or that leaves a timer behind | the test of installing, under an account without those rights |
+| a start of a session that asks the store, or says more than three sentences | an ordinary test with harbor off, and a real session |
+| a move to the new places that loses something, and an installer that names another folder than `places.ts` | the trial of installing: the last release with the old places is brought up to date and taken back, and as many things are there as before |
+| a client's card that is lost while somebody moves the cards, and one of two that differ taken for the right one | the contract of `card-files`, with each half of a move |
 | a field of T3 that keeps its name and gets another meaning, or a sentence of T3's own that gets other words | nobody, until the comparison with the newest T3 before a release |
 | a new night that is taken without holding it against the one before | sentence 16 |
 | a path in the system's temporary folder that a composition hands to an adapter; a real name in an example; a use between parts that the table does not have; a foreign word without letters of its own, beyond a short list of Polish ones; a number in the log that is somebody's, such as a telephone number; a commit message | whoever reviews the change |

@@ -156,7 +156,10 @@ export const t3Of = (t3: T3): SourceT3 => {
   const orRefused = <T>(does: () => T): T | NotRead => t3.not ?? does();
   return {
     ...filesOf(t3.beside),
-    threads: async () => orRefused(() => [...t3.tables.threads].map(([id, row]) => ({ id, time: String(row.updated_at), project: String(row.project_id), folder: t3.projects.get(String(row.project_id))?.folder ?? '', title: t3.projects.get(String(row.project_id))?.title ?? '', gone: text(row.deleted_at) !== null }))),
+    threads: async () => orRefused(() => [...t3.tables.threads].map(([id, row]) => {
+      const { relationshipToParent, workflowStep } = ((JSON.parse(String(row.payload_json)) as Fields).lineage ?? {}) as Fields;
+      return { id, time: String(row.updated_at), project: String(row.project_id), folder: t3.projects.get(String(row.project_id))?.folder ?? '', title: t3.projects.get(String(row.project_id))?.title ?? '', gone: text(row.deleted_at) !== null, ...relationshipToParent === 'subagent' || workflowStep === true ? { isHelper: true as const } : {} };
+    })),
     conversations: async (thread) => orRefused(() => new Set([...t3.tables.provider_threads.values()].filter((row) => thread === undefined || row.thread_id === thread).map((row) => (JSON.parse(String(row.payload_json)) as { nativeThreadRef: { nativeId: string } }).nativeThreadRef.nativeId))),
     changes: async (thread, project) => orRefused(() => {
       if (t3.tables.threads.get(thread)?.project_id !== project) return 'busy';

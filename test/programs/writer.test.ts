@@ -5,17 +5,17 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test, { after } from 'node:test';
 import { started } from '../driver/program.ts';
-import { hasChosen } from '../driver/person.ts';
+import { archiveIn, CONFIG, homeOf, named, newArchive } from '../driver/home.ts';
 
 const made: string[] = [];
+const CARD = { Halden: { agents_on: ['this computer'] } };
 const archive = (isNew = false) => {
-  const folder = mkdtempSync(join(tmpdir(), 'programs-'));
-  made.push(folder);
-  mkdirSync(join(folder, '.config/areas'), { recursive: true });
-  writeFileSync(join(folder, '.config/areas/This computer.txt'), 'kestrel\n');
-  writeFileSync(join(folder, '.config/areas/Halden.json'), JSON.stringify({ area: 1, name: 'Halden', agents_on: ['this computer'] }));
-  if (!isNew) hasChosen(folder);
-  return folder;
+  const home = mkdtempSync(join(tmpdir(), 'programs-'));
+  made.push(home);
+  if (!isNew) return newArchive(home, 'kestrel', CARD);
+  named(home, 'kestrel', CARD);
+  mkdirSync(archiveIn(home), { recursive: true });
+  return archiveIn(home);
 };
 const folder = archive();
 
@@ -25,7 +25,7 @@ after(async () => {
   for (const one of made) rmSync(one, { recursive: true, force: true });
 });
 const start = (name: string, given: { env?: Record<string, string>; limit?: number } = {}, on = folder) => {
-  const program = started(name.includes('/') ? name : `src/store/programs/${name}.ts`, on, given);
+  const program = name.includes('/') ? started(name, on, given) : started(`src/store/programs/${name}.ts`, homeOf(on), given);
   running.push(program);
   return program;
 };
@@ -76,6 +76,16 @@ test('a second writer on the same folder ends without taking anything, and the f
   first.say(take(1, 'three'));
   assert.deepEqual(await answer(first), { n: 1, answer: HERE });
   await first.kill();
+});
+
+test('a writer that starts while the disk of a named archive is away ends, and begins nothing in its place', async () => {
+  const on = archive();
+  const away = join(homeOf(on), 'big disk');
+  mkdirSync(join(homeOf(on), CONFIG), { recursive: true });
+  writeFileSync(join(homeOf(on), CONFIG, 'archive.txt'), `${away}\n`);
+  const writer = start('writer', {}, on);
+  assert.deepEqual([await writer.next(), await writer.next()], ['{"log":"a call failed"}', undefined]);
+  assert.ok(!existsSync(away));
 });
 
 test('a writer whose disk ends in the middle of a write says nothing is here, and the next one takes it once', async () => {
@@ -182,7 +192,7 @@ test('the shipped reader answers for the area it was started for', async () => {
 
 test('the shipped writer copies the archive in steps, in a folder that somebody named too, and never makes that one', async () => {
   const on = archive();
-  const named = join(on, 'elsewhere');
+  const elsewhere = join(on, 'elsewhere');
   const first = start('writer', {}, on);
   first.say(take(1, 'one'));
   await answer(first);
@@ -201,9 +211,11 @@ test('the shipped writer copies the archive in steps, in a folder that somebody 
   await first.kill();
   rmSync(join(on, 'state.sqlite'), { force: true });
   cpSync(join(on, 'copies', made, 'state.sqlite'), join(on, 'state.sqlite'));
-  writeFileSync(join(on, 'copies.txt'), `${named}\n`);
+  const config = join(homeOf(on), CONFIG);
+  mkdirSync(config);
+  writeFileSync(join(config, 'copies.txt'), `${elsewhere}\n`);
   const second = start('writer', {}, on);
-  assert.deepEqual([typeof await night(second), copy(named)], ['number', undefined]);
+  assert.deepEqual([typeof await night(second), copy(elsewhere)], ['number', undefined]);
   await second.kill();
 });
 

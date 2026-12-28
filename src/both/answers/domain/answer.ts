@@ -17,7 +17,7 @@ export type Reason =
   | { reason: 'too-old'; on?: string }
   | { reason: 'failed'; here?: true };
 
-/** Why an answer looked at a part only. `from`: the day from which on the index knows everything. `week`: its Monday. `filling`: its first look is not over. `older-coming`: what an older archive has is not all here, or not searched yet. `noRoom`: the index has no room on its disk. */
+/** Why an answer looked at a part only. `from`: the day from which on the index knows everything. `week`: its Monday. `filling`: its first look is not over. `older-coming`: what an older archive has is not all here, or not searched yet. `noRoom`: the index has no room on its disk. `meaning-broken`: the search by meaning does not answer. `meaning-behind`: it knows only what was said `upTo` a moment, or `from` one on, or nothing yet. */
 export type Gap =
   | { reason: 'not-brought'; computer: string; since: string }
   | { reason: 't3-unread'; computer: string; since?: string; changed?: true }
@@ -25,25 +25,34 @@ export type Gap =
   | { reason: 'not-searched-yet'; since: string; noRoom?: true }
   | { reason: 'index-again'; from: string }
   | { reason: 'damaged'; week: string }
-  | { reason: 'older-coming'; name?: string };
-/** What an answer says although it looked through. `things` could not be read, and those that `wait` are still on their computer. `inDoubt`: nobody knows whose something there is. */
+  | { reason: 'older-coming'; name?: string }
+  | { reason: 'meaning-broken' }
+  | { reason: 'meaning-behind'; upTo?: string; from?: string };
+/** What an answer says although it looked through. `things` could not be read, and those that `wait` are still on their computer. `inDoubt`: nobody knows whose something there is. `meaning-hours`: what was said later than `upTo` is counted for the search by meaning when its hours begin `again`. */
 export type Note =
   | { note: 'away'; computer: string; since: string }
   | { note: 'common-word'; word: string }
   | { note: 'little-word'; words: string[] }
   | { note: 'left-out'; things: number }
   | { note: 'left-out'; computer: string; wait: number }
-  | { note: 'left-out'; computer: string; inDoubt: true };
+  | { note: 'left-out'; computer: string; inDoubt: true }
+  | { note: 'meaning-off' }
+  | { note: 'meaning-hours'; upTo: string; again: string };
 
 /** How far somebody looked: everything up to `upTo`, but for the gaps. */
 export type Reach = { looked: 'through' | 'part'; area: string; upTo: string; gaps: Gap[]; notes: Note[] };
-/** `kind`: what it stands in, `with` which agent's program if it is a conversation. `without`: the words that it does not have. */
+/** `kind`: what it stands in, `with` which agent's program if it is a conversation. `without`: the words that it does not have. `by`: it was found by its meaning alone. */
 export type Result = {
   key: string; kind: 'conversation' | 'workspace' | 'document' | 'other'; with?: string; source: string; who: string; name?: Outside; at: string; computer: string;
-  back?: true; title: Outside; text: Outside; before?: true; after?: true; without: string[];
+  back?: true; title: Outside; text: Outside; before?: true; after?: true; without: string[]; by?: 'meaning';
   /** By what its source knows it. */
   place?: Outside; id?: Outside; names?: Outside[]; project?: Outside;
 };
+/** A result of `before-you-ask`. `beforeIt`: what it replies to, by `who` in these words, and by `name` or `with` when that is known. */
+export type Quoted = Result & { beforeIt?: { who: string; with?: string; name?: Outside; text: Outside } };
+/** `first`: where the person's own words hold all the `words`, the newest of `count`. `stopped`: older ones were not looked at, for `count` was enough or it was `late`, so there may be more. `closest`: what else is near. `also`: what the question says beside them. */
+export type Asking = { words: string[]; notLookedFor: string[]; also: string[]; isOneWord: boolean; first: Quoted[]; count: number; stopped?: 'enough' | 'late'; closest: Quoted[] };
+
 /** `leftNothing`: the filters without which something would stand there, and `filters` all that were asked for. */
 export type Finding = { words: string[]; filters: Record<string, string>; leftNothing: string[]; results: Result[]; more: boolean; limit: number };
 
@@ -66,11 +75,16 @@ export type Own = 'state' | 'orders';
 export type NoCopy = 'full' | 'failed' | 'away';
 /** So many things that a copy lacks: those that this computer brought, said in that month, or without the two files that things name. Without a name no card names the area any more. `apart`: they are kept apart in it. */
 export type Missing = { area?: string; apart?: true; computer?: string; month?: string; things: number };
+/** When texts are counted for the search by meaning, or that it is switched off. */
+type Means = 'on' | 'off' | { from: string; to: string };
 /** The copies on the store's own disk. `at`: the one that counts, by the moment it was begun. `lacks`: the last one has so many things less than it, and waits. `back`: the archive goes back to the copy of a moment, `at` which moment that was asked for, failed or was done, and `only` these files of its own. `unread`: the weeks, by their Mondays, of which only the copy is whole. `lost`: the weeks of which a part is whole in neither, and how many files of another kind. */
 export type Copies = { at?: string; failed?: { at: string; why: NoCopy }; lacks?: { at: string; before: string; things: number }; back?: { to: string; at: string; how: 'asked' | 'done' | 'damaged' | NoCopy; only?: Own[] }; unread: string[]; lost?: { weeks: string[]; others: number } };
 
-/** Each computer with a key, the areas that it brings for, and `at` which moment it spoke last. `stays`: so many conversations stay there, by the reason. `waits`: what the cards newly give, which counts once the person said yes. A store of an earlier release does not say it. `setAnew`: since then another passphrase holds than the first one. `noRoom`: the index has none on its disk. */
-export type State = { on: string; computers: { name: string; areas: string[]; at?: string; stays?: Staying[] }[]; waits?: Right[]; setAnew?: string; copies?: Copies; noRoom?: true };
+/** How far the searches have come, the worst over all areas. `words`: up to when what came is found by them, and none when some area has no index yet. `meaning`: up to when it is found by meaning, and `from`: what was said before that moment still waits. `none`: nothing is yet. None when the release has no search by meaning. */
+export type Searched = { words?: string; meaning?: 'off' | 'none' | 'broken' | { upTo: string; from?: string } };
+
+/** Each computer with a key, the areas that it brings for, and `at` which moment it spoke last. `stays`: so many conversations stay there, by the reason. `waits`: what the cards newly give, which counts once the person said yes. A store of an earlier release does not say it. `setAnew`: since then another passphrase holds than the first one. `noRoom`: the index has none on its disk. `noModel`: since then the model for the search by meaning did not come. `search`: none when nothing is kept yet. */
+export type State = { on: string; computers: { name: string; areas: string[]; at?: string; stays?: Staying[] }[]; waits?: Right[]; setAnew?: string; copies?: Copies; noRoom?: true; noModel?: string; search?: Searched };
 /**
  * What came of a word of the person. `on`: the store's own computer. `added`: the computer with this name may come, `key` is what the
  * store shows of its own one, and `at` where others reach it, if they do. The cards let it bring into some areas, and read some, and what `waits` counts not yet.
@@ -79,12 +93,14 @@ export type State = { on: string; computers: { name: string; areas: string[]; at
  * `may go back`: the archive can go back to this copy, or `only` these files of it, and these computers bring what came later. `no such copy`: the one there is has another moment.
  * `allowed`: these rights count now, of those that the person was shown.
  * `whose`: the things of an older archive have the areas that the person said. `not whose`: one of these may not go there, and nothing was noted.
+ * `may mean`: this will be done to the search by meaning, `file` with the model that lies there, or `fetches` when it has to come from elsewhere. `means`: it is done. `model may come`: the store hears it from the writer, and looks at the file. `another model`: it is not the one that this release needs, and `no model`: there is none. `model there`: only the store's own computer takes one. `no meaning`: the release there has no program for it. In each of the last four nothing was changed.
  * `lists may begin`: the store hears it from the writer, and starts their program, which reads up to this number. `lists under way`: ask again. `lists`: they stand there, or the lines say why not.
  */
 export type Ordered =
   | { ordered: 'asks for a first one'; isEmpty: boolean }
   | { ordered: 'asks for the passphrase'; on: string; waits?: true }
-  | { ordered: 'begun' | 'set anew' | 'wrong' | 'nothing typed' | 'chosen already' }
+  | { ordered: 'begun'; on: string; fetches?: true }
+  | { ordered: 'set anew' | 'wrong' | 'nothing typed' | 'chosen already' }
   | { ordered: 'wait'; computer: string; until: string }
   | { ordered: 'not here'; on: string; isFirst: boolean }
   | { ordered: 'added'; name: string; on: string; at?: string; key: string; brings: string[]; reads: string[]; waits: Right[] }
@@ -100,6 +116,12 @@ export type Ordered =
   | { ordered: 'goes back'; at: string; only?: Own[] }
   | { ordered: 'no such copy'; on: string; at?: string }
   | { ordered: 'no whole key' }
+  | { ordered: 'may mean'; on: string; means: Means; file?: string; fetches?: true }
+  | { ordered: 'means'; on: string; means: Means }
+  | { ordered: 'model may come'; on: string }
+  | { ordered: 'another model'; file: string; needs: { name: string; sum: string } }
+  | { ordered: 'no model'; on: string; file: string; why: 'none' | 'full' }
+  | { ordered: 'model there' | 'no meaning'; on: string }
   | { ordered: 'lists may begin'; upTo: number }
   | { ordered: 'lists under way' | 'other lists under way' }
   | { ordered: 'lists there'; on: string }

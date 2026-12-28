@@ -3,13 +3,17 @@ import { areaOf, bringersOf, KINDS, mayBring, mayRead } from '../../both/areas/o
 import { ordered } from '../../both/answers/offers.ts';
 import { ENDED, type Answer, type Answered, type Areas, type FilePart, type Helper, type HelperLines, type ListsAsked, type ListsLine, type Opens, type Order, type Question, type Reported, type Said, type Thing, type Told, type WriterLine } from '../../both/line/offers.ts';
 import type { Clock } from '../../both/time/offers.ts';
-import { bringerFrom, heardFrom, type Beat, type Standing } from '../answering/offers.ts';
+import { bringerFrom, heardFrom, keepCounting, type Beat, type Meaning, type Standing } from '../answering/offers.ts';
+import { MODEL, type MeaningModel } from '../search/offers.ts';
 
 const LATE = 5_000;
 /** How long a reader may be at one question. */
 const HELD = 30_000;
 const STILL = 60_000;
 const PAUSE = 5_000;
+/** After so many steps of the index in a row, as when it is made in a new form, each next one waits, for others need the disk too. */
+const AT_ONCE = 20;
+const REST = 1_000;
 /** Deliveries that come close together are read for the search at once. */
 const SOON = 1_000;
 const QUIET = 2 * 60_000;
@@ -39,8 +43,8 @@ type Caller = { computer: string };
 type Refused = { said: 'no-key' } | { said: 'key-taken-back'; at: string };
 type Reading = { turn: ReturnType<typeof inTurn>; open: number; reader?: Helper; quiet?: () => void };
 
-/** What the program at the network does: it knows who may, and hands the rest on. It has no way to a file of the archive, and it answers nobody before the writer has told it who may. */
-export async function makeStore({ clock, helpers }: { clock: Clock; helpers: HelperLines }) {
+/** What the program at the network does: it knows who may, and hands the rest on. It has no way to a file of the archive, and it answers nobody before the writer has told it who may. Without a `model` nothing is searched by meaning. */
+export async function makeStore({ clock, helpers, model }: { clock: Clock; helpers: HelperLines; model?: MeaningModel }) {
   /** A program that stands still over a line is ended. */
   const within = async (helper: Helper, line: unknown, ms: number) => {
     const stop = clock.later(ms, () => helper.end());
@@ -113,19 +117,29 @@ export async function makeStore({ clock, helpers }: { clock: Clock; helpers: Hel
 
   /** One step at a time, and what waits for the writer goes between two of them. */
   let indexing = false;
+  let steps = 0;
   let isFull = false;
-  const index = () => { void toWriter(() => writer({ do: 'index' })).then((said) => { isFull = said === 'full'; if (said === 'more') index(); else if (said === 'done') indexing = false; else clock.later(PAUSE, index); }); };
+  const index = () => {
+    void toWriter(() => writer({ do: 'index' })).then((said) => {
+      isFull = said === 'full';
+      if (said === 'more') return void (++steps > AT_ONCE ? clock.later(REST, index) : index());
+      if (said !== 'done') return void clock.later(PAUSE, index);
+      [indexing, steps] = [false, 0];
+      meaning?.soon();
+    });
+  };
   const indexSoon = () => {
     if (indexing) return;
     indexing = true;
     clock.later(SOON, index);
   };
+  const meaning = model && keepCounting({ clock, model, told: () => known.meaning, isBusy: () => isCopying || indexing || known.isBroken === true, writer: (line) => toWriter(() => writer(line)) });
   indexSoon();
 
   const since = clock.now();
   /** What each computer said last of how far it is, also before this start. */
   const beats = new Map<string, Reported>(Object.entries(known.heard));
-  const standingIn = (area: string): Standing => ({ since, ...isFull ? { noRoom: true } : {}, bringers: bringersOf(known.cards, area).map((name) => bringerFrom(name, area, beats.get(name), known.computers.some((one) => one.name === name && one.takenBack === undefined), !known.computers.some((one) => one.name === name))) });
+  const standingIn = (area: string, meaning?: Meaning): Standing => ({ since, ...isFull ? { noRoom: true } : {}, ...meaning ? { meaning } : {}, bringers: bringersOf(known.cards, area).map((name) => bringerFrom(name, area, beats.get(name), known.computers.some((one) => one.name === name && one.takenBack === undefined), !known.computers.some((one) => one.name === name))) });
 
   /** Answers that came too late, or are still being looked for, by who asks and what. */
   const late = new Map<string, Promise<Answer | NoAnswer>>();
@@ -170,6 +184,15 @@ export async function makeStore({ clock, helpers }: { clock: Clock; helpers: Hel
     if (said === 'more') return ordered({ ordered: 'lists under way' }, clock.now(), zone);
     if (lists === mine) lists = undefined;
     return said === ENDED ? 'failed' : said as Answer;
+  };
+
+  /** The file is looked at first, for nothing changes when it is not the right one. */
+  const takeModel = async (meaning: ReturnType<typeof keepCounting>, { on }: { on: string }, { means, file = '', zone }: Extract<Order, { order: 'meaning' }>): Promise<Answer | 'failed'> => {
+    const came = await meaning.take(file);
+    if (came !== 'here') return ordered(came === 'another' ? { ordered: 'another model', file, needs: MODEL } : { ordered: 'no model', on, file, why: came === 'full' ? 'full' : 'none' }, clock.now(), zone);
+    if (await toWriter(() => writer({ do: 'means', means })) === ENDED) return 'failed';
+    meaning.anew();
+    return ordered({ ordered: 'means', on, means }, clock.now(), zone);
   };
 
   return {
@@ -269,13 +292,17 @@ export async function makeStore({ clock, helpers }: { clock: Clock; helpers: Hel
     heard: (computer: string, beat: Beat) => {
       const said = heardFrom(beats.get(computer), clock.now(), beat);
       beats.set(computer, said);
-      void toWriter(() => writer({ do: 'heard', computer, said }));
+      void toWriter(() => writer({ do: 'heard', computer, said })).then((noted) => { if (noted === 'no index') indexSoon(); });
     },
     /** A word of the person, which the writer looks at. */
     order: async (computer: string, order: Order): Promise<Answer | 'failed'> => {
-      const said = await toWriter(() => writer({ do: 'order', computer, order }));
+      const said = await toWriter(() => writer({ do: 'order', computer, order, ...meaning ? { model: meaning.is() } : {} }));
       if (order.order === 'restore' && order.at !== undefined) copyNow();
       const { ordered: came, upTo } = (said === ENDED ? {} : said) as { ordered?: string; upTo?: number };
+      if (order.order === 'meaning' && order.yes && meaning) {
+        if (came === 'model may come') return takeModel(meaning, said as { on: string }, order);
+        if (came === 'means') meaning.anew();
+      }
       if (order.order === 'older lists' && came === 'lists may begin') return writeLists(order, order.zone, upTo!);
       return said === ENDED ? 'failed' : said as Answer;
     },
@@ -295,6 +322,8 @@ export async function makeStore({ clock, helpers }: { clock: Clock; helpers: Hel
       const look = () => {
         reading.quiet?.();
         reading.open += 1;
+        // Asked at once, so that whoever waits for the reader does not wait for it as well.
+        const meant = meaning?.of(question.question);
         return reading.turn(async () => {
           try {
             if (isLate) return 'late';
@@ -302,7 +331,7 @@ export async function makeStore({ clock, helpers }: { clock: Clock; helpers: Hel
             const still = mayRead(known.cards, computer, area);
             if (!still) return 'not-allowed';
             const reader = reading.reader = helpers.reader(still);
-            const line = { ...question, computer, card: known.cards.find(({ name }) => name === area), standing: standingIn(area) };
+            const line = { ...question, computer, card: known.cards.find(({ name }) => name === area), standing: standingIn(area, await meant) };
             let said = await within(reader, line, HELD);
             if (said === ENDED && !isLate) said = await within(reader, line, HELD);
             return said === ENDED ? 'failed' : said as Answer;

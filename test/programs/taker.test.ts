@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash, createPublicKey } from 'node:crypto';
 import { once } from 'node:events';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -12,6 +12,7 @@ import { startedStore } from '../driver/store.ts';
 import { openT3 } from '../driver/t3.ts';
 import { startedTaker } from '../driver/taker.ts';
 import { ownTool } from '../driver/own-tool.ts';
+import { archiveIn, CARDS, CONFIG, newArchive, OLD, OWN } from '../driver/home.ts';
 import { hasChosen } from '../driver/person.ts';
 
 const scratch = mkdtempSync(join(tmpdir(), 'taker-'));
@@ -28,9 +29,9 @@ const PLAN = Buffer.from('\x89PNG\r\n\x1a\n The plan of the hall.', 'latin1');
 /** The home of somebody who works with T3 on kestrel, and before with Claude Code alone. T3 has one thread with two messages, and a picture was attached to one. Nobody can set back when a real file came, so its message is from long after that. */
 function newHome(name: string) {
   const home = join(scratch, name);
-  mkdirSync(join(home, '.config/areas'), { recursive: true });
-  writeFileSync(join(home, '.config/areas/This computer.txt'), 'kestrel\n');
-  writeFileSync(join(home, '.config/areas/Halden.json'), card);
+  mkdirSync(join(home, CARDS), { recursive: true });
+  writeFileSync(join(home, CARDS, 'This computer.txt'), 'kestrel\n');
+  writeFileSync(join(home, CARDS, 'Halden.json'), card);
   mkdirSync(join(home, '.claude/projects/returns'), { recursive: true });
   const path = join(home, '.claude/projects/returns/one.jsonl');
   writeFileSync(path, `${line(home, 'a')}{"type":"mode","mode":"plan"}\n`);
@@ -44,7 +45,7 @@ function newHome(name: string) {
   t3.close();
   mkdirSync(join(home, '.t3/userdata/attachments'));
   writeFileSync(join(home, '.t3/userdata/attachments/thread-a7000000-0000-4000-8000-0000000000a1.png'), PLAN);
-  return { home, path, own: join(home, '.local/share/records-room') };
+  return { home, path, own: join(home, OWN) };
 }
 const takerOf = (home: string, port = 1, minute?: number) => {
   const taker = startedTaker(home, port, minute);
@@ -62,7 +63,7 @@ async function certificateAt(port: number) {
 
 test('the shipped taker copies before its computer has a name and has joined, and after a kill it brings what the program has deleted since', async () => {
   const { home, path, own } = newHome('first');
-  const named = join(home, '.config/areas/This computer.txt');
+  const named = join(home, CARDS, 'This computer.txt');
   rmSync(named);
   const early = takerOf(home);
   const { heard, waits, t3: since } = await early.noted();
@@ -75,11 +76,7 @@ test('the shipped taker copies before its computer has a name and has joined, an
   rmSync(join(home, '.t3'), { recursive: true });
   writeFileSync(named, 'kestrel\n');
 
-  const folder = join(scratch, 'archive');
-  mkdirSync(join(folder, '.config/areas'), { recursive: true });
-  writeFileSync(join(folder, '.config/areas/This computer.txt'), 'harbor\n');
-  writeFileSync(join(folder, '.config/areas/Halden.json'), JSON.stringify({ area: 1, name: 'Halden', agents_on: ['kestrel'] }));
-  hasChosen(folder);
+  const folder = newArchive(join(scratch, 'archive'), 'harbor', { Halden: { agents_on: ['kestrel'] } });
   const orders = new DatabaseSync(join(folder, 'orders.sqlite'));
   orders.exec('create table keys (key text primary key, name text not null, takenback text) strict');
   orders.prepare('insert into keys values (?, ?, null)').run(createPublicKey(readFileSync(join(own, 'key.pem'), 'utf8')).export({ type: 'spki', format: 'der' }).toString('base64'), 'kestrel');
@@ -119,17 +116,35 @@ test('a second taker of the same person ends and says no word of why, and only t
   assert.equal(statSync(own).mode & 0o777, 0o700);
 });
 
+test('a taker that starts after an installer was stopped behind the move puts the file in the place of the old folder, and one that was stopped before it goes on in the old one', async () => {
+  const { home } = newHome('stopped');
+  const old = join(home, OLD);
+  mkdirSync(old, { recursive: true });
+  writeFileSync(`${old}.new`, 'Everything lies elsewhere now.\n');
+  const before = takerOf(home);
+  await before.noted();
+  await before.kill();
+  assert.deepEqual([existsSync(join(old, 'key.pem')), existsSync(join(home, OWN)), statSync(old).isDirectory()], [true, false, true]);
+  mkdirSync(join(home, OWN, '..'), { recursive: true });
+  renameSync(old, join(home, OWN));
+  const key = readFileSync(join(home, OWN, 'key.pem'), 'utf8');
+  const after = takerOf(home);
+  await after.noted();
+  await after.kill();
+  assert.deepEqual([readFileSync(old, 'utf8'), existsSync(`${old}.new`), readFileSync(join(home, OWN, 'key.pem'), 'utf8') === key], ['Everything lies elsewhere now.\n', false, true]);
+});
+
 test('the shipped taker starts a tool that put down its file, and brings what it offers with its file, once', async () => {
   const { home, own } = newHome('tools');
-  writeFileSync(join(home, '.config/areas/Halden.json'), JSON.stringify({ ...JSON.parse(card), sources: [{ kind: 'mail', on: 'this computer' }] }));
+  writeFileSync(join(home, CARDS, 'Halden.json'), JSON.stringify({ ...JSON.parse(card), sources: [{ kind: 'mail', on: 'this computer' }] }));
   const has = join(home, 'has.json');
   const plan = 'The plan of the hall.';
   const mail = { at: 4, from: 'halden-account', id: 'mail/1', version: 1, kind: 'mail', words: 'The one with the new doors.', files: [{ name: 'plan.txt', bytes: plan.length, sum: createHash('sha256').update(plan).digest('hex') }] };
   writeFileSync(has, JSON.stringify({ series: 'one', items: [mail], files: { 'mail/1 plan.txt': plan } }), { mode: 0o644 });
-  mkdirSync(join(own, 'tools'), { recursive: true, mode: 0o755 });
-  writeFileSync(join(own, 'tools/office.json'), JSON.stringify({ tool: 'the office', start: [process.execPath, TOOL, has] }), { mode: 0o644 });
-  hasChosen(home);
-  const store = await startedStore(home);
+  mkdirSync(join(home, CONFIG, 'tools'), { recursive: true, mode: 0o755 });
+  writeFileSync(join(home, CONFIG, 'tools/office.json'), JSON.stringify({ tool: 'the office', start: [process.execPath, TOOL, has] }), { mode: 0o644 });
+  hasChosen(archiveIn(home));
+  const store = await startedStore(archiveIn(home));
   running.push(store);
   const taker = takerOf(home, store.port, 200);
   const { tools } = await taker.noted(undefined, (note) => note.tools !== undefined);
@@ -141,19 +156,19 @@ test('the shipped taker starts a tool that put down its file, and brings what it
 
 test('the shipped programs let an older archive in only above what the person wrote down for it, each by itself, and all of it once more when its folder was taken away', async () => {
   const { home, own } = newHome('older');
-  writeFileSync(join(home, '.config/areas/Halden.json'), JSON.stringify({ ...JSON.parse(card), sources: ['mail', 'older'].map((kind) => ({ kind, on: 'this computer' })) }));
-  mkdirSync(join(own, 'tools'), { recursive: true, mode: 0o755 });
+  writeFileSync(join(home, CARDS, 'Halden.json'), JSON.stringify({ ...JSON.parse(card), sources: ['mail', 'older'].map((kind) => ({ kind, on: 'this computer' })) }));
+  mkdirSync(join(home, CONFIG, 'tools'), { recursive: true, mode: 0o755 });
   const has = (name: string) => join(home, `${name}.json`);
   for (const [name, thing] of [['office', { kind: 'mail' }], ['cabinet', { kind: 'message', area: 'Halden' }]] as const) {
     writeFileSync(has(name), JSON.stringify({ series: 'one', items: [{ at: 1, from: 'halden-account', id: 'one', version: 1, words: 'The one with the new doors.', ...thing }], files: {} }), { mode: 0o644 });
-    writeFileSync(join(own, `tools/${name}.json`), JSON.stringify({ tool: name, start: [process.execPath, TOOL, has(name)], ...name === 'cabinet' ? { older: true } : {} }), { mode: 0o644 });
+    writeFileSync(join(home, CONFIG, `tools/${name}.json`), JSON.stringify({ tool: name, start: [process.execPath, TOOL, has(name)], ...name === 'cabinet' ? { older: true } : {} }), { mode: 0o644 });
   }
-  const keeps = (free: string) => writeFileSync(join(own, 'older-floor.txt'), `${free}\n`);
+  const keeps = (free: string) => writeFileSync(join(home, CONFIG, 'older-floor.txt'), `${free}\n`);
   const isAsked = () => existsSync(`${has('cabinet')}.asked`);
   type Tools = Record<string, { here: number; marks?: string[] }>;
   const toolsIn = (note: Record<string, unknown>) => (note.tools ?? {}) as Tools;
-  const storeOf = async () => { const store = await startedStore(home); running.push(store); return store; };
-  hasChosen(home);
+  const storeOf = async () => { const store = await startedStore(archiveIn(home)); running.push(store); return store; };
+  hasChosen(archiveIn(home));
 
   keeps('1000000');
   let store = await storeOf();
@@ -164,7 +179,7 @@ test('the shipped programs let an older archive in only above what the person wr
   // The same person beside the same store, but here the taker finds another limit than the store does.
   const beside = join(scratch, 'older-beside');
   cpSync(home, beside, { recursive: true, filter: (from) => !from.endsWith('.sock') });
-  writeFileSync(join(beside, '.local/share/records-room/older-floor.txt'), '0\n');
+  writeFileSync(join(beside, CONFIG, 'older-floor.txt'), '0\n');
   taker = takerOf(beside, store.port, 200);
   let looked = await taker.noted(undefined, isAsked);
   // A note from before the store answered says nothing. The second one after that is of a whole look.
@@ -182,7 +197,7 @@ test('the shipped programs let an older archive in only above what the person wr
     marks.push(cabinet!.marks!);
     await taker.kill();
     await store.kill();
-    const area = join(home, 'areas', readdirSync(join(home, 'areas'))[0]!);
+    const area = join(archiveIn(home), 'areas', readdirSync(join(archiveIn(home), 'areas'))[0]!);
     assert.equal(readdirSync(join(area, 'older/records')).some((name) => name.endsWith('.sqlite')), true);
     rmSync(join(area, 'older'), { recursive: true });
   }

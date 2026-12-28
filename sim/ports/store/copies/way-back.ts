@@ -61,9 +61,9 @@ export function wayBackOn(disk: Disk): WayBack {
 export function goBackOn(disk: Disk) {
   const { laid, last, away } = disk.copies ?? {};
   if (!laid?.noted) return false;
-  const { noted, areas, files, seal, taken, computers } = laid.disk;
+  const { noted, areas, files, seal, taken, computers, vectors } = laid.disk;
   const replaced = { areas: disk.areas, files: disk.files };
-  Object.assign(disk, { noted, seal, computers: structuredClone(computers), taken: new Map(taken), files: new Map(files), registers: new Map(), places: { of: new Map(), upTo: new Map() } });
+  Object.assign(disk, { noted, seal, computers: structuredClone(computers), taken: new Map(taken), files: new Map(files), vectors: structuredClone(vectors ?? new Map()), registers: new Map(), places: { of: new Map(), upTo: new Map() } });
   disk.areas = new Map([...areas].map(([area, parts]) => [area, parts.map((part) => ({ ...part, pieces: [...part.pieces] }))]));
   disk.copies = { ...last ? { last } : {}, ...away ? { away } : {}, ...laid.noted, replaced };
   return true;

@@ -318,6 +318,18 @@ test('a deletion without room for a new index says so, and later it still knows 
   assert.deepEqual(await kestrel.forget('Halden', [number]), []);
 });
 
+test('an index that somebody takes away while the writer runs is begun again within a minute, and nothing has to come in for that', async () => {
+  const { world, kestrel, find } = await open();
+  await kestrel.bring([EARLY, LATE]);
+  await world.pass(5);
+  await kestrel.lose('index');
+  assert.equal((await find('audit')).reason, 'no-index');
+  await kestrel.beat();
+  await world.pass(5);
+  const found = await find('audit');
+  assert.deepEqual([ids(found), found.looked, kestrel.log], [['late', 'early'], 'through', []]);
+});
+
 for (const [what, how] of [['is not there', 'seen'], ['cannot be read', 'opened']] as const) {
   test(`a reader asks once more when the index ${what} for an instant, and does not have it made again`, async () => {
     const { world, kestrel, find } = await open();

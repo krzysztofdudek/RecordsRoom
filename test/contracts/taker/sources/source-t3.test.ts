@@ -548,7 +548,7 @@ named('simulated', () => {
   return {
     source: { file: (...given) => filesOf(beside).file(...given), deletes: () => filesOf(beside).deletes() },
     on: (way, stood) => {
-      const path = way.startsWith('results/') ? RESULTS + way.slice(7) : way.startsWith('attached/') ? ATTACHED + way.slice(8) : `/home/lena/${way}`;
+      const path = way.startsWith('results/') ? RESULTS + way.slice(7) : way.startsWith('attached/') ? ATTACHED + way.slice(8) : `/home/alice/${way}`;
       beside.at.set(path, { changed: AT, ...stood });
       return path;
     },
@@ -635,16 +635,16 @@ test('real source-t3: on a Mac nothing is opened where macOS would first ask the
   const link = on('linked/plan.png', { bytes: WORDS });
   const looks = (one: string) => { asked.push(one); };
   before(t, { lstat: looks, realpath: looks, open: looks });
-  for (const one of ['/Users/lena/Desktop/plan.png', '/Users/lena/Documents/returns/plan.png', '/Users/lena/documents/plan.png', '/Users/lena/Downloads/plan.png', '/Users/lena/Library/Mobile Documents/plan.png', '/Volumes/Blue/plan.png', '/System/Volumes/Data/Users/lena/Desktop/plan.png']) {
+  for (const one of ['/Users/alice/Desktop/plan.png', '/Users/alice/Documents/returns/plan.png', '/Users/alice/documents/plan.png', '/Users/alice/Downloads/plan.png', '/Users/alice/Library/Mobile Documents/plan.png', '/Volumes/Blue/plan.png', '/System/Volumes/Data/Users/alice/Desktop/plan.png']) {
     assert.equal(await source.file(picture(one), 0, 99), 'elsewhere', one);
     assert.ok(!asked.includes(one), one);
   }
   const { realpath } = promises;
-  t.mock.method(promises, 'realpath', async (one: string) => one === link ? '/Users/lena/Documents/plan.png' : realpath(one));
+  t.mock.method(promises, 'realpath', async (one: string) => one === link ? '/Users/alice/Documents/plan.png' : realpath(one));
   syncBuiltinESMExports();
   assert.equal(await source.file(picture(link), 0, 99), 'elsewhere');
-  assert.ok(!asked.includes('/Users/lena/Documents/plan.png'));
+  assert.ok(!asked.includes('/Users/alice/Documents/plan.png'));
   assert.equal(said(await source.file(picture(path), 0, 99)), WORDS.toString());
-  assert.equal(await source.file(picture('/Users/lena/returns/Documents/plan.png'), 0, 99), 'gone');
+  assert.equal(await source.file(picture('/Users/alice/returns/Documents/plan.png'), 0, 99), 'gone');
   assert.equal(await filesBeside(folder, results, false).file(picture('/Volumes/Blue/plan.png'), 0, 99), 'gone');
 });

@@ -15,9 +15,9 @@ export const kindOf = ({ kind, with: program, source }: Pick<Result, 'kind' | 'w
 export const fromWhere = (computer: string) => computer ? `from ${computer}` : 'computer unknown, through an older archive';
 
 function resultLines(result: Result, n: number, mark: string, { full }: Times) {
-  const { who, name, at, computer, back, key, title, text, before, after, without, kind } = result;
+  const { who, name, at, computer, back, key, title, text, before, after, without, kind, by = 'words' } = result;
   const isFile = isAFile(kind);
-  const how = `by words${without.length ? `, without ${without.map((word) => `"${plain(word)}"`).join(', ')}` : ''}`;
+  const how = `by ${by}${without.length ? `, without ${without.map((word) => `"${plain(word)}"`).join(', ')}` : ''}`;
   const head = [`${n}. ${how}`, kindOf(result), who, ...back ? ['taken back by the person'] : [], `${isFile ? 'saved ' : ''}${full(at)}`, fromWhere(computer), key].join(' · ');
   const words: Row[] = [[title, ...name ? [' · ', name] : []], ...before ? [['…']] : [], { text, moved: 0 }, ...after ? [['…']] : []];
   return ['', head, quote(mark, words), ...kind === 'workspace' ? [NEWEST] : []];
@@ -34,16 +34,18 @@ function narrowed(filters: Record<string, string>) {
   return Object.keys(said).flatMap((name) => filters[name] === undefined ? [] : [said[name]!(filters[name])]).join(' ');
 }
 
+/** What no search of words ever has here. */
+export const leftOutLine = (notes: Reach['notes']) => `Left out: ${[...notes.flatMap((one) => one.note === 'away' ? [`what came to ${one.computer} since then`] : []), 'what commands printed (kept, not searched)'].join(', ')}.`;
+
 function emptyLines({ looked, notes }: Reach, { words, filters, leftNothing, results }: Finding) {
   const all = words.map(plain).join(', ');
   const these = words.length === 1 ? 'this word' : 'these words';
   const [only, where] = [narrowed(filters), looked === 'part' ? 'in what could be looked at' : 'here'];
   const nothing = only ? `Nothing ${only}${looked === 'part' ? ` ${where}` : ''}` : `Nothing ${where}`;
-  const away = notes.flatMap((one) => one.note === 'away' ? [`what came to ${one.computer} since then`] : []);
-  const first = results.length ? `${nothing} holds all of these words: ${all}. What follows holds some of them.`
-    : leftNothing.length ? `Something ${where} holds ${these}: ${all}. Nothing ${only} does.`
-    : `${nothing} holds ${these}: ${all}.`;
-  return [first, `Left out: ${[...away, 'what commands printed (kept, not searched)'].join(', ')}.`];
+  const isClose = results.some(({ by }) => by);
+  const first = results.some(({ by }) => !by) ? `${nothing} holds all of these words: ${all}. What follows holds some of them${isClose ? ', or is close in meaning' : ''}.`
+    : `${leftNothing.length ? `Something ${where} holds ${these}: ${all}. Nothing ${only} does.` : `${nothing} holds ${these}: ${all}.`}${isClose ? ' What follows is the closest in meaning, and may be about something else.' : ''}`;
+  return [first, leftOutLine(notes)];
 }
 
 /** An answer to a question for words, line by line. `mark` is what nobody can guess. */
@@ -53,7 +55,7 @@ export function foundLines(reach: Reach, finding: Finding, zone: string, mark: s
   const next = MORE.find((one) => one > limit);
   return [
     ...reachLines(reach, zone),
-    ...results.some(({ without }) => !without.length) ? [] : emptyLines(reach, finding),
+    ...results.some(({ without, by }) => !by && !without.length) ? [] : emptyLines(reach, finding),
     ...results.length ? [handedLine(results.map(({ key }) => key))] : [],
     ...results.flatMap((one, n) => resultLines(one, n + 1, mark, times)),
     ...more ? ['', `There is more: ${next === undefined ? '' : `--limit ${next}, or `}narrow with --who, --name, --source, --from, --to.`] : [],

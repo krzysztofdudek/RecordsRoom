@@ -7,6 +7,7 @@ import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import test, { after } from 'node:test';
+import { archiveIn, CONFIG, named, OWN } from '../driver/home.ts';
 import { hasChosen } from '../driver/person.ts';
 import { aheadBy, freePort } from '../driver/program.ts';
 import { INDEXES_AT_ONCE, startedStore } from '../driver/store.ts';
@@ -30,9 +31,7 @@ const card = (name: string, agents: string[]) => JSON.stringify({ area: 1, name,
 /** The home of somebody on this computer. Halden is for both laptops, Studio for kestrel and Garden for mill. */
 function homeOf(name: string) {
   const home = join(scratch, name);
-  mkdirSync(join(home, '.config/areas'), { recursive: true });
-  writeFileSync(join(home, '.config/areas/This computer.txt'), `${basename(home)}\n`);
-  for (const [area, agents] of [['Halden', ['kestrel', 'mill']], ['Studio', ['kestrel']], ['Garden', ['mill']]] as const) writeFileSync(join(home, `.config/areas/${area}.json`), card(area, [...agents]));
+  named(home, basename(home), Object.fromEntries(([['Halden', ['kestrel', 'mill']], ['Studio', ['kestrel']], ['Garden', ['mill']]] as const).map(([area, agents]) => [area, JSON.parse(card(area, [...agents]))])));
   return home;
 }
 type Message = { thread: string; area: string; id: string; text: string; more?: object; at?: string };
@@ -49,12 +48,11 @@ function says(home: string, isNew: boolean, messages: Message[]) {
 }
 /** The shipped `records` of this computer, in this thread of T3, or typed by whoever it is. */
 const records = (home: string, port: number, thread: string | undefined, ...typed: string[]) => new Promise<{ code: number; said: string }>((done) => {
-  const name = readFileSync(join(home, '.config/areas/This computer.txt'), 'utf8').trim();
-  execFile(process.execPath, ['src/asker/programs/records.ts', home, '127.0.0.1', `${port}`, name, ...typed], { env: { ...env, HOME: home, ...thread === undefined ? {} : { T3CODE_THREAD_ID: thread } } }, (error, said) => done({ code: Number(error?.code ?? 0), said: said.trim() }));
+  execFile(process.execPath, ['src/asker/programs/records.ts', home, '127.0.0.1', `${port}`, ...typed], { env: { ...env, HOME: home, ...thread === undefined ? {} : { T3CODE_THREAD_ID: thread } } }, (error, said) => done({ code: Number(error?.code ?? 0), said: said.trim() }));
 });
 /** A line to the store that stays open, with the key of this home behind a certificate that calls it kestrel. */
 function lineOf(home: string, port: number) {
-  const path = join(home, '.local/share/records-room/key.pem');
+  const path = join(home, OWN, 'key.pem');
   const cert = execFileSync('openssl', ['req', '-x509', '-key', path, '-subj', '/CN=kestrel'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   const agent = new Agent({ keepAlive: true, maxSockets: 1, key: readFileSync(path), cert, rejectUnauthorized: false });
   return {
@@ -104,9 +102,10 @@ const isThrough = ({ heard, waits, upTo }: Record<string, unknown>) => heard ===
 /** An archive on harbor, which these two have joined. Both takers run from the first day on, and keep what they read. */
 async function joined(harbor: string, laptops: string[]) {
   const port = await freePort();
-  hasChosen(harbor);
-  writeFileSync(join(harbor, 'address.txt'), `127.0.0.1:${port}\n`);
-  const store = run(await startedStore(harbor, INDEXES_AT_ONCE));
+  hasChosen(archiveIn(harbor));
+  mkdirSync(join(harbor, CONFIG));
+  writeFileSync(join(harbor, CONFIG, 'address.txt'), `127.0.0.1:${port}\n`);
+  const store = run(await startedStore(archiveIn(harbor), INDEXES_AT_ONCE));
   let joining: string[] = [];
   for (const { home, taker } of laptops.map((one) => ({ home: one, taker: quick(one) }))) {
     assert.equal((await taker.noted()).heard, 'away');
@@ -157,7 +156,7 @@ test('on a day on which one laptop is off the other finds and hears of that, and
   for (const taker of takers) await taker.kill();
   await store.kill();
   says(mill, false, [{ thread: 'original', area: 'halden', id: 'late', text: 'The scanners arrived at night.' }]);
-  const next = run(await startedStore(harbor, aheadBy(1) + INDEXES_AT_ONCE));
+  const next = run(await startedStore(archiveIn(harbor), aheadBy(1) + INDEXES_AT_ONCE));
   assert.notEqual(next.port, port);
   const day = dayOf(new Date(Date.parse(store.now()) + 24 * 60 * 60_000).toISOString());
   await quick(kestrel, aheadBy(1)).noted(undefined, isThrough);
@@ -171,22 +170,23 @@ test('on a day on which one laptop is off the other finds and hears of that, and
 test('a laptop whose older release brought to an archive of its own brings everything again to the one it joins', async () => {
   const [harbor, kestrel] = ['updated/harbor', 'updated/kestrel'].map(homeOf) as [string, string];
   says(kestrel, true, [{ thread: 'pilot', area: 'halden', id: 'asks', text: 'When does the pilot start?' }]);
-  hasChosen(kestrel);
-  const own = run(await startedStore(kestrel));
+  hasChosen(archiveIn(kestrel));
+  const own = run(await startedStore(archiveIn(kestrel)));
   const before = run(startedTaker(kestrel, own.port, 20));
   const isBrought = ({ heard, waits, upTo }: Record<string, unknown>) => heard === 'heard' && waits === 0 && Object.keys(upTo as object).length > 0;
   await before.noted(undefined, isBrought);
   await before.kill();
   await own.kill();
   // That release did not write to which archive it brought.
-  const path = join(kestrel, '.local/share/records-room/note.json');
+  const path = join(kestrel, OWN, 'note.json');
   const { store: _, ...note } = JSON.parse(readFileSync(path, 'utf8'));
   writeFileSync(path, JSON.stringify(note));
 
   const port = await freePort();
-  hasChosen(harbor);
-  writeFileSync(join(harbor, 'address.txt'), `127.0.0.1:${port}\n`);
-  const store = run(await startedStore(harbor, INDEXES_AT_ONCE));
+  hasChosen(archiveIn(harbor));
+  mkdirSync(join(harbor, CONFIG));
+  writeFileSync(join(harbor, CONFIG, 'address.txt'), `127.0.0.1:${port}\n`);
+  const store = run(await startedStore(archiveIn(harbor), INDEXES_AT_ONCE));
   await joins(kestrel, harbor, store.port, /^kestrel keeps the archive itself\. /);
   await run(startedTaker(kestrel, 1, 20)).noted(undefined, (now) => isBrought(now) && 'store' in now);
   assert.match(await until(kestrel, port, dayOf(store.now()), 'pilot', 'pilot', /start\?|"looked":"(?!nobody)/), /When does the pilot start\?/);
@@ -195,9 +195,10 @@ test('a laptop whose older release brought to an archive of its own brings every
 test('at an address that is not one of its computer, and at all of them, a store listens to nobody else', async () => {
   const harbor = homeOf('alone');
   const port = await freePort();
-  hasChosen(harbor);
-  writeFileSync(join(harbor, 'address.txt'), `0.0.0.0:${port}\n`);
-  const store = run(await startedStore(harbor));
+  hasChosen(archiveIn(harbor));
+  mkdirSync(join(harbor, CONFIG));
+  writeFileSync(join(harbor, CONFIG, 'address.txt'), `0.0.0.0:${port}\n`);
+  const store = run(await startedStore(archiveIn(harbor)));
   assert.match((await records(harbor, store.port, undefined, 'join')).said, /^alone keeps the archive itself\./);
   const line = connect(port, '127.0.0.1');
   const came = await new Promise((done) => { line.once('connect', () => done('let in')).once('error', ({ code }: NodeJS.ErrnoException) => done(code)); });
@@ -208,9 +209,10 @@ test('at an address that is not one of its computer, and at all of them, a store
 test('of the strangers at the address for others the oldest go, and those at the door for its own computer stay', async () => {
   const harbor = homeOf('flooded');
   const port = await freePort();
-  hasChosen(harbor);
-  writeFileSync(join(harbor, 'address.txt'), `127.0.0.1:${port}\n`);
-  const store = run(await startedStore(harbor));
+  hasChosen(archiveIn(harbor));
+  mkdirSync(join(harbor, CONFIG));
+  writeFileSync(join(harbor, CONFIG, 'address.txt'), `127.0.0.1:${port}\n`);
+  const store = run(await startedStore(archiveIn(harbor)));
   const closed: string[] = [];
   const three = Promise.withResolvers<void>();
   const knocks = async (name: string, at: number) => {

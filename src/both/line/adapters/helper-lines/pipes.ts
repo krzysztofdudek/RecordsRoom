@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { areaOf, signOf } from '../../../areas/offers.ts';
+import { areaOf } from '../../../areas/offers.ts';
 import type { Log } from '../../../faults/offers.ts';
 import { ENDED, written, type Told } from '../../domain/lines.ts';
 import { talk } from '../../domain/talk.ts';
@@ -71,18 +71,19 @@ function helper(start: () => ChildProcess, log: Log, hear?: (said: Told) => void
   };
 }
 
-export function pipes(programs: string, folder: string, log: Log, node: string = process.execPath): HelperLines {
-  const start = (name: string, where: string, more: Record<string, string> = {}) => () => spawn(node, [`${programs}/${name}.ts`, where], { env: { ...process.env, ...more }, stdio: ['pipe', 'pipe', 'ignore'] });
+/** `home` is that of the person, below which each program finds its files. */
+export function pipes(programs: string, home: string, log: Log, node: string = process.execPath): HelperLines {
+  const start = (name: string, more: Record<string, string> = {}) => () => spawn(node, [`${programs}/${name}.ts`, home], { env: { ...process.env, ...more }, stdio: ['pipe', 'pipe', 'ignore'] });
   let hear = (_said: Told) => {};
-  const writer = helper(start('writer', folder), log, (said) => hear(said));
+  const writer = helper(start('writer'), log, (said) => hear(said));
   const readers = new Map<string, Helper>();
   return {
     writer,
-    lists: helper(start('lists', folder), log),
+    lists: helper(start('lists'), log),
     /** The area goes in the environment, because every account can see how a program was called. */
     reader: (leave) => {
       const area = areaOf(leave);
-      const reader = readers.get(area) ?? helper(start('reader', `${folder}/areas/${signOf(area)}`, { AREA: area }), log);
+      const reader = readers.get(area) ?? helper(start('reader', { AREA: area }), log);
       readers.set(area, reader);
       return reader;
     },

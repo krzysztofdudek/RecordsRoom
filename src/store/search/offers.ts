@@ -1,5 +1,13 @@
-export type { When } from './domain/question.ts';
+export { closedAt } from './domain/hours.ts';
+export { MODEL, packed, unpacked } from './domain/meaning.ts';
+export { meantBy, type When } from './domain/question.ts';
 export type { Index, Look, Shown, Stands, State } from './ports/index.ts';
+export type { MeaningModel } from './ports/meaning-model.ts';
+export type { Vectors } from './ports/vectors.ts';
+export { counting, type ToCount } from './use-cases/count.ts';
 export { find } from './use-cases/find.ts';
+export { before, type Reply } from './use-cases/before.ts';
 export { follower } from './use-cases/follow.ts';
+export { howFarSearched } from './use-cases/how-far.ts';
+export { behind, type Behind } from './use-cases/near.ts';
 export { forget, hide, proven } from './use-cases/forget.ts';

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { NOT_READABLE, cardsFrom, type Why } from '../../src/both/areas/domain/card.ts';
-import { areaBroughtTo, areaOf, clientsFrom, clientsOf, mayBring, mayRead, whose, withGone, type MayBring, type MayRead } from '../../src/both/areas/offers.ts';
+import { areaBroughtTo, areaOf, claimantsOf, clientsFrom, clientsOf, mayBring, mayRead, whose, withGone, type MayBring, type MayRead } from '../../src/both/areas/offers.ts';
 import { withFolders } from '../../src/both/areas/domain/whose.ts';
 import neighbours from '../saved-messages/house-rules-0.0.5.json' with { type: 'json' };
 
@@ -291,6 +291,16 @@ test('whose, by Git: an address says the same in every form that Git takes, and 
   assert.deepEqual(['https://git.halden.example/lena/plans', 'https://mill.example/git.halden.example/lena/plans'].map((one) => whose(servers, 'harbor', ['/copies/one'], { root: '/copies/one', addresses: [one] })), [{ area: 'Halden' }, 'nobody']);
   // A card that names the short name of a server means it.
   assert.deepEqual(whose(read([OWN({ repositories: ['halden/lena/*'] }), CLIENT({ repositories: ['git.halden.example/mill/*'] })]), 'harbor', ['/copies/one'], { root: '/copies/one', addresses: ['halden:lena/plans'] }), { area: 'Halden' });
+});
+
+test('whose: of a folder that two cards claim it is known which ones, also when one of them only keeps the other from it, and of any other nothing', () => {
+  const garden = { ...CLIENT({ folders: ['/work/roses'], computers: ['harbor'] }), name: 'Garden' };
+  const claims = (files: unknown[], folders: string[], git: Parameters<typeof whose>[3] = 'none') => claimantsOf(read([...files, garden]), 'harbor', folders, git).toSorted();
+  assert.deepEqual(claims([OWN({ folders: ['/work/plans'] }), CLIENT({ folders: ['/work/plans'] })], ['/work/plans']), ['Halden', 'Studio']);
+  assert.deepEqual(claims([OWN(LENAS), CLIENT({ folders: ['/work/plans'] })], ['/work/plans/tool'], inner(of('/work/plans/tool'), PLANS)), ['Halden', 'Studio']);
+  assert.deepEqual(claims([OWN({ folders: ['/work/plans'] }), CLIENT({ folders: ['/work/easels'] })], ['/work/plans/oak', '/work/easels/oak'], 'gone'), ['Halden', 'Studio'], 'by two names');
+  for (const folder of ['/work/roses', '/copies/one']) assert.deepEqual(claims([OWN({ folders: ['/work/plans'] })], [folder]), [], folder);
+  assert.deepEqual(claims([OWN({ folders: ['/work/plans'] }), CLIENT({ folders: ['/work/plans'] }), undefined], ['/work/plans']), [], 'beside a torn card');
 });
 
 test('whose: a folder with two names is judged by the place where it really stands, and by both when nobody can look there', () => {

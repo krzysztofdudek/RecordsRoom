@@ -44,6 +44,10 @@ export async function openWorld({ firstDay, seed, computers }: World, first: Mov
       saves: on.saves,
       now: on.now,
       toFail: on.toFail,
+      model: on.model,
+      vectors: on.vectors,
+      /** Something becomes of its model for the search by meaning, such as that it does not answer. */
+      changesModel: (what: Parameters<typeof on.changesModel>[0]) => made(['changesModel', what], () => on.changesModel(what)),
       open: on.open,
       troubleOf: on.troubleOf,
       /** What the taker of this computer has and says, and a move of it or of the agent's program that it reads. */
@@ -86,6 +90,7 @@ export async function openWorld({ firstDay, seed, computers }: World, first: Mov
       storeHas: (bytes?: number) => made(['storeHas', ...bytes === undefined ? [] : [bytes]], () => on.storeHas(bytes)),
       spoilCopy: () => made(['spoilCopy'], on.spoilCopy),
       breakOwn: (what: Parameters<typeof on.breakOwn>[0]) => made(['breakOwn', what], () => on.breakOwn(what)),
+      unplugArchive: (folder: string | undefined) => made(['unplugArchive', folder], () => on.unplugArchive(folder)),
       unplug: (isAway: boolean) => made(['unplug', isAway], () => on.unplug(isAway)),
       /** What a deletion takes out of the index, and that nothing of it was found any more. */
       forget: (area: string, numbers: number[]) => { move(name, 'forget', area, numbers); return on.forget(area, numbers); },

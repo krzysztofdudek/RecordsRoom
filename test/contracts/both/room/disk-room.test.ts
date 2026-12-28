@@ -26,3 +26,13 @@ test('real disk-room: it counts in bytes, and leaves out what only the administr
   // Others write to this disk meanwhile.
   assert.ok(free > bavail * bsize * 0.9 && free < bavail * bsize * 1.1);
 });
+
+test('real disk-room: with a second folder it is the room of the fuller of two disks, also while that folder is gone', async () => {
+  const [disk, memory] = await Promise.all([statfsSync('/'), statfsSync('/dev')].map(async ({ bavail, bsize }) => bavail * bsize));
+  const fuller = Math.min(disk!, memory!);
+  for (const [one, other] of [['/', '/dev'], ['/dev', '/'], ['/', '/dev/nobody/made/this'], ['/dev', '/nobody/made/this']] as const) {
+    const free = await roomAt(one, other).free();
+    // Others write to this disk meanwhile.
+    assert.ok(Math.abs(free - fuller) <= fuller * 0.1, `${one} ${other}: ${free} of ${disk} and ${memory}`);
+  }
+});

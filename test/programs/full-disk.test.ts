@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { hasChosen } from '../driver/person.ts';
+import { named, newArchive } from '../driver/home.ts';
 import { started } from '../driver/program.ts';
 
 const MEGABYTE = 1024 * 1024;
@@ -38,7 +38,11 @@ else test('inside', async (t) => {
     t.after(program.kill);
     return program;
   };
-  const copies = join(disk, 'copies');
+  const CARD = { Halden: { agents_on: ['kestrel'] } };
+  const archive = newArchive(disk, 'kestrel', CARD);
+  // The writer with a time of ours looks for them beside the archive.
+  named(archive, 'kestrel', CARD);
+  const copies = join(archive, 'copies');
   const free = () => { const { bavail, bsize } = statfsSync(disk); return bavail * bsize / MEGABYTE; };
   const fill = (path: string, leave: number) => {
     const file = openSync(path, 'w');
@@ -52,7 +56,7 @@ else test('inside', async (t) => {
     }
   };
   const tried = () => {
-    const state = new DatabaseSync(join(disk, 'state.sqlite'), { readOnly: true });
+    const state = new DatabaseSync(join(archive, 'state.sqlite'), { readOnly: true });
     try {
       return (JSON.parse((state.prepare("select said from nights where what = 'tried'").get() as { said: string }).said) as { how: string }).how;
     } finally {
@@ -70,7 +74,7 @@ else test('inside', async (t) => {
   const taking = (id: string, megabytes: number) => ({ do: 'take', computer: 'kestrel', things: [{ area: 'Halden', source: 'claude-code', place: 'returns', id, version: '1', text: randomBytes(megabytes * MEGABYTE / 2).toString('hex') }] });
   /** The writer with a time of ours. With a floor it measures what is free, and without one somebody else takes the room meanwhile. */
   const writerAt = (floor?: number) => {
-    const program = open('test/sizes/writer-at.ts', disk, { env: { NODE_NO_WARNINGS: '1' }, more: floor === undefined ? [] : ['', `${floor}`] });
+    const program = open('test/sizes/writer-at.ts', archive, { env: { NODE_NO_WARNINGS: '1' }, more: floor === undefined ? [] : ['', `${floor}`] });
     return {
       kill: program.kill,
       asks: async (at: string, line: object) => {
@@ -105,10 +109,6 @@ else test('inside', async (t) => {
     return answers;
   };
 
-  mkdirSync(join(disk, '.config/areas'), { recursive: true });
-  writeFileSync(join(disk, '.config/areas/This computer.txt'), 'kestrel\n');
-  writeFileSync(join(disk, '.config/areas/Halden.json'), JSON.stringify({ area: 1, name: 'Halden', agents_on: ['kestrel'] }));
-  hasChosen(disk);
   await shipped();
   const first = writerAt();
   assert.equal(await first.asks('2026-12-15T08:30:00.000Z', taking('one', 4)), 'here');

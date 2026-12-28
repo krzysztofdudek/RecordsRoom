@@ -10,14 +10,17 @@ import type { OwnTaker } from '../ports/own-taker.ts';
 import type { Terminal } from '../ports/terminal.ts';
 import { joined } from './join.ts';
 
-/** `caller` is who types it in this `terminal`, `store` is the line to the store, and `here` this computer, which shows `shown` of its key. */
-type Ports = { caller: Caller; terminal: Pick<Terminal, 'isThere'>; clock: Clock; ownStore: OwnStore; note: OwnNote; taker: Pick<OwnTaker, 'whoseIs'>; store: Pick<StoreLine, 'order'>; here: string; shown: string; zone: string };
+/** `caller` is who types it in this `terminal`, `store` is the line to the store, and `here` this computer, which shows `shown` of its key. `cardsAt` gives the folders in which its cards lie. */
+type Ports = { caller: Caller; terminal: Pick<Terminal, 'isThere'>; clock: Clock; ownStore: OwnStore; note: OwnNote; taker: Pick<OwnTaker, 'whoseIs'>; store: Pick<StoreLine, 'order'>; here: string; shown: string; zone: string; cardsAt(): Promise<string[]> };
 export type Checked = { is: Health['is'] | 'not joined'; lines: string[] };
 
 /** What the store's own computer knows of the archive without a passphrase. */
-async function ofArchive({ store, here, zone }: Ports): Promise<Health[]> {
+async function ofArchive({ store, ownStore, here, zone }: Ports): Promise<Health[]> {
   const heard = await store.order({ order: 'open', zone });
-  if (heard.said === 'away') return [{ is: 'broken', why: 'not there' }];
+  if (heard.said === 'away') {
+    const folder = await ownStore.gone();
+    return [folder === undefined ? { is: 'broken', why: 'not there' } : { is: 'broken', why: 'archive gone', folder }];
+  }
   if (heard.said !== 'answered') return [{ is: 'broken', why: 'unanswered', lines: unanswered(why(heard, here), zone).lines }];
   const said = heard.answer as Partial<Ordered>;
   if (said.ordered === 'broken') return [{ is: 'broken', why: 'stands still' }];
@@ -52,6 +55,7 @@ export async function check(ports: Ports): Promise<Checked> {
   ];
   const wrong = (['broken', 'new', 'person'] as const).flatMap((is) => all.filter((one) => one.is === is));
   const works: Health = left ? worksBy(left, now) : { is: 'works', why: 'works' };
+  const cards = await ports.cardsAt();
   const told = [...wrong.length ? wrong : [works], ...all.filter(({ is }) => is === 'works')];
-  return { is: told[0]!.is, lines: told.flatMap((one) => healthLines(one, here, there?.on ?? here, now, zone)) };
+  return { is: told[0]!.is, lines: told.flatMap((one) => healthLines(one, here, there?.on ?? here, now, zone, cards)) };
 }

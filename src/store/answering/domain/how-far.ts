@@ -2,6 +2,7 @@ import type { Gap, Note, Reach, Reason } from '../../../both/answers/offers.ts';
 import type { Reported } from '../../../both/line/offers.ts';
 import { isBeside, lyingIn } from '../../records/offers.ts';
 import type { State } from '../../search/offers.ts';
+import type { Meaning } from './by-meaning.ts';
 
 /**
  * What the store heard of a computer that brings for the area. `at`: when it spoke last, since the store runs, and `upTo`
@@ -10,8 +11,8 @@ import type { State } from '../../search/offers.ts';
  * `older`: what these older archives there have for the area is still coming over.
  */
 export type Bringer = { computer: string; at?: string; upTo?: string; waits?: number; t3?: Reported['t3']; refused?: true; isUnfinished?: true; isStranger?: true; inDoubt?: true; older?: string[] };
-/** `since`: the store runs from then on. `noRoom`: the index has none on its disk. */
-export type Standing = { since: string; bringers: Bringer[]; noRoom?: true };
+/** `since`: the store runs from then on. `noRoom`: the index has none on its disk. `meaning`: how the search by meaning is, unless nobody asked for it. */
+export type Standing = { since: string; bringers: Bringer[]; noRoom?: true; meaning?: Meaning };
 /** `came`: when the last thing of each computer came, by its name. `behind`: the first thing that is not in the index, and when the last one before it came. `open`: the files of the records that the index has not read to their end, and `unread` those that cannot be read, which it may not know. `older`: the same as `behind`, of what older archives handed over, or `unknown` where the register cannot tell. `count`: all things that came. */
 export type Facts = { now: string; standing: Standing; came: Record<string, string>; state: State; open: string[]; unread: string[]; behind?: Behind; older?: Behind | 'unknown'; count: number };
 type Behind = { came: string; before?: string };

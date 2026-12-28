@@ -1,5 +1,5 @@
 import type { Settled, Waits } from '../../line/offers.ts';
-import { areasFor, clientsIn, conversationsIn, mayGoTogether, type Entry } from '../domain/waiting.ts';
+import { areasFor, claimsIn, clientsIn, conversationsIn, mayGoTogether, type Entry } from '../domain/waiting.ts';
 import { inColumns } from './columns.ts';
 import { plain } from './fence.ts';
 import { typed } from './ordered.ts';
@@ -37,9 +37,11 @@ function daysOf(all: Waits[], zone: string) {
   return `, ${from.slice(0, same).join(' ')} to ${last}`;
 }
 
+/** `Halden and Studio`, or `Halden, Studio and Garden`. */
+const listed = (areas: string[], word = 'and') => [areas.slice(0, -1).map(inOneLine).join(', '), areas.slice(-1).map(inOneLine).join('')].filter(Boolean).join(` ${word} `);
 const clientsAs = (clients: string[]) => `${clients.length === 1 ? 'the client' : 'the clients'} ${clients.map(inOneLine).join(' and ')}`;
 /** Why nobody knows whose this is, and which client's card names the folder all the same. */
-const reasonOf = ({ why, clients = [] }: Waits) => [...why && WHY[why] ? [WHY[why]] : [], ...clients.length ? [`named on the ${clients.length === 1 ? 'card' : 'cards'} of ${clientsAs(clients)}`] : []].join(', ');
+const reasonOf = ({ why, clients = [], claims = [] }: Waits) => [...claims.length ? [`which the cards of ${listed(claims)} claim`] : why && WHY[why] ? [WHY[why]] : [], ...clients.length ? [`named on the ${clients.length === 1 ? 'card' : 'cards'} of ${clientsAs(clients)}`] : []].join(', ');
 /** The same, when it is the same for all. */
 function whyOf(all: Waits[]) {
   const [why, ...more] = new Set(all.map(reasonOf));
@@ -133,7 +135,8 @@ export function settleLines(entry: Entry, area: string | undefined, now: string,
 const LET = ({ on, store }: { on: string; store?: string }, area: string) => `${store === undefined ? 'The archive' : plain(store)} does not let ${plain(on)} bring for ${plain(area)}, so nothing was noted.`;
 /** Why an answer cannot be taken as it was typed, or nothing. */
 export function notSettled(entry: Entry, area: string, into: string[], about: { on: string; store?: string }): string[] | undefined {
-  const clients = clientsIn(entry.all);
+  const [clients, claims] = [clientsIn(entry.all), claimsIn(entry.all)];
+  if (mayGoTogether(entry) && claims.length && !areasFor(entry, [area]).length) return [`Nothing was noted. The cards of ${listed(claims)} claim this folder, so it goes to ${listed(claims, 'or')}, or stays here.`];
   if (mayGoTogether(entry) && clients.length && !areasFor(entry, [area]).length) return [`Nothing was noted. The ${clients.length === 1 ? 'card' : 'cards'} of ${clientsAs(clients)} ${clients.length === 1 ? 'names' : 'name'} this folder, so it goes to ${clients.map(inOneLine).join(' or ')} or stays here.`];
   if (mayGoTogether(entry)) return into.includes(area) ? undefined : [LET(about, area)];
   const what = entry.is === 'place' ? `${counted(entry.parts.length)} folders` : `${conversations(entry.all.length)} without a folder`;

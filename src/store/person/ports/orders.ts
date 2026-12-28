@@ -1,5 +1,5 @@
 import type { Right } from '../../../both/areas/offers.ts';
-import type { Areas } from '../../../both/line/offers.ts';
+import type { Areas, Means } from '../../../both/line/offers.ts';
 
 /** `key` is the public half. */
 export type Key = { name: string; key: string; takenBack?: string };
@@ -18,4 +18,7 @@ export type Orders = {
   areas(): Promise<Record<string, Areas>>;
   /** Beside what was said before of others there. */
   keepAreas(computer: string, areas: Areas): Promise<void>;
+  /** What the person said last of the search by meaning. Until then it is on, at any hour. */
+  means(): Promise<Means>;
+  keepMeans(means: Means): Promise<void>;
 };

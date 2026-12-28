@@ -1,4 +1,4 @@
-import { fieldsOf } from '../../json.ts';
+import { fieldsOf, fromJson } from '../../json.ts';
 
 /** What the wall reads of an area's card. House Rules sets the form, and `sources` is a field of the archive's own. */
 export type Card = {
@@ -18,7 +18,7 @@ export type AlsoReads = { readonly computer: string; readonly because: string; r
 /** By what a thing is known as the area's: `workspace` and `folders` are folders, and `folders` and `repositories` may hold a `*`. */
 export type Shows = { readonly workspace: readonly string[]; readonly folders: readonly string[]; readonly repositories: readonly string[]; readonly words: readonly string[]; readonly computers: readonly string[] };
 /** Why a file gives no card. */
-export type Why = 'torn' | 'newer form' | 'wrong field' | 'not readable' | 'two cards for one area' | 'a name nobody has';
+export type Why = 'torn' | 'newer form' | 'wrong field' | 'not readable' | 'two cards for one area' | 'a name nobody has' | 'not the same in both';
 /**
  * The cards of one computer, each file that cannot be read as one, with the area it shuts, and each kind in `sources`
  * that this release does not know. Such a kind shuts nothing: nobody brings it, and the rest of its card holds.
@@ -27,6 +27,30 @@ export type Cards = { cards: Card[]; unread: { file: string; area: string; why: 
 
 /** What stands in place of a file that could not be opened. A file that holds no JSON stands as `undefined`. */
 export const NOT_READABLE: unique symbol = Symbol('a file that could not be opened');
+
+/** What stands in place of a file that lies in both folders of the cards, and not the same to the letter. */
+class Two {
+  readonly said: unknown[];
+  constructor(...said: unknown[]) { this.said = said; }
+}
+/** The text of each file in a folder of the cards by its name, or nothing for a folder that is there and cannot be listed. */
+export type Folder = { readonly path: string; readonly files?: Readonly<Record<string, string | typeof NOT_READABLE>> };
+
+/**
+ * The cards of House Rules lie in two folders while somebody moves them. A file counts that stands in one, or the same to the
+ * letter in both. Beside a folder that cannot be listed no card counts, because nobody can tell whether it says something else.
+ */
+export function filesOfBoth(folders: readonly Folder[]): Record<string, unknown> {
+  const all: Record<string, unknown> = {};
+  const isShut = folders.some(({ files }) => !files);
+  for (const { path, files } of folders) if (!files) all[`${path}/*.json`] = NOT_READABLE;
+  for (const file of new Set(folders.flatMap(({ files = {} }) => Object.keys(files)))) {
+    const texts = [...new Set(folders.flatMap(({ files = {} }) => files[file] ?? []))];
+    const said = [...texts.map((text) => text === NOT_READABLE ? text : fromJson(text)), ...isShut ? [NOT_READABLE] : []];
+    all[file] = said.length === 1 ? said[0] : new Two(...said);
+  }
+  return all;
+}
 
 const HERE = 'this computer';
 const OWNER = 'owner';
@@ -88,10 +112,15 @@ export function cardFrom(said: unknown, here: string): Card | Why {
  * area is the one it names, else the one its file is named after. Only two cards that can both be read are told as two.
  */
 export function cardsFrom(files: Record<string, unknown>, here: string): Cards {
-  const all = Object.entries(files).filter(([file]) => isCard(file)).map(([file, text]) => {
+  const all = Object.entries(files).filter(([file]) => isCard(file)).flatMap(([file, text]) => {
     const said = file.endsWith('.json') ? text : NOT_READABLE;
-    const { name } = fieldsOf(said);
-    return { file, area: isName(name) ? name : file.replace(/\.json$/, ''), card: cardFrom(said, here) };
+    const areaIn = (one: unknown) => {
+      const { name } = fieldsOf(one);
+      return isName(name) ? name : file.replace(/\.json$/, '');
+    };
+    if (!(said instanceof Two)) return [{ file, area: areaIn(said), card: cardFrom(said, here) }];
+    // It may have been given to another area in one of the two, so it shuts both.
+    return [...new Set(said.said.map(areaIn))].map((area) => ({ file, area, card: said.said.includes(NOT_READABLE) ? 'not readable' as const : 'not the same in both' as const }));
   });
   const out: Cards = { cards: [], unread: [], unknown: [] };
   for (const { file, area, card } of all) {

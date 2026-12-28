@@ -1,6 +1,7 @@
 import { closeSync, existsSync, fsyncSync, linkSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import type { Chance } from '../../../time/offers.ts';
 import { keyFrom } from '../../domain/certificate.ts';
+import { joinedIn } from '../../offers.ts';
 
 const flushed = (path: string, flags: string, text = '') => {
   const file = openSync(path, flags, 0o600);
@@ -37,3 +38,14 @@ export const keyIn = (folder: string, chance: Chance) => madeOnce(folder, 'key.p
 
 /** The certificate of the store by which a taker and `records` know it. That of another archive stays. */
 export const storeIn = (folder: string, certificate: string) => madeOnce(folder, 'store.pem', () => certificate);
+
+/**
+ * Whether there was an archive here and its key is not: its disk is away, and a key made anew would lock out every computer that
+ * knows this store. `own` holds the certificate of the store of this computer, and `named`: a setting names the folder of the archive.
+ */
+export function isKeyGone(archive: string, own: string, named: boolean) {
+  if (existsSync(`${archive}/key.pem`)) return false;
+  const its = `${own}/store.pem`;
+  const hadOne = existsSync(its) && !('on' in joinedIn(readFileSync(its, 'utf8')));
+  return named || hadOne || ['writer.sqlite', 'areas'].some((name) => existsSync(`${archive}/${name}`));
+}

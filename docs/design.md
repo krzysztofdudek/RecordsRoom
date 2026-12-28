@@ -188,10 +188,10 @@ Results 5 to 7 are left out here. Answers 2 and 3 disagree. Records Room does no
 
 - The line under the heading counts by the words it looked for, and names the others after them: `Not looked for: not.` So read the quotation itself, because it may say no where you expect yes.
 - "No, stop here for today" stays out when the message before it named the words only in passing.
-- What was agreed for a whole Workspace counts too, each decision by itself, as `the file's words`. A line in its `README.md` names the file, in the form of [House Rules](https://github.com/krzysztofdudek/HouseRules/blob/main/docs/design.md), part 7. What a Workspace above decided counts only where this one says that it took it. Without that line a Workspace has no such decisions, and its files are found like any other.
+- What was agreed for a whole Workspace counts too, each decision by itself, as `the file's words`. A line in its `README.md` names the file, in the form of [House Rules](https://github.com/krzysztofdudek/HouseRules/blob/main/docs/design.md), part 7. What a Workspace above decided counts only where this one says that it took it. Without that line a Workspace has no such decisions, and its files are found like any other. *(not built yet)*
 - An answer that you changed or took back in Front Desk stays, and its line says so: `changed on 5 December 2026`.
 - A text of somebody else that you pasted into T3 can stand here too. The words `typed or pasted` say so.
-- At most five stand here, and the newest answer from Front Desk is always one of them. The rest are counted: `5 of 14 that hold these words. The others: records find`
+- At most five stand here, and the newest answer from Front Desk is always one of them *(not built yet)*. The rest are counted: `5 of 14 that hold these words. The others: records find`. Records Room reads the newest first and stops at 200 or after 0.8 seconds. It then says `more than`, and after the time that older ones may hold these words too.
 
 **Under the second heading** stands the rest. A reply of one or two sentences, such as "The second one", leads it when the words stand elsewhere in the message before, and that message comes with it. Then comes what you said in other words, then what others said.
 
@@ -275,7 +275,7 @@ The files of a conversation, such as pictures, printouts and films, at 16:34:
 ```
 $ records files ha-5kfw8j3tyf
 1 file, laid out on this computer until 15 December 2026, 16:34:
-  /home/lena/.local/share/records-room/files/ha-5kfw8j3tyf/1.png    14:05, given by the person
+  /home/alice/.oma/records-room/cache/files/ha-5kfw8j3tyf/1.png    14:05, given by the person
 ```
 
 Three questions need no words: these two, whose first line is left out here, and `records list counts --per month`.
@@ -483,6 +483,7 @@ DELETING
 - **The date of a copy** is read back from the disk. One that did not finish does not count.
 - **Safe** means that a copy on another disk has it. Until then the tool that gave it, or the taker on that computer, keeps its own. Without a second disk the nightly copy counts, once it was read back.
 - **When the index has no room,** the state says: `There is no room on harbor for the index, so what comes in is not searched. Make room there, and it goes on by itself.`
+- **`SEARCH` is the worst over all areas.** Where an area has no index yet it says `by words: nothing yet`. Of meaning it says `by meaning: nothing yet`, `by meaning: switched off` or `by meaning: does not answer`, and under it what still waits: `What was said before 3 November, 09:00, still waits to be counted by meaning.` A release without the program for meaning shows the words alone.
 
 **What stays there** is no fault, so it never stands under `WAITS FOR YOU`. Each reason has a line of its own, with the number of conversations:
 
@@ -575,6 +576,8 @@ kestrel keeps 12 things of a kind this archive does not know yet: whiteboard. Th
   on harbor is updated.
 
 No agent reads Halden, and nothing comes in for it. Its card Halden.json on harbor breaks off, or a sign in it is wrong.
+No agent reads Studio, and nothing comes in for it. Its card Studio.json is not the same in ~/.oma/areas and ~/.config/areas on harbor.
+  Leave the right one in ~/.oma/areas, and take the other one away.
 The card of Halden names a source that Records Room on harbor does not know: whiteboard. The rest of the card holds.
   Mend the word, or type there: records update
 The card of Studio on harbor now lets mill read it and bring into it. That waits for your yes.
@@ -594,7 +597,7 @@ Records Room 0.6.0 is out. harbor and mill have 0.5.2. On each of them: records 
 Whether a newer Records Room is out could not be looked up.
 ```
 
-A card can fail for six reasons, each with its own words ([architecture.md](architecture.md), "The wall"). What an agent put in or stopped stands here for a week. An agent is not told any of these reasons (section 12, `not-brought`).
+A card can fail for seven reasons, each with its own words ([architecture.md](architecture.md), "The wall"). The state does not show them yet. What an agent put in or stopped stands here for a week. An agent is not told any of these reasons (section 12, `not-brought`).
 
 **What a card newly gives** waits, because an agent can write a card. After the state `records open` asks for your yes:
 
@@ -637,7 +640,7 @@ A computer tells only of its own trouble, and never of something kept apart. A n
 ```
 Broken. Records Room on mill does not answer. It was last at work today, 09:12.
 The words wait in T3, unless you delete a thread there. Pictures and long results of this time may be lost.
-Type here: sh ~/.local/lib/records-room/current/install
+Type here: sh ~/.oma/records-room/program/current/install
 It starts Records Room again, or says why that does not start. If it does not help, start mill anew.
 
 Broken. Another program has held the files of T3 on mill since today, 08:40, and Records Room cannot read them.
@@ -716,7 +719,7 @@ The last one is told at once, and it names no area. On harbor itself a missing y
 ```
 $ records check          (on kestrel)
 Waits for a person. 11 conversations stay on kestrel, because nobody knows whose they are.
-The cards are in ~/.config/areas
+The cards are in ~/.oma/areas
 2 in ~/studio/tools: two cards claim it. Take it off one of them.
 1 in ~/trials: a card may claim it, and nobody can tell. A card cannot be read, or a place on it cannot be looked up.
 3 in ~/plans: the folder is gone, so nobody can tell whose they are.
@@ -725,6 +728,8 @@ The cards are in ~/.config/areas
 1 without a folder.
 Say whose they are, or leave them here for good: records open waiting
 ```
+
+The second line names the folder in which the cards lie. While House Rules has not moved them, that is `~/.config/areas`. When some lie in each, it reads `The cards are in ~/.oma/areas and ~/.config/areas`.
 
 A single one reads `1 conversation stays on kestrel, because nobody knows whose it is.` The lines below it say `it` of one folder and `them` of several:
 
@@ -852,7 +857,7 @@ Noted. Nobody is asked about them any more.
 
 ### A newer release
 
-Nothing is replaced by itself. The state and `records check` say when a newer release is out, and look for it only when they are asked. You or an agent bring it in, on each computer:
+Nothing is replaced by itself. The state and `records check` say when a newer release is out, and look for it only when they are asked. You or an agent bring it in, on each computer *(not built yet)*:
 
 ```
 $ records update          (on harbor)
@@ -860,9 +865,29 @@ Records Room 0.6.0 is out, and harbor has 0.5.2.
 Done, today, 10:05. harbor has 0.6.0. The archive was away for 6 seconds.
 ```
 
+Until then somebody unpacks the new release on that computer and types `sh install` in its folder.
+
 When a release does not start or did not arrive whole, the computer goes on with the one it has and says why ([architecture.md](architecture.md), "How an update comes in").
 
 The computers need not all have the same release. The state names one that is too old to be understood.
+
+**The release that gathers everything in one folder** brings over what an older one laid elsewhere:
+
+```
+$ sh install          (on harbor, in the folder of the new release)
+Records Room 0.7.0 runs on harbor, under your name. Every program that runs under your name here, agents too,
+can open the archive's files, with all areas. In a terminal of your own type:
+records open
+Everything of Records Room now lies in ~/.oma/records-room. Nothing was copied, and nothing is lost.
+Until the next update you can go back to 0.6.0: sh ~/.oma/records-room/program/current/install --back
+```
+
+- Your passphrase, the keys and what each computer may stay as they are, and you type nothing more. Agents find `records` where it was.
+- When it does not work in the new folder, everything goes back to where it was, and it says: `Records Room stays in ~/.local/share/records-room, because it did not start in ~/.oma/records-room. Nothing is lost.`
+- When the new folder lies on another disk, nothing is moved: `Records Room stays in ~/.local/share/records-room, because ~/.oma/records-room lies on another disk. Nothing is lost.`
+- When both folders hold something already, it says: `~/.local/share/records-room is there too. Records Room uses ~/.oma/records-room/data, and nothing of the other folder was taken over or deleted.`
+- When the two folders of the cards give harbor two names, it stops before it begins: `Nothing was changed: this computer has two names, harbor in /home/alice/.oma/areas/This computer.txt and server in /home/alice/.config/areas/This computer.txt. Write the right one into both.`
+- **The cards of your areas** belong to House Rules, and Records Room never moves them. It reads them in `~/.oma/areas` and in `~/.config/areas`, where they lay before. A card may stand in either. When one stands in both and is not the same, that area stays shut, and the state names the card *(not built yet)*.
 
 ### The keys of your computers
 
@@ -1058,7 +1083,7 @@ OUT OF REACH, Records Room does not delete there
   Claude Code on mill      its files of this conversation, until 10 January, and of "Scanner order", until 13 January
   Claude Code on kestrel   its file of "Audit week plan", until 13 January
   T3 on mill               the thread, until you delete it there
-  your own backups of mill and kestrel
+  your own backups of harbor, mill and kestrel
   An agent that may read files on mill or kestrel can open these.
 
 Nothing is deleted yet. Type the passphrase to delete it, or press Enter to leave it:
@@ -1140,7 +1165,7 @@ Not joined yet. On the computer that keeps the archive type: records computers a
 
 `--address` is an address of harbor that the others reach. Without it the archive answers on harbor alone. How mill goes on stands in section 10.
 
-`sh install --remove` takes the programs away. It leaves the archive, the key and what waits, and names their folder.
+`sh install --remove` takes it away again (below).
 
 3 September 2026, a minute later. Nothing comes in until you have chosen a passphrase.
 
@@ -1168,6 +1193,42 @@ A disk or a folder, or Enter for later:
 Until you have chosen, agents read the line for `not-set-up` (section 12), then those for `no-index` and `filling`. By the evening all of it is found by words. The search by meaning needs some days (`meaning-behind`).
 
 **An older archive** can come over whole, with its answers, its files and what it kept apart, but without what you had it forget. Until then both answer. Both are compared thing by thing, somebody else repeats that, and you delete the old one yourself once six conditions hold and you have signed them off. Every step stands in [older-archive.md](older-archive.md).
+
+### Where it lies, and taking it away
+
+Everything lies in one folder, `~/.oma/records-room`, on macOS as on Linux:
+
+- `config` holds the settings.
+- `data` holds what must not be lost: the archive, the keys, and what waits.
+- `cache` holds what can be made again. You may delete it at any time. Until the index is there again, answers say how far it is.
+- `program` holds the releases.
+
+**Your own backup** takes `config` and `data`. What you delete here later stays in it (section 9). An archive that was in use while the backup ran goes back to its last night: `records open restore`. Time Machine leaves the whole folder out, because no deletion reaches its copies.
+
+**An archive that gets too big for this disk** may lie on another one. One setting names its folder:
+
+```
+$ sh ~/.oma/records-room/program/current/install --stop
+$ mv ~/.oma/records-room/data/archive /srv/records
+$ mkdir -p ~/.oma/records-room/config
+$ echo /srv/records > ~/.oma/records-room/config/archive.txt
+$ sh ~/.oma/records-room/program/current/install
+```
+
+When that disk is away, nothing begins anew. `records open` on harbor says: `The archive is not in /srv/records, which archive.txt names. Connect the disk, or mend ~/.oma/records-room/config/archive.txt.` Until then the computers keep what they have.
+
+That folder lies outside `~/.oma/records-room`. When it lies inside, `--remove` changes nothing and says so, for it would delete the archive with the rest. While its disk is away, `--back` changes nothing either.
+
+**Taking it away** is one command:
+
+```
+$ sh ~/.oma/records-room/program/current/install --remove          (on harbor)
+Records Room no longer runs on harbor. The programs, the command and what can be made again are gone.
+~/.oma/records-room still holds the settings, the keys and the archive with everything that was said, 14 GB.
+Nobody can bring that back. To delete it too type the name of this computer, or press Enter to keep it:
+```
+
+On a computer without the archive the second line names what it has not brought yet. Without a terminal nobody is asked, and it stays. An archive that lies elsewhere is named and never deleted.
 
 ## 12. When it could not look, or only in part
 

@@ -30,6 +30,8 @@ export const linux = {
     must('systemctl', '--user', '--quiet', 'enable', ...units);
   },
   restart: async (unit: string) => must('systemctl', '--user', 'restart', unit),
+  /** Ends them until the computer starts again, or somebody starts them. */
+  end: async (units: string[]) => must('systemctl', '--user', 'stop', ...units),
   /** Ends them for good. */
   drop: async (units: string[]) => must('systemctl', '--user', '--quiet', 'disable', '--now', ...units),
   /** Gives what the person has to know of when they are gone. */
@@ -37,6 +39,7 @@ export const linux = {
     run('systemctl', '--user', 'daemon-reload');
     return lingers() ? `Services of ${name()} still start with this computer when nobody is signed in. If no other program needs that: loginctl disable-linger ${name()}` : undefined;
   },
+  bringLog: (_unit: string) => {},
   pidOf: (unit: string) => Number(shown(unit, 'MainPID')),
   programOf: (pid: number) => readlinkSync(`/proc/${pid}/exe`),
   /** How often it ended by itself and was started again. */

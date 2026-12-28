@@ -12,9 +12,9 @@ const PATIENCE = 2_000;
 const FOR_ALL = 2 * 60_000;
 
 function whoseFrom(text: string): Whose {
-  const { area, mayRead, refused, isNew, isUnread, away } = fieldsOf(fromJson(text));
+  const { area, mayRead, refused, isNew, isUnread, away, isHelper } = fieldsOf(fromJson(text));
   const said = fieldsOf(refused).said === 'stranger' ? { said: 'stranger' as const } : answerFrom(JSON.stringify(refused ?? null), 0);
-  return { ...typeof area === 'string' ? { area } : {}, ...typeof mayRead === 'boolean' ? { mayRead } : {}, ...said ? { refused: said } : {}, ...isNew === true ? { isNew } : {}, ...isUnread === true ? { isUnread } : {}, ...typeof away === 'string' ? { away } : {} };
+  return { ...typeof area === 'string' ? { area } : {}, ...typeof mayRead === 'boolean' ? { mayRead } : {}, ...said ? { refused: said } : {}, ...isNew === true ? { isNew } : {}, ...isUnread === true ? { isUnread } : {}, ...typeof away === 'string' ? { away } : {}, ...isHelper === true ? { isHelper } : {} };
 }
 
 export function takerAt(path: string, clock: Clock): OwnTaker {

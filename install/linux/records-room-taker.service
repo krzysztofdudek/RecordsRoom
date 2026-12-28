@@ -4,7 +4,7 @@ After=records-room.service
 StartLimitIntervalSec=0
 
 [Service]
-ExecStart=%h/.local/lib/records-room/current/node --disable-warning=ExperimentalWarning %h/.local/lib/records-room/current/src/taker/programs/taker.ts %h
+ExecStart=%h/.oma/records-room/program/current/node --disable-warning=ExperimentalWarning %h/.oma/records-room/program/current/src/taker/programs/taker.ts %h
 Restart=always
 RestartSec=5
 UMask=0077

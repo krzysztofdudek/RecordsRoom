@@ -3,9 +3,11 @@ import type { Failure, Kept, Lost } from '../../../../src/store/copies/domain/ni
 import type { NightCopy } from '../../../../src/store/copies/ports/night-copy.ts';
 import { isOlder } from '../../../../src/store/records/domain/apart.ts';
 import { countsOf } from '../../../../src/store/records/domain/count.ts';
+import type { Week } from '../search/vectors.ts';
 import { nameOf, writing, type Disk, type Part, type Snapshot } from '../records/records.ts';
 
 const sumOf = (text: string) => createHash('sha256').update(text).digest('hex');
+const sumOfWeek = ({ places, texts }: Week) => sumOf(JSON.stringify([...places, ...texts]));
 const DEEP = /\/apart$/;
 /** By the area, or by the name of a file in it. What an older archive handed over is in no copy, as on a real disk. */
 const isCopied = (name: string) => !isOlder(name.split(' ')[0]!);
@@ -16,7 +18,7 @@ export function copiesOn(disk: Disk): NightCopy {
   let left: (() => (Kept | Lost)[])[] | undefined;
   let [planned, done] = [0, 0];
   /** Each file counts as one byte. */
-  const toCopy = () => [...disk.areas].flatMap(([area, parts]) => isCopied(area) ? parts : []).filter((part) => !(part.packed && copies.last?.night.files.some(({ path }) => path.endsWith(`/${nameOf(part)}.sqlite`)))).length + [...disk.files.keys()].filter((name) => isCopied(name) && !copies.last?.disk.files.has(name)).length;
+  const toCopy = () => [...disk.areas].flatMap(([area, parts]) => isCopied(area) ? parts : []).filter((part) => !(part.packed && copies.last?.night.files.some(({ path }) => path.endsWith(`/${nameOf(part)}.sqlite`)))).length + [...disk.vectors ?? []].flatMap(([area, weeks]) => isCopied(area) ? [...weeks].filter(([week, one]) => !one.damaged && copies.last?.night.files.find(({ path }) => path === `areas/${area}/vectors/${week}.sqlite`)?.sum !== sumOfWeek(one)) : []).length + [...disk.files.keys()].filter((name) => isCopied(name) && !copies.last?.disk.files.has(name)).length;
   const orFailure = <T>(work: () => T): T | Failure => {
     if (copies.away) return 'away';
     try {
@@ -41,6 +43,15 @@ export function copiesOn(disk: Disk): NightCopy {
     put({ week: part.week, part: part.part, packed: part.packed, pieces });
     return [{ path, sum: sumOf(JSON.stringify(pieces.map(({ number }) => number))), size: pieces.length, ...part.packed ? { once: true as const } : {}, records: { area, file: nameOf(part) }, counts: countsOf(area, pieces), ...part.damaged === 'a line' ? { unread: 1 } : {} }];
   };
+  const ofVectors = (into: Snapshot, area: string, week: string, one: Week): (Kept | Lost)[] => {
+    const path = `areas/${area}/vectors/${week}.sqlite`;
+    const known = copies.last?.night.files.find((one) => one.path === path);
+    const its = one.damaged ? known && copies.last?.disk.vectors?.get(area)?.get(week) : one;
+    if (!its) return [{ path, lost: true }];
+    const vectors = into.disk.vectors ??= new Map<string, Map<string, Week>>();
+    vectors.set(area, new Map([...vectors.get(area) ?? [], [week, structuredClone(its)]]));
+    return [one.damaged ? { ...known!, older: true } : { path, sum: sumOfWeek(one), size: one.places.size }];
+  };
   return {
     last: async () => copies.last?.night,
     other: async () => copies.other?.night.files.length ? copies.other.night : undefined,
@@ -57,6 +68,7 @@ export function copiesOn(disk: Disk): NightCopy {
         const into: Snapshot = copies.other = { night: { at: '', files: [] }, disk: { noted, seal, ...copies.life === undefined ? {} : { life: copies.life }, computers: structuredClone(computers), areas: new Map(), files: new Map(), taken: new Map(disk.taken) } };
         const areas = () => [...new Set([...disk.areas.keys(), ...[...disk.files.keys()].map((name) => name.split(' ')[0]!)])].filter(isCopied).toSorted();
         const ofArea = (area: string) => [
+          ...[...disk.vectors?.get(area) ?? []].map(([week, one]) => () => ofVectors(into, area, week, one)),
           ...(disk.areas.get(area) ?? []).map((part) => () => ofRecords(into, area, part)),
           () => [...disk.files].flatMap(([name, file]) => {
             const [its, sum = ''] = name.split(' ');

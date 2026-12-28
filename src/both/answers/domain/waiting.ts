@@ -37,7 +37,9 @@ export const entryAt = (all: Entry[], number: string): Entry | undefined => all.
 export const conversationsIn = (all: Waits[]) => new Set(all.map(({ conversation }) => conversation)).size;
 /** The clients whose cards name the folder, when that is so for any of them. */
 export const clientsIn = (all: Waits[]) => [...new Set(all.flatMap(({ clients = [] }) => clients))];
-/** Into which of these areas all of it may go: what a client's card names goes to that client alone. */
-export const areasFor = ({ all }: Entry, into: string[]) => into.filter((area) => all.every(({ clients }) => !clients || clients.includes(area)));
+/** The areas whose cards claim the folder, when that is so for any of them. */
+export const claimsIn = (all: Waits[]) => [...new Set(all.flatMap(({ claims = [] }) => claims))];
+/** Into which of these areas all of it may go: what a client's card names goes to that client alone, and what two cards claim to one of the two. */
+export const areasFor = ({ all }: Entry, into: string[]) => into.filter((area) => all.every(({ clients, claims }) => (!clients || clients.includes(area)) && (!claims || claims.includes(area))));
 /** Whether all of it may go to one area: beside a person's own words a client's may lie in the next folder, and what has none may be anybody's. */
 export const mayGoTogether = ({ is, all }: Entry) => is !== 'place' && (is !== 'none' || all.length === 1);

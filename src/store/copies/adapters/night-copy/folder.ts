@@ -9,10 +9,10 @@ import type { NightCopy } from '../../ports/night-copy.ts';
 import { BYTES, CLOSED, copyFlushed, dropOther, FILES, isUnreadable, LISTING, listing, namesIn, on, ORDERS, orFailure, OTHER, settle, summed, TAKEN, takenIn } from './bytes.ts';
 
 /** What stands beside the areas and cannot be made again. The orders come last. */
-const FIRST = ['state.sqlite', 'key.pem', 'address.txt'];
+const FIRST = ['state.sqlite', 'key.pem'];
 
 type Look = (path: string, area: string) => { packed: boolean; counts: Count[]; unread: number } | 'damaged';
-type Wanted = { path: string; area: string; is: 'records' | 'given' | 'files'; name: string };
+type Wanted = { path: string; area: string; is: 'vectors' | 'records' | 'given' | 'files'; name: string };
 
 /** Before the writer opens anything: a copy that was cut short may hold the last bytes of the disk, and then nothing here could be opened. One that is whole may wait for a word. */
 export function dropCutShort(archive: string, place: string) {
@@ -23,6 +23,12 @@ export function dropCutShort(archive: string, place: string) {
   } finally {
     alone.close();
   }
+}
+
+/** Where the copy that counts has this file, when it has it. */
+export function lastOf(place: string, path: string) {
+  const found = `${place}/${takenIn(place)[0]?.name}/${path}`;
+  return existsSync(found) ? found : undefined;
 }
 
 /** `archive` is the whole of it, and `place` the folder of the copies, which has to be there. `look` reads a file of the records through. */
@@ -108,7 +114,16 @@ export function copiesIn(archive: string, place: string, look: Look): NightCopy 
     const one = isThere(there) ? there : once(path, name);
     return one ? [{ ...linked(one), counts: [{ area, things: 1 }] }] : older(path);
   };
-  const HOW = { records: ofRecords, given: ofGiven, files: ofFiles };
+  /** One in which nothing changes any more is linked, and the others are copied each night. */
+  const ofVectors = ({ path }: Wanted): (Kept | Lost)[] => {
+    const from = `${archive}/${path}`;
+    const known = before.get(path);
+    if (known?.once && known.seen === seenOf(from) && isThere(known)) return [linked(known)];
+    const seen = seenOf(from);
+    const one = isClosed(from) ? once(path) : undefined;
+    return [one ? linked({ ...one, seen }) : keptAt(path, copied(path))];
+  };
+  const HOW = { vectors: ofVectors, records: ofRecords, given: ofGiven, files: ofFiles };
   /** One that cannot be read keeps no other one out of the copy. */
   const orOlder = (one: Wanted): (Kept | Lost)[] => {
     const records = one.is === 'records' ? { area: one.area, file: one.name.replace('.sqlite', '') } : undefined;
@@ -123,16 +138,16 @@ export function copiesIn(archive: string, place: string, look: Look): NightCopy 
     };
     return tried(`${archive}/${one.path}`, () => HOW[one.is](one)) ?? tried(`${place}/${last}/${one.path}`, () => older(one.path, records)) ?? [{ path: one.path, lost: true, ...records ? { records } : {} }];
   };
-  const NAMES = { records: /^\d{4}-\d\d-\d\d\.\d+\.sqlite$/, given: /^\d{4}-\d\d-\d\d\.sqlite$/, files: /^[\da-f]{64}$/ };
+  const NAMES = { vectors: /^\d{4}-\d\d-\d\d\.sqlite$/, records: /^\d{4}-\d\d-\d\d\.\d+\.sqlite$/, given: /^\d{4}-\d\d-\d\d\.sqlite$/, files: /^[\da-f]{64}$/ };
 
   /**
    * Each folder is looked at when its turn comes. What is kept apart comes after all else, for a thing is put there before it
-   * leaves its area, and a file after the records that may name it.
+   * leaves its area, and a file after the records that may name it. The numbers for the search by meaning come before the records, for they name things by numbers that are given anew once the archive went back.
    */
   function* wanted(): Generator<Wanted> {
     const signs = namesIn(`${archive}/areas`).filter(isSign);
     for (const area of [...signs, ...signs.map(apartOf)]) {
-      for (const is of ['records', 'given', 'files'] as const) {
+      for (const is of ['vectors', 'records', 'given', 'files'] as const) {
         for (const name of namesIn(`${archive}/areas/${area}/${is}`)) if (NAMES[is].test(name)) yield { path: `areas/${area}/${is}/${name}`, area, is, name };
       }
     }

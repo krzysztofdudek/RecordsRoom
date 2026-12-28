@@ -12,6 +12,7 @@ import { createInterface } from 'node:readline';
 import { setTimeout } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { signOf } from '../../src/both/areas/offers.ts';
+import { archiveIn, CONFIG } from '../driver/home.ts';
 import { recordsIn } from '../../src/store/records/adapters/records/weeks.ts';
 import { apartOf, olderOf } from '../../src/store/records/domain/apart.ts';
 
@@ -42,7 +43,8 @@ function invented(n: number) {
 }
 
 const home = mkdtempSync(join(values.in, 'older-lists-'));
-const [archive, ours, theirs] = ['archive', 'ours', 'theirs'].map((name) => join(home, name)) as [string, string, string];
+const [ours, theirs] = ['ours', 'theirs'].map((name) => join(home, name)) as [string, string];
+const archive = archiveIn(home);
 const MB = (n: number) => `${(n / 1024 / 1024).toFixed(0)} MB`;
 const s = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 const sizeOf = (folder: string): number => readdirSync(folder, { withFileTypes: true }).reduce((so, one) => { const path = join(folder, one.name); return so + (one.isDirectory() ? sizeOf(path) : statSync(path, { throwIfNoEntry: false })?.size ?? 0); }, 0);
@@ -67,8 +69,8 @@ async function runs(name: string, typed: string[], beside: () => Promise<void>, 
 }
 
 try {
-  mkdirSync(join(home, '.local/share/records-room'), { recursive: true });
-  writeFileSync(join(home, '.local/share/records-room/older-floor.txt'), `${values.free}\n`);
+  mkdirSync(join(home, CONFIG), { recursive: true });
+  writeFileSync(join(home, CONFIG, 'older-floor.txt'), `${values.free}\n`);
   const records = recordsIn(archive);
   let began = performance.now();
   let bytes = 0;
@@ -100,7 +102,7 @@ try {
   const waited = () => { const all = took.splice(0).toSorted((a, b) => a - b); return `${all.length} pieces, half of them within ${all[all.length >> 1]!.toFixed(1)} ms, 99 of 100 within ${all[Math.floor(all.length * 0.99)]!.toFixed(1)} ms, the slowest ${all.at(-1)!.toFixed(1)} ms`; };
   for (began = performance.now(); performance.now() - began < 5_000;) { await adds(); await setTimeout(20); }
   console.log(`a writer alone: ${waited()}`);
-  const wrote = await runs('lists', [archive], adds, `${JSON.stringify({ n: 1, ask: { folder: ours, areas: AREAS, zone: 'UTC', withApart: true, upTo: await records.last(), whose: {} } })}\n`);
+  const wrote = await runs('lists', [home], adds, `${JSON.stringify({ n: 1, ask: { folder: ours, areas: AREAS, zone: 'UTC', withApart: true, upTo: await records.last(), whose: {} } })}\n`);
   console.log(`lists, ${wrote.code}: ${wrote.told}\na writer beside it: ${waited()}\n${wrote.lines.join('\n')}`);
   if (!statSync(join(ours, 'lists.tsv'), { throwIfNoEntry: false })) throw new Error('there is nothing to compare');
 

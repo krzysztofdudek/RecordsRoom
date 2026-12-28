@@ -8,7 +8,7 @@ import { IS_NOBODYS, ITS, SIGN_LETTERS, TITLES, UNITS, listed, placeOf, shownOf,
 import { BESIDE } from '../../domain/words.ts';
 import type { Attempt, IndexWriting, Known } from '../../ports/index-writing.ts';
 import { FORM, type File, type IndexFiles } from '../index/files.ts';
-import { TABLES } from './tables.ts';
+import { TABLES, WEEKS } from './tables.ts';
 
 type Listing = { source: string; computer: string; title: string | null; project: string | null; who: Who; name: string | null; text: string; sign: string | null; listed: Uint8Array | null };
 type Place = { id: number; source: string; thing: string | null };
@@ -74,15 +74,51 @@ function change(file: File, changes: { number: number; put: boolean }[], chance:
   return gone;
 }
 
-/** `filesOf` gives the files of an area by its sign. */
-export function wordsInto(filesOf: (area: string) => IndexFiles, chance: Chance, form: number = FORM): IndexWriting {
+/** That this index was made from the archive as it is now. One of an earlier release does not say it, and belongs to the archive in which it lay. */
+function isOfLife(file: File, life: string) {
+  file.exec('create table if not exists life (name text not null) strict');
+  const made = file.prepare('select name from life').get();
+  if (!made) file.prepare('insert into life values (?)').run(life);
+  return !made || made.name === life;
+}
+
+/** `filesOf` gives the files of an area by its sign. `life`: the name of the archive's own, another one since it went back to a copy. An index from before that has words that the archive no longer has, and goes. */
+export function wordsInto(filesOf: (area: string) => IndexFiles, chance: Chance, form: number = FORM, life = ''): IndexWriting {
   const open = new Map<string, File>();
+  const seen = new Map<string, string | undefined>();
+  const close = (area: string) => {
+    const file = open.get(area);
+    open.delete(area);
+    if (file?.isOpen) filesOf(area).close(file);
+  };
+  const opened = (area: string, files: IndexFiles) => {
+    const file = files.open(form);
+    open.set(area, file);
+    seen.set(area, files.standsAs(form));
+    return file;
+  };
+  const isInPlace = (area: string) => filesOf(area).standsAs(form) === seen.get(area);
+  /** Within one step of the writer, so that nobody finds an index without the life it belongs to. */
+  const begun = (area: string, files: IndexFiles): File => {
+    const file = opened(area, files);
+    file.exec('begin immediate');
+    try {
+      if (!file.prepare('select 1 from sqlite_master').get()) file.exec(TABLES);
+      if (isOfLife(file, life)) {
+        file.exec('commit');
+        return file;
+      }
+    } finally {
+      if (file.isTransaction) file.exec('rollback');
+    }
+    close(area);
+    files.remove(form);
+    return begun(area, files);
+  };
   /** What is damaged, or cannot let go of a text, goes as a whole. */
   const giveUp = (area: string, error: unknown) => {
     if (!isDamage(error) && (error as Error).name !== 'Fault') return;
-    const file = open.get(area);
-    if (file) filesOf(area).close(file);
-    open.delete(area);
+    close(area);
     filesOf(area).remove(form);
   };
   /** The whole of it or nothing. */
@@ -90,11 +126,12 @@ export function wordsInto(filesOf: (area: string) => IndexFiles, chance: Chance,
     const files = filesOf(area);
     try {
       if (files.isReported(form)) throw fault('a damaged index');
-      let file = open.get(area);
-      if (!file) open.set(area, file = files.open(form));
+      // What is written into a file that somebody took away nobody finds.
+      if (open.has(area) && !isInPlace(area)) close(area);
+      const file = open.get(area) ?? begun(area, files);
       file.exec('begin immediate');
       try {
-        if (!file.prepare('select 1 from sqlite_master').get()) file.exec(TABLES);
+        if (!file.prepare("select 1 from sqlite_master where name = 'weeks'").get()) file.exec(WEEKS);
         const done = work(file);
         file.exec('commit');
         return done;
@@ -123,6 +160,7 @@ export function wordsInto(filesOf: (area: string) => IndexFiles, chance: Chance,
       const before = forms.filter((one) => one < form).at(-1);
       return before === undefined || forms.includes(form) ? 0 : filesOf(area).sizeOf(before);
     },
+    isThere: async () => [...open.keys()].every(isInPlace),
     files: async (area) => on(area, (file) => Object.fromEntries((file.prepare("select name, upto, last, passed, max(upto, coalesce((select max(number) from things where file = files.id), 0)) as highest, (select min(number) from things where missing = 'damaged' and file = files.id) as damaged from files").all() as { name: string; upto: number; last: number; highest: number; passed: Known['passed'] | null; damaged: number | null }[])
       .map(({ name, upto, last, highest, passed, damaged }) => [name, { upTo: upto, last, highest, ...passed ? { passed } : {}, ...damaged === null ? {} : { damaged } }]))),
     note: async (area, files) => put(area, (file) => {
@@ -210,6 +248,7 @@ export function wordsInto(filesOf: (area: string) => IndexFiles, chance: Chance,
         on(area, (file) => file.exec(`insert into words (rowid, text, about) values (-1, '${BESIDE}', ''); insert into words (words) values ('optimize'); insert into words (words, rowid, text, about) values ('delete', -1, '${BESIDE}', '')`));
         try {
           open.set(area, filesOf(area).anew(form, open.get(area)!));
+          seen.set(area, filesOf(area).standsAs(form));
         } catch (error) {
           if (!open.get(area)!.isOpen) open.delete(area);
           giveUp(area, error);

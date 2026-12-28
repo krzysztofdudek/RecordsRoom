@@ -14,6 +14,7 @@ import { textSum } from '../../src/store/records/domain/piece.ts';
 import { registersIn } from '../../src/store/records/adapters/register/file.ts';
 import { filesIn, FORM, nameOf, type IndexFiles } from '../../src/store/search/adapters/index/files.ts';
 import { wordsIn } from '../../src/store/search/adapters/index/words.ts';
+import { vectorsIn } from '../../src/store/search/adapters/vectors/files.ts';
 import { wordsInto } from '../../src/store/search/adapters/index-writing/words.ts';
 import { find, follower, forget, proven } from '../../src/store/search/offers.ts';
 import { started } from '../driver/program.ts';
@@ -28,8 +29,8 @@ const WORDS = ['refund', 'refunds', 'audit', 'forklift', 'scanner', 'shelves', '
 const rare = (n: number) => createHash('sha256').update(`rare ${seed} ${n}`).digest('hex').replace(/\d/g, (digit) => 'ghijklmnop'[Number(digit)]!).slice(0, 9);
 
 const folder = mkdtempSync(join(tmpdir(), 'grown-'));
-mkdirSync(join(folder, '.config/areas'), { recursive: true });
-writeFileSync(join(folder, '.config/areas/Halden.json'), JSON.stringify({ area: 1, name: 'Halden', agents_on: ['this computer'], sources: [{ kind: 'workspace', on: 'this computer' }] }));
+mkdirSync(join(folder, '.oma/areas'), { recursive: true });
+writeFileSync(join(folder, '.oma/areas/Halden.json'), JSON.stringify({ area: 1, name: 'Halden', agents_on: ['this computer'], sources: [{ kind: 'workspace', on: 'this computer' }] }));
 const area = () => readdirSync(join(folder, 'areas'))[0]!;
 const at = () => join(folder, 'areas', area());
 
@@ -164,7 +165,7 @@ try {
   const reader = wordsIn(filesIn(at()), FORM + 1);
   /** Whether something is found, and the index knows all that lies there. */
   const looks = async () => {
-    const found = await find(reader, { words: ['refund'], limit: 50 }, { zone: 'UTC', day: '2026-12-15' });
+    const found = await find(reader, vectorsIn(at()), { words: ['refund'], limit: 50 }, { zone: 'UTC', day: '2026-12-15' });
     if (typeof found === 'string' || !('state' in found)) return [];
     const held = await further.records.files(area());
     return [found.results.length > 0, Object.entries(held).every(([name, upTo]) => found.state.files[name] === upTo)];

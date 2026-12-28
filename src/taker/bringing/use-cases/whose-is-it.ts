@@ -1,5 +1,5 @@
 import { dirname, basename, join } from 'node:path';
-import { clientsAt, mayBring, whose, type Cards, type Found } from '../../../both/areas/offers.ts';
+import { claimantsOf, clientsAt, mayBring, whose, type Cards, type Found } from '../../../both/areas/offers.ts';
 import { filesOf, tellsOf } from '../../../both/conversations/offers.ts';
 import { wordKey, type Copy, type Lay } from '../domain/copy.ts';
 import { isChosen } from '../domain/fetched.ts';
@@ -121,6 +121,17 @@ export async function mayGoAlong(seen: Seen, here: string, shelf: Shelf, convers
 
 /** The clients whose cards name the place of a file. */
 export const clientsOf = async (seen: Seen, shelf: Shelf, name: string) => clientsAt(seen.cards, (layIn(shelf, name) ?? await lyingAt(seen, pathIn(name))).names);
+
+/** The areas of the cards that claim a folder together. */
+export async function claimsOn({ cards, namesOf, repositoryOf }: Seen, here: string, folder: string) {
+  const names = await namesOf(folder);
+  return claimantsOf(cards, here, names, await repositoryOf(names.at(-1)!));
+}
+/** The same for the place of a file. */
+export async function claimsOnFile(seen: Seen, here: string, shelf: Shelf, name: string) {
+  const { names, found } = layIn(shelf, name) ?? await lyingAt(seen, pathIn(name));
+  return claimantsOf(seen.cards, here, names, found);
+}
 
 /** Whether nobody can tell whose a folder is because it is no longer there. A card that cannot be read is told before that. */
 export const isGone = async ({ cards, namesOf, repositoryOf }: Seen, folder: string) => !cards.unread.length && await repositoryOf((await namesOf(folder)).at(-1)!) === 'gone';

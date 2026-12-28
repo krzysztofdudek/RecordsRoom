@@ -1,11 +1,12 @@
 // Installs a release on this Mac for an invented person, whose home is a temporary folder. launchd runs it under the name `records-room-trial`, which is taken away at the end.
-//   node test/sizes/installing-on-mac.ts
+//   node test/sizes/installing-on-mac.ts [<commit whose release kept everything in the old folders>]
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { constants, tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { archiveIn, CONFIG } from '../driver/home.ts';
 import { hasChosen } from '../driver/person.ts';
 import { freePort } from '../driver/program.ts';
 import { startedStore } from '../driver/store.ts';
@@ -16,27 +17,31 @@ const TRIAL = 'records-room-trial';
 const target = `gui/${userInfo().uid}/${TRIAL}`;
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'installing-')));
 const home = join(scratch, 'kestrel');
-const own = join(home, '.local/share/records-room');
+const all = join(home, '.oma/records-room');
+const own = join(all, 'data');
+const old = join(home, '.local/share/records-room');
+const [, , commit] = process.argv;
 const began = performance.now();
 const proved = (what: string) => console.log(`${((performance.now() - began) / 1000).toFixed(0).padStart(3)} s  ${what}`);
 
 /** Nothing of the person whose Mac this is: another name in launchd, and the home that HOME names. */
 function release(name: string, version: string, change = (text: string) => text) {
   const folder = join(scratch, name);
-  if (name !== 'release') cpSync(join(scratch, 'release'), folder, { recursive: true });
+  const isPacked = ['release', 'before'].includes(name);
+  if (!isPacked) cpSync(join(scratch, 'release'), folder, { recursive: true });
   const edit = (path: string, does: (text: string) => string) => {
     const before = readFileSync(join(folder, path), 'utf8');
     const text = does(before);
     assert.ok(text !== before || does === change, path);
     writeFileSync(join(folder, path), text);
   };
-  if (name === 'release') {
+  if (isPacked) {
     edit('install.ts', (text) => text.replace('const isOwnHome = home === userInfo().homedir;', 'const isOwnHome = true;'));
     edit('macos/services.ts', (text) => text.replaceAll('records-room-taker', TRIAL));
     edit('macos/records-room-taker.plist', (text) => text.replaceAll('records-room-taker', TRIAL));
     renameSync(join(folder, 'macos/records-room-taker.plist'), join(folder, `macos/${TRIAL}.plist`));
   }
-  edit('src/taker/programs/taker.ts', change);
+  if (name !== 'before') edit('src/taker/programs/taker.ts', change);
   writeFileSync(join(folder, 'release.json'), JSON.stringify({ version, sum: version.replaceAll('.', '').padEnd(64, '0') }));
 }
 const types = (as: string, program: string, ...typed: string[]) => new Promise<{ code: number; text: string }>((done) => {
@@ -73,9 +78,9 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(sign
 try {
   const harbor = join(scratch, 'harbor');
   for (const [at, name] of [[home, 'kestrel'], [harbor, 'harbor']] as const) {
-    mkdirSync(join(at, '.config/areas'), { recursive: true });
-    writeFileSync(join(at, '.config/areas/This computer.txt'), `${name}\n`);
-    writeFileSync(join(at, '.config/areas/Halden.json'), JSON.stringify({ area: 1, name: 'Halden', agents_on: ['kestrel'], read_by: ['kestrel'], recognise: { folders: ['/work/returns'] } }));
+    mkdirSync(join(at, '.oma/areas'), { recursive: true });
+    writeFileSync(join(at, '.oma/areas/This computer.txt'), `${name}\n`);
+    writeFileSync(join(at, '.oma/areas/Halden.json'), JSON.stringify({ area: 1, name: 'Halden', agents_on: ['kestrel'], read_by: ['kestrel'], recognise: { folders: ['/work/returns'] } }));
   }
   mkdirSync(join(home, 'Library/Logs'), { recursive: true });
   const day = '2026-12-01T08:30:00.000Z';
@@ -88,10 +93,37 @@ try {
   release('release', '0.1.0');
   release('newer', '0.2.0', (text) => `${text}// newer\n`);
   release('broken', '0.3.0', (text) => `throw new Error('broken');\n${text}`);
-  hasChosen(harbor);
-  writeFileSync(join(harbor, 'address.txt'), `127.0.0.1:${await freePort()}\n`);
+  if (commit) {
+    // That release knows the cards only where they lay before.
+    cpSync(join(home, '.oma/areas'), join(home, '.config/areas'), { recursive: true });
+    const from = join(scratch, 'earlier');
+    mkdirSync(from);
+    execFileSync('tar', ['-x', '-C', from], { input: execFileSync('git', ['archive', commit], { maxBuffer: 1e9 }) });
+    execFileSync(process.execPath, [join(from, 'install/pack.mjs'), join(scratch, 'before')], { stdio: 'ignore' });
+    release('before', '0.0.9');
+  }
+  hasChosen(archiveIn(harbor));
+  mkdirSync(join(harbor, CONFIG), { recursive: true });
+  writeFileSync(join(harbor, CONFIG, 'address.txt'), `127.0.0.1:${await freePort()}\n`);
   proved('packed');
 
+  if (commit) {
+    const earlier = await installs('before');
+    assert.equal(earlier.code, 0, earlier.text);
+    await until('nothing waits', () => existsSync(join(old, 'note.json')), 120_000);
+    const key = readFileSync(join(old, 'key.pem'), 'utf8');
+    const log = join(home, 'Library/Logs', `${TRIAL}.log`);
+    assert.ok(existsSync(log));
+    const over = await installs('release');
+    console.log(over.text);
+    assert.match(over.text, /Everything of Records Room now lies in ~\/\.oma\/records-room\. [^]*go back to 0\.0\.9: /);
+    assert.deepEqual([readFileSync(join(own, 'key.pem'), 'utf8') === key, statSync(old).isFile(), existsSync(log), existsSync(join(all, 'program', `${TRIAL}.log`))], [true, true, false, true]);
+    const back = await installs('release', '--back');
+    assert.deepEqual([back.code, existsSync(own), readFileSync(join(old, 'key.pem'), 'utf8') === key, pid() > 0], [0, false, true, true], back.text);
+    assert.equal((await installs('release')).code, 0);
+    assert.equal(readFileSync(join(own, 'key.pem'), 'utf8'), key);
+    proved('what an earlier release laid elsewhere is brought into the one folder with its log, back, and there again');
+  }
   const first = await installs('release');
   proved('installed');
   console.log(first.text);
@@ -102,14 +134,15 @@ try {
   assert.equal(pid(), before);
   proved('one command installs it, and a second time starts nothing anew');
   assert.match(execFileSync('ps', ['-o', 'args=', '-p', `${before}`], { encoding: 'utf8' }), /--max-old-space-size=192/);
-  assert.match(execFileSync('tmutil', ['isexcluded', own], { encoding: 'utf8' }), /^\[Excluded\]/);
+  assert.match(execFileSync('tmutil', ['isexcluded', all], { encoding: 'utf8' }), /^\[Excluded\]/);
+  assert.equal(execFileSync('find', [all, '-maxdepth', '0', '-perm', '+077'], { encoding: 'utf8' }), '');
   assert.equal(execFileSync('find', [own, '-perm', '+077'], { encoding: 'utf8' }), '');
   proved('it runs within its limits, Time Machine passes its folder over, and only its owner opens it');
 
-  const store = await startedStore(harbor);
+  const store = await startedStore(archiveIn(harbor));
   programs.push(store);
   const lineIn = (text: string) => /type: records (.*)$/m.exec(text)?.[1]?.split(' ') ?? [];
-  const added = await types(harbor, process.execPath, 'src/asker/programs/records.ts', harbor, '127.0.0.1', `${store.port}`, 'harbor', ...lineIn((await records('join')).text));
+  const added = await types(harbor, process.execPath, 'src/asker/programs/records.ts', harbor, '127.0.0.1', `${store.port}`, ...lineIn((await records('join')).text));
   const joined = await records(...lineIn(added.text));
   assert.match(joined.text, /belongs to the archive on harbor now/, `${added.text}\n${joined.text}`);
   // It hears of that at its next look, which is within a minute.
@@ -130,7 +163,7 @@ try {
   assert.equal((await installs('newer')).code, 0);
   assert.equal(running(), '0.2.0');
   assert.equal((await installs('newer', '--remove')).code, 0);
-  assert.deepEqual([state(), readdirSync(join(home, 'Library/LaunchAgents')), existsSync(join(home, '.local/lib/records-room')), existsSync(join(own, 'key.pem'))], ['', [], false, true]);
+  assert.deepEqual([state(), readdirSync(join(home, 'Library/LaunchAgents')), existsSync(join(all, 'program')), existsSync(join(own, 'key.pem'))], ['', [], false, true]);
   proved('stopped, started again, and taken away without its key and what waits');
 } finally {
   for (const one of programs.reverse()) await one.kill();

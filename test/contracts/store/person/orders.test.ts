@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test, { after } from 'node:test';
 import { ordersOn } from '../../../../sim/ports/store/person/orders.ts';
 import { ordersIn } from '../../../../src/store/person/adapters/orders/file.ts';
@@ -49,6 +50,15 @@ function contract(side: string, make: () => () => Orders) {
     await open().keepAreas('kestrel', { 'session/2': 'Halden', 'session/3': null });
     assert.deepEqual(await open().areas(), { kestrel: { 'session/1': 'Studio', 'session/2': 'Halden', 'session/3': null }, mill: { 'session/1': 'Halden' } });
   });
+  test(`${side} orders: the search by meaning is on until the person says otherwise, and their last word counts, also after a start`, async () => {
+    const open = make();
+    const heard = [await open().means()];
+    for (const means of ['off', { from: '19:00', to: '07:00' }, 'on'] as const) {
+      await open().keepMeans(means);
+      heard.push(await open().means());
+    }
+    assert.deepEqual(heard, ['on', 'off', { from: '19:00', to: '07:00' }, 'on']);
+  });
 }
 
 contract('simulated', () => {
@@ -71,4 +81,15 @@ contract('real', () => {
     opened.push(orders);
     return orders;
   };
+});
+
+test('real orders: a word about the search by meaning that nobody can read any more fetches nothing', async () => {
+  const folder = mkdtempSync(join(scratch, 'archive-'));
+  const orders = ordersIn(folder);
+  opened.push(orders);
+  await orders.keepMeans('on');
+  const file = new DatabaseSync(join(folder, 'orders.sqlite'));
+  file.exec("update meaning set means = '{'");
+  file.close();
+  assert.equal(await orders.means(), 'off');
 });

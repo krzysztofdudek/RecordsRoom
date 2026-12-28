@@ -185,6 +185,10 @@ export const FAULTS = [
     'test/contracts/store/search/meaning-model.test.ts': "import assert from 'node:assert/strict';\nimport test from 'node:test';\nimport { modelWith } from '../../../../sim/ports/store/search/meaning-model.ts';\nimport { modelAt } from '../../../../src/store/search/adapters/meaning-model/socket.ts';\nimport type { MeaningModel } from '../../../../src/store/search/ports/meaning-model.ts';\nfunction contract(side: string, make: () => MeaningModel) { test(`${side} meaning-model: says when it does not answer`, async () => { assert.equal(await make().numbersOf(['a text']), 'away'); }); }\ncontract('simulated', () => modelWith(null));\ncontract('real', () => modelAt('no-such-socket'));",
   } },
   { what: 'nothing: a script packs Node into a release', at: 'install/pack.mjs', add: "/** Where the Node of a release comes from. Its checksum stands beside it. */\nexport const nodeFor = (version, system) => `https://nodejs.org/dist/v${version}/node-v${version}-${system}.tar.xz`;" },
+  { what: 'a program names the folder of its data itself', at: PROGRAM, add: 'export const own = (home: string) => `${home}/.oma/records-room/data`;', by: 'one-place-only' },
+  { what: 'an adapter puts the folder of the cards together from its parts', at: CARDS, add: "export const lie = (home: string) => join(home, '.oma', 'areas');", by: 'one-place-only' },
+  { what: 'what names the folders opens a database there', at: 'src/both/places.ts', add: "import { DatabaseSync } from 'node:sqlite';\nexport const waiting = (path: string) => new DatabaseSync(path);", by: 'databases-open-in-one-place' },
+  { what: 'what names the folders takes the home folder from the environment', at: 'src/both/places.ts', add: "export const home = () => process.env['HOME'];", by: 'one-place-only' },
   { what: 'the store listens to everybody', at: PROGRAM, swap: ["'127.0.0.1'", "'0.0.0.0'"], by: 'one-place-only' },
   { what: 'the store names no host, so it listens to everybody', at: PROGRAM, swap: ["listen(7373, '127.0.0.1')", 'listen(7373)'], by: 'one-place-only' },
   { what: 'a door listens and hands over only what to do then', at: DOOR, add: "export const open = (server: { listen(...of: unknown[]): unknown; address(): unknown }) => server.listen(7373, () => server.address());", by: 'one-place-only' },
@@ -221,7 +225,7 @@ export const FAULTS = [
   { what: 'launchd brings in a release every hour', at: 'install/macos/records-room-update.plist', add: '<plist><dict><key>ProgramArguments</key><array><string>records</string><string>update</string></array><key>StartInterval</key><integer>3600</integer></dict></plist>', by: 'no-timer' },
   { what: 'the installer writes a line for cron', at: 'install/install.sh', add: "echo '0 * * * * records update' | crontab -", by: 'no-timer' },
   { what: 'the installer has systemd run the update by the calendar', at: 'install/install.sh', add: 'systemd-run --user --on-calendar=hourly records update', by: 'no-timer' },
-  { what: 'nothing: launchd starts the store once the person has signed in', at: 'install/macos/records-room.plist', add: '<plist><dict><key>ProgramArguments</key><array><string>/Users/you/.local/lib/records-room/current/store</string></array><key>RunAtLoad</key><true/></dict></plist>' },
+  { what: 'nothing: launchd starts the store once the person has signed in', at: 'install/macos/records-room.plist', add: '<plist><dict><key>ProgramArguments</key><array><string>/Users/you/.oma/records-room/program/current/store</string></array><key>RunAtLoad</key><true/></dict></plist>' },
 
   // What each type may use.
   { what: 'a use case takes a real adapter', at: TAKE_IN, add: "export { weeksIn } from '../adapters/records/weeks.ts';", by: 'forbidden-use' },
@@ -311,14 +315,14 @@ export const FAULTS = [
 
   // The repository is public.
   { what: 'the settings of a program name a computer of a private network', at: PROGRAM, swap: ["'127.0.0.1'", "'192.168.1.20'"], by: 'no-real-places' },
-  { what: 'the service names the home folder of whoever wrote it', at: 'install/linux/records-room.service', add: 'WorkingDirectory=/home/tomasz/records', by: 'no-real-places' },
+  { what: 'the service names the home folder of whoever wrote it', at: 'install/linux/records-room.service', add: 'WorkingDirectory=/home/someone/records', by: 'no-real-places' },
   { what: 'a document holds a telephone number that could be real', at: 'docs/handing-over.md', add: 'Call +44 7700 900123 when it breaks.', by: 'no-real-places' },
   { what: 'a document names a computer at home', at: 'docs/handing-over.md', add: 'Copy it with scp to attic.lan first.', by: 'no-real-places' },
-  { what: 'the plugin names the home folder of whoever wrote it', at: 'plugin/start.sh', add: '/home/tomasz/.local/bin/records hello', by: 'no-real-places' },
+  { what: 'the plugin names the home folder of whoever wrote it', at: 'plugin/start.sh', add: '/home/someone/.local/bin/records hello', by: 'no-real-places' },
   { what: 'the store takes a program from the place that only the script of a release may name', at: PROGRAM, add: "export const from = 'https://nodejs.org/dist/';", by: 'no-real-places' },
   { what: 'the index names the place that only the folder of the model may name', at: WORDS, add: "export const from = 'https://huggingface.co/';", by: 'no-real-places' },
   { what: 'a clean case holds an address that could be real', at: '.lawcheck/faults/clean.txt', add: 'https://a-place-nobody-registered.com', by: 'no-real-places' },
-  { what: 'nothing: a document names a folder of the invented world', at: 'docs/handing-over.md', add: 'The card lies in /home/lena/.config/areas/, and the store answers at 192.0.2.10.' },
+  { what: 'nothing: a document names a folder of the invented world', at: 'docs/handing-over.md', add: 'The card lies in /home/alice/.oma/areas/, and the store answers at 192.0.2.10.' },
   { what: 'a comment is in Polish', at: PIECE, add: '/** Zwraca następny numer. */', by: 'english-only' },
   { what: 'a letter of another language stands in two parts', at: FOUND, add: "export const place = 'Krako\u0301w';", by: 'english-only' },
   { what: 'a document says something in Polish, without its letters', at: 'docs/handing-over.md', add: 'To jest kopia, a nie oryginal.', by: 'english-only' },

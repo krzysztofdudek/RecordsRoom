@@ -14,6 +14,7 @@ import { textSum } from '../../src/store/records/domain/piece.ts';
 import type { Register } from '../../src/store/records/offers.ts';
 import { filesIn } from '../../src/store/search/adapters/index/files.ts';
 import { wordsIn } from '../../src/store/search/adapters/index/words.ts';
+import { vectorsIn } from '../../src/store/search/adapters/vectors/files.ts';
 import { wordsInto } from '../../src/store/search/adapters/index-writing/words.ts';
 import { find, follower, forget } from '../../src/store/search/offers.ts';
 
@@ -115,7 +116,7 @@ async function asking(folder: string) {
     let found = 0;
     for (let time = 0; time < 5; time++) {
       const from = performance.now();
-      const said = await find(index, question, { zone: 'UTC', day: '2026-12-15' });
+      const said = await find(index, vectorsIn(join(folder, 'areas', AREA)), question, { zone: 'UTC', day: '2026-12-15' });
       times.push(performance.now() - from);
       found = typeof said !== 'string' && 'results' in said ? said.results.length : NaN;
     }

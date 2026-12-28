@@ -19,7 +19,7 @@ import type { StoreLine } from '../../../../src/both/line/ports/store-line.ts';
 import { ordersIn } from '../../../../src/store/person/adapters/orders/file.ts';
 import { recordsIn } from '../../../../src/store/records/adapters/records/weeks.ts';
 import { startedStore } from '../../../driver/store.ts';
-import { hasChosen } from '../../../driver/person.ts';
+import { newArchive } from '../../../driver/home.ts';
 
 const NOW = '2026-12-15T08:30:00.000Z';
 const SAVED = JSON.parse(readFileSync(new URL('../../../saved-messages/1.json', import.meta.url), 'utf8'));
@@ -295,11 +295,7 @@ test('real store-line: the same key gives the same certificate, and another key 
 });
 
 test('real store-line: with the shipped store a delivery sent twice is here twice and stands once, also after a kill', async () => {
-  const folder = join(scratch, 'archive');
-  mkdirSync(join(folder, '.config/areas'), { recursive: true });
-  writeFileSync(join(folder, '.config/areas/This computer.txt'), 'kestrel\n');
-  writeFileSync(join(folder, '.config/areas/Halden.json'), JSON.stringify({ area: 1, name: 'Halden', agents_on: ['this computer'] }));
-  hasChosen(folder);
+  const folder = newArchive(join(scratch, 'archive'), 'kestrel', { Halden: { agents_on: ['this computer'] } });
   const orders = ordersIn(folder);
   await orders.give('kestrel', publicHalf(kestrel));
   orders.close();

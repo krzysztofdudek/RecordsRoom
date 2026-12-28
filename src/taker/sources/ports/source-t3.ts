@@ -2,8 +2,8 @@ import type { T3File } from '../../../both/conversations/offers.ts';
 
 /** Why nothing was read. `missing`: there is no database. `busy`: somebody holds it, or T3 started meanwhile. `changed`: a table or a column that is read here is not there as it was. */
 export type NotRead = 'missing' | 'busy' | 'changed' | 'unreadable';
-/** `time` is another one as soon as anything in the thread is another. `folder` and `title` are those of its project. `gone`: it was deleted, and T3 has dropped its words. */
-export type Thread = { id: string; time: string; project: string; folder: string; title: string; gone: boolean };
+/** `time` is another one as soon as anything in the thread is another. `folder` and `title` are those of its project. `gone`: it was deleted, and T3 has dropped its words. `isHelper`: it works for another thread, as a subagent or as a step of a workflow. */
+export type Thread = { id: string; time: string; project: string; folder: string; title: string; gone: boolean; isHelper?: true };
 /** A row as it stands now. `id` is its table and its own id, and of a thread its project too, for in another project it is another thing. `stamp` is another one when the row is. `writing`: it is not finished yet, and stands like this since then. `said`: when its turn was asked for, or itself when it has none. */
 export type Stamp = { id: string; stamp: string; writing?: string; size: number; said?: string };
 /**

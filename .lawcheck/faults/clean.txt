@@ -37,6 +37,14 @@ export function fromJson(text: string): unknown {
 }
 /** The fields of such a value, each one unknown still. What is no object has none. */
 export const fieldsOf = (said: unknown): Record<string, unknown> => typeof said === 'object' && said !== null && !Array.isArray(said) ? { ...said } : {};
+=== src/both/places.ts
+import { existsSync } from 'node:fs';
+/** In the old places as long as the new release has not brought them over. */
+export function placesOf(home: string) {
+  const [all, old] = [`${home}/.oma/records-room`, `${home}/.local/share/records-room`];
+  const isMoved = existsSync(`${all}/data`) || !existsSync(old);
+  return isMoved ? { config: `${all}/config`, data: `${all}/data`, cache: `${all}/cache`, cards: [`${home}/.oma/areas`, `${home}/.config/areas`] } : { config: old, data: old, cache: old, cards: [`${home}/.oma/areas`, `${home}/.config/areas`] };
+}
 === src/both/database.ts
 import { DatabaseSync } from 'node:sqlite';
 export function openToWrite(path: string) {
@@ -539,9 +547,11 @@ import { readFileSync } from 'node:fs';
 import { stderrLog } from '../../both/faults/adapters/log/stderr.ts';
 import { pipes } from '../../both/line/adapters/helper-lines/pipes.ts';
 import { certificateOf } from '../../both/line/offers.ts';
+import { placesOf } from '../../both/places.ts';
 import { makeStore } from '../app/store.ts';
 import { computersDoor } from '../doors/computers.ts';
-const [, , folder = ''] = process.argv;
+const [, , home = ''] = process.argv;
+const folder = `${placesOf(home).data}/archive`;
 /** Out of its file, because every account can see how a program was called. */
 const key = readFileSync(`${folder}/key.pem`, 'utf8');
 computersDoor(await makeStore({ helpers: pipes(import.meta.dirname, folder) }), stderrLog, { key, cert: certificateOf(key) }).listen(7373, '127.0.0.1');
@@ -622,14 +632,14 @@ const here = readFileSync(`${cards}/This computer.txt`, 'utf8').trim();
 await makeTaker({ cards: cardsIn(cards, here), sessions: sessionsIn(sessions), line: tlsLine(host, 7373, held('key.pem'), held('store.pem')) }).look();
 === install/linux/records-room.service
 [Service]
-ExecStart=%h/.local/lib/records-room/current/node %h/.local/lib/records-room/current/src/store/programs/store.ts %h/.local/share/records-room/archive
+ExecStart=%h/.oma/records-room/program/current/node %h/.oma/records-room/program/current/src/store/programs/store.ts %h
 Restart=always
 [Install]
 WantedBy=default.target
 === plugin/start.sh
 #!/bin/sh
 # An agent's program runs this when a session starts. A computer that belongs to no archive hears nothing.
-[ -e "$HOME/.local/share/records-room/store.pem" ] || exit 0
+[ -e "$HOME/.oma/records-room/data/store.pem" ] || [ -e "$HOME/.local/share/records-room/store.pem" ] || exit 0
 said="$("$HOME/.local/bin/records" hello 2>/dev/null & asked=$!; (sleep 2; kill "$asked") >/dev/null 2>&1 & wait "$asked")" ||
   said="This computer has an archive, Records Room, but its command gives no answer. Ask the person, and tell them: records check"
 [ -z "$said" ] || printf '%s\n' "$said"

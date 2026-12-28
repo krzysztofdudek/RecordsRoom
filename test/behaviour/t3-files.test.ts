@@ -138,8 +138,8 @@ const TOKEN = `ghp_${'a1B2'.repeat(9)}`;
 const SECRET = '-----BEGIN OPENSSH PRIVATE KEY-----\nabc';
 const NOT_FETCHED: [string, Act[], string, string, string][] = [
   ['a picture whose path is that of a key', [['file', '/work/returns/id_ed25519', PICTURE], looksAt('/work/returns/id_ed25519')], 'looks', 'viewedImagePath', 'like-a-key'],
-  ['a picture that lies in the folder of the keys', [['file', '/home/lena/.ssh/plan.png', PICTURE], looksAt('/home/lena/.ssh/plan.png')], 'looks', 'viewedImagePath', 'like-a-key'],
-  ['a picture behind a link to the folder of the keys', [['file', '/work/shown', '', { to: '/home/lena/.ssh' }], ['file', '/home/lena/.ssh/plan.png', PICTURE], looksAt('/work/shown/plan.png')], 'looks', 'viewedImagePath', 'like-a-key'],
+  ['a picture that lies in the folder of the keys', [['file', '/home/alice/.ssh/plan.png', PICTURE], looksAt('/home/alice/.ssh/plan.png')], 'looks', 'viewedImagePath', 'like-a-key'],
+  ['a picture behind a link to the folder of the keys', [['file', '/work/shown', '', { to: '/home/alice/.ssh' }], ['file', '/home/alice/.ssh/plan.png', PICTURE], looksAt('/work/shown/plan.png')], 'looks', 'viewedImagePath', 'like-a-key'],
   ['an attachment that was called like a password', [['file', `${ATTACHED}/${MINE}.txt`, PICTURE], gives(MINE, 'My passwords.txt')], 'gives', MINE, 'like-a-key'],
   ['an attachment that holds nothing but settings, one of them a password', [['file', `${ATTACHED}/${MINE}.txt`, 'HOST=harbor\nDB_PASSWORD=Hall 7'], gives(MINE, 'notes.txt', 30)], 'gives', MINE, 'like-a-key'],
   ['a result with a private key where one piece ends and the next begins', [['file', REST, `${'x'.repeat(PIECE - 20)}${SECRET}`], runs()], 'runs', 'savedOutputPath', 'like-a-key'],

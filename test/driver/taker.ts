@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { ownOf } from './home.ts';
 
 /** A taker that notes nothing for so long hangs. */
 const HANGS_MS = 15_000;
@@ -13,7 +14,7 @@ const quickOf = (minute: number) => `const { setTimeout: later } = globalThis; g
 
 /** The shipped taker of the person whose home this is. Its store is looked for at this port. `first` is run before its own code. */
 export function startedTaker(home: string, port: number, minute?: number, first = '') {
-  const path = join(home, '.local/share/records-room/note.json');
+  const path = join(ownOf(home), 'note.json');
   const text = () => existsSync(path) ? readFileSync(path, 'utf8') : '';
   const before = text();
   const program = spawn(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(`${minute === undefined ? '' : quickOf(minute)}${ENDS_WITH_US}${first}`)}`, 'src/taker/programs/taker.ts', home, '127.0.0.1', `${port}`], { env: { ...process.env, HOME: home }, stdio: ['pipe', 'ignore', 'pipe'] });

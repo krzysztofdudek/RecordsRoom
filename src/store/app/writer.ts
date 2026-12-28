@@ -7,18 +7,19 @@ import type { Chance, Clock } from '../../both/time/offers.ts';
 import { add, mayList, order, rightsIn, type Orders, type Proof } from '../person/offers.ts';
 import { accept, copiesOf, lacks, nightly, restore, type NightCopy, type WayBack } from '../copies/offers.ts';
 import { stateOf, type Computers } from '../state/offers.ts';
-import { follower, hide } from '../search/offers.ts';
-import { areaAround, callsApart, catchUp, isChanging, isKnown, letGo, placeSum, takeIn, takePart, thingSum, type Count, type Files, type Places, type Records, type Register, type Stands } from '../records/offers.ts';
+import { counting, follower, hide, howFarSearched, unpacked, type Index, type Vectors } from '../search/offers.ts';
+import { areaAround, callsApart, catchUp, isChanging, isKnown, letGo, placeSum, searchedIn, takeIn, takePart, thingSum, type Count, type Files, type Places, type Records, type Register, type Stands } from '../records/offers.ts';
 
 /** So long nobody asks for a copy again while there is no passphrase. */
 const HOUR = 60 * 60_000;
 /** `zone`: in which the night is one. `at`: where other computers reach the store, `unpacked` how many bytes of older archives may lie unpacked, `olderFloor` how many stay free while one comes in, and `shown` what it shows them of its key. */
-type Ports = { clock: Clock; chance: Chance; here: string; at?: string; shown: string; unpacked: number; cards: CardFiles; records: Records; files: Files; register: Register; places: Places; orders: Orders; proof: Proof; computers: Computers; copy: NightCopy; way: WayBack; room: DiskRoom; there: DiskRoom; floor: number; olderFloor(): number; zone: string; index: Parameters<typeof follower>[0]['index']; tell(said: Told): void };
+type Ports = { clock: Clock; chance: Chance; here: string; at?: string; shown: string; unpacked: number; cards: CardFiles; records: Records; files: Files; register: Register; places: Places; orders: Orders; proof: Proof; computers: Computers; copy: NightCopy; way: WayBack; room: DiskRoom; there: DiskRoom; floor: number; olderFloor(): number; zone: string; index: Parameters<typeof follower>[0]['index']; indexOf(area: string): Index; vectors(area: string): Vectors; tell(said: Told): void };
 
 /** The writer reads the cards and the keys for each line, counts of the cards what the person has let count, and tells the store what they say before it answers. */
 export async function makeWriter(ports: Ports) {
   await catchUp(ports);
   const follow = follower(ports);
+  const count = counting({ ...ports, of: (area) => ({ index: ports.indexOf(area), vectors: ports.vectors(area) }), floor: async () => (await ports.records.marks()).length ? Math.max(ports.floor, ports.olderFloor()) : ports.floor });
   let isFull = false;
   const rights = rightsIn({ ...ports, now: ports.clock.now });
   const copies = nightly(ports);
@@ -92,7 +93,7 @@ export async function makeWriter(ports: Ports) {
       const { cards, waits } = isSetUp ? await rights.count(read) : { cards: read.cards, waits: [] };
       const counts = { ...read, cards };
       const { life } = await ports.copy.noted();
-      ports.tell({ ...counts, computers: await ports.orders.keys(), heard: await ports.computers.all(), isSetUp, marks: await ports.records.marks(), whose: await ports.orders.areas(), ...life === undefined ? {} : { life } });
+      ports.tell({ ...counts, computers: await ports.orders.keys(), heard: await ports.computers.all(), isSetUp, marks: await ports.records.marks(), whose: await ports.orders.areas(), meaning: { means: await ports.orders.means(), zone: ports.zone }, ...life === undefined ? {} : { life } });
       return { counts, waits, isSetUp };
     };
     if (line.do === 'heard') await ports.computers.note(line.computer, line.said);
@@ -125,23 +126,33 @@ export async function makeWriter(ports: Ports) {
         await ports.orders.keepAreas(line.computer, areas);
         return { ordered: 'whose' };
       };
-      const state = async (setAnew?: string) => stateOf({ copies: await copiesOf(ports), on: ports.here, cards, waits, keys: await ports.orders.keys(), heard: await ports.computers.all(), setAnew, noRoom: isFull });
+      /** Without a word of its model the release has no search by meaning. */
+      const searched = async () => howFarSearched(ports, line.model && (await ports.orders.means() === 'off' ? 'off' : 'ask'), ports.clock.now());
+      const state = async (setAnew?: string) => stateOf({ copies: await copiesOf(ports), on: ports.here, cards, waits, keys: await ports.orders.keys(), heard: await ports.computers.all(), setAnew, noRoom: isFull, noModel: line.model?.missing, search: await searched() });
       const rightsOf = (name: string) => ({
         brings: cards.map((card) => card.name).filter((area) => bringersOf(cards, area).includes(name)),
         reads: cards.map((card) => card.name).filter((area) => mayRead(cards, name, area)),
         waits: waits.filter(({ computer }) => computer === name),
       });
-      const what = line.order.order === 'older lists' ? await mayList({ proof: ports.proof, here: ports.here }, line.computer, line.order, await ports.records.last()) : line.order.order === 'add' ? await add({ ...ports, now: ports.clock.now, rights: rightsOf }, line.computer, line.order) : await order({ proof: ports.proof, here: ports.here, isEmpty: async () => !(await ports.records.areas()).length, state, allow: (shown) => rights.allow(read, shown), whose, accept: lets, restore: goes }, line.computer, line.order);
+      const what = line.order.order === 'older lists' ? await mayList({ proof: ports.proof, here: ports.here }, line.computer, line.order, await ports.records.last()) : line.order.order === 'add' ? await add({ ...ports, now: ports.clock.now, rights: rightsOf }, line.computer, line.order) : await order({ proof: ports.proof, here: ports.here, isEmpty: async () => !(await ports.records.areas()).length, state, allow: (shown) => rights.allow(read, shown), whose, accept: lets, restore: goes, means: ports.orders.keepMeans, ...line.model ? { model: line.model } : {} }, line.computer, line.order);
       await tell();
       return ordered(what, ports.clock.now(), line.order.zone);
     }
-    if (line.do === 'heard') return 'noted';
+    // Each computer is heard every minute, and somebody may have taken the index away since.
+    if (line.do === 'heard') return await ports.index.isThere() ? 'noted' : 'no index';
     if (line.do === 'look') return 'told';
     if (line.do === 'index') {
       const said = await follow();
       isFull = said === 'full';
       return said;
     }
+    if (line.do === 'means') {
+      await ports.orders.keepMeans(line.means);
+      await tell();
+      return 'noted';
+    }
+    if (line.do === 'meaning') return await count.next([...new Set((await ports.records.areas()).map((folder) => searchedIn(folder, '').area))]) ?? 'done';
+    if (line.do === 'numbers') return await count.keep(line.area, line.rows.map(({ sum, numbers }) => ({ sum, numbers: unpacked(numbers) }))) ?? 'kept';
     if (line.do === 'copy') return isSetUp ? copies() : HOUR;
     if (line.do === 'take') {
       if (!isSetUp) return line.things.map((): Answered => ({ said: 'later' }));

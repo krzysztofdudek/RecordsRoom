@@ -1,12 +1,16 @@
-import { isDay, type Answer, type ListsAsked } from '../../both/line/offers.ts';
+import { isDay, meansFrom, type Answer, type ListsAsked } from '../../both/line/offers.ts';
 import type { makeCheck } from '../app/check.ts';
 import type { makeComputers } from '../app/computers.ts';
+import type { makeHello } from '../app/hello.ts';
 import type { makeOlder } from '../app/older.ts';
 import type { makeOlderLists } from '../app/older-lists.ts';
 import type { makeOpen } from '../app/open.ts';
 import type { makeWaiting } from '../app/waiting.ts';
 
 const HELP = `records find <word> <word>    search by single words: two or three find more than a sentence
+records before-you-ask "<question>" --words <word> <word>
+                              what the person said about it, before you ask them
+  --question "<what you want to know>"    by the meaning of the question too, and by words alone with: --by words
 records read <key>            a result, and what stands around it: --before 5 --after 5, --whole, --exact
 records read --next <key>     what goes on with a page
 records check                 how it is on this computer, and what to do about it
@@ -14,6 +18,7 @@ records open                  the state, and on the first day the choice of a pa
 records open waiting          whose the conversations are that wait on this computer, and which stay there: only the person
 records open copies accept    what the last copy lacks, and the yes to it: only the person
 records open restore <copy>   goes back to the nightly copy, called as the state calls it: only the person
+records open meaning on [<file>]     the search by meaning, with a model of your own, or: off, from 19:00 to 07:00 to count at night. Only the person
 records older whose           what of an older archive on this computer has no known area
 records older whose propose <file>                 proposes the areas for it, one line of JSON for each group or id
 records open older whose [yes]                     that proposal with folders and titles, and the yes to it: only the person
@@ -42,17 +47,34 @@ function questionIn([does, ...typed]: string[]): { question: object; isJson: boo
     const [, name, given] = /^--([^=]+)(?:=(.*))?$/s.exec(one) ?? [];
     if (name === undefined) words.push(one);
     else if (name === 'json' || does === 'read' && PLAIN.has(name)) more.set(name, true);
+    else if (name === 'words' && does === 'before-you-ask') {
+      const all = given === undefined ? [] : [given];
+      while (typed[at + 1] !== undefined && !typed[at + 1]!.startsWith('--')) all.push(typed[++at]!);
+      more.set(name, all);
+    }
     else {
       const said = given ?? typed[++at] ?? '';
       more.set(name, COUNTS.has(name) ? said.trim() ? Number(said) : null : said);
     }
   }
   const isJson = more.delete('json');
-  // There is no search by meaning yet, so every one is by words.
-  if (does === 'find' && more.get('by') === 'words') more.delete('by');
   if (does === 'find' && words.length) return { question: { ...Object.fromEntries(more), words }, isJson };
+  // Its own `words` are what is typed behind `--words`, so a second wording without quotes is no question.
+  if (does === 'before-you-ask' && words.length === 1) return { question: { words: [], ...Object.fromEntries(more), before: words[0] }, isJson };
   if (does === 'read' && (words.length === 1 || !words.length && more.has('next'))) return { question: { ...Object.fromEntries(more), ...words.length ? { read: words[0] } : {} }, isJson };
   return undefined;
+}
+
+/** What somebody wants of the search by meaning, or nothing when it is something else. */
+function meaningIn([open, meaning, ...typed]: string[]) {
+  if (open !== 'open' || meaning !== 'meaning') return undefined;
+  const [first, second, third, fourth] = typed;
+  if (first === 'from' && third === 'to' && typed.length === 4) {
+    const means = meansFrom({ from: second, to: fourth });
+    return means && { means };
+  }
+  if (first === 'on' && typed.length > 1) return { means: 'on' as const, file: typed.slice(1).join(' ') };
+  return typed.length === 1 && (first === 'on' || first === 'off') ? { means: first } as const : undefined;
 }
 
 /** The lists of an older archive that somebody wants, or nothing when it is something else. */
@@ -89,12 +111,13 @@ function olderIn(older: ReturnType<typeof makeOlder>, typed: string[]) {
 }
 
 /** A line in a terminal: what is printed, and the exit code. */
-export async function terminalDoor({ records, open, waiting, older, olderLists, computers, check }: { records: (question: object) => Promise<Answer>; open: ReturnType<typeof makeOpen>; waiting: ReturnType<typeof makeWaiting>; older: ReturnType<typeof makeOlder>; olderLists: ReturnType<typeof makeOlderLists>; computers: ReturnType<typeof makeComputers>; check: ReturnType<typeof makeCheck> }, typed: string[]): Promise<{ code: number; text: string }> {
+export async function terminalDoor({ records, open, waiting, older, olderLists, computers, check, hello }: { records: (question: object) => Promise<Answer>; open: ReturnType<typeof makeOpen>; waiting: ReturnType<typeof makeWaiting>; older: ReturnType<typeof makeOlder>; olderLists: ReturnType<typeof makeOlderLists>; computers: ReturnType<typeof makeComputers>; check: ReturnType<typeof makeCheck>; hello: ReturnType<typeof makeHello> }, typed: string[]): Promise<{ code: number; text: string }> {
   const word = typed.join(' ');
   const copy = word.startsWith(RESTORE) ? word.slice(RESTORE.length).trim() : undefined;
-  const opens = copy === undefined ? OPENS[word] : 'restore';
+  const meaning = meaningIn(typed);
+  const opens = meaning ? 'meaning' : copy === undefined ? OPENS[word] : 'restore';
   if (opens) {
-    const { came, lines } = await open(opens, copy);
+    const { came, lines } = await open(opens, meaning ?? (copy === undefined ? {} : { copy }));
     return { code: CAME[came], text: lines.join('\n') };
   }
   const [first, second, number, ...says] = typed;
@@ -105,6 +128,11 @@ export async function terminalDoor({ records, open, waiting, older, olderLists, 
   if (word === 'check') {
     const { is, lines } = await check();
     return { code: HEALTH[is], text: lines.join('\n') };
+  }
+  // The plugin types it at the start of a session, so the help leaves it out.
+  if (word === 'hello') {
+    const { came, lines } = await hello();
+    return { code: CAME[came], text: lines.join('\n') };
   }
   const lists = listsIn(typed);
   if (lists) {
@@ -117,5 +145,6 @@ export async function terminalDoor({ records, open, waiting, older, olderLists, 
   if (!asked) return { code: typed[0] === 'help' ? 0 : 2, text: HELP };
   const { lines, ...said } = await records(asked.question);
   const looked = (said as { looked?: string }).looked ?? '';
-  return { code: 'refused' in said ? 2 : CODES[looked] ?? 1, text: asked.isJson ? JSON.stringify(said) : lines.join('\n') };
+  const unheard = typed[0] === 'before-you-ask' && looked === 'nobody' ? ['They may have said it before. Ask them, or try again later.'] : [];
+  return { code: 'refused' in said ? 2 : CODES[looked] ?? 1, text: asked.isJson ? JSON.stringify(said) : [...lines, ...unheard].join('\n') };
 }

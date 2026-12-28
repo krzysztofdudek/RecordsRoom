@@ -92,7 +92,7 @@ test('records open waiting lists what waits by its folders, with the first words
     '      2.1   Which of the two drawings is the newer one?',
     '      2.2   Set the date of the audit week on all plans.',
     '      2.3   Test',
-    '3   ~/studio/tools, which two cards claim · 2 conversations, 4 December 2026',
+    '3   ~/studio/tools, which the cards of Studio and Garden claim · 2 conversations, 4 December 2026',
     '      3.1   Why does the lamp order come twice?',
     '      3.2   Count the lamps once more.',
     '4   without a folder · 1 conversation, 12 October 2026',
@@ -169,7 +169,7 @@ test('what the person leaves here stays for good: harbor gets nothing of it, nob
   assert.deepEqual((await list()).filter((one) => /^\d/.test(one)), [
     '6 conversations wait on kestrel, because nobody knows whose they are.',
     '1   ~/plans, gone · 3 conversations, 2 to 9 November 2026',
-    '2   ~/studio/tools, which two cards claim · 2 conversations, 4 December 2026',
+    '2   ~/studio/tools, which the cards of Studio and Garden claim · 2 conversations, 4 December 2026',
     '3   without a folder · 1 conversation, 12 October 2026',
     '4   312 folders in /tmp, all gone · 312 conversations, 3 March to 14 December 2026 · left here on 15 December 2026',
   ]);
@@ -217,7 +217,7 @@ test('no word lets several folders into an area at once, nor one into an area th
 test('only the person hears what waits: no agent, no script, and nobody without the passphrase', async () => {
   const { kestrel, does, waiting, starts, takers, minutes } = await open();
   await does('writes', 'plans/which.jsonl', typed('Which of the two drawings is the newer one?', '2026-11-02', '/ada/plans'));
-  assert.deepEqual(await waiting('', YES), { code: 1, shown: [ASKS, 'Broken. Records Room on kestrel does not answer.', 'The words wait in T3, unless you delete a thread there. Pictures and long results of this time may be lost.', 'Type here: sh ~/.local/lib/records-room/current/install', 'It starts Records Room again, or says why that does not start. If it does not help, start kestrel anew.'] });
+  assert.deepEqual(await waiting('', YES), { code: 1, shown: [ASKS, 'Broken. Records Room on kestrel does not answer.', 'The words wait in T3, unless you delete a thread there. Pictures and long results of this time may be lost.', 'Type here: sh ~/.oma/records-room/program/current/install', 'It starts Records Room again, or says why that does not start. If it does not help, start kestrel anew.'] });
   await does('start');
   assert.deepEqual(await waiting('', YES), { code: 1, shown: [ASKS, 'Records Room has just started here. Ask the same again in a minute.'] });
   await minutes(3);
@@ -362,6 +362,42 @@ test("a folder and a file to which a link in a client's folder leads go to that 
   assert.deepEqual([held().length, held('Halden').some((one) => one.includes('easel')), harbor.held('Halden').find(({ id }) => id === 'turn_items/looks')?.files, takers.faults], [1, false, [{ of: 'viewedImagePath', not: 'elsewhere' }], []]);
 });
 
+const CLAIMED = 'Nothing was noted. The cards of Halden and Garden claim this folder, so it goes to Halden or Garden, or stays here.';
+test('a folder that two cards claim goes to one of their two areas or nowhere, also when a card names its repository', async () => {
+  const at = { 'Halden.json': OWN, 'Studio.json': STUDIO, 'Garden.json': { ...GARDEN, recognise: { folders: ['/ada/plans'] } } };
+  const { does, waiting, list, starts, minutes, held, takers } = await open(at, at);
+  await does('repository', '/ada/plans', ['git@git.halden.example:plans.git']);
+  await does('writes', 'plans/which.jsonl', typed('Which of the two drawings is the newer one?', '2026-11-02', '/ada/plans'));
+  await starts();
+  assert.deepEqual((await list()).slice(2), ['1   ~/plans, which the cards of Halden and Garden claim · 1 conversation, 2 November 2026', '      1.1   Which of the two drawings is the newer one?', '', 'Give a folder to an area: records open waiting 1 Halden', 'Leave something here for good: records open waiting 1 stay']);
+  assert.deepEqual(await waiting('1 Studio', YES, YES), { code: 1, shown: [ASKS, CLAIMED] });
+  const { waits } = await takers.answers()!.whatWaits() as { waits: Waits[] };
+  assert.equal(await takers.answers()!.settle({ ids: waits.map(({ id }) => id), area: 'Studio' }), "a client's");
+  assert.equal((await waiting('1 Garden', YES, YES)).code, 0);
+  await minutes(3);
+  assert.deepEqual([held('Garden').length, held('Halden'), held(), takers.faults], [1, [], [], []]);
+});
+test('of two cards that claim a folder only that is offered for which this computer may bring', async () => {
+  const { waiting, list } = await asInTheDesign();
+  assert.equal((await list('3')).at(-2), 'Give a folder to an area: records open waiting 3 Studio');
+  assert.deepEqual((await waiting('3 Garden', YES, YES)).shown.slice(1), ['harbor does not let kestrel bring for Garden, so nothing was noted.']);
+});
+test('a file from a folder that two cards of the person claim goes to one of their two areas or nowhere', async () => {
+  const cards = { 'Halden.json': { ...HALDEN, recognise: { folders: ['/work/plans', '/ada/plans'] } }, 'Garden.json': { ...GARDEN, kind: 'own', recognise: { folders: ['/ada/plans'] } }, 'Studio.json': STUDIO };
+  const all = await open(cards, cards);
+  const { t3, harbor, waiting, list, starts, minutes, takers } = all;
+  await t3('project', 'plans', '/work/plans', 'Plans');
+  await t3('thread', 'one', 'plans', 'The ramps');
+  await t3('says', 'one', 'ours', 'Count the ramps.');
+  await looksAt(all, 'looks', '/ada/plans/hall.png');
+  await starts();
+  assert.deepEqual((await list()).slice(2, 4), ['1   ~/plans, which the cards of Halden and Garden claim · 1 conversation, 15 December 2026', '      1.1   the file hall.png, named in Halden: Count the ramps.']);
+  assert.deepEqual((await waiting('1 Studio', YES, YES)).shown.slice(1), [CLAIMED]);
+  assert.equal((await waiting('1 Halden', YES, YES)).code, 0);
+  await minutes(3);
+  assert.deepEqual([harbor.held('Halden').find(({ id }) => id === 'turn_items/looks')?.files?.map((one) => 'not' in one), takers.faults], [[false], []]);
+});
+
 test("what the person left here stays out of other areas once a client's card names its repository", async () => {
   const { kestrel, does, waiting, list, starts, minutes, held, takers } = await open(AT_CLIENTS, AT_CLIENTS);
   await does('repository', '/ada/easels', ['git@git.studio.example:easels.git']);
@@ -390,7 +426,7 @@ test('what the cards say of a folder since the person saw it counts, and not wha
   });
   assert.equal(shown.at(-1), 'What waits on kestrel has changed meanwhile, and nothing was noted. Look once more: records open waiting');
   await minutes(3);
-  assert.deepEqual([held('Halden'), (await list())[2], takers.faults], [[], '1   ~/studio/easels, which two cards claim · 1 conversation, 3 November 2026', []]);
+  assert.deepEqual([held('Halden'), (await list())[2], takers.faults], [[], '1   ~/studio/easels, which the cards of Garden and Studio claim · 1 conversation, 3 November 2026', []]);
 });
 
 /** Shows a picture that lies at this path to the agent of a thread, as a tool of its own. */

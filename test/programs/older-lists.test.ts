@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, wr
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test, { after } from 'node:test';
+import { archiveIn, CONFIG, named } from '../driver/home.ts';
 import { ownTool } from '../driver/own-tool.ts';
 import { hasChosen } from '../driver/person.ts';
 import { started } from '../driver/program.ts';
@@ -39,10 +40,8 @@ const writes = (folder: string, lists: Record<string, string[]>) => {
 const read = (folder: string, name: string) => readFileSync(join(home, folder, `${name}.tsv`), 'utf8').split('\n').slice(0, -1);
 
 test('the shipped programs write the lists of what an older archive handed over, for an agent without what is kept apart, and compare them', async () => {
-  mkdirSync(join(home, '.config/areas'), { recursive: true });
-  writeFileSync(join(home, '.config/areas/This computer.txt'), 'kestrel\n');
-  writeFileSync(join(home, '.config/areas/Harbour.json'), JSON.stringify({ area: 1, name: 'Harbour', agents_on: ['this computer'], sources: [{ kind: 'older', on: 'this computer' }] }));
-  const own = join(home, '.local/share/records-room');
+  named(home, 'kestrel', { Harbour: { agents_on: ['this computer'], sources: [{ kind: 'older', on: 'this computer' }] } });
+  const own = join(home, CONFIG);
   mkdirSync(join(own, 'tools'), { recursive: true, mode: 0o755 });
   writeFileSync(join(own, 'older-floor.txt'), '0\n');
   const [first, second] = ['teams/quay/1', 'mail/<m1@harbour.example>'].map((id) => ({
@@ -52,11 +51,11 @@ test('the shipped programs write the lists of what an older archive handed over,
   const has = join(home, 'cabinet.json');
   writeFileSync(has, JSON.stringify({ series: 'one', items: [{ ...first.item, at: 1, files: [{ name: 'plan of the quay.png', bytes: PLAN.length, sum: sum(PLAN) }] }, { ...second.item, at: 2, apart: true }], files: { [`teams/quay/1 plan of the quay.png`]: PLAN } }), { mode: 0o644 });
   writeFileSync(join(own, 'tools/cabinet.json'), JSON.stringify({ tool: 'cabinet', start: [process.execPath, TOOL, has], older: true }), { mode: 0o644 });
-  hasChosen(home);
-  const store = run(await startedStore(home));
+  hasChosen(archiveIn(home));
+  const store = run(await startedStore(archiveIn(home)));
   const taker = run(startedTaker(home, store.port, 200));
   await taker.noted(undefined, (note) => (note.tools as Record<string, { here: number }> | undefined)?.cabinet?.here === 2);
-  const records = (...typed: string[]) => runs('src/asker/programs/records.ts', home, '127.0.0.1', `${store.port}`, 'kestrel', ...typed);
+  const records = (...typed: string[]) => runs('src/asker/programs/records.ts', home, '127.0.0.1', `${store.port}`, ...typed);
 
   const its = [first.thing, ...[fileLine(first.thing, 'words', first.words), fileLine(first.thing, 'plan of the quay.png', PLAN)].toSorted()];
   // The folder is named from where somebody stands, and the store stands somewhere else.

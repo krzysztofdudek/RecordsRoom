@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after } from 'node:test';
 import { cardsOf } from '../../../../sim/ports/both/areas/card-files.ts';
-import { cardsIn } from '../../../../src/both/areas/adapters/card-files/folder.ts';
+import { cardsIn, foldersOfCards, nameIn } from '../../../../src/both/areas/adapters/card-files/folder.ts';
 import type { CardFiles } from '../../../../src/both/areas/ports/card-files.ts';
 
 /** `undefined` is a file torn in the middle. */
@@ -38,7 +38,73 @@ const written = (files: Record<string, unknown>) => {
   for (const [name, card] of Object.entries(files)) writeFileSync(join(folder, name), JSON.stringify(card) ?? '{ "area": 1,');
   return folder;
 };
-contract('real', (files) => cardsIn(written(files), 'kestrel'));
+contract('real', (files) => cardsIn([written(files), join(scratch, 'nowhere')], 'kestrel'));
+contract('real, where they lay before,', (files) => cardsIn([join(scratch, 'nowhere'), written(files)], 'kestrel'));
+
+type Files = Record<string, unknown> | 'shut';
+const HALDEN = { area: 1, name: 'Halden', agents_on: ['this computer'] };
+const STUDIO = { area: 1, name: 'Studio', kind: 'own' };
+const ALL = { 'Halden.json': HALDEN, 'Studio.json': STUDIO };
+/** The new folder, the old one, the areas whose cards count, and what is shut. */
+const MOVES: [string, Files, Files, string[], [string, string, string][]][] = [
+  ['nothing is moved yet', {}, ALL, ['Halden', 'Studio'], []],
+  ['one is moved and the other is not', { 'Studio.json': STUDIO }, { 'Halden.json': HALDEN }, ['Halden', 'Studio'], []],
+  ['all are copied and the old ones are still there', ALL, ALL, ['Halden', 'Studio'], []],
+  ['one was changed after it was copied', ALL, { ...ALL, 'Halden.json': { ...HALDEN, read_by: ['mill'] } }, ['Studio'], [['Halden.json', 'Halden', 'not the same in both']]],
+  ['one was given to another area after it was copied', ALL, { 'Studio.json': { ...STUDIO, name: 'Garden' } }, ['Halden'], [['Studio.json', 'Garden', 'not the same in both'], ['Studio.json', 'Studio', 'not the same in both']]],
+  ['one is written half', { 'Halden.json': undefined }, ALL, ['Studio'], [['Halden.json', 'Halden', 'not the same in both']]],
+  ['two files name one area', { 'Halden.json': HALDEN }, { 'Halden 2.json': HALDEN }, [], [['Halden 2.json', 'Halden', 'two cards for one area'], ['Halden.json', 'Halden', 'two cards for one area']]],
+  ['the new folder cannot be listed', 'shut', ALL, [], [['*.json', '*', 'not readable'], ['Halden.json', 'Halden', 'not readable'], ['Studio.json', 'Studio', 'not readable']]],
+  ['the old folder cannot be listed', ALL, 'shut', [], [['*.json', '*', 'not readable'], ['Halden.json', 'Halden', 'not readable'], ['Studio.json', 'Studio', 'not readable']]],
+];
+function amidMove(side: string, make: (now: Files, before: Files) => CardFiles) {
+  for (const [what, now, before, count, shut] of MOVES) test(`${side} card-files, in two folders: ${what}`, async () => {
+    const { cards, unread } = await make(now, before).read();
+    const last = (path: string) => path.replace(/^.*\//, '');
+    assert.deepEqual([cards.map(({ name }) => name).toSorted(), unread.map(({ file, area, why }) => [last(file), last(area), why]).toSorted((a, b) => `${a}`.localeCompare(`${b}`))], [count, shut]);
+  });
+}
+amidMove('simulated', (now, before) => cardsOf(now, 'kestrel', undefined, {}, before));
+amidMove('real', (now, before) => {
+  // A file in the place of a folder cannot be listed either, whoever runs this.
+  const at = (files: Files) => files === 'shut' ? join(written({ 'Areas.json': {} }), 'Areas.json') : written(files);
+  return cardsIn([at(now), at(before)], 'kestrel');
+});
+test('real card-files: when one folder is a link to the other, they are one', async () => {
+  const folder = written(ALL);
+  symlinkSync(folder, join(scratch, 'link'));
+  assert.equal((await cardsIn([join(scratch, 'link'), folder], 'kestrel').read()).cards.length, 2);
+});
+test('real card-files: a name in one of the folders or the same in both is that of the computer, and two are none', async () => {
+  const named = (name?: string) => {
+    const folder = mkdtempSync(join(scratch, 'named-'));
+    if (name !== undefined) writeFileSync(join(folder, 'This computer.txt'), name);
+    return folder;
+  };
+  const NAMES: [string | undefined, string | undefined, string][] = [[undefined, 'mill\n', 'mill'], ['mill', undefined, 'mill'], ['mill', 'mill\n', 'mill'], ['\n', 'mill', 'mill'], ['mill', 'finch', ''], [undefined, undefined, '']];
+  for (const [now, before, name] of NAMES) assert.equal(await nameIn([named(now), named(before)]), name, `${now} and ${before}`);
+  const shut = named();
+  mkdirSync(join(shut, 'This computer.txt'));
+  assert.equal(await nameIn([shut, named('mill')]), '');
+});
+
+test('real card-files: the person hears in which of the two folders the cards lie, or in both', async () => {
+  const home = mkdtempSync(join(scratch, 'lies-'));
+  const [now, before] = [join(home, '.oma/areas'), join(home, '.config/areas')];
+  const lie = () => foldersOfCards([now, before], home);
+  assert.deepEqual(await lie(), ['~/.oma/areas']);
+  mkdirSync(before, { recursive: true });
+  writeFileSync(join(before, 'Halden.json'), '{}');
+  assert.deepEqual(await lie(), ['~/.config/areas']);
+  mkdirSync(now, { recursive: true });
+  writeFileSync(join(now, 'This computer.txt'), 'kestrel');
+  assert.deepEqual(await lie(), ['~/.config/areas']);
+  writeFileSync(join(now, 'Studio.json'), '{}');
+  assert.deepEqual(await lie(), ['~/.oma/areas', '~/.config/areas']);
+  rmSync(before, { recursive: true });
+  symlinkSync(now, before);
+  assert.deepEqual(await lie(), ['~/.oma/areas']);
+});
 
 /** What a card with these folders names on this computer. `links` are folders that lead to others, where nothing stands. */
 function onComputer(side: string, make: (card: unknown, links: Record<string, string>) => { home: string; cards: CardFiles }) {
@@ -61,7 +127,7 @@ onComputer('real', (card, links) => {
     // Only what lies above the last one is there.
     if (from === 'work') mkdirSync(join(home, to), { recursive: true });
   }
-  return { home, cards: cardsIn(written({ 'Halden.json': card }), 'kestrel', home) };
+  return { home, cards: cardsIn([written({ 'Halden.json': card }), join(scratch, 'nowhere')], 'kestrel', home) };
 });
 
 test('real card-files: a link that is no whole way, one that goes up, and links in a circle', async () => {
@@ -69,24 +135,30 @@ test('real card-files: a link that is no whole way, one that goes up, and links 
   mkdirSync(join(home, 'one/two'), { recursive: true });
   symlinkSync('../../three', join(home, 'one/two/up'));
   symlinkSync('round', join(home, 'round'));
-  const { namesOf } = cardsIn(home, 'kestrel', home);
+  const { namesOf } = cardsIn([home, home], 'kestrel', home);
   assert.deepEqual([(await namesOf(`${home}/one/two/up/plans`))[1], (await namesOf(`${home}/round/plans`))[1], await namesOf('returns')], [`${home}/three/plans`, `${home}/round/plans`, ['returns']]);
 });
 test('real card-files: no folder is no card', async () => {
-  assert.deepEqual(await cardsIn(join(scratch, 'nowhere'), 'kestrel').read(), { cards: [], unread: [], unknown: [] });
+  assert.deepEqual(await cardsIn([join(scratch, 'nowhere'), join(scratch, 'nowhere')], 'kestrel').read(), { cards: [], unread: [], unknown: [] });
+});
+test('real card-files: a folder that is a link to a disk that is away lets no card count, and is not an empty one', async () => {
+  const link = join(scratch, 'away');
+  symlinkSync(join(scratch, 'no disk'), link);
+  const { cards, unread } = await cardsIn([written({ 'Halden.json': FILES['Halden.json'] }), link], 'kestrel').read();
+  assert.deepEqual([cards, unread.map(({ file }) => file.replace(/^.*\//, '')).toSorted()], [[], ['*.json', 'Halden.json']]);
 });
 test('real card-files: what is no plain file is not opened', async () => {
   const folder = written({});
   mkdirSync(join(folder, 'Studio.json'));
   execFileSync('mkfifo', [join(folder, 'Pipe.json')]);
-  const { unread } = await cardsIn(folder, 'kestrel').read();
+  const { unread } = await cardsIn([folder, join(scratch, 'nowhere')], 'kestrel').read();
   assert.deepEqual(unread.toSorted((a, b) => a.file.localeCompare(b.file)), [{ file: 'Pipe.json', area: 'Pipe', why: 'not readable' }, { file: 'Studio.json', area: 'Studio', why: 'not readable' }]);
 });
-test('real card-files: a folder that cannot be listed is a fault, and not an empty one', async () => {
+test('real card-files: a folder that may not be listed lets no card count, and is not an empty one', async () => {
   const folder = written({ 'Halden.json': FILES['Halden.json'] });
   chmodSync(folder, 0);
   try {
-    await assert.rejects(cardsIn(folder, 'kestrel').read(), { code: 'EACCES' });
+    assert.deepEqual(await cardsIn([folder, join(scratch, 'nowhere')], 'kestrel').read(), { cards: [], unread: [{ file: `${folder}/*.json`, area: `${folder}/*`, why: 'not readable' }], unknown: [] });
   } finally {
     chmodSync(folder, 0o700);
   }

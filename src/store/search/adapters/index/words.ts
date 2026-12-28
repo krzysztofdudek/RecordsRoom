@@ -3,9 +3,10 @@ import type { Holds, Said, Who } from '../../../../both/conversations/offers.ts'
 import { fromJson } from '../../../../both/json.ts';
 import { IS_NOBODYS, NUMBERS, TITLES, UNITS, namesOf, placesWithin, shownOf, unitAt, type Twin } from '../../domain/entry.ts';
 import { excerptOf } from '../../domain/excerpt.ts';
+import { mondayOf, REST, WEEK } from '../../domain/meaning.ts';
 import { holdsAll, type Query, type Sieve } from '../../domain/question.ts';
 import { wordsOf } from '../../domain/words.ts';
-import type { Index, Look, Shown, Stands } from '../../ports/index.ts';
+import type { Around, Exchange, Index, Look, Shown, Stands, Turn } from '../../ports/index.ts';
 import { FORM, type File, type IndexFiles } from './files.ts';
 
 /** So many texts with what was asked for are weighed. */
@@ -55,6 +56,9 @@ function lookInto(file: File, weighed: number): Look {
     return [...native === undefined ? [] : [native], ...natives.all(conversation).map((row) => row.native as string)];
   };
   const read = (id: number) => thing.get(Math.floor(unitAt(id) / UNITS)) as Thing;
+  const listed = file.prepare('select 1 from words where rowid = ?');
+  /** The place says the day. When less than a day is asked for, the entry has the moment. */
+  const within = ({ from = 0, to = Number.MAX_SAFE_INTEGER }: Sieve, more: boolean) => more ? `and (select at from things where number = words.rowid % ${NUMBERS} / ${UNITS}) between ${from} and ${to - 1}` : '';
   const unit = (id: number) => file.prepare('select who, name, text from units where unit = ?').get(unitAt(id)) as Unit;
 
   return {
@@ -62,12 +66,44 @@ function lookInto(file: File, weighed: number): Look {
       const what = matching(query, sieve.about);
       const { first, last, more } = placesWithin(sieve.from, sieve.to);
       const from = beyond(what, first, last);
-      // The place says the day. When less than a day is asked for, the entry has the moment.
-      const within = more ? `and (select at from things where number = words.rowid % ${NUMBERS} / ${UNITS}) between ${sieve.from ?? 0} and ${(sieve.to ?? Number.MAX_SAFE_INTEGER) - 1}` : '';
-      const ids = file.prepare(`select rowid as place from words where words match ? and rowid between ? and ? ${within} order by bm25(words, 1.0, 0.0), rowid desc limit ?`).all(what, from ?? first, last, most).map((row) => row.place as number);
+      const ids = file.prepare(`select rowid as place from words where words match ? and rowid between ? and ? ${within(sieve, more)} order by bm25(words, 1.0, 0.0), rowid desc limit ?`).all(what, from ?? first, last, most).map((row) => row.place as number);
       return { ids, cut: from !== undefined };
     },
     isCommon: (query) => beyond(matching(query, []), 0, Number.MAX_SAFE_INTEGER) !== undefined,
+    around: (queries, replies): Around => {
+      const having = file.prepare(`select distinct things.number as number, conversation from words join things on things.number = words.rowid % ${NUMBERS} / ${UNITS} where words match ?`);
+      let inAll: Set<number> | undefined;
+      const holding = queries.map((query) => {
+        const rows = having.all(matching(query, [])) as { number: number; conversation: number }[];
+        const here = new Set(rows.map((row) => row.conversation));
+        inAll = new Set(inAll ? [...inAll].filter((one) => here.has(one)) : here);
+        return new Set(rows.map((row) => row.number));
+      });
+      const turns = file.prepare(`select unit as id, number, who, at from things join units on unit between number * ${UNITS} and number * ${UNITS} + ${UNITS - 1} where conversation = ? and listed is not null and text <> '' order by at, number, unit`);
+      const latest = file.prepare('select number, conversation from things where conversation in (select value from json_each(?)) and given is null order by at desc, number desc');
+      /** A conversation is read once it is reached. */
+      function* newest() {
+        const read = new Map<number, Map<number, Exchange>>();
+        for (const row of latest.iterate(JSON.stringify([...inAll ?? []]))) {
+          const { number, conversation } = row as { number: number; conversation: number };
+          let exchanges = read.get(conversation);
+          if (!exchanges) {
+            exchanges = new Map();
+            let before: Turn[] = [];
+            for (const [one, its] of Map.groupBy(turns.all(conversation) as Turn[], (turn) => turn.number)) {
+              exchanges.set(one, { its, before });
+              const replied = its.filter(({ who }) => replies.has(who));
+              if (replied.length) before = replied;
+            }
+            read.set(conversation, exchanges);
+          }
+          const exchange = exchanges.get(number);
+          if (exchange) yield exchange;
+        }
+      }
+      return { holding, newest: newest() };
+    },
+    words: (id) => unit(id).text,
     // SQLite would gather every text for a beginning again for each one that is asked.
     holds: (id, queries) => {
       const words = [read(id).title ?? '', unit(id).text].flatMap(wordsOf);
@@ -80,11 +116,32 @@ function lookInto(file: File, weighed: number): Look {
       const { who, text } = unit(id);
       return { isT3: one.source === 't3', native: nativeOf(one), at: one.at, who, words: text.replace(/\s+/g, ' ').trim() };
     },
-    show: (id, query): Shown => {
+    show: (id, query, from = 0): Shown => {
       const one = read(id);
       const { who, name, text: whole } = unit(id);
-      const { text, ...cut } = excerptOf(whole, query);
-      return { ...about(one), who, ...name === null ? {} : { name: { outside: name } }, text: { outside: text }, ...cut };
+      const { text, ...cut } = excerptOf(whole.slice(from), query);
+      return { ...about(one), who, ...name === null ? {} : { name: { outside: name } }, text: { outside: text }, ...from ? { before: true as const } : {}, ...cut };
+    },
+    weeks: () => {
+      // An index that the writer of this release has not opened yet keeps no sums, so its words are walked.
+      const kept = file.prepare("select 1 from sqlite_master where name = 'weeks'").get() ? 'select week, places, sum from weeks' : `select ${WEEK} as week, count(*) as places, sum(rowid % ${REST}) as sum from words group by week`;
+      return Object.fromEntries((file.prepare(kept).all() as { week: number; places: number; sum: number }[]).map(({ week, places, sum }) => [mondayOf(week), { places, sum }]));
+    },
+    places: (sieve) => {
+      const { first, last, more } = placesWithin(sieve.from, sieve.to);
+      const what = sieve.about.length ? 'words match ? and' : '';
+      const all = file.prepare(`select rowid as place from words where ${what} rowid between ? and ? ${within(sieve, more)} order by rowid`);
+      return all.all(...sieve.about.length ? [matching([], sieve.about)] : [], first, last).map(({ place }) => place as number);
+    },
+    isListed: (id) => listed.get(id) !== undefined,
+    worded: (id) => {
+      const { source, title } = read(id);
+      const { who, text } = unit(id);
+      return { source, title: title ?? '', who, text };
+    },
+    timesOf: (id) => {
+      const { at, came } = file.prepare('select at, came from things where number = ?').get(Math.floor(unitAt(id) / UNITS)) as { at: number; came: string };
+      return { at: new Date(at).toISOString(), came };
     },
     conversation: (number) => {
       const one = thing.get(number) as Thing | undefined;

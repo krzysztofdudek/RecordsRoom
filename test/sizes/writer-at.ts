@@ -15,6 +15,8 @@ import { lookThrough } from '../../src/store/records/adapters/records/look.ts';
 import { recordsIn } from '../../src/store/records/adapters/records/weeks.ts';
 import { registersIn } from '../../src/store/records/adapters/register/file.ts';
 import { filesIn } from '../../src/store/search/adapters/index/files.ts';
+import { wordsIn } from '../../src/store/search/adapters/index/words.ts';
+import { vectorsIn } from '../../src/store/search/adapters/vectors/files.ts';
 import { wordsInto } from '../../src/store/search/adapters/index-writing/words.ts';
 
 /** `floor`: so many bytes stay free beside the copies. Without it nobody measures. */
@@ -24,15 +26,16 @@ dropCutShort(folder, `${folder}/copies`);
 let now = '2026-09-01T00:00:00.000Z';
 const writer = await makeWriter({
   // The same secret in each archive, so that the same things have the same keys and two archives can be compared.
-  clock: { now: () => now, later: () => () => {} }, chance: { bytes: (length) => new Uint8Array(length) }, unpacked: 2 * 1024 ** 3, shown: '', here: 'kestrel', cards: cardsIn(`${folder}/.config/areas`, 'kestrel'),
+  clock: { now: () => now, later: () => () => {} }, chance: { bytes: (length) => new Uint8Array(length) }, unpacked: 2 * 1024 ** 3, shown: '', here: 'kestrel', cards: cardsIn([`${folder}/.oma/areas`, `${folder}/.config/areas`], 'kestrel'),
   records: recordsIn(folder, full ? Number(full) : undefined), files: attachmentsIn(folder), register: registersIn(folder), places: placesIn(folder), orders: ordersIn(folder), tell: () => {},
   proof: { chosen: async () => ({ at: now, isAnew: false }) } as Proof, computers: { all: async () => ({}), note: async () => {} },
   copy: copiesIn(folder, `${folder}/copies`, lookThrough), way: wayBackIn(folder, `${folder}/copies`), room: endless, there: floor === undefined ? endless : roomAt(folder), olderFloor: () => 0, floor: Number(floor ?? 0), zone: 'UTC',
+  indexOf: (area) => wordsIn(filesIn(`${folder}/areas/${area}`)), vectors: (area) => vectorsIn(`${folder}/areas/${area}`),
   index: wordsInto((area) => filesIn(`${folder}/areas/${area}`), { bytes: randomBytes }),
 });
 for await (const text of createInterface({ input: process.stdin })) {
   const { at, line } = JSON.parse(text) as { at: string; line: WriterLine };
   now = at;
   const said = await writer(line);
-  process.stdout.write(`${typeof said !== 'object' ? said : Array.isArray(said) ? said.map((one) => one.said).join(' ') : 'said' in said ? said.said : said.ordered}\n`);
+  process.stdout.write(`${typeof said !== 'object' ? said : Array.isArray(said) ? said.map((one) => one.said).join(' ') : 'said' in said ? said.said : 'ordered' in said ? said.ordered : 'texts'}\n`);
 }

@@ -1,20 +1,23 @@
 import type { Right } from '../../../both/areas/offers.ts';
-import { unanswered, type Ordered } from '../../../both/answers/offers.ts';
-import type { Order, StoreLine } from '../../../both/line/offers.ts';
+import { archiveGoneLine, unanswered, type Ordered } from '../../../both/answers/offers.ts';
+import type { Means, Order, StoreLine } from '../../../both/line/offers.ts';
 import { why } from '../domain/why.ts';
 import type { Caller } from '../ports/caller.ts';
+import type { OwnStore } from '../ports/own-store.ts';
 import type { Terminal } from '../ports/terminal.ts';
 
 /** `store` is the line to the store, and `on` the computer on which that is. */
-export type Ports = { caller: Caller; terminal: Terminal; store: Pick<StoreLine, 'order'>; on: string; zone: string };
+export type Ports = { caller: Caller; terminal: Terminal; store: Pick<StoreLine, 'order'>; ownStore: Pick<OwnStore, 'gone'>; on: string; zone: string };
 type Said = Ordered & { lines: string[] };
 /** `person`: only they can do this, and in another place. */
 export type Done = { came: 'done' | 'not-done' | 'person'; lines: string[] };
 
 const AGENTS: Record<string, string> = { t3: 'T3 Code', 'claude-code': 'Claude Code' };
-const DONE = new Set<Ordered['ordered']>(['begun', 'set anew', 'state', 'allowed', 'accepted', 'no copy waits', 'goes back']);
+const DONE = new Set<Ordered['ordered']>(['begun', 'set anew', 'state', 'allowed', 'accepted', 'no copy waits', 'goes back', 'means']);
 /** What the person types behind `records` for each. */
-const TYPES = { open: 'open', passphrase: 'passphrase', accept: 'open copies accept', restore: 'open restore' };
+const TYPES = { open: 'open', passphrase: 'passphrase', accept: 'open copies accept', restore: 'open restore', meaning: 'open meaning' };
+/** `copy` to go back to, or what becomes of the search by meaning. */
+export type Given = { copy?: string; means?: Means; file?: string };
 
 /** Why nobody types a passphrase here, or nothing when somebody can. `types` is what they type in a terminal of their own. */
 export async function notHere({ caller, terminal }: Pick<Ports, 'caller' | 'terminal'>, types: string): Promise<Done | undefined> {
@@ -27,16 +30,19 @@ export async function notHere({ caller, terminal }: Pick<Ports, 'caller' | 'term
 }
 
 /** A word that only the person says. What proves it is typed here, and stands in no line, file or variable. */
-export async function order({ caller, terminal, store, on, zone }: Ports, word: keyof typeof TYPES, copy = ''): Promise<Done> {
-  const not = await notHere({ caller, terminal }, TYPES[word]);
+export async function order({ caller, terminal, store, ownStore, on, zone }: Ports, word: keyof typeof TYPES, { copy = '', means = 'on', file }: Given = {}): Promise<Done> {
+  const not = await notHere({ caller, terminal }, word === 'meaning' ? `${TYPES[word]} ${typeof means === 'string' ? means : `from ${means.from} to ${means.to}`}` : TYPES[word]);
   if (not) return not;
+  const meant = { means, ...file === undefined ? {} : { file } };
   const tells = async (order: Order) => {
     const heard = await store.order(order);
+    const folder = heard.said === 'away' ? await ownStore.gone() : undefined;
+    if (folder !== undefined) return { reason: 'store-away' as const, lines: [archiveGoneLine(folder)] };
     return heard.said === 'answered' ? heard.answer as Said : unanswered(why(heard, on), zone);
   };
-  const says = (order: 'open' | 'choose' | 'passphrase' | 'accept' | 'restore', proof?: string) => tells({ ...order === 'restore' ? { order, copy } : { order }, zone, ...proof === undefined ? {} : { proof } });
+  const says = (order: 'open' | 'choose' | 'passphrase' | 'accept' | 'restore' | 'meaning', proof?: string) => tells({ ...order === 'restore' ? { order, copy } : order === 'meaning' ? { order, ...meant } : { order }, zone, ...proof === undefined ? {} : { proof } });
   /** The passphrase, typed again, is the yes to what was shown, and to nothing that came after it. */
-  const asksYes = async (at: string, question: string[], to: { order: 'allow'; rights: Right[] } | { order: 'accept'; at: string } | { order: 'restore'; copy: string; at: string }): Promise<Done> => {
+  const asksYes = async (at: string, question: string[], to: { order: 'allow'; rights: Right[] } | { order: 'accept'; at: string } | { order: 'restore'; copy: string; at: string } | { order: 'meaning'; means: Means; file?: string; yes: true }): Promise<Done> => {
     terminal.shows(question);
     for (;;) {
       const typed = await terminal.asksHidden(`Passphrase for ${at}:`);
@@ -57,6 +63,10 @@ export async function order({ caller, terminal, store, on, zone }: Ports, word: 
       terminal.shows(said.lines);
       return asksYes(said.on, ['', 'Type the passphrase to go back, or press Enter to leave it:'], { order: 'restore', copy, at: said.at });
     }
+    if (said.ordered === 'may mean') {
+      terminal.shows(said.lines);
+      return asksYes(said.on, ['', 'Type the passphrase again to say yes, or press Enter to leave it:'], { order: 'meaning', ...meant, yes: true });
+    }
     if (said.ordered === 'lacks') {
       terminal.shows(said.lines);
       return asksYes(said.on, ['Type the passphrase again to let the new copy take its place, or press Enter to leave it:'], { order: 'accept', at: said.at });
@@ -69,7 +79,7 @@ export async function order({ caller, terminal, store, on, zone }: Ports, word: 
     const typed = await terminal.asksHidden(said.ordered === 'asks for the passphrase' ? `Passphrase for ${said.on}:` : isNew ? 'New passphrase:' : 'Passphrase:');
     if (typed === undefined) return { came: 'not-done', lines: [] };
     const asked = said;
-    said = await says(isNew ? 'passphrase' : isFirst ? 'choose' : word === 'accept' || word === 'restore' ? word : 'open', typed);
+    said = await says(isNew ? 'passphrase' : isFirst ? 'choose' : word === 'accept' || word === 'restore' || word === 'meaning' ? word : 'open', typed);
     if ('ordered' in said && (said.ordered === 'wrong' || said.ordered === 'nothing typed')) {
       terminal.shows(said.lines);
       said = asked;

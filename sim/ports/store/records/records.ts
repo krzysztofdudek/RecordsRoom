@@ -12,12 +12,13 @@ import type { Key } from '../../../../src/store/person/offers.ts';
 import type { Night, Noted, Own } from '../../../../src/store/copies/domain/night.ts';
 import type { Records } from '../../../../src/store/records/ports/records.ts';
 import type { Chosen } from '../person/proof.ts';
+import type { Week } from '../search/vectors.ts';
 import type { Kept } from '../../../../src/store/records/ports/register.ts';
 
 /** Damaged in its last line, which shows only when it is read, or as a whole, or not to be opened. `chokes`: whoever reads its last line ends over it. */
 export type Part = { week: string; part: number; packed: boolean; pieces: Numbered[]; damaged?: 'a line' | 'whole' | 'shut' | 'chokes' };
 /** A night, with what of the disk it holds. */
-export type Snapshot = { night: Night; disk: Pick<Disk, 'noted' | 'areas' | 'files' | 'seal' | 'taken' | 'computers'> & Partial<Pick<Disk, 'keys' | 'passphrase' | 'rights'>> & { life?: string } };
+export type Snapshot = { night: Night; disk: Pick<Disk, 'noted' | 'areas' | 'files' | 'seal' | 'taken' | 'computers'> & Partial<Pick<Disk, 'vectors' | 'keys' | 'passphrase' | 'rights'>> & { life?: string } };
 /** `away`: the folder for them is not there. `laid` beside the archive to take its place, which it does once it is `noted`, and `replaced` by it. */
 export type Copies = Noted & { last?: Snapshot & { damaged?: true }; other?: Snapshot; laid?: { disk: Snapshot['disk']; noted?: Noted } | undefined; replaced?: Pick<Disk, 'areas' | 'files'> | undefined; away?: true | undefined };
 /** What of the writer's disk outlives it, and what can go wrong with it. */
@@ -33,6 +34,8 @@ export type Disk = {
   registers: Map<string, { sums: Map<string, number>; files: Record<string, number>; pieces?: Map<number, Omit<Kept, 'number' | 'calls'>>; /** The numbers by the sum of a call. */ calls?: Map<string, Set<number>>; computers?: Map<string, string>; isMaking?: boolean }>;
   places: { of: Map<string, { area: string; computer: string; number: number }[]>; upTo: Map<string, number> };
   keys: Key[];
+  /** The numbers for the search by meaning, by area and week. */
+  vectors?: Map<string, Map<string, Week>>;
   /** By area and checksum. */
   files: Map<string, { bytes: Uint8Array; whole: boolean }>;
   passphrase?: Chosen;
@@ -46,10 +49,10 @@ export type Disk = {
   broken?: Own[];
   /** A writer holds it. */
   held: boolean;
-  /** So many writes of each kind still fail: the disk is full. `note` is that of a number, `part` that of a part of a file, `file` the making of a file, `anew` the room for a second index, `opened` the opening of an index by a reader, `seen` its look for one, `copy` that of a copy, `given` its note of what it hands out. */
-  full: { note: number; part: number; file: number; records: number; register: number; places: number; index: number; anew: number; opened: number; seen: number; given: number; copy: number };
+  /** So many writes of each kind still fail: the disk is full. `note` is that of a number, `part` that of a part of a file, `file` the making of a file, `anew` the room for a second index, `opened` the opening of an index by a reader, `seen` its look for one, `copy` that of a copy, `given` its note of what it hands out, and `vectors` that of the numbers for the search by meaning. */
+  full: { note: number; part: number; file: number; records: number; register: number; places: number; index: number; anew: number; opened: number; seen: number; given: number; copy: number; vectors: number };
 };
-export const notFull = () => ({ note: 0, part: 0, file: 0, records: 0, register: 0, places: 0, index: 0, anew: 0, opened: 0, seen: 0, given: 0, copy: 0 });
+export const notFull = () => ({ note: 0, part: 0, file: 0, records: 0, register: 0, places: 0, index: 0, anew: 0, opened: 0, seen: 0, given: 0, copy: 0, vectors: 0 });
 export const emptyDisk = (): Disk => ({ noted: 0, areas: new Map(), registers: new Map(), places: { of: new Map(), upTo: new Map() }, keys: [], files: new Map(), computers: {}, held: false, full: notFull() });
 
 /** How often something was written that waits for the disk. */

@@ -1,0 +1,40 @@
+#!/bin/sh
+# start <claude-code|copilot>   what the plugin tells an agent when a session starts: what `records hello` prints. Codex reads Claude Code's hook.
+
+program=${1:-}
+case $program in
+  claude-code | copilot) ;;
+  *)
+    echo 'start <claude-code|copilot>'
+    exit 1
+    ;;
+esac
+
+# The program that runs a hook may not have the person's PATH.
+records=$(command -v records) || records=$HOME/.local/bin/records
+
+# A plain macOS has no `timeout`, and no session may wait longer than two seconds for this.
+if ! said=$(
+  "$records" hello </dev/null 2>/dev/null &
+  asking=$!
+  (sleep 2 && kill -9 "$asking") </dev/null >/dev/null 2>&1 &
+  watch=$!
+  wait "$asking" 2>/dev/null
+  came=$?
+  kill "$watch" 2>/dev/null
+  exit "$came"
+); then
+  said=
+  # With the store's key in the taker's folder, this computer belongs to an archive.
+  if [ -f "$HOME/.local/share/records-room/store.pem" ]; then
+    said='This computer has an archive, Records Room, but its command gives no answer. Ask the person, and tell them: records check'
+  fi
+fi
+[ -n "$said" ] || exit 0
+
+if [ "$program" = copilot ]; then
+  # It takes nothing but JSON.
+  printf '{"additionalContext":"%s"}\n' "$(printf '%s\n' "$said" | sed 's/\\/\\\\/g; s/"/\\"/g; s/$/\\n/' | tr -d '\n')"
+else
+  printf '%s\n' "$said"
+fi

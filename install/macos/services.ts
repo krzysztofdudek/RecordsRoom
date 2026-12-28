@@ -1,5 +1,5 @@
 // What brings the conversations of a Mac, as launchd keeps it.
-import { rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -7,6 +7,7 @@ import { must, run, Stop } from '../run.ts';
 
 const AGENTS = 'Library/LaunchAgents';
 const DOMAIN = `gui/${userInfo().uid}`;
+const logOf = (unit: string) => `.oma/records-room/program/${unit.replace('.plist', '.log')}`;
 const at = (unit: string) => `${DOMAIN}/${unit.replace('.plist', '')}`;
 const loaded = (unit: string) => run('launchctl', 'print', at(unit));
 
@@ -22,7 +23,7 @@ export const macos = {
   taker: 'records-room-taker.plist',
   folder: AGENTS,
   release: 'macos',
-  log: (unit: string) => `cat ~/Library/Logs/${unit.replace('.plist', '.log')}`,
+  log: (unit: string) => `cat ~/${logOf(unit)}`,
   async ready(own: string): Promise<{ not?: string; but?: string }> {
     if (!run('launchctl', 'print', DOMAIN).ok) return { not: 'launchd starts programs only for somebody who is signed in at the screen of this Mac. Sign in there, and type this again.' };
     // No deletion reaches the copies of Time Machine.
@@ -35,6 +36,10 @@ export const macos = {
     await end(unit);
     must('launchctl', 'bootstrap', DOMAIN, join(homedir(), AGENTS, unit));
   },
+  /** Ends them until the next sign-in, or until somebody starts them. */
+  async end(units: string[]) {
+    for (const unit of units) await end(unit);
+  },
   /** It starts whatever lies in that folder at the next sign-in, so the file goes too. */
   async drop(units: string[]) {
     for (const unit of units) {
@@ -43,6 +48,13 @@ export const macos = {
     }
   },
   forget: (): string | undefined => undefined,
+  /** An earlier release had its log elsewhere. Nothing of it runs meanwhile. */
+  bringLog(unit: string) {
+    const [from, to] = [join(homedir(), 'Library/Logs', unit.replace('.plist', '.log')), join(homedir(), logOf(unit))];
+    if (!existsSync(from)) return;
+    writeFileSync(to, `${readFileSync(from, 'utf8')}${existsSync(to) ? readFileSync(to, 'utf8') : ''}`, { mode: 0o600 });
+    rmSync(from);
+  },
   pidOf: (unit: string) => Number(/^\s*pid = (\d+)$/m.exec(loaded(unit).said)?.[1] ?? 0),
   programOf: (pid: number) => /^n(.*)$/m.exec(run('lsof', '-a', '-p', `${pid}`, '-d', 'txt', '-Fn').said)?.[1] ?? '',
   againOf: (_unit: string) => 0,

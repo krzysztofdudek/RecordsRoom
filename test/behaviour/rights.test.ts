@@ -191,7 +191,7 @@ async function opened(...answers: unknown[]) {
   const shown: string[] = [];
   const store = { order: async () => answers.shift() } as unknown as Pick<StoreLine, 'order'>;
   const terminal = { isThere: () => true, shows: (lines: string[]) => { shown.push(...lines); }, asksHidden: async (prompt: string) => { shown.push(prompt); return YES; } };
-  const { came, lines } = await order({ caller: { who: async () => "nobody's" }, terminal, store, on: 'harbor', zone: 'Europe/Berlin' }, 'open');
+  const { came, lines } = await order({ caller: { who: async () => "nobody's" }, terminal, store, ownStore: { gone: async () => undefined }, on: 'harbor', zone: 'Europe/Berlin' }, 'open');
   return { came, shown: [...shown, ...lines] };
 }
 

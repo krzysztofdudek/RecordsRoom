@@ -15,6 +15,8 @@ export type Attempt = { after: number; most: number; times: number };
 export type IndexWriting = {
   /** So many bytes a new one takes that stands beside the one of an earlier form, as long as it is not begun. Else none. */
   needs(area: string): Promise<number>;
+  /** Whether each one that was written into still stands in its place. One that somebody took away is begun again by the next call. */
+  isThere(): Promise<boolean>;
   files(area: string): Promise<Record<string, Known>>;
   /** What the records hold now, and which file is passed over. */
   note(area: string, files: Record<string, { last: number; passed?: Passed }>): Promise<'full' | void>;

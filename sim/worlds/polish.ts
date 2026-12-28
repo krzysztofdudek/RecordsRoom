@@ -189,3 +189,19 @@ export const WHOLE_QUESTIONS: { asked: string; id: string; little: string[] }[] 
   { asked: 'dlaczego półki w Eldmoor', id: 'shelves', little: ['dlaczego', 'w'] },
   { asked: 'czemu nie poprawiliśmy cennika', id: 'error', little: ['czemu', 'nie'] },
 ];
+
+/** Texts, and questions that hold none of their words, each with the text that answers it. The model has to find it, in either language. */
+export const MEANT: { id: string; text: string; asked: string[] }[] = [
+  { id: 'forklift', text: 'The forklift broke down again, and the mechanic comes on Thursday.', asked: ['When will the lifting truck be repaired?', 'kiedy ktoś naprawi wózek widłowy'] },
+  { id: 'refund', text: 'Zwracamy klientom pieniądze najpóźniej po czternastu dniach.', asked: ['How long does a customer wait for a refund?', 'w jakim czasie oddajemy zapłatę'] },
+  { id: 'rent', text: 'The landlord wants twelve percent more for the warehouse from March on.', asked: ['podwyżka czynszu za magazyn', 'Is our lease getting more expensive?'] },
+  { id: 'hiring', text: 'Od lutego szukamy dwóch osób na nocną zmianę.', asked: ['Are we hiring anybody for the nights?', 'nowi pracownicy w nocy'] },
+  { id: 'logo', text: 'She likes the green sign better, because the blue one looks like a bank.', asked: ['which colour did the client choose for the logo', 'jaki kolor szyldu wybrała klientka'] },
+  { id: 'backup', text: 'Kopie zapasowe robią się o trzeciej w nocy na drugi dysk.', asked: ['Where do our backups go?', 'co się stanie, gdy padnie serwer'] },
+  { id: 'holiday', text: 'I am away from the 6th to the 17th, and Lena decides meanwhile.', asked: ['kto zastępuje w czasie urlopu', 'Who is in charge during the vacation?'] },
+  { id: 'damp', text: 'W piwnicy znów stoi woda, a kartony na dole są mokre.', asked: ['flooding in the basement', 'co zalało opakowania'] },
+  { id: 'password', text: 'Nobody could sign in this morning, because the certificate had run out.', asked: ['dlaczego logowanie nie działało', 'reason for the outage of the login'] },
+  { id: 'tax', text: 'Księgowa prosi o wszystkie rachunki do dziesiątego każdego miesiąca.', asked: ['deadline for handing in the receipts', 'do kiedy oddać faktury'] },
+  { id: 'menu', text: 'The canteen will serve something without meat every day.', asked: ['czy będzie coś dla wegetarian', 'vegetarian lunch'] },
+  { id: 'scanner', text: 'Czytniki kodów rozładowują się po czterech godzinach.', asked: ['battery life of the barcode scanners', 'jak długo działa skaner'] },
+];

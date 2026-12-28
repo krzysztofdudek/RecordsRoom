@@ -32,7 +32,7 @@ rules:
   network-opens-nothing:
     why: Strangers can call the program at the network; with a file of the archive in its reach, one hole in it opens every area (docs/architecture.md, The programs).
   one-place-only:
-    why: A log, a temporary folder, a call to somewhere or a setting of a database is a way out for words, and one place can be looked after (docs/architecture.md, The law).
+    why: A log, a call or a temporary folder is a way out for words, and a folder that two files name begins empty in one; one place can be looked after (docs/architecture.md, The law).
   no-timer:
     why: A release that comes in by the clock is running, and can read every archive, before anybody asked for it (docs/architecture.md, How an update comes in).
   nothing-unchecked:
@@ -138,6 +138,12 @@ types:
     paths: ["src/both/limits.ts"]
     rules: [one-place-only, time-and-chance-through-ports, faults-reach-the-door, nothing-unchecked, app-does-not-know-the-simulator, databases-open-in-one-place, no-real-places, english-only]
     may_use: []
+  places:
+    # One file by its name, because a second one that names a folder begins an empty archive there the day the folder moves.
+    about: Says in which folders of this computer the product keeps its things, and where the cards lie.
+    paths: ["src/both/places.ts"]
+    rules: [one-place-only, time-and-chance-through-ports, faults-reach-the-door, nothing-unchecked, app-does-not-know-the-simulator, databases-open-in-one-place, no-real-places, english-only]
+    may_use: []
   composition:
     about: What one program does, put together from ports it is given. The program and the simulator share it.
     paths: ["src/*/app/*.ts"]
@@ -152,7 +158,7 @@ types:
     about: A program that ships. The only place that hands real adapters to a composition.
     paths: ["src/*/programs/*.ts"]
     rules: [time-and-chance-through-ports, faults-reach-the-door, errors-are-not-printed, network-opens-nothing, one-way-into-the-index, one-place-only, nothing-unchecked, app-does-not-know-the-simulator, sides-apart, wall-in-one-place, outside-words-are-fenced, databases-open-in-one-place, no-real-places, english-only]
-    may_use: [composition, door, offers, limits, adapter, adapter-of-records, adapter-of-a-source, adapter-of-time-and-chance]
+    may_use: [composition, door, offers, limits, places, adapter, adapter-of-records, adapter-of-a-source, adapter-of-time-and-chance]
   installing:
     about: Puts a release in place and starts it, under the person's name. The installer, the services, and what packs a release.
     paths: ["install/**"]

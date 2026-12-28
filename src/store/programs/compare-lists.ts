@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { stderrLog } from '../../both/faults/adapters/log/stderr.ts';
 import { withinLimits } from '../../both/limits.ts';
+import { placesOf } from '../../both/places.ts';
 import { compares, floorBy } from '../app/lists.ts';
 import { listsIn } from '../older/adapters/older-lists/folder.ts';
 
@@ -11,7 +12,7 @@ withinLimits();
 const [, , ours, theirs, ...more] = process.argv;
 // Node would print the words of what broke.
 process.on('uncaughtException', () => { stderrLog.say('a call failed'); process.exit(2); });
-const olderFloor = `${homedir()}/.local/share/records-room/older-floor.txt`;
+const { olderFloor } = placesOf(homedir());
 const floor = floorBy(existsSync(olderFloor) ? readFileSync(olderFloor, 'utf8') : undefined);
 const { code, lines } = ours && theirs && !more.length ? compares({ lists: (folder) => listsIn(folder, floor), floor }, ours, theirs) : { code: 2, lines: ['It takes two folders: that of the lists, and that of those of the older archive.'] };
 process.stdout.write(lines.map((line) => `${line}\n`).join(''));

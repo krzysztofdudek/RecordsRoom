@@ -1,32 +1,31 @@
 import { createPublicKey, generateKeyPairSync } from 'node:crypto';
 import { once } from 'node:events';
 import { existsSync, globSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { connect } from 'node:tls';
+import { archiveIn, indexesOf, named, ownOf } from './home.ts';
 import { hasChosen } from './person.ts';
 import { aheadBy, started } from './program.ts';
 import { startedStore } from './store.ts';
 import { openT3 } from './t3.ts';
 import { startedTaker } from './taker.ts';
 
-const CARD = { area: 1, name: 'Halden', agents_on: ['kestrel'], recognise: { folders: ['/work/returns'] } };
+const CARDS = { Halden: { agents_on: ['kestrel'], recognise: { folders: ['/work/returns'] } } };
 const moment = (n: number) => new Date(Date.parse('2026-12-15T08:30:00.000Z') + n * 60_000).toISOString();
 
-/** harbor with its archive and kestrel with T3, both below this folder. What lies there already stays. */
+/** harbor with its archive and kestrel with T3, both homes below this folder. What lies there already stays, also where an earlier release laid it. */
 export function openPair(folder: string) {
-  const [archive, home] = [join(folder, 'archive'), join(folder, 'home')];
-  const own = join(home, '.local/share/records-room');
+  const [harbor, home] = [join(folder, 'harbor'), join(folder, 'home')];
+  const archive = () => archiveIn(harbor);
   const running: { kill(): Promise<void> }[] = [];
   const run = <T extends { kill(): Promise<void> }>(one: T) => { running.push(one); return one; };
-  for (const [cards, name] of [[join(archive, '.config/areas'), 'harbor'], [join(home, '.config/areas'), 'kestrel']] as const) {
-    mkdirSync(cards, { recursive: true });
-    writeFileSync(join(cards, 'This computer.txt'), `${name}\n`);
-    writeFileSync(join(cards, 'Halden.json'), JSON.stringify(CARD));
-  }
+  named(harbor, 'harbor', CARDS);
+  named(home, 'kestrel', CARDS);
+  mkdirSync(archive(), { recursive: true });
   // A store that lost its key does not start, and the key of a saved one is nobody's to read.
-  if (!existsSync(join(archive, 'key.pem'))) writeFileSync(join(archive, 'key.pem'), generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600 });
-  const areas = () => readdirSync(join(archive, 'areas')).map((name) => join(archive, 'areas', name));
+  if (!existsSync(join(archive(), 'key.pem'))) writeFileSync(join(archive(), 'key.pem'), generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600 });
+  const areas = () => readdirSync(join(archive(), 'areas')).map((name) => join(archive(), 'areas', name));
   const rowsOf = (asks: string) => areas().flatMap((area) => readdirSync(join(area, 'records')).filter((name) => name.endsWith('.sqlite')).flatMap((name) => {
     const file = new DatabaseSync(join(area, 'records', name), { readOnly: true });
     const rows = file.prepare(asks).all();
@@ -34,9 +33,10 @@ export function openPair(folder: string) {
     return rows;
   }));
   return {
-    archive,
-    own,
+    homes: [harbor, home] as const,
     areas,
+    /** The files of the one index. */
+    index: () => { const [area] = readdirSync(indexesOf(archive())); const at = join(indexesOf(archive()), area!); return readdirSync(at).filter((name) => name.startsWith('index.')).map((name) => join(at, name)); },
     /** T3 has one thread with so many messages. */
     t3: (messages: number) => {
       const t3 = openT3(join(home, '.t3/userdata/statev2.sqlite'));
@@ -55,16 +55,16 @@ export function openPair(folder: string) {
     },
     /** kestrel joins harbor, and the taker brings all it has. */
     brings: async () => {
-      rmSync(join(archive, 'orders.sqlite'), { force: true });
-      hasChosen(archive);
-      const orders = new DatabaseSync(join(archive, 'orders.sqlite'));
+      rmSync(join(archive(), 'orders.sqlite'), { force: true });
+      hasChosen(archive());
+      const orders = new DatabaseSync(join(archive(), 'orders.sqlite'));
       orders.exec('create table keys (key text primary key, name text not null, takenback text) strict');
-      orders.prepare('insert into keys values (?, ?, null)').run(createPublicKey(readFileSync(join(own, 'key.pem'), 'utf8')).export({ type: 'spki', format: 'der' }).toString('base64'), 'kestrel');
+      orders.prepare('insert into keys values (?, ?, null)').run(createPublicKey(readFileSync(join(ownOf(home), 'key.pem'), 'utf8')).export({ type: 'spki', format: 'der' }).toString('base64'), 'kestrel');
       orders.close();
-      const store = run(await startedStore(archive));
+      const store = run(await startedStore(archive()));
       const socket = connect({ port: store.port, host: '127.0.0.1', rejectUnauthorized: false });
       await once(socket, 'secureConnect');
-      writeFileSync(join(own, 'store.pem'), `-----BEGIN CERTIFICATE-----\n${socket.getPeerCertificate().raw.toString('base64')}\n-----END CERTIFICATE-----\n`);
+      writeFileSync(join(ownOf(home), 'store.pem'), `-----BEGIN CERTIFICATE-----\n${socket.getPeerCertificate().raw.toString('base64')}\n-----END CERTIFICATE-----\n`);
       socket.destroy();
       const taker = run(startedTaker(home, store.port, 20));
       await taker.noted(undefined, ({ heard, waits }) => heard === 'heard' && waits === 0);
@@ -73,7 +73,7 @@ export function openPair(folder: string) {
     },
     /** The writer packs the weeks that are over by a clock so many days ahead, and ends the index. */
     tidies: async (days = 0) => {
-      const writer = run(started('src/store/programs/writer.ts', archive, { env: { NODE_OPTIONS: `--import data:text/javascript,${encodeURIComponent(aheadBy(days))}` } }));
+      const writer = run(started('src/store/programs/writer.ts', harbor, { env: { NODE_OPTIONS: `--import data:text/javascript,${encodeURIComponent(aheadBy(days))}` } }));
       for (const [does, last] of [['tidy', 'tidied'], ['index', 'done']] as const) {
         for (let said: unknown; said !== last;) {
           writer.say({ n: 1, ask: { do: does } });
@@ -85,7 +85,7 @@ export function openPair(folder: string) {
       await writer.kill();
     },
     /** The databases that keep something, by their paths below this folder. */
-    files: () => globSync(['archive/{places,state}.sqlite', 'archive/areas/**/*.sqlite', 'home/.local/share/records-room/waiting.sqlite'], { cwd: folder }).toSorted(),
+    files: () => globSync(['archive/{places,state}.sqlite', 'archive/areas/**/*.sqlite', 'waiting.sqlite'].flatMap((one) => [harbor, home].map((of) => join(ownOf(of), one)))).map((path) => relative(folder, path)).toSorted(),
     /** The ids of all pieces in the records. */
     held: () => rowsOf('select about from pieces order by number').map(({ about }) => (JSON.parse(String(about)) as { id: string }).id),
     /** The ids of those that stand in a packed week. */

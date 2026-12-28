@@ -39,6 +39,6 @@ export async function makeStandIn({ clock, here, key, way, broken, orders, proof
     }
     if (line.do === 'take') return line.things.map(() => ({ said: 'later' }));
     if (line.do === 'part') return { said: 'later' };
-    return line.do === 'index' ? 'done' : line.do === 'tidy' ? 'tidied' : 'told';
+    return line.do === 'index' || line.do === 'meaning' ? 'done' : line.do === 'tidy' ? 'tidied' : 'told';
   };
 }

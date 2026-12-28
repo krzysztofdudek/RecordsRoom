@@ -13,7 +13,7 @@ const PATTERNS = [
 ];
 const PHONE = /\+\d[\d ()-]{7,}\d/g;
 /** The people of the invented world, and names that stand for anybody. */
-const HOME = /(?:\/(?:Users|home)\/|\\Users\\)(?!(?:lena|you|name|user)\b)[\w.-]+/gi;
+const HOME = /(?:\/(?:Users|home)\/|\\Users\\)(?!(?:alice|you|name|user)\b)[\w.-]+/gi;
 
 /** The list itself names each of them. */
 const LIST = '.lawcheck/rules/lib/allowed.mjs';

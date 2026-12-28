@@ -414,8 +414,8 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
     return typeof whose === 'object' && its.some(({ conversation }) => (shelf.conversations.get(conversation)?.area ?? whose.area) !== whose.area) ? undefined : whose;
   };
 
-  /** In which area the conversation with these names goes on, if anybody can tell, whether the store lets this computer read it or what it said in place of that, whether the taker is so new that it cannot, since when the store is away, and whether nobody can tell only because T3 cannot be read. A thread that has just begun, or went to another project, stands so in T3 alone. */
-  const whoseIs = async (names: string[]): Promise<{ area?: string; mayRead?: boolean; refused?: Heard; isNew?: true; isUnread?: true; away?: string }> => {
+  /** In which area the conversation with these names goes on, if anybody can tell, whether its thread works for another one, whether the store lets this computer read it or what it said in place of that, whether the taker is so new that it cannot, since when the store is away, and whether nobody can tell only because T3 cannot be read. A thread that has just begun, or went to another project, stands so in T3 alone. */
+  const whoseIs = async (names: string[]): Promise<{ area?: string; mayRead?: boolean; refused?: Heard; isNew?: true; isUnread?: true; away?: string; isHelper?: true }> => {
     const now = await seen();
     const threads = await t3.threads();
     const thread = typeof threads === 'string' ? undefined : threads.find(({ id }) => names.includes(id));
@@ -431,7 +431,7 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
     const isNew = typeof whose !== 'object' && !now.stand && tries.look < 2;
     const isUnread = typeof whose !== 'object' && typeof threads === 'string' && (threads !== 'missing' || last?.t3 !== undefined) && names.length > 0 && (!copy || copy.source === 't3');
     const isAway = refused?.said === 'away';
-    return { ...typeof whose === 'object' ? { area: whose.area, ...opens ? { mayRead: opens.reads.includes(whose.area) } : {}, ...refused && !isAway ? { refused } : {} } : {}, ...isNew ? { isNew } : {}, ...isUnread ? { isUnread } : {}, ...last?.heard === 'away' ? { away: last.since } : {} };
+    return { ...typeof whose === 'object' ? { area: whose.area, ...opens ? { mayRead: opens.reads.includes(whose.area) } : {}, ...refused && !isAway ? { refused } : {} } : {}, ...isNew ? { isNew } : {}, ...isUnread ? { isUnread } : {}, ...last?.heard === 'away' ? { away: last.since } : {}, ...thread?.isHelper ? { isHelper: true } : {} };
   };
   /** What waits in the older archive here for an area, `isWhole` with its folders and titles, or an agent's proposal for it, which takes the place of the one before. */
   const older = {

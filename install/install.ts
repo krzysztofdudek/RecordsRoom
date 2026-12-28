@@ -1,21 +1,25 @@
 // Puts a release on this computer, under the name of whoever types it. It asks nothing and needs no administrator.
-import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { chmodSync, cpSync, createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { homedir, hostname, networkInterfaces, userInfo } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { createInterface } from 'node:readline/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { connect } from 'node:tls';
 import { linux } from './linux/services.ts';
 import { macos } from './macos/services.ts';
+import { address as addressFile, ALL, areBoth, around, CACHE, DATA, elsewhere, gather, holdsBack, isOld, isOneDisk, OLD, OLD_PROGRAM, own, PROGRAM as LIB, shown, sizeOf, takeBack, tidy } from './places.ts';
 import { run, Stop } from './run.ts';
 
 const home = homedir();
-const OWN = join(home, '.local/share/records-room');
-const LIB = join(home, '.local/lib/records-room');
-/** The release that started last, and as which computer. It is written only once everything runs. */
+/** The release that started last, as which computer, and whether it did in the old folder. It is written only once everything runs. */
 const STARTED = join(LIB, 'started.json');
 const COMMAND = join(home, '.local/bin/records');
-const CARDS = join(home, '.config/areas');
+/** The folder of the cards, and the one where they lay before. */
+const CARDS = [join(home, '.oma/areas'), join(home, '.config/areas')] as const;
+/** The installer of the release that knows only the old folders. */
+const OLDER = join(OLD_PROGRAM, 'current/install');
 const services = process.platform === 'darwin' ? macos : linux;
 const UNITS = join(home, services.folder);
 const STORE = services.store;
@@ -23,8 +27,8 @@ const TAKER = services.taker;
 /** The files of the services that lie here. */
 const laid = () => [TAKER, STORE].filter((unit) => unit !== undefined).filter((unit) => existsSync(join(UNITS, unit)));
 const PORT = 7373;
-/** The address of this computer at which its store answers the others. */
-const ADDRESS = join(OWN, 'archive/address.txt');
+/** The path of a file on this computer that the store takes for the search by meaning, before it fetches one. */
+const modelFile = () => join(addressFile(), '../model.txt');
 /** How long a store may take until it answers. */
 const READY_MS = 2 * 60_000;
 /** A store that ended by itself so often ends the next time too. */
@@ -68,7 +72,7 @@ const linkTo = (name: string) => {
 
 /** Whether the store of this computer answers, and no other program at its port. It opens its door only once its writer has read everything. */
 const answers = (host = '127.0.0.1') => new Promise<boolean>((done) => {
-  const ca = readIf(join(OWN, 'store.pem'));
+  const ca = readIf(join(own(), 'store.pem'));
   if (!ca) return done(false);
   const line = connect({ host, port: PORT, ca, checkServerIdentity: () => undefined, minVersion: 'TLSv1.3', timeout: 5_000 });
   const over = (said: boolean) => {
@@ -103,7 +107,7 @@ function lay(release: string, name: string) {
 }
 
 /** Whether this computer brings to the archive of another one. `records join` writes that one's address before the certificate. */
-const isJoined = () => !/^(-----BEGIN |$)/.test(readIf(join(OWN, 'store.pem')) ?? '');
+const isJoined = () => !/^(-----BEGIN |$)/.test(readIf(join(own(), 'store.pem')) ?? '');
 
 const program = 'src/asker/programs/records.ts';
 /** What the person types for it. */
@@ -115,20 +119,24 @@ function layCommand() {
     return 'records';
   }
   folder(join(home, '.local/bin'));
-  put(COMMAND, `#!/bin/sh\n${MARK}\nexec "$HOME/.local/lib/records-room/current/node" --disable-warning=ExperimentalWarning "$HOME/.local/lib/records-room/current/${program}" "$HOME" 127.0.0.1 7373 "$(cat "$HOME/.config/areas/This computer.txt")" "$@"\n`, 0o755);
+  put(COMMAND, `#!/bin/sh\n${MARK}\nexec "$HOME/.oma/records-room/program/current/node" --disable-warning=ExperimentalWarning "$HOME/.oma/records-room/program/current/${program}" "$HOME" 127.0.0.1 7373 "$@"\n`, 0o755);
   if (process.env.PATH?.split(':').includes(join(home, '.local/bin'))) return 'records';
   say(`${join(home, '.local/bin')} is not on your PATH, so type the command with its folder: ${COMMAND}`);
   return COMMAND;
 }
 
-/** The name of this computer, and whether it had none so far. */
+const NAME = 'This computer.txt';
+const atHome = hostname().split('.')[0]!;
+/** The names that this computer has in the folders of the cards: none, one, or two that differ. */
+const names = () => [...new Set(CARDS.map((path) => readIf(join(path, NAME))?.trim() ?? '').filter(Boolean))];
+/** The one it has, or a new one, which goes where the cards are. */
 function nameComputer() {
-  const path = join(folder(CARDS), 'This computer.txt');
-  const there = readIf(path)?.trim();
-  if (there) return { here: there, isNew: false };
-  const here = hostname().split('.')[0];
-  put(path, `${here}\n`, 0o644);
-  return { here, isNew: true };
+  const [there] = names();
+  if (there) return there;
+  const at = CARDS.find((path) => existsSync(path) && readdirSync(path).some((one) => one.endsWith('.json'))) ?? CARDS.find((path) => existsSync(path)) ?? CARDS[0];
+  put(join(folder(at), NAME), `${atHome}\n`, 0o644);
+  say(`This computer is called ${atHome} from now on. If a card names it otherwise, write that name into ${join(at, NAME)} and type this again.`);
+  return atHome;
 }
 
 /** launchd puts no home folder in the place of `%h`, as systemd does. */
@@ -160,49 +168,133 @@ function ownAddress(asked: string) {
   return asked;
 }
 
-async function install(asksStore: boolean, address?: string) {
+/** What this release needs of the file for the search by meaning, as its packing wrote it down. */
+type Needs = { name: string; size: number; sum: string };
+/** The store would pass over another file, and fetch one itself. */
+async function proveModel(path: string, { name, size, sum }: Needs) {
+  const found = createHash('sha256');
+  try {
+    const its = statSync(path);
+    if (its.isFile() && its.size === size) for await (const part of createReadStream(path, { highWaterMark: 1024 * 1024 })) found.update(part as Uint8Array);
+  } catch {
+    // Whatever is wrong with it, nobody gets it.
+    throw new Stop(`Nothing was changed: ${path} cannot be read.`);
+  }
+  // Of another size nothing was read, so this is the sum of no bytes.
+  if (found.digest('hex') !== sum) throw new Stop(`Nothing was changed: ${path} is not the file that this release needs. It needs ${name}, with the checksum ${sum}`);
+}
+
+/** Brings what runs in the old folder into the new one. Gives why it did not, in words for the person, or nothing. */
+async function moveIn(units: string[], name: string) {
+  if (!isOneDisk()) return `${shown(ALL)} lies on another disk`;
+  await services.end(units);
+  try {
+    gather();
+    for (const unit of units) services.bringLog(unit);
+  } catch (error) {
+    if (isOld() && (error as NodeJS.ErrnoException).code === 'EXDEV') return `${shown(ALL)} lies on another disk`;
+    // Whatever it was, what is said meanwhile has to come in.
+    await start(units, name, false);
+    throw error;
+  }
+  return undefined;
+}
+
+const versionOf = (release: string) => (JSON.parse(readFileSync(join(release, 'release.json'), 'utf8')) as { version: string }).version;
+
+async function install(asksStore: boolean, address?: string, model?: string) {
   const release = import.meta.dirname;
-  const { version, sum } = JSON.parse(readFileSync(join(release, 'release.json'), 'utf8')) as { version: string; sum: string };
+  const { version, sum, model: needs } = JSON.parse(readFileSync(join(release, 'release.json'), 'utf8')) as { version: string; sum: string; model: Needs };
   const name = `${version}-${sum.slice(0, 12)}`;
+  const [one, other] = names();
+  if (other !== undefined) throw new Stop(`Nothing was changed: this computer has two names, ${one} in ${join(CARDS[0], NAME)} and ${other} in ${join(CARDS[1], NAME)}. Write the right one into both.`);
   const [joined, had] = [isJoined(), STORE !== undefined && existsSync(join(UNITS, STORE))];
   if (joined && (asksStore || address !== undefined)) throw new Stop('Nothing was changed: this computer brings to the archive of another one, so it keeps none itself. Which one: records join');
   const withStore = !joined && (asksStore || had);
   if (address !== undefined && !withStore) throw new Stop('Nothing was changed: only the computer that keeps the archive has an address for the others. This makes it that one: sh install --store --address <address>');
+  if (model !== undefined && !withStore) throw new Stop('Nothing was changed: only the computer that keeps the archive needs a file for the search by meaning. This makes it that one: sh install --store --model <file>');
   if (withStore && STORE && !services.pidOf(STORE) && await isPortTaken()) throw new Stop(`Another program has port ${PORT}, on which the archive answers, so nothing was installed. Which one: ss -ltnp 'sport = :${PORT}'`);
-  chmodSync(folder(OWN), 0o700);
-  const started = JSON.parse(readIf(STARTED) || '{}') as { release?: string; on?: string };
+  if (model !== undefined) await proveModel(model, needs);
+  chmodSync(folder(ALL), 0o700);
+  chmodSync(folder(own()), 0o700);
+  const started = JSON.parse(readIf(STARTED) || '{}') as { release?: string; on?: string; isOld?: boolean };
+  const wasOld = isOld();
   const before = started.release && started.release !== name && existsSync(join(LIB, started.release)) ? started.release : undefined;
   lay(release, name);
   linkTo(name);
-  const { here, isNew } = nameComputer();
-  if (isNew) say(`This computer is called ${here} from now on. If a card names it otherwise, write that name into ${join(CARDS, 'This computer.txt')} and type this again.`);
+  const here = nameComputer();
   const command = layCommand();
-  const { not, but } = await services.ready(OWN);
+  const { not, but } = await services.ready(ALL);
   if (not) throw new Stop(`Records Room ${version} lies in ${LIB}. Nothing was started, because ${not}`);
 
   if (joined && had && STORE) {
     await services.drop([STORE]);
     rmSync(join(UNITS, STORE));
-    say(`${here} kept an archive itself before it joined another one. That one is stopped and stays as it is, in ${join(OWN, 'archive')}`);
   }
-  if (address !== undefined) folder(join(OWN, 'archive'));
-  const isMoved = address !== undefined && put(ADDRESS, `${address.includes(':') ? `[${address}]` : address}\n`);
+  if (address !== undefined || model !== undefined) folder(join(addressFile(), '..'));
+  if (model !== undefined) put(modelFile(), `${model}\n`);
+  const isElsewhere = address !== undefined && put(addressFile(), `${address.includes(':') ? `[${address}]` : address}\n`);
   const units = [...withStore && STORE ? [STORE] : [], TAKER];
-  const failed = await start(units, name, started.on !== here || isMoved);
+  const note = () => put(STARTED, `${JSON.stringify({ release: name, on: here, isOld: isOld() })}\n`);
+  let failed = await start(units, name, started.on !== here || isElsewhere);
+  let [stays, said]: (string | undefined)[] = [];
+  // An installer that was killed had brought it over, and it has not shown yet that it works there.
+  let isNew = !wasOld && started.isOld === true && !areBoth();
+  if (wasOld && !failed) {
+    note();
+    stays = await moveIn(units, name);
+    isNew = stays === undefined;
+    failed = await start(units, name, false);
+  }
+  if (failed && isNew) {
+    stays = `it did not start in ${shown(ALL)}`;
+    said = services.log(failed);
+    isNew = false;
+    await services.end(units);
+    takeBack();
+    failed = await start(units, name, false);
+  }
+  if (failed && !before && !started.release && isOld() && existsSync(OLDER)) {
+    const { ok } = run('sh', OLDER);
+    throw new Stop(`${version} did not start. ${here} ${ok ? 'goes on with the one before' : 'has none that starts'}. What it said: ${services.log(failed)}`);
+  }
   if (failed && before) {
     linkTo(before);
     const also = await start(units, before, true);
     throw new Stop(`${version} did not start. ${here} ${also ? 'has none that starts' : 'goes on with the one before'}. What it said: ${services.log(failed)}`);
   }
   if (failed) throw new Stop(`Records Room ${version} did not start on ${here}. What it said: ${services.log(failed)}`);
-  put(STARTED, `${JSON.stringify({ release: name, on: here })}\n`);
+  note();
+  if (!isOld()) tidy();
   // The one before stays, for a program that still runs from it.
-  if (before) for (const old of readdirSync(LIB)) if (![name, before, 'current', 'started.json'].includes(old)) rmSync(join(LIB, old), { recursive: true });
+  if (before) for (const old of readdirSync(LIB)) if (![name, before].includes(old) && existsSync(join(LIB, old, 'release.json')) && old !== 'current') rmSync(join(LIB, old), { recursive: true });
+  if (before && !wasOld && !isNew) rmSync(OLD_PROGRAM, { recursive: true, force: true });
 
+  if (joined && had) say(`${here} kept an archive itself before it joined another one. That one is stopped and stays as it is, in ${join(own(), 'archive')}`);
   if (withStore) say(`Records Room ${version} runs on ${here}, under your name. Every program that runs under your name here, agents too,`, "can open the archive's files, with all areas. In a terminal of your own type:", `${command} open`);
-  else say(`Records Room ${version} runs on ${here}.${joined ? '' : ' What is said here waits here until it has joined.'}`, run(join(LIB, 'current/node'), '--disable-warning=ExperimentalWarning', join(LIB, 'current', program), home, '127.0.0.1', `${PORT}`, here, 'join').said);
+  else say(`Records Room ${version} runs on ${here}.${joined ? '' : ' What is said here waits here until it has joined.'}`, run(join(LIB, 'current/node'), '--disable-warning=ExperimentalWarning', join(LIB, 'current', program), home, '127.0.0.1', `${PORT}`, 'join').said);
   if (address !== undefined) say(await answers(address) ? `The archive answers other computers at ${address}. Only one whose key you add is let in.` : `The archive does not answer at ${address}, where another program may have port ${PORT}: ss -ltnp 'sport = :${PORT}'`);
+  if (isNew) say(`Everything of Records Room now lies in ${shown(ALL)}. Nothing was copied, and nothing is lost.`);
+  if (isNew && existsSync(OLDER)) say(`Until the next update you can go back to ${versionOf(join(OLD_PROGRAM, 'current'))}: sh ${shown(join(LIB, 'current/install'))} --back`);
+  if (stays !== undefined) say(`Records Room stays in ${shown(OLD)}, because ${stays}. Nothing is lost.${said === undefined ? '' : `\nWhat it said: ${said}`}`);
+  if (areBoth()) say(`${shown(OLD)} is there too. Records Room uses ${shown(DATA)}, and nothing of the other folder was taken over or deleted.`);
+  const llama = join(LIB, 'current/llama/llama-server');
+  if (withStore && existsSync(llama) && !run(llama, '--version').ok) say('The search by meaning does not start here, so each question is searched by words alone. It needs OpenSSL 3 and libgomp, which an administrator installs, on Debian and Ubuntu with: apt install libssl3 libgomp1');
   if (but) say(but);
+}
+
+/** Has everything where the release before it knows it, and that one start again. */
+async function back() {
+  if (!existsSync(OLDER)) throw new Stop(`Nothing was changed: the release before this one is no longer in ${shown(OLD_PROGRAM)}.`);
+  const why = areBoth() ? `${shown(DATA)} and ${shown(OLD)} are both there, and going back needs the place of the second.` : holdsBack();
+  if (why) throw new Stop(`Nothing was changed: ${why}`);
+  const there = laid();
+  if (there.length) await services.end(there);
+  if (existsSync(DATA)) takeBack();
+  rmSync(STARTED, { force: true });
+  const { ok, said, wrong } = run('sh', OLDER);
+  if (!ok) throw new Stop(`${said}\n${wrong}`.trim());
+  say(said);
 }
 
 /** Ends both, for good. */
@@ -212,28 +304,54 @@ async function stop() {
 }
 
 async function remove() {
+  const holding = around([ALL, OLD_PROGRAM, ...areBoth() ? [] : [OLD]]);
+  if (holding) throw new Stop(`Nothing was changed: the archive lies in ${shown(elsewhere())}, which is inside ${shown(holding)}, and --remove deletes that. Move the archive out of it first, and name where it then lies in ${shown(join(ALL, 'config/archive.txt'))}.`);
   await stop();
   for (const unit of laid()) rmSync(join(UNITS, unit));
   const left = services.forget();
-  rmSync(LIB, { recursive: true, force: true });
+  for (const path of [LIB, OLD_PROGRAM, CACHE]) rmSync(path, { recursive: true, force: true });
   if (readIf(COMMAND)?.includes(MARK)) rmSync(COMMAND);
-  say(`The programs of Records Room are gone from this computer. The archive, the key and what waits stay in ${OWN}`);
+  const here = names()[0] ?? atHome;
+  say(`Records Room no longer runs on ${here}. The programs, the command and what can be made again are gone.`);
+  const [place, outside] = [isOld() ? OLD : ALL, elsewhere()];
+  if (existsSync(own())) {
+    const holds = !outside && existsSync(join(own(), 'archive')) ? `the archive with everything that was said, ${sized(sizeOf(place))}` : waits() && `what was said here and not brought yet, ${sized(waits())}`;
+    say(holds ? `${shown(place)} still holds the settings, the keys and ${holds}.` : `${shown(place)} still holds the settings and the keys.`);
+  }
+  if (outside) say(`The archive lies in ${shown(outside)} and stays there.`);
   if (left) say(left);
+  if (!existsSync(own()) || !process.stdin.isTTY || !process.stdout.isTTY) return;
+  const asks = createInterface({ input: process.stdin, output: process.stdout });
+  const typed = await asks.question('Nobody can bring that back. To delete it too type the name of this computer, or press Enter to keep it: ').finally(() => asks.close());
+  if (typed.trim() !== here) return say(`${shown(place)} stays.`);
+  // A folder that was there beside the new one was never ours to use, and stays. The file in its place goes.
+  if (place === OLD || !areBoth()) rmSync(OLD, { recursive: true, force: true });
+  rmSync(ALL, { recursive: true, force: true });
+  say(`${shown(place)} is gone.`);
 }
+const sized = (bytes: number) => bytes >= 100_000_000 ? `${(bytes / 1_000_000_000).toFixed(bytes < 10_000_000_000 ? 1 : 0)} GB` : `${Math.ceil(bytes / 1_000_000)} MB`;
+/** As the taker noted it last. */
+const waits = () => (JSON.parse(readIf(join(own(), 'note.json')) || '{}') as { waits?: number }).waits ?? 0;
 
 const asked = process.argv.slice(2);
 const [how = ''] = asked;
 try {
   if (!['linux', 'darwin'].includes(process.platform)) throw new Stop('This release runs on Linux and macOS only.');
+  const at = asked.indexOf('--model');
+  // A path may hold spaces.
+  const [, named] = at < 0 ? [] : asked.splice(at, 2);
+  if (at >= 0 && (!named || !existsSync(named))) throw new Stop(named ? `Nothing was changed: ${named} is not there.` : 'Say which file: sh install --store --model <file>');
+  const model = named && resolve(named);
   const [, store, address] = /^(--store)?(?: ?--address (\S+))?$/.exec(asked.join(' ')) ?? [];
-  if (asked.length && !store && !address && !(asked.length === 1 && ['--stop', '--remove'].includes(how))) throw new Stop('sh install [--store] [--address <address>], sh install --stop, or sh install --remove');
-  if (services === macos && (store || address)) throw new Stop('Nothing was changed: only a computer with Linux keeps the archive. A Mac brings to it, and asks it: sh install');
+  if (asked.length && !store && !address && !(asked.length === 1 && ['--stop', '--back', '--remove'].includes(how))) throw new Stop('sh install [--store] [--address <address>] [--model <file>], sh install --stop, sh install --back, or sh install --remove');
+  if (services === macos && (store || address || model)) throw new Stop('Nothing was changed: only a computer with Linux keeps the archive. A Mac brings to it, and asks it: sh install');
   if (!isOwnHome) throw new Stop(`Nothing was changed: ${home} is not the home of ${userInfo().username}. Type it as whoever it is for.`);
   if (how === '--remove') await remove();
+  else if (how === '--back') await back();
   else if (how === '--stop') {
     await stop();
     say('Records Room is stopped, also after a restart. This starts it again: sh install');
-  } else await install(store !== undefined, address === undefined ? undefined : ownAddress(address));
+  } else await install(store !== undefined, address === undefined ? undefined : ownAddress(address), model);
 } catch (error) {
   if (!(error instanceof Stop)) throw error;
   console.error(error.message);

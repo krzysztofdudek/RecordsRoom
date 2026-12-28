@@ -1,6 +1,10 @@
+import { isFile } from '../../records/offers.ts';
 import { goesBefore, isSameSaying, type Saying } from '../domain/entry.ts';
 import { askedFrom, sieveOf, type Asked, type Query, type Sieve, type When } from '../domain/question.ts';
+import { partAt } from '../domain/meaning.ts';
 import type { Index, Look } from '../ports/index.ts';
+import type { Vectors } from '../ports/vectors.ts';
+import { near } from './near.ts';
 
 /** So many are looked at, and so many for each part when nothing holds all. */
 const POOL = 200;
@@ -24,7 +28,7 @@ function spread(ids: number[], look: Look) {
 }
 
 /** Without what T3 and the agent's program both have: one of the two stands in the place of the better one. */
-function once(ids: number[], look: Look) {
+export function once(ids: number[], look: Look) {
   const byWords = new Map<string, { at: number; said: Saying }[]>();
   const kept: number[] = [];
   for (const id of ids) {
@@ -58,7 +62,22 @@ function withSome({ words, limit }: Asked, sieve: Sieve, look: Look) {
 /** What was asked for, as whoever answers tells it again. */
 const toldOf = ({ words, said, limit, little }: Asked) => ({ words: words.map((one) => one.said), filters: said, limit, notLookedFor: little });
 
-function resultsOf(asked: Asked, look: Look) {
+type Close = { place: number; part: number };
+/** The results by words and those that are close in meaning in turn, and none twice, also when T3 and the agent's program each have it. */
+function inTurn(byWords: number[], close: Close[], limit: number, look: Look) {
+  const parts = new Map<number, number>();
+  for (const { place, part } of close) if (!parts.has(place) && look.isListed(place)) parts.set(place, part);
+  // What says the same as one by words takes no place behind those, or stands in its place.
+  const others = once([...byWords, ...spread([...parts.keys()], look).filter((id) => !byWords.includes(id))], look).slice(byWords.length);
+  const all: { id: number; part?: number }[] = [];
+  for (let n = 0; all.length < limit && n < Math.max(byWords.length, others.length); n++) {
+    if (n < byWords.length) all.push({ id: byWords[n]! });
+    if (n < others.length && all.length < limit) all.push({ id: others[n]!, part: parts.get(others[n]!) ?? 0 });
+  }
+  return all;
+}
+
+export function resultsOf(asked: Asked, look: Look, close: Close[]) {
   const { words, filters, limit } = asked;
   const all = words.flatMap(({ query }) => query);
   const sieve = sieveOf(filters.values());
@@ -72,10 +91,15 @@ function resultsOf(asked: Asked, look: Look) {
   const finds = (sieves: Sieve[]) => look.match(all, sieveOf(sieves), 1).ids.length > 0;
   const guilty = whole.length ? [] : [...filters.keys()].filter((name) => finds([...filters].flatMap(([other, its]) => other === name ? [] : [its])));
   const found = whole.length ? whole : some.found;
+  const shown = inTurn(found.slice(0, limit).map(({ id }) => id), close, limit, look);
   return {
     ...toldOf(asked),
-    results: found.slice(0, limit).map(({ id, without }) => ({ ...look.show(id, all), without })),
-    more: found.length > limit,
+    results: shown.map(({ id, part }) => {
+      if (part === undefined) return { ...look.show(id, all), without: found.find((one) => one.id === id)?.without ?? [] };
+      const { source } = look.worded(id);
+      return { ...look.show(id, [], isFile(source) ? partAt(part) : 0), without: [], by: 'meaning' as const };
+    }),
+    more: found.length > shown.filter(({ part }) => part === undefined).length,
     // None alone, and still something without them: it takes them all.
     leftNothing: guilty.length || whole.length || !filters.size || !finds([]) ? guilty : [...filters.keys()],
     common: first.cut || forms.cut || some.cut ? words.filter(({ query }) => query.some((ways) => look.isCommon([ways]))).map(({ said }) => said) : [],
@@ -87,10 +111,19 @@ function resultsOf(asked: Asked, look: Look) {
  * What holds all the words that are asked for. When nothing does, what holds some of them, and each result says `without`
  * which. `leftNothing`: the filters without which something would hold them all. `common`: words that stand in so many
  * texts that only the latest of these were weighed. `notLookedFor`: little words of a longer wording. Without a `state` there is no index. Or what is wrong with the question.
+ * `numbers`: those of the question, for the search by meaning, whose results stand between the others. `isBroken`: that one could not look.
  */
-export async function find(index: Index, question: unknown, when: When) {
+export async function find(index: Index, vectors: Vectors, question: unknown, when: When, numbers?: Float32Array) {
   const asked = askedFrom(question, when);
   if ('refused' in asked) return asked;
-  const found = await index.look((look) => resultsOf(asked, look));
-  return found === 'no-index' ? { ...toldOf(asked), results: [], more: false, leftNothing: [], common: [] } : found;
+  let close: Awaited<ReturnType<typeof near>> = [];
+  try {
+    if (numbers) close = await near(index, vectors, asked, numbers);
+  } catch {
+    // Whatever it is, the search by words goes on, and the answer says that the other one failed.
+    close = 'failed';
+  }
+  const isBroken = close === 'failed';
+  const found = await index.look((look) => ({ ...resultsOf(asked, look, close === 'failed' ? [] : close), isBroken }));
+  return found === 'no-index' ? { ...toldOf(asked), results: [], more: false, leftNothing: [], common: [], isBroken } : found;
 }

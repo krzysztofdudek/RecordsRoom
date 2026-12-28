@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after } from 'node:test';
@@ -10,12 +10,21 @@ import type { OwnStore } from '../../../../src/asker/asking/ports/own-store.ts';
 const [ITS, OTHER] = ['one', 'another one'].map((text) => `-----BEGIN CERTIFICATE-----\n${Buffer.from(text).toString('base64')}\n-----END CERTIFICATE-----\n`) as [string, string];
 
 /** `lays`: the store of this computer puts its certificate there at its first start. */
-function contract(side: string, make: () => { own: OwnStore; lays(certificate: string): void }) {
+function contract(side: string, make: () => { own: OwnStore; lays(certificate: string): void; names(archive: string, isThere: boolean): OwnStore }) {
   test(`${side} own-store: before a computer has joined there is none, and beside a store of its own it is that one`, async () => {
     const { own, lays } = make();
     assert.equal(await own.read(), undefined);
     lays(ITS);
     assert.deepEqual(await own.read(), { certificate: ITS });
+  });
+  test(`${side} own-store: the named folder of its own archive is missed when it is not there, and that of another store is not`, async () => {
+    const { own, lays, names } = make();
+    const archive = join(scratch, `${side}-archive`);
+    assert.equal(await names(archive, false).gone(), undefined);
+    lays(ITS);
+    assert.deepEqual([await names(archive, false).gone(), await names(archive, true).gone()], [archive, undefined]);
+    await own.join({ on: 'harbor', host: 'harbor.example', port: 7373, certificate: OTHER });
+    assert.equal(await names(archive, false).gone(), undefined);
   });
   test(`${side} own-store: the one that was joined last counts, with its name, its address and its key`, async () => {
     const { own, lays } = make();
@@ -32,14 +41,29 @@ function contract(side: string, make: () => { own: OwnStore; lays(certificate: s
 }
 contract('simulated', () => {
   const file: StoreFile = {};
-  return { own: ownStoreOn(file), lays: (certificate) => { file.text = certificate; } };
+  return {
+    own: ownStoreOn(file), lays: (certificate) => { file.text = certificate; },
+    names: (archive, isThere) => {
+      if (isThere) delete file.away;
+      else file.away = archive;
+      return ownStoreOn(file);
+    },
+  };
 });
 
 const scratch = mkdtempSync(join(tmpdir(), 'own-store-'));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 const real = () => {
   const folder = mkdtempSync(join(scratch, 'home-'));
-  return { folder, own: ownStoreIn(folder), lays: (certificate: string) => writeFileSync(join(folder, 'store.pem'), certificate) };
+  return {
+    folder, own: ownStoreIn(folder), lays: (certificate: string) => writeFileSync(join(folder, 'store.pem'), certificate),
+    names: (archive: string, isThere: boolean) => {
+      rmSync(archive, { recursive: true, force: true });
+      if (isThere) mkdirSync(archive);
+      if (isThere) writeFileSync(join(archive, 'key.pem'), 'a key');
+      return ownStoreIn(folder, archive);
+    },
+  };
 };
 contract('real', real);
 

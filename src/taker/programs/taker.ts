@@ -1,11 +1,12 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
-import { cardsIn } from '../../both/areas/adapters/card-files/folder.ts';
+import { cardsIn, nameIn } from '../../both/areas/adapters/card-files/folder.ts';
 import { repositoriesIn } from '../../both/areas/adapters/repositories/git-files.ts';
 import { stderrLog } from '../../both/faults/adapters/log/stderr.ts';
 import { withinLimits } from '../../both/limits.ts';
 import { keyIn } from '../../both/line/adapters/store-line/key.ts';
 import { tlsLine } from '../../both/line/adapters/store-line/tls.ts';
 import { certificateOf, joinedIn } from '../../both/line/offers.ts';
+import { closeOld, placesOf } from '../../both/places.ts';
 import { roomAt } from '../../both/room/adapters/disk-room/statfs.ts';
 import { FLOOR, olderFloorFrom } from '../../both/room/offers.ts';
 import { systemChance } from '../../both/time/adapters/chance/system.ts';
@@ -27,8 +28,8 @@ const end = () => {
 };
 // Node would print the words of what broke, and other accounts may read the log.
 process.on('uncaughtException', end);
-const folder = `${home}/.local/share/records-room`;
-const cards = `${home}/.config/areas`;
+closeOld(home);
+const { own: folder, cards, tools, olderFloor: floors } = placesOf(home);
 const waiting = waitingIn(folder);
 const key = keyIn(folder, systemChance);
 const known = `${folder}/store.pem`;
@@ -37,10 +38,8 @@ const kept = () => existsSync(known) ? readFileSync(known, 'utf8') : certificate
 const its = kept();
 const store = { host, port: Number(port), ...joinedIn(its) };
 // Without a name it copies all the same. Whoever names or joins the computer starts the taker again.
-const named = `${cards}/This computer.txt`;
-const here = existsSync(named) ? readFileSync(named, 'utf8').trim() : '';
+const here = await nameIn(cards);
 const homes = [home, realpathSync(home)];
-const floors = `${folder}/older-floor.txt`;
 const taker = await makeTaker({
   clock: systemClock,
   here,
@@ -49,7 +48,7 @@ const taker = await makeTaker({
   repositories: repositoriesIn(homes),
   sessions: sessionsIn(`${home}/.claude/projects`, `${home}/.claude/settings.json`),
   t3: t3At(`${home}/.t3/userdata/statev2.sqlite`, `${home}/.claude/projects`),
-  tools: toolsIn(`${folder}/tools`, systemClock),
+  tools: toolsIn(tools, systemClock),
   waiting,
   note: noteIn(folder),
   room: roomAt(folder),

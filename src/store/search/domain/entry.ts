@@ -58,7 +58,7 @@ export function entryOf(piece: Numbered): Entry {
   };
 }
 
-const DAY = 24 * 60 * 60_000;
+export const DAY = 24 * 60 * 60_000;
 /** More writers than one piece has. What each of them said in it is a unit, which is found by itself. */
 export const UNITS = 8;
 /** The units of a thing. */

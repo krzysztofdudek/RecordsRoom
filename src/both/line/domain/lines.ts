@@ -1,7 +1,7 @@
 import type { Cards, Staying } from '../../areas/offers.ts';
 import { LOG_LINES, type LogLine } from '../../faults/offers.ts';
 import { fieldsOf, fromJson } from '../../json.ts';
-import type { Areas, Order } from './messages.ts';
+import type { Areas, Means, Order } from './messages.ts';
 
 /** A thing on its way into the archive, as far as the store's programs look at it. `moved`: its computer saw the conversation go to this area, and what it brings of it from then on was said here. `unsure`: its computer cannot tell in which area it was said, so only a store that has it already from the same computer takes it. `project`: how the one is called in which it was said. */
 export type Thing = { area: string; source: string; place: string; id: string; version: string; said?: string; names?: string[]; moved?: true; unsure?: true; project?: string; files?: FileOf[]; text: string };
@@ -15,16 +15,19 @@ export const MISSING = ['gone', 'like-a-key', 'too-long', 'elsewhere', 'no-room'
 export const isBrought = (file: FileOf): file is Extract<FileOf, { sum: string }> => 'sum' in file;
 /** Bytes of a file from there on, in base64. Without any it only asks how much of the file is there. `apart`: the file is kept away from agents, whatever stands in it. */
 export type FilePart = { area: string; source: string; sum: string; size: number; from: number; bytes: string; apart?: true };
-/** What the store asks of the writer. `look`: the cards may have changed. `take`: one answer for each thing, once all of them are on the disk. `tidy`: pack what takes nothing in any more. `index`: read on for the search. `copy`: the next step of the copy of the night, if one is due. `part`: put a part of a file to the others. `heard`: what a computer reported. `order`: a word of the person. */
-export type WriterLine = { do: 'look' } | { do: 'tidy' } | { do: 'index' } | { do: 'copy' } | { do: 'take'; computer: string; things: Thing[] } | { do: 'part'; computer: string; part: FilePart } | { do: 'heard'; computer: string; said: Reported } | { do: 'order'; computer: string; order: Order };
+/** What the store asks of the writer. `look`: the cards may have changed. `take`: one answer for each thing, once all of them are on the disk. `tidy`: pack what takes nothing in any more. `index`: read on for the search. `copy`: the next step of the copy of the night, if one is due. `part`: put a part of a file to the others. `heard`: what a computer reported. `order`: a word of the person. `meaning`: the next step for the search by meaning, or the texts that are to be counted next. `numbers`: what came of those of an area. `means`: the person said so, and it was proved. */
+export type WriterLine = { do: 'look' } | { do: 'tidy' } | { do: 'index' } | { do: 'copy' } | { do: 'take'; computer: string; things: Thing[] } | { do: 'part'; computer: string; part: FilePart } | { do: 'heard'; computer: string; said: Reported } | { do: 'order'; computer: string; order: Order; model?: ModelIs } | { do: 'meaning' } | { do: 'numbers'; area: string; rows: { sum: string; numbers?: string }[] } | { do: 'means'; means: Means };
+
+/** The model for the search by meaning, as the store has it: `isHere`, or `missing` since a first try to fetch it. */
+export type ModelIs = { isHere: boolean; missing?: string };
 
 /** What the store asks of the program that writes the lists of an older archive. `areas`: the names of all. `from` and `to` are days, and `to` is not among them. It reads no piece with a higher number than `upTo`. `whose`: what the person said of things without an area, by their ids. */
 export type ListsLine = { folder: string; areas: string[]; zone: string; from?: string; to?: string; withApart?: true; upTo: number; whose: Areas };
 
 /** What the store keeps of a computer's beats. `at`: when it spoke last, and `refused` when nothing is taken from there. `areas`: of each area how far it is there, by the store's clock. `t3`: that cannot be read there. `stays`: so many conversations stay there, by the reason. */
 export type Reported = { at?: string; refused?: true; stays?: Staying[]; t3?: { since?: string; changed?: true }; areas: Record<string, { upTo?: string; waits: number; inDoubt?: true; older?: string[] }> };
-/** What the writer tells the store: the cards, which computer has which key, by its public half, what each of them reported last, whether the person has chosen a passphrase, and the name of the archive's life. `marks`: of each folder that holds things of an older archive. `whose`: what the person said of the older archive on each computer. `isBroken`: it stands still until the person mends it. */
-export type Told = Cards & { computers: { name: string; key: string; takenBack?: string }[]; heard: Record<string, Reported>; isSetUp: boolean; life?: string; marks?: string[]; whose?: Record<string, Areas>; isBroken?: true };
+/** What the writer tells the store: the cards, which computer has which key, by its public half, what each of them reported last, whether the person has chosen a passphrase, and the name of the archive's life. `marks`: of each folder that holds things of an older archive. `whose`: what the person said of the older archive on each computer. `meaning`: what the person said of the search by meaning, and the zone of its hours. `isBroken`: it stands still until the person mends it. */
+export type Told = Cards & { computers: { name: string; key: string; takenBack?: string }[]; heard: Record<string, Reported>; isSetUp: boolean; life?: string; marks?: string[]; whose?: Record<string, Areas>; meaning?: { means: Means; zone: string }; isBroken?: true };
 
 export const ENDED = 'ended';
 /** No line is longer, in bytes. */

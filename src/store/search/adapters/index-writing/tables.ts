@@ -1,3 +1,6 @@
+import { DAY, NUMBERS, UNITS } from '../../domain/entry.ts';
+import { REST, WEEK } from '../../domain/meaning.ts';
+
 /**
  * `whole`: the number up to which everything was in when nothing was missing, and nothing before that was so for the first
  * time. `left`: something was taken out, and the file was not written anew since. `gone`: the sign of each thing that was
@@ -25,4 +28,24 @@ export const TABLES = `
   create index by_missing on things (missing, file, number) where missing is not null;
   create virtual table words using fts5(text, about, content = '', tokenize = 'ascii');
   insert into words (words, rank) values ('secure-delete', 1);
+`;
+
+/** The place in `words` of the unit whose row of `units` is changed, as `things` of it says when it was said. */
+const PLACE = `((at / ${DAY}) * ${NUMBERS} + new.unit)`;
+/**
+ * Of each week how many places `words` has there and their checksum, so that nobody walks all of them at each question. The
+ * file keeps them itself, also when an earlier release writes it. An index that has none yet gets them from its words.
+ */
+export const WEEKS = `
+  create table weeks (week integer primary key, places integer not null, sum integer not null) strict;
+  insert into weeks select ${WEEK} as week, count(*), sum(rowid % ${REST}) from words group by week;
+  create trigger week_in after update of listed on units when old.listed is null and new.listed is not null begin
+    insert into weeks select (at / ${DAY} + 3) / 7, 1, ${PLACE} % ${REST} from things where number = new.unit / ${UNITS}
+      on conflict (week) do update set places = places + 1, sum = sum + excluded.sum;
+  end;
+  create trigger week_out after update of listed on units when old.listed is not null and new.listed is null begin
+    update weeks set places = places - 1, sum = sum - (select ${PLACE} % ${REST} from things where number = new.unit / ${UNITS})
+      where week = (select (at / ${DAY} + 3) / 7 from things where number = new.unit / ${UNITS});
+    delete from weeks where places = 0;
+  end;
 `;

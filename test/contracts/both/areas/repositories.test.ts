@@ -168,7 +168,7 @@ test('real repositories: a repository is there and cannot be read, so nobody can
 
 test('real repositories: on a Mac nothing is looked at where macOS would first ask the person, also when Git leads there', async (t) => {
   const at = newDisk();
-  const hers = '/Users/lena/Documents/plans';
+  const hers = '/Users/alice/Documents/plans';
   written(join(at, 'copy/.git'), `gitdir: ${hers}/.git/worktrees/copy\n`);
   written(join(at, 'linked/.git/config'), settings([PLANS]));
   written(join(at, 'plans/.git/config'), settings([PLANS]));

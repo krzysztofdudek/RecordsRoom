@@ -20,7 +20,7 @@ import { ordersIn } from '../../../../src/store/person/adapters/orders/file.ts';
 import { startedStore } from '../../../driver/store.ts';
 import { openT3 } from '../../../driver/t3.ts';
 import { startedTaker } from '../../../driver/taker.ts';
-import { hasChosen } from '../../../driver/person.ts';
+import { CARDS, newArchive, OWN } from '../../../driver/home.ts';
 
 const AWAY = '2026-12-15T07:50:00.000Z';
 const KNOWN: Record<string, Whose> = { scanner: { area: 'Halden' }, letter: { area: 'Studio', away: AWAY }, fresh: { isNew: true }, held: { isUnread: true }, stranger: {}, open: { area: 'Halden', mayRead: true }, shut: { area: 'Studio', mayRead: false }, unknown: { area: 'Halden', refused: { said: 'no-key' } }, over: { area: 'Halden', refused: { said: 'key-taken-back', at: AWAY } }, other: { area: 'Halden', refused: { said: 'stranger' } } };
@@ -138,7 +138,7 @@ test('a taker that answers what is no line, closes without a word, or stands sti
 /** The home of somebody on kestrel, where T3 has one thread in the area Halden, with these messages. */
 function homeWith(name: string, messages: [id: string, role: string, text: string][] = []) {
   const home = join(scratch, name);
-  const [cards, own] = ['.config/areas', '.local/share/records-room'].map((name) => join(home, name)) as [string, string];
+  const [cards, own] = [CARDS, OWN].map((name) => join(home, name)) as [string, string];
   mkdirSync(cards, { recursive: true });
   writeFileSync(join(cards, 'This computer.txt'), 'kestrel\n');
   writeFileSync(join(cards, 'Halden.json'), JSON.stringify({ area: 1, name: 'Halden', agents_on: ['this computer'], recognise: { folders: ['~/work/returns'] } }));
@@ -169,7 +169,7 @@ test('the shipped taker answers records of its own account alone, also after a k
 
 test('the shipped taker knows a repository on a card by the settings of Git in the folder, and leaves a client\'s folder in it to the client', async () => {
   const { home, own } = homeWith('repositories');
-  const card = (name: string, more: object) => writeFileSync(join(home, '.config/areas', `${name}.json`), JSON.stringify({ area: 1, name, agents_on: ['this computer'], ...more }));
+  const card = (name: string, more: object) => writeFileSync(join(home, CARDS, `${name}.json`), JSON.stringify({ area: 1, name, agents_on: ['this computer'], ...more }));
   card('Halden', { kind: 'own', recognise: { repositories: ['git.halden.example/lena/*'] } });
   card('Studio', { recognise: { folders: ['~/work/returns/easels'] } });
   mkdirSync(join(home, 'work/returns/.git'), { recursive: true });
@@ -189,18 +189,14 @@ test('the shipped taker knows a repository on a card by the settings of Git in t
 
 test('all of it as it is shipped: what stands in T3 is found by an agent that asks in its thread, and opens by its key', async () => {
   const { home, own } = homeWith('whole', [['asks', 'user', 'When does the pilot start?'], ['answers', 'assistant', 'On Monday, with three scanners.']]);
-  const archive = join(scratch, 'archive');
-  mkdirSync(join(archive, '.config/areas'), { recursive: true });
-  writeFileSync(join(archive, '.config/areas/This computer.txt'), 'harbor\n');
-  writeFileSync(join(archive, '.config/areas/Halden.json'), JSON.stringify({ area: 1, name: 'Halden', agents_on: ['kestrel'], read_by: ['kestrel'] }));
+  const archive = newArchive(join(scratch, 'archive'), 'harbor', { Halden: { agents_on: ['kestrel'], read_by: ['kestrel'] } });
   const t3 = openT3(join(home, '.t3/userdata/statev2.sqlite'));
-  writeFileSync(join(home, '.config/areas/Studio.json'), JSON.stringify({ area: 1, name: 'Studio', agents_on: ['this computer'], recognise: { folders: ['~/studio'] } }));
+  writeFileSync(join(home, CARDS, 'Studio.json'), JSON.stringify({ area: 1, name: 'Studio', agents_on: ['this computer'], recognise: { folders: ['~/studio'] } }));
   t3.project('plans', 'Plans', `${home}/plans`);
   t3.put('threads', { thread_id: 'two', project_id: 'plans', title: 'The drawings', created_at: AWAY, updated_at: AWAY, payload_json: '{}' });
   t3.put('messages', { message_id: 'which', thread_id: 'two', run_id: 'run-2', role: 'user', streaming: 0, created_at: AWAY, updated_at: AWAY, payload_json: JSON.stringify({ id: 'which', role: 'user', text: 'Which of the two drawings is the newer one?', createdBy: 'user', creationSource: 'web' }) });
   t3.close();
   const key = keyIn(own, systemChance);
-  hasChosen(archive);
   const orders = ordersIn(archive);
   await orders.give('kestrel', publicHalf(key));
   orders.close();
@@ -223,7 +219,7 @@ test('all of it as it is shipped: what stands in T3 is found by an agent that as
   /** The shipped command, typed in this thread, or by an agent that names none. */
   const typed = (told: Record<string, string>, ...line: string[]) => new Promise<{ code: unknown; said: string }>((done) => {
     const { T3CODE_THREAD_ID: _, CLAUDE_CODE_SESSION_ID: __, ...env } = process.env;
-    execFile(process.execPath, ['src/asker/programs/records.ts', home, '127.0.0.1', `${store.port}`, 'harbor', ...line], { env: { ...env, ...told } }, (error, said) => done({ code: error?.code ?? 0, said }));
+    execFile(process.execPath, ['src/asker/programs/records.ts', home, '127.0.0.1', `${store.port}`, ...line], { env: { ...env, ...told } }, (error, said) => done({ code: error?.code ?? 0, said }));
   });
   const [here, page2, nowhere] = await Promise.all([typed({ T3CODE_THREAD_ID: 'one' }, 'find', 'pilot', 'start'), typed({ T3CODE_THREAD_ID: 'one' }, 'read', found.results[0]!.key), typed({ CLAUDECODE: '1' }, 'find', 'pilot')]);
   assert.deepEqual([here.code, here.said.includes('When does the pilot start?'), page2.code, page2.said.includes('On Monday')], [0, true, 0, true]);

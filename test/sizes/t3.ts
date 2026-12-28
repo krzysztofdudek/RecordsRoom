@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { t3At } from '../../src/taker/sources/adapters/source-t3/sqlite.ts';
 import type { Stamp } from '../../src/taker/sources/offers.ts';
+import { named, OWN } from '../driver/home.ts';
 import { openT3 } from '../driver/t3.ts';
 import { startedTaker } from '../driver/taker.ts';
 
@@ -18,15 +19,13 @@ const THREADS = 8000;
 const size = Number(process.argv[2] ?? 200) * MB;
 const QUIET = 20;
 const home = mkdtempSync(join(tmpdir(), 't3-size-'));
-const own = join(home, '.local/share/records-room');
+const own = join(home, OWN);
 const fileOf = (pid: number, name: string) => readFileSync(`/proc/${pid}/${name}`, 'utf8');
 const peakOf = (pid: number) => Number(/VmHWM:\s+(\d+)/.exec(fileOf(pid, 'status'))![1]) / 1024;
 /** The system counts in hundredths of a second. */
 const spentBy = (pid: number) => fileOf(pid, 'stat').split(') ')[1]!.split(' ').slice(11, 13).reduce((so, one) => so + Number(one) / 100, 0);
 
-mkdirSync(join(home, '.config/areas'), { recursive: true });
-writeFileSync(join(home, '.config/areas/This computer.txt'), 'kestrel\n');
-writeFileSync(join(home, '.config/areas/Halden.json'), JSON.stringify({ area: 1, name: 'Halden', agents_on: ['this computer'] }));
+named(home, 'kestrel', { Halden: { agents_on: ['this computer'] } });
 mkdirSync(join(home, '.claude/projects'), { recursive: true });
 const path = join(home, '.t3/userdata/statev2.sqlite');
 const t3 = openT3(path);

@@ -8,6 +8,7 @@ import test, { after } from 'node:test';
 import { copiesOn } from '../../../../sim/ports/store/copies/night-copy.ts';
 import { filesOn } from '../../../../sim/ports/store/records/files.ts';
 import { emptyDisk, recordsOn } from '../../../../sim/ports/store/records/records.ts';
+import { vectorsOn } from '../../../../sim/ports/store/search/vectors.ts';
 import { copiesIn } from '../../../../src/store/copies/adapters/night-copy/folder.ts';
 import { totalOf, type Kept, type Lost, type Night } from '../../../../src/store/copies/domain/night.ts';
 import type { NightCopy } from '../../../../src/store/copies/offers.ts';
@@ -15,12 +16,17 @@ import { attachmentsIn } from '../../../../src/store/records/adapters/files/fold
 import { lookThrough } from '../../../../src/store/records/adapters/records/look.ts';
 import { recordsIn } from '../../../../src/store/records/adapters/records/weeks.ts';
 import type { Files, Piece, Records } from '../../../../src/store/records/offers.ts';
+import { NUMBERS } from '../../../../src/store/search/domain/entry.ts';
+import { vectorsIn } from '../../../../src/store/search/adapters/vectors/files.ts';
+import type { Vectors } from '../../../../src/store/search/offers.ts';
 
-type Side = { copy: NightCopy; records: Records; files: Files; /** A writer's start on the same disk. */ again(): NightCopy; /** What was packed is no longer what was written. */ spoil(area: string): void; /** The records of an area cannot be opened. */ shuts(area: string): void; loseFolder(): void };
+type Side = { copy: NightCopy; records: Records; files: Files; vectors(area: string): Vectors; /** A writer's start on the same disk. */ again(): NightCopy; /** What was packed is no longer what was written. */ spoil(area: string): void; /** The records of an area cannot be opened. */ shuts(area: string): void; loseFolder(): void };
 const A1 = 'a1a1a1a1a1a1';
 const A2 = 'a2a2a2a2a2a2';
 const AT = '2026-12-16T02:10:00.000Z';
 const NEXT = '2026-12-24T02:10:00.000Z';
+/** Of a week, and a place of a thing that was said in it. */
+const [MONDAY, PLACE] = ['2026-12-14', Date.parse('2026-12-15') / (24 * 60 * 60_000) * NUMBERS + 1];
 const piece = (id: string, more: Partial<Piece> = {}): Piece => ({ source: 'claude-code', place: 'returns', id, version: '1', computer: 'kestrel', said: '2026-12-15T08:30:00.000Z', came: '2026-12-15T08:30:00.000Z', text: `After the audit, ${id}.`, sum: `sum of ${id}`, ...more });
 const attached = async (files: Files, area: string, text: string) => {
   const bytes = Buffer.from(text);
@@ -68,6 +74,18 @@ function contract(side: string, make: () => Side) {
     }
     const needs = await copy.needs();
     assert.deepEqual([inOrder((await night(copy)).files), needs], [[`${A1} kestrel 2026-12 1`], before]);
+  });
+  test(`${side} copies: the numbers for the search by meaning come along each night, ahead of the records whose things they name`, async () => {
+    const { copy, records, vectors } = make();
+    await records.add(A1, piece('one'));
+    await vectors(A1).put(MONDAY, [], [{ place: PLACE, sums: ['one'] }], AT);
+    const needs = await copy.needs() as number;
+    for (const at of [AT, NEXT]) {
+      const paths = (await night(copy, at)).files.map(({ path }) => path).filter((path) => path.startsWith('areas/'));
+      assert.deepEqual(paths, [`areas/${A1}/vectors/${MONDAY}.sqlite`, `areas/${A1}/records/${MONDAY}.1.sqlite`]);
+      await copy.take();
+    }
+    assert.ok(await copy.needs() as number < needs);
   });
   test(`${side} copies: one that was begun, or not taken, leaves the last one, and goes when the next begins`, async () => {
     const { copy, records } = make();
@@ -203,7 +221,7 @@ function contract(side: string, make: () => Side) {
 contract('simulated', () => {
   const disk = emptyDisk();
   const copy = copiesOn(disk);
-  return { copy, records: recordsOn(disk), files: filesOn(disk), again: () => copiesOn(disk), spoil: (area) => { disk.areas.get(area)![0]!.damaged = 'a line'; }, shuts: (area) => { disk.areas.get(area)![0]!.damaged = 'shut'; }, loseFolder: () => { disk.copies!.away = true; } };
+  return { copy, records: recordsOn(disk), files: filesOn(disk), vectors: (area) => vectorsOn(disk, area), again: () => copiesOn(disk), spoil: (area) => { disk.areas.get(area)![0]!.damaged = 'a line'; }, shuts: (area) => { disk.areas.get(area)![0]!.damaged = 'shut'; }, loseFolder: () => { disk.copies!.away = true; } };
 });
 
 const scratch = mkdtempSync(join(tmpdir(), 'copies-'));
@@ -228,7 +246,7 @@ function real() {
   opened.push(records, orders);
   const recordsAt = (area: string) => join(folder, 'areas', area, 'records');
   return {
-    folder, place, copy: open(), records, files: attachmentsIn(folder), again: open,
+    folder, place, copy: open(), records, files: attachmentsIn(folder), vectors: (area: string) => vectorsIn(join(folder, 'areas', area)), again: open,
     spoil: (area: string) => {
       const path = join(recordsAt(area), readdirSync(recordsAt(area)).find((name) => name.endsWith('.sqlite'))!);
       const file = new DatabaseSync(path);
@@ -320,6 +338,21 @@ test('real copies: a packed file is copied once, and a new night does not read o
   await night(copy, NEXT);
   await copy.take();
   assert.deepEqual([before.length, of()], [1, before]);
+});
+
+test('real copies: numbers in which nothing changed lie there once, and what is counted since is in the next night', async () => {
+  const { copy, vectors, place } = real();
+  await vectors(A1).put(MONDAY, [], [{ place: PLACE, sums: ['one'] }], AT);
+  const lies = async (at: string) => {
+    await night(copy, at);
+    await copy.take();
+    const folder = join(taken(place), `areas/${A1}`);
+    return { file: statSync(join(folder, `vectors/${MONDAY}.sqlite`)).ino, waits: (await vectorsIn(folder).waiting(9)).length };
+  };
+  const [first, second] = [await lies(AT), await lies(NEXT)];
+  await vectors(A1).keep([{ sum: 'one' }]);
+  const third = await lies('2026-12-25T02:10:00.000Z');
+  assert.deepEqual([second.file === first.file, third.file === first.file, first.waits, third.waits], [true, false, 1, 0]);
 });
 
 test('real copies: one byte changed in the listing, or a listing that is cut off, and it does not count', async () => {

@@ -1,9 +1,11 @@
 export type { Health } from './domain/health.ts';
-export type { Copies, Entry, Finding, Gap, Lacks, Missing, Note, Ordered, Outside, Page, Reach, Reason, Result, State } from './domain/answer.ts';
+export type { Asking, Copies, Entry, Finding, Gap, Lacks, Missing, Note, Ordered, Outside, Page, Quoted, Reach, Reason, Result, Searched, State } from './domain/answer.ts';
 export type { Areas, Nobodys, NotProposed, Proposed, Proposing, WaitingThere } from './domain/older.ts';
 export { entriesOf, entryAt } from './domain/waiting.ts';
+export { beforeLines } from './wording/before.ts';
 export { foundLines } from './wording/found.ts';
-export { healthLines } from './wording/health.ts';
+export { archiveGoneLine, healthLines } from './wording/health.ts';
+export { HELLO } from './wording/hello.ts';
 export { lacksLine, UNREADABLE } from './wording/lacks.ts';
 export { nobody, unanswered } from './wording/nobody.ts';
 export { hearsLine, NOT_THERE, OTHER_NOW, proposedLines, TOO_NEW, waitingLines, wholeLines, yesLine } from './wording/older.ts';

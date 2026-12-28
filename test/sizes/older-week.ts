@@ -12,6 +12,7 @@ import { parseArgs } from 'node:util';
 import { signOf } from '../../src/both/areas/offers.ts';
 import type { Reached } from '../../src/both/line/offers.ts';
 import { recordsIn } from '../../src/store/records/adapters/records/weeks.ts';
+import { archiveIn, CONFIG, named } from '../driver/home.ts';
 import { hasChosen } from '../driver/person.ts';
 import { startedStore } from '../driver/store.ts';
 import { startedTaker } from '../driver/taker.ts';
@@ -42,8 +43,8 @@ const nameOf = ({ kind, id, sum }: { kind: string; id: string; sum: string }) =>
 const home = resolve(folder);
 // It fails when somebody has such a folder already, so nothing of theirs is ever taken away.
 mkdirSync(home, { mode: 0o700 });
-const own = join(home, '.local/share/records-room');
-const cards = join(home, '.config/areas');
+const config = join(home, CONFIG);
+const archive = archiveIn(home);
 const running = new Set<{ kill(): Promise<void> }>();
 const stop = async () => { for (const one of [...running].toReversed()) { await one.kill(); running.delete(one); } };
 
@@ -55,7 +56,7 @@ const PATIENCE = 24 * 60 * 60_000;
 /** `cut`: the taker is killed once after its first word of what came, and started again. */
 async function comesIn(cut: boolean) {
   const began = performance.now();
-  const store = await startedStore(home);
+  const store = await startedStore(archive);
   running.add(store);
   let taker = startedTaker(home, store.port, minute);
   running.add(taker);
@@ -68,7 +69,7 @@ async function comesIn(cut: boolean) {
   }
   const reached = reachedIn(await taker.noted(PATIENCE, isDone))!;
   await stop();
-  const { stdout } = spawnSync('du', ['-sk', join(home, 'areas')], { encoding: 'utf8' });
+  const { stdout } = spawnSync('du', ['-sk', join(archive, 'areas')], { encoding: 'utf8' });
   console.log(`\nAll of it came within ${((performance.now() - began) / 60_000).toFixed(1)} minutes, and takes ${(Number.parseInt(stdout) / 1024).toFixed(0)} MB.`);
   return reached;
 }
@@ -84,7 +85,7 @@ function sumsIn({ sum, files, ...thing }: Record<string, unknown>) {
 
 /** Everything that stands in the records, by its name in the list, and how much of it stands twice or outside the folder for it. */
 async function standing() {
-  const records = recordsIn(home);
+  const records = recordsIn(archive);
   const here = new Map<string, { area: string; apart: boolean }>();
   let [twice, outside, unread, bytes] = [0, 0, 0, 0];
   const files = { named: 0, gone: 0 };
@@ -109,7 +110,7 @@ async function standing() {
             for (const one of piece.files ?? []) {
               if (!('sum' in one)) continue;
               files.named += 1;
-              files.gone += Number(!readdirSync(join(home, 'areas', area, 'files')).includes(one.sum));
+              files.gone += Number(!readdirSync(join(archive, 'areas', area, 'files')).includes(one.sum));
             }
           }
           from = Math.max(...read.pieces.map(({ number }) => number), ...read.unread, 0) || undefined;
@@ -125,7 +126,7 @@ async function standing() {
 /** Has the shipped programs write the lists of what stands here, and hold them against those of the older archive. */
 async function shippedLists(what: string) {
   const ours = join(home, 'lists');
-  const records = recordsIn(home);
+  const records = recordsIn(archive);
   const upTo = await records.last();
   records.close();
   const run = (name: string, typed: string[], input = '') => spawnSync(process.execPath, [`src/store/programs/${name}.ts`, ...typed], { env: { HOME: home, PATH: process.env.PATH }, input, encoding: 'utf8' });
@@ -166,16 +167,14 @@ async function compare(what: string, { here: upTo, last, later, unread: strange 
 }
 
 try {
-  mkdirSync(cards, { recursive: true });
-  mkdirSync(join(own, 'tools'), { recursive: true, mode: 0o755 });
-  writeFileSync(join(cards, 'This computer.txt'), 'harbor\n');
-  for (const [n, name] of areas.entries()) writeFileSync(join(cards, `${n}.json`), JSON.stringify({ area: 1, name, agents_on: ['this computer'], sources: [{ kind: 'older', on: 'this computer' }] }));
-  if (free !== undefined) writeFileSync(join(own, 'older-floor.txt'), `${free}\n`);
-  writeFileSync(join(own, 'tools/older.json'), JSON.stringify({ tool: 'an older archive', start, older: true }), { mode: 0o644 });
-  hasChosen(home);
+  mkdirSync(join(config, 'tools'), { recursive: true, mode: 0o755 });
+  named(home, 'harbor', Object.fromEntries(areas.map((name, n) => [`${n}`, { name, agents_on: ['this computer'], sources: [{ kind: 'older', on: 'this computer' }] }])));
+  if (free !== undefined) writeFileSync(join(config, 'older-floor.txt'), `${free}\n`);
+  writeFileSync(join(config, 'tools/older.json'), JSON.stringify({ tool: 'an older archive', start, older: true }), { mode: 0o644 });
+  hasChosen(archive);
   const first = await comesIn(true);
   let differs = await compare('Once', first) + await shippedLists('Once');
-  for (const area of readdirSync(join(home, 'areas'))) rmSync(join(home, 'areas', area, 'older'), { recursive: true, force: true });
+  for (const area of readdirSync(join(archive, 'areas'))) rmSync(join(archive, 'areas', area, 'older'), { recursive: true, force: true });
   const again = await comesIn(false);
   differs += await compare('Once more, after its folder was taken away', again) + await shippedLists('Once more');
   console.log(differs ? `\n${differs} differences` : '\nnothing differs');

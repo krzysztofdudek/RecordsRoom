@@ -1,14 +1,17 @@
 import { resolve } from 'node:path';
+import { foldersOfCards, nameIn } from '../../both/areas/adapters/card-files/folder.ts';
 import { nobody } from '../../both/answers/offers.ts';
 import { stderrLog } from '../../both/faults/adapters/log/stderr.ts';
 import { keyIn } from '../../both/line/adapters/store-line/key.ts';
 import { tlsLine } from '../../both/line/adapters/store-line/tls.ts';
 import { certificateOf, shownOf, type Joined } from '../../both/line/offers.ts';
+import { placesOf } from '../../both/places.ts';
 import { systemChance } from '../../both/time/adapters/chance/system.ts';
 import { systemClock } from '../../both/time/adapters/clock/system.ts';
 import { systemZone } from '../../both/time/adapters/clock/zone.ts';
 import { makeCheck } from '../app/check.ts';
 import { makeComputers } from '../app/computers.ts';
+import { makeHello } from '../app/hello.ts';
 import { makeOlder } from '../app/older.ts';
 import { makeOlderLists } from '../app/older-lists.ts';
 import { makeOpen } from '../app/open.ts';
@@ -22,7 +25,7 @@ import { proposalHere } from '../asking/adapters/proposal/file.ts';
 import { terminalHere } from '../asking/adapters/terminal/tty.ts';
 import { terminalDoor } from '../doors/terminal.ts';
 
-const [, , home = '', host = '127.0.0.1', port = '7373', here = host, ...typed] = process.argv;
+const [, , home = '', host = '127.0.0.1', port = '7373', ...typed] = process.argv;
 const print = (text: string, code: number) => { process.stdout.write(text ? `${text}\n` : '', () => process.exit(code)); };
 const end = () => {
   stderrLog.say('a call failed');
@@ -30,20 +33,22 @@ const end = () => {
 };
 // Node would print the words of what broke, and an agent reads them.
 process.on('uncaughtException', end);
-const folder = `${home}/.local/share/records-room`;
+const { own: folder, archive, named, cards } = placesOf(home);
+const here = await nameIn(cards);
 const key = keyIn(folder, systemChance);
 const lineTo = ({ host, port, certificate }: Joined) => tlsLine({ host, port, key, store: certificate, clock: systemClock });
-const ownStore = ownStoreIn(folder);
+const ownStore = ownStoreIn(folder, named ? archive : undefined);
 const to = { host, port: Number(port), on: here, certificate: certificateOf(key), ...await ownStore.read() };
 const ports = { caller: callerHere(), store: lineTo(to), on: to.on, zone: systemZone() };
 const taker = takerAt(`${folder}/taker.sock`, systemClock);
 const records = makeRecords({ ...ports, clock: systemClock, taker });
 const terminal = terminalHere();
-const open = makeOpen({ ...ports, terminal });
+const open = makeOpen({ ...ports, terminal, ownStore, at: (file) => resolve(file) });
 const waiting = makeWaiting({ ...ports, terminal, clock: systemClock, taker, here });
 const older = makeOlder({ ...ports, terminal, taker, chance: systemChance, proposal: proposalHere() });
 const olderLists = makeOlderLists({ ...ports, terminal, at: (folder) => resolve(folder) });
 const computers = makeComputers({ ...ports, terminal, ownStore, here, shown: shownOf(key), lineTo });
-const check = makeCheck({ ...ports, terminal, clock: systemClock, taker, note: ownNoteIn(folder), ownStore, here, shown: shownOf(key) });
-const { code, text } = await terminalDoor({ records, open, waiting, older, olderLists, computers, check }, typed);
+const check = makeCheck({ ...ports, terminal, clock: systemClock, taker, note: ownNoteIn(folder), ownStore, here, shown: shownOf(key), cardsAt: () => foldersOfCards(cards, home) });
+const hello = makeHello({ caller: ports.caller, taker, ownStore });
+const { code, text } = await terminalDoor({ records, open, waiting, older, olderLists, computers, check, hello }, typed);
 print(text, code);

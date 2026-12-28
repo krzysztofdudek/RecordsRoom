@@ -146,7 +146,7 @@ test('a store that listens to nobody but its own computer says what to type firs
   const { harbor: { at: _, ...alone } } = LAPTOPS.computers as { harbor: World['computers'][string] };
   const { adds } = await open({ ...LAPTOPS, computers: { ...LAPTOPS.computers, harbor: alone } });
   const { code, text } = await adds('mill', shownBy('mill'));
-  assert.deepEqual([code, text.split('\n').slice(1)], [0, ['harbor listens to nobody but itself yet, so mill cannot come. Type here first, with an address of harbor that mill reaches: sh ~/.local/lib/records-room/current/install --address <address>', 'Then type this once more.']]);
+  assert.deepEqual([code, text.split('\n').slice(1)], [0, ['harbor listens to nobody but itself yet, so mill cannot come. Type here first, with an address of harbor that mill reaches: sh ~/.oma/records-room/program/current/install --address <address>', 'Then type this once more.']]);
 });
 
 test('two laptops bring to one archive, each hears only of the areas that are its own, and a stranger of none', async () => {

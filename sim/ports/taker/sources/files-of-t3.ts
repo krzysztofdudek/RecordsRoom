@@ -5,8 +5,8 @@ import { attachedAs, isPlain, whyNot } from '../../../../src/taker/sources/domai
 export type Lying = { bytes?: Uint8Array; size?: number; changed: string; to?: string; is?: 'folder' | 'pipe'; isOthers?: boolean; names?: number };
 /** Lena's disk, as far as a row of T3 may name something on it. `settings` are T3's own. */
 export type Beside = { at: Map<string, Lying>; settings: string };
-export const RESULTS = '/home/lena/.claude/projects';
-export const ATTACHED = '/home/lena/.t3/userdata/attachments';
+export const RESULTS = '/home/alice/.claude/projects';
+export const ATTACHED = '/home/alice/.t3/userdata/attachments';
 
 /** Which file it is, as the disk numbers them. */
 const numbers = new WeakMap<Lying, number>();

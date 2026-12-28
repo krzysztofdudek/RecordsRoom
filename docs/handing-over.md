@@ -4,7 +4,7 @@
 
 For whoever builds a tool that has something for Records Room. The world and the sections are those of [design.md](design.md).
 
-A tool only says what it has, and the taker on the same computer fetches it, also while the store is away. To be found, the tool puts one file into `~/.local/share/records-room/tools/`. The taker starts what it names and speaks with it, one call and one answer to a line:
+A tool only says what it has, and the taker on the same computer fetches it, also while the store is away. To be found, the tool puts one file into `~/.oma/records-room/config/tools/`. The taker starts what it names and speaks with it, one call and one answer to a line:
 
 ```json
 { "tool": "the meeting recorder", "start": ["/opt/meeting-recorder/bin/recorder", "hand-over"], "deletes": true }

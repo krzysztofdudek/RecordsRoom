@@ -11,7 +11,7 @@ import { deliveryOf, LONGEST_MESSAGE } from '../../src/both/line/domain/messages
 import { written, type Thing } from '../../src/both/line/offers.ts';
 import { ordersIn } from '../../src/store/person/adapters/orders/file.ts';
 import { startedStore } from '../driver/store.ts';
-import { hasChosen } from '../driver/person.ts';
+import { newArchive } from '../driver/home.ts';
 
 const clock = { now: () => new Date().toISOString(), later: () => () => {} };
 const MB = 1024 * 1024;
@@ -41,12 +41,8 @@ const peakOf = (pid: number) => Number(/VmHWM:\s+(\d+)/.exec(readFileSync(`/proc
 
 const scratch = mkdtempSync(join(tmpdir(), 'delivery-'));
 const measured = await Promise.all(Object.entries(KINDS).map(async ([what, make], at) => {
-  const folder = join(scratch, `${at}`);
-  mkdirSync(join(folder, '.config/areas'), { recursive: true });
-  writeFileSync(join(folder, '.config/areas/This computer.txt'), 'kestrel\n');
-  writeFileSync(join(folder, '.config/areas/Halden.json'), JSON.stringify({ area: 1, name: 'Halden', agents_on: [...LONG, ...SMALL] }));
+  const folder = newArchive(join(scratch, `${at}`), 'kestrel', { Halden: { agents_on: [...LONG, ...SMALL] } });
   const computers = [...LONG, ...SMALL].map((name) => ({ name, key: keyFrom(randomBytes(32)) }));
-  hasChosen(folder);
   const orders = ordersIn(folder);
   for (const { name, key } of computers) await orders.give(name, publicHalf(key));
   orders.close();

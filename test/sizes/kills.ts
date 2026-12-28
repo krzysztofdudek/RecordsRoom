@@ -106,8 +106,8 @@ function tooEarly(folder: string) {
 /** The scenes: an archive in which nothing is yet, and one that a killed writer left, whose register and places are gone. */
 async function scene(name: string) {
   const folder = join(scratch, name);
-  mkdirSync(join(folder, '.config/areas'), { recursive: true });
-  for (const area of ['Halden', 'Studio']) writeFileSync(join(folder, '.config/areas', `${area}.json`), JSON.stringify({ area: 1, name: area, agents_on: ['this computer'] }));
+  mkdirSync(join(folder, '.oma/areas'), { recursive: true });
+  for (const area of ['Halden', 'Studio']) writeFileSync(join(folder, '.oma/areas', `${area}.json`), JSON.stringify({ area: 1, name: area, agents_on: ['this computer'] }));
   writeFileSync(`${folder}.trace`, '');
   if (name === 'new') return folder;
   const writer = start(folder);

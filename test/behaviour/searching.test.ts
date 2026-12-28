@@ -298,9 +298,11 @@ test('little words count when the wording has no others, or when each is asked f
 });
 
 test('a word in very many texts is weighed only in the latest of them, and is named', async () => {
-  const { bring, find } = await open(40);
+  const { world, bring, find } = await open(40);
   const many = Array.from({ length: 41 }, (_, n) => user(`${n}`, n ? 'Order.' : 'Order of the forklift.', { place: `${n}`, said: new Date(Date.parse('2025-12-15T00:00:00Z') + n * 9 * 24 * 60 * 60_000).toISOString() }));
   await bring(...many);
+  // They lie in as many weeks, and after some steps in a row the index lets others have the disk.
+  await world.pass(30);
   const found = await find('order', { limit: 50 });
   assert.deepEqual([common(found), found.results.length, found.results.some((one) => one.id.outside === '0')], [['order'], 40, false]);
   const both = await find(['order', 'forklift']);

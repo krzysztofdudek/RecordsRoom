@@ -9,7 +9,10 @@ const GIB = 1024 ** 3;
 const STILL = 'The words wait in T3, unless you delete a thread there. Pictures and long results of this time may be lost.';
 const STAYS = 'What the archive already has stays whole.';
 const newest = (on: string) => `Bring the newest release of Records Room to ${on}.`;
-const startsAgain = (on: string) => ['Type here: sh ~/.local/lib/records-room/current/install', `It starts Records Room again, or says why that does not start. If it does not help, start ${on} anew.`];
+const startsAgain = (on: string) => ['Type here: sh ~/.oma/records-room/program/current/install', `It starts Records Room again, or says why that does not start. If it does not help, start ${on} anew.`];
+
+/** The disk of the archive is away, or the setting is wrong. */
+export const archiveGoneLine = (folder: string) => `The archive is not in ${plain(folder)}, which archive.txt names. Connect the disk, or mend ~/.oma/records-room/config/archive.txt.`;
 
 /** Three folders by name, and how many more there are. */
 function folders(all: string[], many = all.length) {
@@ -25,7 +28,7 @@ const HIDDEN: Record<Staying['why'], (isOne: boolean) => string> = {
   moved: () => ' went from one project to another. What was said meanwhile may belong to either.', 'no-folder': () => ' without a folder.', elsewhere: () => ' of another archive.', 'for-good': () => ' for good, by a word of the person.',
 };
 
-function doubtLines({ is, stays, folders: named }: Doubt, on: string, now: string, zone: string) {
+function doubtLines({ is, stays, folders: named }: Doubt, on: string, now: string, zone: string, cards: string[]) {
   const of = (why: Staying['why']) => stays.find((one) => one.why === why)?.conversations ?? 0;
   const all = stays.reduce((so, { conversations }) => so + conversations, 0);
   const first = `${is === 'person' ? 'Waits for a person. ' : ''}${counted(all)} ${all === 1 ? 'conversation stays' : 'conversations stay'} on ${on}, because nobody knows whose ${all === 1 ? 'it is' : 'they are'}.`;
@@ -38,7 +41,7 @@ function doubtLines({ is, stays, folders: named }: Doubt, on: string, now: strin
   const more = of('moved') - Math.min(moved.length, 3);
   return [
     first,
-    ...is === 'person' ? ['The cards are in ~/.config/areas'] : [],
+    ...is === 'person' ? [`The cards are in ${cards.map(plain).join(' and ')}`] : [],
     ...within('claimed', claimed, (isOne) => isOne ? 'two cards claim it. Take it off one of them.' : 'two cards claim each of them. Take each off one card.'),
     ...within('unsure', unsure, (isOne) => `a card may claim ${isOne ? 'it' : 'them'}, and nobody can tell. A card cannot be read, or a place on it cannot be looked up.`),
     ...within('gone', gone?.folders ?? [], (isOne) => `${isOne ? 'the folder is' : 'these folders are'} gone, so nobody can tell whose ${of('gone') === 1 ? 'it is' : 'they are'}.`, gone?.many),
@@ -70,8 +73,8 @@ const UNREAD: Record<Extract<Health, { why: 'unread' }>['how'], (on: string, sin
   missing: (on, since) => [`The files of T3 on ${on} are gone.${since === undefined ? '' : ` They were last there ${since}.`}`, 'What came in before that stays whole. If T3 has moved its folder, put it back.'],
 };
 
-/** How it is here, what is wrong, or what the person has to do, as its lines. `on` is this computer, and `store` the one of the archive. */
-export function healthLines(one: Health, on: string, store: string, now: string, zone: string): string[] {
+/** How it is here, what is wrong, or what the person has to do, as its lines. `on` is this computer, and `store` the one of the archive. `cards`: the folders in which the person finds the cards. */
+export function healthLines(one: Health, on: string, store: string, now: string, zone: string, cards = ['~/.oma/areas']): string[] {
   const [here, there, recent] = [plain(on), plain(store), recentIn(now, zone)];
   const broken = ([first, ...more]: string[]) => [`Broken. ${first}`, ...more];
   switch (one.why) {
@@ -94,11 +97,12 @@ export function healthLines(one: Health, on: string, store: string, now: string,
     case 'too-old': return broken([`Records Room on ${here} is too old for the archive on ${there}. ${newest(here)}`]);
     case 'store-too-old': return broken([`The archive on ${there} is too old for Records Room on ${here}. ${newest(there)}`]);
     case 'not there': return broken([`The archive on ${here} does not answer.`, ...startsAgain(here)]);
+    case 'archive gone': return broken([archiveGoneLine(one.folder)]);
     case 'stands still': return broken(['The archive stands still, because a file of its own cannot be read. Tell the person: records open.']);
     case 'unanswered': return broken(one.lines);
     case 'away': return awayLines(one, here, there, now, zone);
     case 'lost': return [`Waits for a person. There is no more room on ${here} for what the archive does not have yet.`, `From ${dayOf(one.from).replace(timesIn(zone).day(now).slice(-5), '')} on something may be lost that stands nowhere else. Make room here.`];
-    case 'doubt': return doubtLines(one, here, now, zone);
+    case 'doubt': return doubtLines(one, here, now, zone, cards);
     case 'not let': {
       const [it, stay, its] = one.conversations === 1 ? ['it', 'conversation stays', 'its'] : ['them', 'conversations stay', 'their'];
       return [
@@ -110,7 +114,7 @@ export function healthLines(one: Health, on: string, store: string, now: string,
     }
     case 'older waits': return one.needs === undefined ? [
       'Waits for a person. Nothing comes in from the older archive, because what has to stay free for it is no number.',
-      'Write how many GiB that are, such as 45, alone into ~/.local/share/records-room/older-floor.txt',
+      'Write how many GiB that are, such as 45, alone into ~/.oma/records-room/config/older-floor.txt',
     ] : [
       `Waits for a person. Nothing more comes in from the older archive. ${counted(Math.floor(one.free / GIB))} GiB are free on ${here}, and it needs ${counted(Math.ceil(one.needs / GIB))}.`,
       'Make room here, and it goes on by itself.',

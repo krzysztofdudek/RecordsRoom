@@ -14,7 +14,9 @@ import { sumOfCards } from '../../src/taker/app/taker.ts';
 import { startedStore } from '../driver/store.ts';
 import { openT3 } from '../driver/t3.ts';
 import { startedTaker } from '../driver/taker.ts';
-import { hasChosen } from '../driver/person.ts';
+import { CARDS, named, newArchive, OWN } from '../driver/home.ts';
+
+const CARD = { Halden: { agents_on: ['this computer'] } };
 
 const MB = 1024 * 1024;
 const size = Number(process.argv[2] ?? 500) * MB;
@@ -30,20 +32,16 @@ const peakOf = (pid: number) => isMac ? Number(/phys_footprint_peak: (\d+) MB/.e
 const scratch = mkdtempSync(join(tmpdir(), 'taker-size-'));
 
 const measured = await Promise.all(KINDS.map(async ({ what, long, picture, most, file = false }, at) => {
-  const [home, archive] = [join(scratch, `home ${at}`), join(scratch, `archive ${at}`)];
-  for (const folder of [join(home, '.config/areas'), join(archive, '.config/areas')]) {
-    mkdirSync(folder, { recursive: true });
-    writeFileSync(join(folder, 'This computer.txt'), 'kestrel\n');
-    writeFileSync(join(folder, 'Halden.json'), JSON.stringify({ area: 1, name: 'Halden', agents_on: ['this computer'] }));
-  }
-  const own = join(home, '.local/share/records-room');
-  hasChosen(archive);
+  const home = join(scratch, `home ${at}`);
+  named(home, 'kestrel', CARD);
+  const archive = newArchive(join(scratch, `archive ${at}`), 'kestrel', CARD);
+  const own = join(home, OWN);
   const orders = ordersIn(archive);
   await orders.give('kestrel', publicHalf(keyIn(own, { bytes: randomBytes })));
   orders.close();
 
   // As if the taker had run here for a minute already. It brings nothing new before the cards have stood for one.
-  const cards = sumOfCards(await cardsIn(join(home, '.config/areas'), 'kestrel', home).read());
+  const cards = sumOfCards(await cardsIn([join(home, CARDS), join(home, CARDS)], 'kestrel', home).read());
   writeFileSync(join(own, 'note.json'), JSON.stringify({ heard: 'away', since: '2026-12-15T08:30:00.000Z', cards }));
 
   // About half of the lines have no id, as in the files of December 2026.
