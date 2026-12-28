@@ -8,14 +8,16 @@ const LONG = 3 * DAY;
 /** Beyond this nobody plans the room of a disk. */
 const YEARS = 3650 * DAY;
 
-/** What the taker cannot mend itself, by what it wrote down. */
-export function troublesIn({ heard, since, waits, free, floor, trouble }: Left, now: string): Health[] {
-  const { t3, cuts, deletes, lostFrom, stays = [], claimed = [], unsure, ofNoArea, moved = [] } = trouble;
+/** What the taker cannot mend itself, by what it wrote down. Only the person hears of folders. */
+export function troublesIn({ heard, since, waits, free, floor, trouble }: Left, now: string, isPerson: boolean): Health[] {
+  const { t3, cuts, deletes, lostFrom, stays = [], claimed = [], unsure, ofNoArea, moved = [], notLet = 0, tooLong, unread } = trouble;
   const [gone, room] = [Date.parse(now) - Date.parse(since), free - floor];
   const isAway = heard === 'away' && (gone >= LONG || gone >= HOUR && waits > 0 && (room <= 0 || lostFrom !== undefined));
   const left = gone * room / waits;
   // What belongs to an area that does not come here waits for nobody.
   const doubt = stays.filter(({ why }) => why !== 'elsewhere');
+  // Nobody can settle these yet.
+  const isIdle = doubt.every(({ why }) => why === 'moved' || why === 'no-folder');
   const foldersOf = (all: { folder: string }[]) => all.map(({ folder }) => folder);
   return [
     ...t3 ? [{ is: 'broken', why: 'unread', how: t3.why, ...t3.since === undefined ? {} : { since: t3.since } } as const] : [],
@@ -23,13 +25,23 @@ export function troublesIn({ heard, since, waits, free, floor, trouble }: Left, 
     ...deletes ? [{ is: 'broken', why: 'deletes' } as const] : [],
     ...isAway ? [{ is: 'person', why: 'away', since, bytes: waits, room: Math.max(0, room), ...room > 0 && left < YEARS ? { until: new Date(Date.parse(now) + left).toISOString() } : {} } as const] : [],
     ...lostFrom !== undefined && !isAway ? [{ is: 'person', why: 'lost', from: lostFrom } as const] : [],
-    ...doubt.length ? [{ is: 'person', why: 'doubt', stays: doubt, claimed: foldersOf(claimed), unsure: foldersOf(unsure), ofNoArea: foldersOf(ofNoArea), moved } as const] : [],
+    ...notLet ? [{ is: 'person', why: 'not let', conversations: notLet } as const] : [],
+    ...doubt.length ? [{ is: isIdle ? 'works' : 'person', why: 'doubt', stays: doubt, ...isPerson ? { folders: { claimed: foldersOf(claimed), unsure: foldersOf(unsure), ofNoArea: foldersOf(ofNoArea), moved } } : {} } as const] : [],
+    ...tooLong || unread ? [{ is: 'works', why: 'kept', tooLong, unread } as const] : [],
   ];
 }
 
-/** What the store said for so long in place of taking something in, or nothing when that may pass. */
-export function refusedFor({ heard, since }: Left, now: string) {
-  if (heard === 'heard' || heard === 'away') return undefined;
-  const isSure = ['no-key', 'key-taken-back', 'too-old', 'store-too-old', 'stranger', 'clock-off'].includes(heard);
-  return isSure || Date.parse(now) - Date.parse(since) >= HOUR ? heard : undefined;
+/** It works: when the store took something last, and since when it has been away, once that is an hour. */
+export function worksBy({ heard, since, brought }: Left, now: string): Health {
+  const isAway = heard === 'away' && Date.parse(now) - Date.parse(since) >= HOUR;
+  return { is: 'works', why: 'works', ...brought === undefined ? {} : { last: brought }, ...isAway ? { away: since } : {} };
+}
+
+const SURE = ['no-key', 'key-taken-back', 'too-old', 'store-too-old', 'stranger', 'clock-off'] as const;
+/** Why the store takes nothing in: what it said in place of that, or since when it has taken `nothing`. Nothing when that may pass by itself. */
+export function refusedFor({ heard, since, stuck }: Left, now: string): typeof SURE[number] | { nothing: string } | undefined {
+  const sure = SURE.find((one) => one === heard);
+  if (sure || heard === 'away') return sure;
+  const from = heard === 'heard' || stuck !== undefined && stuck < since ? stuck : since;
+  return from !== undefined && Date.parse(now) - Date.parse(from) >= HOUR ? { nothing: from } : undefined;
 }

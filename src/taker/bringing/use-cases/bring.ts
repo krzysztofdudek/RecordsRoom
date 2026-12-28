@@ -27,7 +27,7 @@ const keyOf = ({ number }: Copy, { from }: Pick<Left, 'from'>) => `${number} ${f
 export function triesFrom(copies: Iterable<Copy>, now: string): Tries {
   const since = new Map<string, number>();
   for (const copy of copies) {
-    for (const one of copy.left) {
+    for (const one of copy.left.filter(({ why }) => why === 'held')) {
       const passed = Math.floor((Date.parse(now) - Date.parse(one.at ?? '')) / MINUTE);
       if (passed >= 0) since.set(keyOf(copy, one), 1 - Math.min(passed, HOUR));
     }
@@ -178,6 +178,8 @@ export async function bring({ seen, here, waiting, send }: Ports, shelf: Shelf, 
     else if (isAll('not-allowed')) rests.set(copy.number, look + HOUR);
     else if (heard.said === 'taken' || heard.said === 'failed' || heard.said === 'later' && isLong) rests.set(copy.number, look + 1);
     if (never) return 'on';
+    const isRefused = copy.refused === undefined && (heard.said === 'taken' || ['later', 'failed', 'not-allowed'].includes(heard.said));
+    if (isRefused && await keep(waiting, shelf, { ...copy, refused: now }) === 'full') return 'stop';
     return isAll('not-allowed') || heard.said === 'later' && isLong ? 'nothing' : 'stop';
   }
 
@@ -187,9 +189,12 @@ export async function bring({ seen, here, waiting, send }: Ports, shelf: Shelf, 
     if (isSettled(said[n])) return [];
     const its = heard.said === 'taken' ? heard.things[n]?.area : undefined;
     if (said[n] === 'no-file' && its !== undefined) files.set(keyOf(copy, one), { number: copy.number, from: one.from, area: its, chosen: [...chosenIn(place, one.id, one.thing.text).values()] });
+    const before = copy.left.find(({ from, why }) => from === one.from && why === 'refused')?.at ?? copy.refused;
+    // Its files are on their way, and that may take long.
+    const at = said[n] === 'no-file' ? before : before ?? now;
     // The row before the writer was full. That is over in a moment.
     since.set(keyOf(copy, one), said[n] === 'later' ? look + 1 - HOUR : look);
-    return [{ from: one.from, length: one.length, id: one.id, why: said[n] === 'too-long' || said[n] === 'unsure' ? said[n] : 'refused' }];
+    return [{ from: one.from, length: one.length, id: one.id, why: said[n] === 'too-long' || said[n] === 'unsure' ? said[n] : 'refused', ...at === undefined ? {} : { at } }];
   });
   const stands = heard.said === 'taken' ? heard.things.flatMap((one) => one.said === 'no-file' ? [] : one.area ?? []).at(-1) : undefined;
   const { earlier, ...about } = shelf.conversations.get(copy.conversation) ?? {};
@@ -197,5 +202,6 @@ export async function bring({ seen, here, waiting, send }: Ports, shelf: Shelf, 
     if (await waiting.knows(copy.conversation, { ...about, area: stands }) === 'full') return 'stop';
     shelf.conversations.set(copy.conversation, { ...about, area: stands });
   }
-  return noted({ ...copy, next, left: [...passed, ...refused] });
+  const { refused: _, ...taken } = copy;
+  return noted({ ...taken, next, left: [...passed, ...refused] });
 }

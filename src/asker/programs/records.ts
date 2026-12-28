@@ -36,6 +36,6 @@ const records = makeRecords({ ...ports, clock: systemClock, taker });
 const terminal = terminalHere();
 const open = makeOpen({ ...ports, terminal });
 const computers = makeComputers({ ...ports, terminal, ownStore, here, shown: shownOf(key), lineTo });
-const check = makeCheck({ ...ports, clock: systemClock, taker, note: ownNoteIn(folder), ownStore, here, shown: shownOf(key) });
+const check = makeCheck({ ...ports, terminal, clock: systemClock, taker, note: ownNoteIn(folder), ownStore, here, shown: shownOf(key) });
 const { code, text } = await terminalDoor({ records, open, computers, check }, typed);
 print(text, code);

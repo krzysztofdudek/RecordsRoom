@@ -4,7 +4,7 @@ import type { T3File } from '../../../both/conversations/offers.ts';
 import type { FileOf } from '../../../both/line/offers.ts';
 import { BEGINNING, type At, type SessionFile, type Thread } from '../../sources/offers.ts';
 
-/** A line that was passed on the way and is not settled yet: a command without its result, or what the store said to it. `unsure`: nobody knows in which area it was said. `given`: the row of a thread, with what it was given in another area. `place`: nobody knows whose the file is that it names, by the name of that file. `at`: since when a command is held. */
+/** A line that was passed on the way and is not settled yet: a command without its result, or what the store said to it. `unsure`: nobody knows in which area it was said. `given`: the row of a thread, with what it was given in another area. `place`: nobody knows whose the file is that it names, by the name of that file. `at`: since when a command is held, or since when the store was offered this and has not taken it. */
 export type Left = { from: number; length: number; id: string; why: 'held' | 'too-long' | 'refused' | 'unsure' | 'given' | 'place'; calls?: string[]; at?: string; file?: string };
 /** Where a file lay when it was fetched, by all names of that place, and what Git said of its folder. */
 export type Lay = { names: string[]; found: Exclude<Found, 'gone' | 'unknown'> };
@@ -19,6 +19,8 @@ export type Lay = { names: string[]; found: Exclude<Found, 'gone' | 'unknown'> }
 export type Copy = {
   number: number; source: Source; path: string; conversation: string; place: string; stamp: string; read: number; head: string; tail: string; over: boolean; kept: number; next: At; lines: number; left: Left[];
   damaged?: boolean; whole?: true;
+  /** Since then the store was offered the first of what nobody sent yet, and has not taken it. */
+  refused?: string;
   /** The rows that are too long for any delivery as they are now. They were not read, and nothing of them is here. */
   long?: string[];
   /** The folder of the project in which the thread was, and how that is called. */
@@ -75,7 +77,7 @@ export function pending({ files, ...copy }: Copy): Copy {
 /** As if nothing of it had been sent, for another store. What is left of one that was partly let go is sent too, and nothing more comes to it: while its file or its thread stands, another copy gets all of it. `lacks`: so many lines were let go. */
 export function unsent(copy: Copy, lacks = 0): Copy {
   if (copy.source === 'file' || copy.damaged || !copy.next.byte && !copy.left.length) return copy;
-  const { files: _, whole, ...about } = copy;
+  const { files: _, refused: __, whole, ...about } = copy;
   return { ...about, next: { ...BEGINNING, byte: copy.kept, lines: lacks }, left: [], ...copy.source === 't3' ? { again: true } : {}, ...copy.kept ? { over: true, lacks } : whole ? { whole } : {} };
 }
 /** Something of it is in no copy here that can be read, so its file or its thread is read again while it stands. */
@@ -83,4 +85,4 @@ export const isSpoiled = (copy: Copy) => copy.lacks !== undefined || copy.damage
 /** So many of its lines stand nowhere else when that does not stand any more. */
 export const lostOf = (copy: Copy) => (copy.lacks ?? 0) + (copy.damaged && waitsOf(copy) ? linesLeft(copy) : 0);
 /** Nothing of it is waited for any more. */
-export const settled = ({ long: _, files: __, lacks: ___, ...copy }: Copy): Copy => ({ ...copy, next: { ...copy.next, byte: copy.read, lines: copy.lines }, left: [] });
+export const settled = ({ long: _, files: __, lacks: ___, refused: ____, ...copy }: Copy): Copy => ({ ...copy, next: { ...copy.next, byte: copy.read, lines: copy.lines }, left: [] });

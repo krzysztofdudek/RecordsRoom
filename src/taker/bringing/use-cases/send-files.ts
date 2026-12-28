@@ -41,7 +41,8 @@ export async function sendFiles({ waiting, mayGo, say, isOver, again }: Ports, s
     if (how === 'over' || how === 'stop') return how;
     if (how === 'passed') {
       tries.files.delete(key);
-      return how;
+      const left = copy!.left.map((one) => one.from === line ? { ...one, at: one.at ?? tries.now } : one);
+      return await keep(waiting, shelf, { ...copy!, left }) === 'full' ? 'stop' : how;
     }
     if (how === 'sent') continue;
     // Its copy is gone. The file may stand there still, and else the row goes without it.

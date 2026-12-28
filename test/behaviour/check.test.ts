@@ -3,7 +3,7 @@ import test from 'node:test';
 import { shownBy } from '../../sim/computer.ts';
 import { openWorld } from '../../sim/world.ts';
 import { THREADS } from '../../sim/worlds/threads.ts';
-import { refusedFor, troublesIn } from '../../src/asker/asking/domain/health.ts';
+import { refusedFor, troublesIn, worksBy } from '../../src/asker/asking/domain/health.ts';
 import { healthLines, type Health } from '../../src/both/answers/offers.ts';
 import type { Left } from '../../src/both/line/offers.ts';
 
@@ -28,7 +28,11 @@ async function open(cards: Cards = { 'Halden.json': HALDEN, 'Studio.json': STUDI
   for (const one of [harbor, kestrel]) await one.taker('room', 1_000_000_000);
   await harbor.types("nobody's", 'computers', 'add', 'kestrel', shownBy('kestrel'));
   const joins = () => kestrel.types("nobody's", 'join', 'harbor', AT, shownBy('harbor'));
-  const checks = async (on = kestrel) => (await on.types("nobody's", 'check')).said as Printed;
+  /** The person types it in a terminal of their own. */
+  const checks = async (on = kestrel): Promise<Printed> => {
+    const { code, shown } = (await on.opens('check', [])).said as { code: number; shown: string[] };
+    return { code, text: shown.join('\n') };
+  };
   return { world, harbor, kestrel, does, joins, checks, minutes: (n: number) => world.pass(n * MINUTE) };
 }
 /** The lines and the exit code. */
@@ -39,20 +43,25 @@ test('records check says of a computer that it belongs to no archive, has just b
   assert.deepEqual(read(await checks()), [5, `Not joined yet. On the computer that keeps the archive type: records computers add kestrel ${shownBy('kestrel')}`]);
   await joins();
   // Its taker does not run yet.
-  assert.deepEqual(read(await checks()), [1, 'Broken. Records Room on kestrel does not answer.', 'The words wait in T3, unless you delete a thread there. Pictures and long results of this time may be lost.', 'Start kestrel anew.']);
+  assert.deepEqual(read(await checks()), [1, 'Broken. Records Room on kestrel does not answer.', 'The words wait in T3, unless you delete a thread there. Pictures and long results of this time may be lost.', 'Type here: sh ~/.local/lib/records-room/current/install', 'It starts Records Room again, or says why that does not start. If it does not help, start kestrel anew.']);
   await does('t3', 'project', 'plans', '/work/plans', 'Plans');
   await does('t3', 'thread', 'one', 'plans', 'The ramps');
   await does('t3', 'says', 'one', 'ours', 'Count the ramps.');
   await does('start');
   await minutes(3);
   assert.deepEqual(read(await checks()), [0, 'Works. Brought to harbor last: today, 09:33.']);
+  // It has all of it since.
+  await minutes(20);
+  assert.deepEqual(read(await checks()), [0, 'Works. Brought to harbor last: today, 09:53.']);
   await does('unplugs', true);
+  await minutes(59);
+  assert.deepEqual(read(await checks()), [0, 'Works. Brought to harbor last: today, 09:53.']);
   await world.pass(2 * DAY);
-  assert.deepEqual(read(await checks()), [0, 'Works. Brought to harbor last: 15 December, 09:33.']);
+  assert.deepEqual(read(await checks()), [0, 'Works. Brought to harbor last: 15 December, 09:53.', 'harbor has not answered since 15 December, 09:54. What is said here waits.']);
   await world.pass(2 * DAY);
-  assert.deepEqual(read(await checks()), [4, 'Waits for a person. The archive on harbor has not answered since 15 December, 09:34.', 'Nothing waits here. Switch harbor on.']);
+  assert.deepEqual(read(await checks()), [4, 'Waits for a person. The archive on harbor has not answered since 15 December, 09:54.', 'Nothing waits here. Switch harbor on.']);
   await does('kill');
-  assert.deepEqual(read(await checks()).slice(0, 2), [1, 'Broken. Records Room on kestrel does not answer, and wrote down nothing since today, 09:33.']);
+  assert.deepEqual(read(await checks()).slice(0, 2), [1, 'Broken. Records Room on kestrel does not answer. It was last at work today, 10:52.']);
 });
 
 test('where words wait because nobody knows whose they are, records check names their folders and no area, and what does not come here not at all', async () => {
@@ -76,8 +85,12 @@ test('where words wait because nobody knows whose they are, records check names 
     '1 in ~/sketches: no card names it. Say on a card whose it is.',
     '1 without a folder.',
   ]]);
-  // An agent may type it too.
-  assert.deepEqual(await kestrel.types('an agent', 'check').then(({ said }) => said), await checks());
+  // What an agent reads goes to harbor with its conversation, and what a timer printed an agent may read. So none of them hears the name of a folder.
+  for (const who of ['an agent', { conversations: [{ source: 't3', place: 'one' }] }, "nobody's"] as const) {
+    const [asked, ...told] = read((await kestrel.types(who as 'an agent', 'check')).said as Printed);
+    assert.deepEqual([asked, told[0], told.slice(1, -1).toSorted(), told.at(-1)], [4, lines[0], ['1 without a folder.', '1: no card names its folder.', '2: two cards claim their folder.', '3: a card here may claim them, and nobody can tell.'], 'Which folders these are, the person sees in a terminal of their own: records check']);
+  }
+  assert.deepEqual((await kestrel.opens('check', [], { who: 'an agent' })).said, { code: 4, shown: ((await kestrel.types('an agent', 'check')).said as Printed).text.split('\n') });
   // Once the cards say it, nothing waits.
   await kestrel.card('Halden.json', { ...HALDEN, recognise: { folders: ['/ada/plans', '/ada/trials', '/ada/ropes', '/ada/sketches', '/ada/studio/tools'] } });
   await kestrel.card('Studio.json', STUDIO);
@@ -107,16 +120,18 @@ test('a thread that went from one area to another while nobody could look is nam
   await minutes(1);
   await does('t3', 'not');
   await minutes(1);
-  const { code, text } = await checks();
-  assert.equal(code, 4);
-  assert.match(text, /^1 went from ~\/(plans|studio) to ~\/(plans|studio), and nobody can tell what was said in which today, from 09:3\d to 09:3\d\.$/m);
+  // Nobody can settle it yet, so nobody is waited for.
+  const [code, works, stays, moved, ...more] = read(await checks());
+  assert.deepEqual([code, stays, more], [0, '1 conversation stays on kestrel, because nobody knows whose it is.', []]);
+  assert.match(String(works), /^Works\. Brought to harbor last: today, 09:3\d\.$/);
+  assert.match(String(moved), /^1 went from ~\/(plans|studio) to ~\/(plans|studio)\. What was said in it today, from 09:3\d to 09:3\d, may belong to either\.$/);
 });
 
 test('the computer that keeps the archive says that something waits for the person there, and not what', async () => {
   const { world, harbor, does, joins, checks, minutes } = await open(undefined, { 'Halden.json': HALDEN });
   await harbor.taker('start');
   await minutes(3);
-  assert.deepEqual(read(await checks(harbor)), [0, 'Works. Brought to harbor last: today, 09:33.']);
+  assert.deepEqual(read(await checks(harbor)), [0, 'Works. Nothing was brought to harbor yet.']);
   await joins();
   await does('start');
   await harbor.card('Halden.json', { ...HALDEN, read_by: ['kestrel', 'mill'] });
@@ -154,11 +169,11 @@ test('a T3 of another form breaks it, before all that waits, and an agent in a t
   assert.deepEqual([code, lines.slice(0, 4)], [1, [
     'Broken. T3 on kestrel has another form since today, 09:33, and Records Room cannot read it.',
     'The words wait in T3, unless you delete a thread there. Pictures and long results of this time may be lost.',
-    'Type here: records update',
+    'Bring the newest release of Records Room to kestrel.',
     'Waits for a person. 1 conversation stays on kestrel, because nobody knows whose it is.',
   ]]);
   const asks = async (source: string, place: string) => ((await kestrel.types({ conversations: [{ source, place }] }, 'find', 'ramps')).said as Printed).text;
-  const UNREAD = 'Nobody could look: T3 on this computer cannot be read, so it is not known which area this conversation belongs to. The person sees why with: records check. This does not mean there is nothing.';
+  const UNREAD = 'Nobody could look: T3 on this computer cannot be read, so it is not known which area this conversation belongs to. After an hour at the latest, records check says why. This does not mean there is nothing.';
   assert.deepEqual([await asks('t3', 'one'), await asks('t3', 'one that began since')], [UNREAD, UNREAD]);
   // T3 has nothing to do with this one.
   assert.match(await asks('claude-code', 'sketch'), /The person names its folder on a card/);
@@ -168,65 +183,295 @@ const CALM = { ofNoArea: [], unsure: [], noFolder: 0, missing: [], tooLong: 0, u
 const GB = 1_000_000_000;
 const NOW = '2026-12-15T08:15:00.000Z';
 const LEFT: Left = { at: NOW, heard: 'away', since: '2026-12-02T07:15:00.000Z', waits: 2.6 * GB, free: 10.8 * GB, floor: 10 * GB, trouble: CALM };
+/** As the person reads it, or an agent. */
+const troubles = (left: Left, isPerson = true) => troublesIn(left, NOW, isPerson);
 const linesOf = (all: Health[]) => all.flatMap((one) => healthLines(one, 'kestrel', 'harbor', NOW, 'Europe/Berlin'));
 
 test('an archive that is away for long: what waits, how much room there is, and until when', () => {
-  assert.deepEqual(linesOf(troublesIn(LEFT, NOW)), [
+  assert.deepEqual(linesOf(troubles(LEFT)), [
     'Waits for a person. The archive on harbor has not answered since 2 December, 08:15.',
     'What was said since then waits here, 2.6 GB with its long results and pictures.',
     'There is room for 0.8 GB more, until about 19 December. From then on the words wait in T3 alone,',
     'and long results and pictures may be lost. Switch harbor on, or make room here.',
   ]);
   const since = (hours: number) => new Date(Date.parse(NOW) - hours * 3_600_000).toISOString();
-  const kinds = (more: Partial<Left>) => troublesIn({ ...LEFT, ...more }, NOW).map(({ why }) => why);
+  const kinds = (more: Partial<Left>) => troubles({ ...LEFT, ...more }).map(({ why }) => why);
   assert.deepEqual([kinds({ since: since(71) }), kinds({ since: since(72) }), kinds({ heard: 'heard' })], [[], ['away'], []]);
   // Without room it does not wait for three days, and says it once.
   const full = { free: 9 * GB, trouble: { ...CALM, lostFrom: '2026-12-19' } };
   assert.deepEqual([kinds({ ...full, since: since(2) }), kinds({ ...full, since: since(0.5) }), kinds({ ...full, heard: 'heard' })], [['away'], ['lost'], ['lost']]);
-  assert.equal(linesOf(troublesIn({ ...LEFT, ...full }, NOW))[2], 'There is no room for more. From now on the words wait in T3 alone,');
-  assert.deepEqual(linesOf(troublesIn({ ...LEFT, ...full, heard: 'heard' }, NOW)), ['Waits for a person. There is no more room on kestrel for what the archive does not have yet.', 'From 19 December on something may be lost that stands nowhere else. Make room here.']);
+  assert.equal(linesOf(troubles({ ...LEFT, ...full }))[2], 'There is no room for more. From now on the words wait in T3 alone,');
+  assert.deepEqual(linesOf(troubles({ ...LEFT, ...full, heard: 'heard' })), ['Waits for a person. There is no more room on kestrel for what the archive does not have yet.', 'From 19 December on something may be lost that stands nowhere else. Make room here.']);
   // So little waits that nobody knows the day.
-  assert.equal(linesOf(troublesIn({ ...LEFT, waits: 90 }, NOW))[2], 'There is room for 0.8 GB more. From then on the words wait in T3 alone,');
+  assert.equal(linesOf(troubles({ ...LEFT, waits: 90 }))[2], 'There is room for 0.8 GB more. From then on the words wait in T3 alone,');
 });
 
 test('what the taker heard last tells what keeps the archive from taking anything in, once that will not pass by itself', () => {
-  const refused = (heard: string, minutes: number) => refusedFor({ ...LEFT, heard, since: new Date(Date.parse(NOW) - minutes * 60_000).toISOString() }, NOW);
-  assert.deepEqual(['heard', 'away', 'no-key', 'later', 'failed'].map((one) => [refused(one, 1), refused(one, 60)]), [[undefined, undefined], [undefined, undefined], ['no-key', 'no-key'], [undefined, 'later'], [undefined, 'failed']]);
-  assert.deepEqual(linesOf([{ is: 'works', why: 'works' }]), ['Works. Nothing was brought to harbor yet.']);
+  const ago = (minutes: number) => new Date(Date.parse(NOW) - minutes * 60_000).toISOString();
+  const refused = (heard: string, minutes?: number, since = 1) => refusedFor({ ...LEFT, heard, since: ago(since), ...minutes === undefined ? {} : { stuck: ago(minutes) } }, NOW);
+  assert.deepEqual(['no-key', 'key-taken-back', 'too-old', 'store-too-old', 'stranger', 'clock-off'].map((one) => refused(one)), ['no-key', 'key-taken-back', 'too-old', 'store-too-old', 'stranger', 'clock-off']);
+  assert.deepEqual(['heard', 'away', 'later', 'failed'].map((one) => [refused(one), refused(one, 59), refused(one, 60)]), [[undefined, undefined, { nothing: ago(60) }], [undefined, undefined, undefined], [undefined, undefined, { nothing: ago(60) }], [undefined, undefined, { nothing: ago(60) }]]);
+  // A beat that is refused itself is no other thing.
+  assert.deepEqual([refused('failed', undefined, 59), refused('failed', undefined, 61), refused('failed', 90, 61), refused('failed', 30, 61)], [undefined, { nothing: ago(61) }, { nothing: ago(90) }, { nothing: ago(61) }]);
+  const works = (more: Partial<Left>) => linesOf([worksBy({ ...LEFT, heard: 'heard', ...more }, NOW)]);
+  assert.deepEqual(works({}), ['Works. Nothing was brought to harbor yet.']);
+  assert.deepEqual(works({ brought: ago(90), heard: 'away', since: ago(59) }), ['Works. Brought to harbor last: today, 07:45.']);
+  assert.deepEqual(works({ brought: ago(150), heard: 'away', since: '2026-12-15T06:05:00.000Z' }), ['Works. Brought to harbor last: today, 06:45.', 'harbor has not answered since today, 07:05. What is said here waits.']);
+});
+
+/** kestrel has joined, and a thread of the person's own is in the archive. */
+async function atWork(...given: Parameters<typeof open>) {
+  const all = await open(...given);
+  const says = (id: string) => all.does('t3', 'says', 'one', id, `Count the ${id}.`);
+  await all.does('t3', 'project', 'plans', '/work/plans', 'Plans');
+  await all.does('t3', 'thread', 'one', 'plans', 'The ramps');
+  await says('ramps');
+  await all.joins();
+  await all.does('start');
+  await all.minutes(3);
+  return { ...all, says };
+}
+const NOTHING = ['Broken. harbor has taken nothing in since today, 09:34. What was said since waits here.', 'Type there: records check. If that finds nothing, look whether the disk there is full.'];
+
+test('while the disk of the archive is full nothing is said to work, and once it takes the words it does', async () => {
+  const { world, harbor, does, checks, minutes, says } = await atWork();
+  await harbor.fill('records', 1_000_000);
+  await says('beams');
+  await minutes(30);
+  // It may pass by itself, and the time stands still.
+  assert.deepEqual(read(await checks()), [0, 'Works. Brought to harbor last: today, 09:33.']);
+  await world.pass(5 * HOUR);
+  assert.deepEqual(read(await checks()), [1, ...NOTHING]);
+  // Neither a while without harbor nor a new start begins a new hour.
+  await does('unplugs', true);
+  await minutes(5);
+  await does('unplugs', false);
+  await does('kill');
+  await does('start');
+  await minutes(2);
+  assert.deepEqual(read(await checks()), [1, ...NOTHING]);
+  await harbor.fill('records', 0);
+  await world.pass(HOUR);
+  const [code, works] = read(await checks());
+  assert.deepEqual([code, harbor.held('Halden').some(({ id }) => id === 'messages/beams')], [0, true]);
+  assert.match(String(works), /^Works\. Brought to harbor last: today, 1\d:\d\d\.$/);
+});
+
+const LATE = ['Broken. Something from 1 conversation has waited on kestrel since today, 09:34, although harbor answers.', 'It stays here, and kestrel goes on offering it. Type there: records check', 'If that finds nothing, a newer release may take it. Bring the newest release of Records Room to harbor and kestrel.'];
+
+test('when harbor fails over one message for hours it is said, and once others go through it is this one alone', async () => {
+  const { world, harbor, does, checks, says } = await atWork();
+  await harbor.fault('writer', 'beams', 'always');
+  await says('beams');
+  await world.pass(3 * HOUR);
+  assert.deepEqual(read(await checks()), [1, ...NOTHING]);
+  await says('stairs');
+  await world.pass(3 * HOUR);
+  assert.deepEqual(read(await checks()), [1, ...LATE]);
+  // The hour goes on, also when harbor puts it aside.
+  await does('kill');
+  await says('walls');
+  await does('start');
+  await world.pass(3 * MINUTE);
+  assert.deepEqual([read(await checks()), harbor.held('Halden').map(({ id }) => id).filter((id) => id.startsWith('messages/')).toSorted()], [[1, ...LATE], ['messages/ramps', 'messages/stairs', 'messages/walls']]);
+  await harbor.mend();
+});
+
+test('what harbor refused is late after an hour, and what it takes no more of is not', async () => {
+  const { harbor, checks, minutes, says } = await atWork();
+  await harbor.fault('writer', 'beams', 'always');
+  await says('beams');
+  await minutes(5);
+  await says('stairs');
+  await minutes(50);
+  assert.equal(read(await checks())[0], 0);
+  await minutes(10);
+  assert.deepEqual(read(await checks()), [1, ...LATE]);
+  // harbor is full too, and then only that is said.
+  await harbor.fill('records', 1_000_000);
+  await says('walls');
+  await minutes(70);
+  assert.match(String(read(await checks())[1]), /^Broken\. harbor has taken nothing in since today, 10:3\d\. What was said since waits here\.$/);
+  assert.equal(read(await checks()).length, 3);
+});
+
+test('what harbor does not take of a whole conversation is late too, and a client\'s area that harbor takes no more is not', async () => {
+  const { harbor, does, checks, minutes } = await atWork(undefined, { 'Halden.json': HALDEN, 'Studio.json': STUDIO });
+  await does('t3', 'project', 'easels', '/ada/studio', 'Easels');
+  await does('t3', 'thread', 'two', 'easels', 'The easels');
+  await does('hears', 'bring', { said: 'not-allowed' }, 100);
+  await does('t3', 'says', 'two', 'easel', 'The easel is wet.');
+  await minutes(70);
+  assert.deepEqual(read(await checks()), [1, 'Broken. harbor has taken nothing in since today, 09:34. What was said since waits here.', NOTHING[1]]);
+  await harbor.uncard('Studio.json');
+  await minutes(5);
+  assert.equal(read(await checks())[0], 0);
+});
+
+test('a start tries at once what was refused a while ago, for a newer release may take it', async () => {
+  const { harbor, does, minutes, says } = await atWork();
+  await harbor.fault('writer', 'beams', 'always');
+  await says('beams');
+  await minutes(10);
+  await harbor.mend();
+  await does('kill');
+  await does('start');
+  await minutes(3);
+  assert.ok(harbor.held('Halden').some(({ id }) => id === 'messages/beams'));
+});
+
+test('a long queue is no fault, however long it has waited, while harbor has refused nothing of it', async () => {
+  const { kestrel, does, checks, minutes, says } = await atWork();
+  await does('unplugs', true);
+  for (let n = 0; n < 50; n++) {
+    await does('t3', 'thread', `t${n}`, 'plans', `The ramps ${n}`);
+    await does('t3', 'says', `t${n}`, `m${n}`, `Count the ramps ${n}.`);
+  }
+  await says('beams');
+  await minutes(3 * 60);
+  // The line breaks for a few looks more, so nothing goes yet.
+  await does('hears', 'bring', { said: 'away' }, 3);
+  await does('unplugs', false);
+  await minutes(2);
+  const { waits, heard } = kestrel.takers.note() as { waits: number; heard: string };
+  assert.deepEqual([waits > 0, heard, await checks()], [true, 'heard', { code: 0, text: 'Works. Brought to harbor last: today, 09:33.' }]);
+  await minutes(4);
+  assert.deepEqual([(kestrel.takers.note() as { waits: number }).waits, (await checks()).text], [0, 'Works. Brought to harbor last: today, 12:39.']);
+});
+
+test('a message whose file is still on its way is no fault, and one whose file harbor fails over is, after an hour', async () => {
+  const { does, checks, minutes, harbor } = await atWork();
+  await does('hears', 'file', { said: 'away' }, 100);
+  await does('t3', 'file', '/work/plans/ramps.png', '\x89PNG\r\n\x1a\n the ramps');
+  await does('t3', 'entry', 'one', 'looks', 'dynamic_tool', { toolName: 'view', input: {}, viewedImagePath: '/work/plans/ramps.png' });
+  await minutes(90);
+  assert.deepEqual([harbor.held('Halden').some(({ id }) => id === 'turn_items/looks'), read(await checks())], [false, [0, 'Works. Brought to harbor last: today, 09:33.']]);
+  await does('hears', 'file', { said: 'failed' }, 100);
+  await minutes(130);
+  assert.equal(read(await checks())[0], 1);
+});
+
+test('what harbor does not let this computer bring waits for the person when it is their own, without the name of the area', async () => {
+  const mills = { ...HALDEN, agents_on: ['mill'], read_by: ['mill'] };
+  const { world, harbor, checks } = await atWork(undefined, { 'Halden.json': mills });
+  const MISSING = [
+    'Waits for a person. 1 conversation stays on kestrel, because harbor does not let kestrel bring it.', "A card here says that kestrel brings for its area, and the area is the person's own.",
+    'The yes may be missing. The person gives it on harbor: records open', 'If it asks for none, the card there is missing or does not name kestrel. Name kestrel there too, under agents_on.',
+  ];
+  assert.deepEqual(read(await checks()), [4, ...MISSING]);
+  // The card names it now, and the yes is missing.
+  await harbor.card('Halden.json', HALDEN);
+  await world.pass(3 * DAY);
+  assert.deepEqual(read(await checks()), [4, ...MISSING]);
+  assert.deepEqual(linesOf([{ is: 'person', why: 'not let', conversations: 5 }]).slice(0, 2), ['Waits for a person. 5 conversations stay on kestrel, because harbor does not let kestrel bring them.', "A card here says that kestrel brings for their area, and the area is the person's own."]);
+  // Of a client nobody is asked: that it does not come here is meant so.
+  const other = await atWork(undefined, { 'Halden.json': HALDEN });
+  await other.does('t3', 'project', 'easels', '/ada/studio', 'Easels');
+  await other.does('t3', 'thread', 'two', 'easels', 'The easels');
+  await other.does('t3', 'says', 'two', 'easel', 'The easel is wet.');
+  await other.world.pass(DAY);
+  assert.deepEqual(read(await other.checks()), [0, 'Works. Brought to harbor last: today, 09:33.']);
+});
+
+test('what is too long or cannot be read is counted below, and the first word stays', () => {
+  const kept = (tooLong: number, unread: number) => troubles({ ...LEFT, heard: 'heard', trouble: { ...CALM, tooLong, unread } });
+  assert.deepEqual([kept(0, 2).map(({ is }) => is), kept(0, 0)], [['works'], []]);
+  assert.deepEqual([[2, 1], [1, 1], [2, 0], [1, 0], [0, 3], [0, 1]].flatMap(([long = 0, unread = 0]) => linesOf(kept(long, unread))), [
+    '2 things here are too long for the archive, and 1 cannot be read. None of them came in.', '1 thing here is too long for the archive, and 1 cannot be read. None of them came in.',
+    '2 things here are too long for the archive. None of them came in.', '1 thing here is too long for the archive. It did not come in.', '3 things here cannot be read. None of them came in.', '1 thing here cannot be read. It did not come in.',
+  ]);
+});
+
+test('a T3 that somebody holds is told after an hour, also when the taker starts anew meanwhile', async () => {
+  const { checks, minutes, does } = await atWork();
+  await does('t3', 'not', 'busy');
+  await minutes(50);
+  assert.equal(read(await checks())[0], 0);
+  await does('kill');
+  await does('start');
+  await minutes(20);
+  assert.equal(read(await checks())[1], 'Broken. Another program has held the files of T3 on kestrel since today, 09:33, and Records Room cannot read them.');
+});
+
+test('what the store says in place of taking anything has its own words, with what is typed there', async () => {
+  const { harbor, does, joins, checks, minutes } = await open();
+  await joins();
+  await does('start');
+  await minutes(2);
+  await harbor.takeBack('kestrel');
+  await minutes(2);
+  assert.deepEqual(read(await checks()), [1, 'Broken. The key of this computer was taken back on harbor. It brings nothing and reads nothing any more.']);
+});
+
+test('on the computer of the archive nobody is sent there', () => {
+  assert.deepEqual(healthLines({ is: 'broken', why: 'takes nothing', since: '2026-12-15T06:05:00.000Z', isOwn: true }, 'harbor', 'harbor', NOW, 'Europe/Berlin'), ['Broken. harbor has taken nothing in since today, 07:05. What was said since waits here.', 'Look whether the disk here is full.']);
+  assert.deepEqual(healthLines({ is: 'broken', why: 'late', conversations: 1, since: '2026-12-15T06:05:00.000Z', isOwn: true }, 'harbor', 'harbor', NOW, 'Europe/Berlin').slice(1), ['It stays here, and harbor goes on offering it.', 'A newer release may take it. Bring the newest release of Records Room to harbor.']);
+  assert.deepEqual(healthLines({ is: 'broken', why: 'not there' }, 'harbor', 'harbor', NOW, 'Europe/Berlin'), ['Broken. The archive on harbor does not answer.', 'Type here: sh ~/.local/lib/records-room/current/install', 'It starts Records Room again, or says why that does not start. If it does not help, start harbor anew.']);
+});
+
+test('each reason for which the store takes nothing has the words of the design', () => {
+  const adds = 'records computers add kestrel sha256/x';
+  assert.deepEqual(linesOf([
+    { is: 'broken', why: 'clock-off' }, { is: 'broken', why: 'takes nothing', since: '2026-12-15T06:05:00.000Z' }, { is: 'broken', why: 'no-key', adds }, { is: 'broken', why: 'key-taken-back' },
+    { is: 'broken', why: 'late', conversations: 3, since: '2026-12-15T06:05:00.000Z' }, { is: 'broken', why: 'stranger', at: '192.0.2.7', adds }, { is: 'broken', why: 'too-old' }, { is: 'broken', why: 'store-too-old' },
+  ]), [
+    'Broken. The clocks of kestrel and harbor are more than 5 minutes apart, so harbor takes nothing from kestrel.', 'Set the one that is wrong. What is said here waits until then.',
+    'Broken. harbor has taken nothing in since today, 07:05. What was said since waits here.', 'Type there: records check. If that finds nothing, look whether the disk there is full.',
+    `Broken. harbor does not know this computer yet. Type there: ${adds}`,
+    'Broken. The key of this computer was taken back on harbor. It brings nothing and reads nothing any more.',
+    'Broken. Something from 3 conversations has waited on kestrel since today, 07:05, although harbor answers.', ...LATE.slice(1),
+    'Broken. At 192.0.2.7 another archive answers than the one that kestrel belongs to.', `If the archive on harbor was set up anew, type there: ${adds}`,
+    'Broken. Records Room on kestrel is too old for the archive on harbor. Bring the newest release of Records Room to kestrel.',
+    'Broken. The archive on harbor is too old for Records Room on kestrel. Bring the newest release of Records Room to harbor.',
+  ]);
 });
 
 test('the words of the design for what stays on a computer, whatever the number of folders', () => {
-  const doubt: Health = {
+  const folders = { claimed: ['~/studio/tools'], unsure: ['~/plans', '~/trials'], ofNoArea: ['~/sketches'], moved: [{ from: '~/easels', to: '~/ramps', since: '2026-12-15T07:52:00.000Z', until: '2026-12-15T10:07:00.000Z' }] };
+  const doubt = {
     is: 'person', why: 'doubt', stays: [{ why: 'claimed', conversations: 2 }, { why: 'unsure', conversations: 4 }, { why: 'no-area', conversations: 3 }, { why: 'moved', conversations: 1 }, { why: 'no-folder', conversations: 1 }],
-    claimed: ['~/studio/tools'], unsure: ['~/plans', '~/trials'], ofNoArea: ['~/sketches'], moved: [{ from: '~/easels', to: '~/ramps', since: '2026-12-15T07:52:00.000Z', until: '2026-12-15T10:07:00.000Z' }],
-  };
+    folders,
+  } as const satisfies Health;
   assert.deepEqual(linesOf([doubt]), [
     'Waits for a person. 11 conversations stay on kestrel, because nobody knows whose they are.',
     'The cards are in ~/.config/areas',
     '2 in ~/studio/tools: two cards claim it. Take it off one of them.',
     '4 in ~/plans and ~/trials: a card may claim them, and nobody can tell. A card cannot be read, a place on it cannot be\n  looked up, or the folder is gone.',
     '3 in ~/sketches: no card names it. Say on a card whose it is.',
-    '1 went from ~/easels to ~/ramps, and nobody can tell what was said in which today, from 08:52 to 11:07.',
+    '1 went from ~/easels to ~/ramps. What was said in it today, from 08:52 to 11:07, may belong to either.',
     '1 without a folder.',
   ]);
-  const many = (...ofNoArea: string[]) => linesOf([{ ...doubt, stays: [{ why: 'no-area', conversations: 9 }], ofNoArea, moved: [] }]).at(-1);
+  const many = (...ofNoArea: string[]) => linesOf([{ ...doubt, stays: [{ why: 'no-area', conversations: 9 }], folders: { ...folders, ofNoArea, moved: [] } }]).at(-1);
   assert.deepEqual([many('~/a', '~/b', '~/c'), many('~/a', '~/b', '~/c', '~/d', '~/e', '~/f', '~/g')], ['9 in ~/a, ~/b and ~/c: no card names them. Say on a card whose they are.', '9 in ~/a, ~/b, ~/c and 4 more: no card names them. Say on a card whose they are.']);
   const one = { from: '~/easels', to: '~/ramps', since: '2026-12-14T21:40:00.000Z', until: '2026-12-15T07:10:00.000Z' };
-  assert.deepEqual(linesOf([{ ...doubt, stays: [{ why: 'moved', conversations: 5 }], moved: [one, one, one, one] }]).slice(2), [...Array<string>(3).fill('1 went from ~/easels to ~/ramps, and nobody can tell what was said in which from yesterday, 22:40, to today, 08:10.'), 'And 2 more like that.']);
+  assert.deepEqual(linesOf([{ ...doubt, stays: [{ why: 'moved', conversations: 5 }], folders: { ...folders, moved: [one, one, one, one] } }]).slice(2), [...Array<string>(3).fill('1 went from ~/easels to ~/ramps. What was said in it from yesterday, 22:40, to today, 08:10, may belong to either.'), '2 more went from one project to another like that.']);
+  assert.equal(linesOf([{ ...doubt, stays: [{ why: 'claimed', conversations: 2 }], folders: { ...folders, claimed: ['~/easels', '~/ramps'], moved: [] } }]).at(-1), '2 in ~/easels and ~/ramps: two cards claim each of them. Take each off one card.');
+  // What nobody can settle yet waits for nobody.
+  const idle = { ...LEFT, heard: 'heard', trouble: { ...CALM, stays: [{ why: 'moved' as const, conversations: 1 }, { why: 'no-folder' as const, conversations: 1 }], moved: [{ ...one, conversation: 'one' }] } };
+  assert.deepEqual(troubles(idle).map(({ is }) => is), ['works']);
+  assert.deepEqual(linesOf(troubles(idle)), ['2 conversations stay on kestrel, because nobody knows whose they are.', '1 went from ~/easels to ~/ramps. What was said in it from yesterday, 22:40, to today, 08:10, may belong to either.', '1 without a folder.']);
+  assert.deepEqual(troubles({ ...idle, trouble: { ...idle.trouble, stays: [...idle.trouble.stays, { why: 'no-area', conversations: 1 }] } }).map(({ is }) => is), ['person']);
+  assert.doesNotMatch(linesOf(troubles({ ...idle, trouble: { ...idle.trouble, ofNoArea: [{ folder: '~/sketches', conversations: 1 }], unsure: [{ folder: '~/plans', conversations: 1 }], claimed: [{ folder: '~/tools', conversations: 1 }] } }, false)).join(), /~/);
+  assert.deepEqual(linesOf(troubles({ ...idle, trouble: { ...CALM, stays: [{ why: 'no-folder', conversations: 1 }] } }, false)), ['1 conversation stays on kestrel, because nobody knows whose it is.', '1 without a folder.']);
   // A name of a folder moves no cursor and colours no line.
   assert.doesNotMatch(many('~/a\u001b[31m')!, /\u001b/);
 });
 
 test('each way in which T3 fails has words of its own', () => {
-  const unread = (how: 'changed' | 'busy' | 'unreadable' | 'missing') => linesOf([{ is: 'broken', why: 'unread', how, since: '2026-12-15T07:40:00.000Z' }])[0];
-  assert.deepEqual([unread('changed'), unread('busy'), unread('unreadable'), unread('missing')], [
-    'Broken. T3 on kestrel has another form since today, 08:40, and Records Room cannot read it.',
-    'Broken. Another program holds what T3 on kestrel keeps since today, 08:40, and Records Room cannot read it.',
-    'Broken. What T3 on kestrel keeps cannot be read since today, 08:40.',
-    'Broken. What T3 on kestrel kept is not there any more since today, 08:40.',
+  const unread = (how: 'changed' | 'busy' | 'unreadable' | 'missing', since?: string) => linesOf([{ is: 'broken', why: 'unread', how, ...since === undefined ? {} : { since } }]);
+  const all = (['changed', 'busy', 'unreadable', 'missing'] as const).map((how) => unread(how, '2026-12-15T07:40:00.000Z'));
+  const STILL = 'The words wait in T3, unless you delete a thread there. Pictures and long results of this time may be lost.';
+  assert.deepEqual(all, [
+    ['Broken. T3 on kestrel has another form since today, 08:40, and Records Room cannot read it.', STILL, 'Bring the newest release of Records Room to kestrel.'],
+    ['Broken. Another program has held the files of T3 on kestrel since today, 08:40, and Records Room cannot read them.', STILL, 'Close that program. If nobody knows which one it is, start kestrel anew.'],
+    ['Broken. The files of T3 on kestrel have been unreadable since today, 08:40.', STILL, 'Look whether T3 itself still opens here.'],
+    ['Broken. The files of T3 on kestrel are gone. They were last there today, 08:40.', 'What came in before that stays whole. If T3 has moved its folder, put it back.'],
   ]);
-  assert.deepEqual(linesOf(troublesIn({ ...LEFT, heard: 'heard', trouble: { ...CALM, cuts: true, deletes: true } }, NOW)), [
-    'Broken. T3 on kestrel names no file for the rest of a long result, so only its beginning comes in.', 'What the archive already has stays whole. T3 names it since its version 0.1.18, so bring T3 up to date here.',
-    'Broken. T3 on kestrel is set to delete old commands and their results.', 'What the archive already has stays whole. Switch that off in T3.',
+  assert.deepEqual((['changed', 'busy', 'unreadable'] as const).map((how) => unread(how)[0]), [
+    'Broken. T3 on kestrel has another form, and Records Room cannot read it.', 'Broken. Another program holds the files of T3 on kestrel, and Records Room cannot read them.', 'Broken. The files of T3 on kestrel cannot be read.',
+  ]);
+  assert.deepEqual(linesOf(troubles({ ...LEFT, heard: 'heard', trouble: { ...CALM, cuts: true, deletes: true } })), [
+    'Broken. T3 on kestrel cuts long results and names no file for the rest, so only their beginning comes in.', 'What the archive already has stays whole. Bring T3 here up to date, to 0.1.18 or later.', 'If it is, bring the newest release of Records Room to kestrel.',
+    'Broken. T3 on kestrel is set to delete old commands and their results. What is not in the archive by then is lost.', 'What the archive already has stays whole. Switch it off in the settings of T3.',
   ]);
 });

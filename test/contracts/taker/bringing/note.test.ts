@@ -10,7 +10,7 @@ import { noteIn } from '../../../../src/taker/bringing/adapters/note/file.ts';
 import type { Note } from '../../../../src/taker/bringing/ports/note.ts';
 
 const AT = '2026-12-15T08:30:00.000Z';
-const SAYS: TakersNote = { at: AT, heard: 'away', since: '2026-12-02T08:15:00.000Z', brought: '2026-12-02T08:14:00.000Z', waits: 2600, alone: 700, upTo: { Halden: '2026-12-15T08:29:00.000Z' }, free: 1500, floor: 1000, cards: 'f3a1', store: '7c20', trouble: { ofNoArea: [{ folder: '~/garden', conversations: 2 }], unsure: [], noFolder: 0, missing: [], tooLong: 1, unread: 0, lostFrom: '2026-12-19' } };
+const SAYS: TakersNote = { at: AT, heard: 'away', since: '2026-12-02T08:15:00.000Z', brought: '2026-12-02T08:14:00.000Z', stuck: '2026-12-02T08:14:30.000Z', waits: 2600, alone: 700, upTo: { Halden: '2026-12-15T08:29:00.000Z' }, free: 1500, floor: 1000, cards: 'f3a1', store: '7c20', trouble: { ofNoArea: [{ folder: '~/garden', conversations: 2 }], unsure: [], noFolder: 0, missing: [], tooLong: 1, unread: 0, lostFrom: '2026-12-19' } };
 
 /** `text` is what `records` reads there, and `put` writes something else into its place. On a `full` disk there is room for no other file. */
 type Side = { note: Note; text(): string; put(text: string): void; full(is: boolean): void };

@@ -6,6 +6,9 @@ import { counted, dayOf, recentIn, timesIn } from './times.ts';
 type Doubt = Extract<Health, { why: 'doubt' }>;
 const sized = (bytes: number) => bytes >= 100_000_000 ? `${(bytes / 1_000_000_000).toFixed(1)} GB` : `${Math.ceil(bytes / 1_000_000)} MB`;
 const STILL = 'The words wait in T3, unless you delete a thread there. Pictures and long results of this time may be lost.';
+const STAYS = 'What the archive already has stays whole.';
+const newest = (on: string) => `Bring the newest release of Records Room to ${on}.`;
+const startsAgain = (on: string) => ['Type here: sh ~/.local/lib/records-room/current/install', `It starts Records Room again, or says why that does not start. If it does not help, start ${on} anew.`];
 
 /** Three folders by name, and how many more there are. */
 function folders(all: string[]) {
@@ -14,22 +17,31 @@ function folders(all: string[]) {
   return named.length > 1 ? `${named.slice(0, -1).join(', ')} and ${named.at(-1)}` : named.join('');
 }
 
-function doubtLines({ stays, claimed, unsure, ofNoArea, moved }: Doubt, on: string, now: string, zone: string) {
+/** What an agent reads, for what it reads goes to the archive with its conversation. */
+const HIDDEN: Record<Staying['why'], (isOne: boolean) => string> = {
+  claimed: (isOne) => `: two cards claim ${isOne ? 'its' : 'their'} folder.`, unsure: (isOne) => `: a card here may claim ${isOne ? 'it' : 'them'}, and nobody can tell.`, 'no-area': (isOne) => `: no card names ${isOne ? 'its' : 'their'} folder.`,
+  moved: () => ' went from one project to another. What was said meanwhile may belong to either.', 'no-folder': () => ' without a folder.', elsewhere: () => ' of another archive.',
+};
+
+function doubtLines({ is, stays, folders: named }: Doubt, on: string, now: string, zone: string) {
   const of = (why: Staying['why']) => stays.find((one) => one.why === why)?.conversations ?? 0;
   const all = stays.reduce((so, { conversations }) => so + conversations, 0);
+  const first = `${is === 'person' ? 'Waits for a person. ' : ''}${counted(all)} ${all === 1 ? 'conversation stays' : 'conversations stay'} on ${on}, because nobody knows whose ${all === 1 ? 'it is' : 'they are'}.`;
+  if (!named) return [first, ...stays.map(({ why, conversations }) => `${counted(conversations)}${HIDDEN[why](conversations === 1)}`), ...stays.some(({ why }) => why !== 'no-folder') ? ['Which folders these are, the person sees in a terminal of their own: records check'] : []];
+  const { claimed, unsure, ofNoArea, moved } = named;
   const recent = recentIn(now, zone);
   const { day, time } = timesIn(zone);
   const during = (since: string, until: string) => day(since) === day(until) ? `${recent(since).replace(/, [^,]*$/, '')}, from ${time(since)} to ${time(until)}` : `from ${recent(since)}, to ${recent(until)}`;
   const within = (why: Staying['why'], where: string[], says: (isOne: boolean) => string) => of(why) ? [`${counted(of(why))}${where.length ? ` in ${folders(where)}` : ''}: ${says(where.length < 2)}`] : [];
   const more = of('moved') - Math.min(moved.length, 3);
   return [
-    `Waits for a person. ${counted(all)} ${all === 1 ? 'conversation stays' : 'conversations stay'} on ${on}, because nobody knows whose ${all === 1 ? 'it is' : 'they are'}.`,
-    'The cards are in ~/.config/areas',
-    ...within('claimed', claimed, (isOne) => `two cards claim ${isOne ? 'it' : 'each'}. Take it off one of them.`),
+    first,
+    ...is === 'person' ? ['The cards are in ~/.config/areas'] : [],
+    ...within('claimed', claimed, (isOne) => isOne ? 'two cards claim it. Take it off one of them.' : 'two cards claim each of them. Take each off one card.'),
     ...within('unsure', unsure, (isOne) => `a card may claim ${isOne ? 'it' : 'them'}, and nobody can tell. A card cannot be read, a place on it cannot be\n  looked up, or the folder is gone.`),
     ...within('no-area', ofNoArea, (isOne) => `no card names ${isOne ? 'it' : 'them'}. Say on a card whose ${isOne ? 'it is' : 'they are'}.`),
-    ...moved.slice(0, 3).map(({ from, to, since, until }) => `1 went from ${plain(from)} to ${plain(to)}, and nobody can tell what was said in which ${during(since, until)}.`),
-    ...more > 0 ? [moved.length ? `And ${counted(more)} more like that.` : `${counted(more)} went from one project to another, and nobody can tell what was said in which.`] : [],
+    ...moved.slice(0, 3).map(({ from, to, since, until }) => `1 went from ${plain(from)} to ${plain(to)}. What was said in it ${during(since, until)}, may belong to either.`),
+    ...more > 0 ? [moved.length ? `${counted(more)} more went from one project to another like that.` : `${counted(more)} went from one project to another. What was said meanwhile may belong to either.`] : [],
     ...of('no-folder') ? [`${counted(of('no-folder'))} without a folder.`] : [],
   ];
 }
@@ -47,11 +59,11 @@ function awayLines({ since, bytes, room, until }: Extract<Health, { why: 'away' 
   ];
 }
 
-const UNREAD: Record<Extract<Health, { why: 'unread' }>['how'], (on: string, since: string) => string[]> = {
-  changed: (on, since) => [`T3 on ${on} has another form${since}, and Records Room cannot read it.`, STILL, 'Type here: records update'],
-  busy: (on, since) => [`Another program holds what T3 on ${on} keeps${since}, and Records Room cannot read it.`, STILL, `Close that program, or start ${on} anew.`],
-  unreadable: (on, since) => [`What T3 on ${on} keeps cannot be read${since}.`, STILL, 'Look whether T3 itself still opens here.'],
-  missing: (on, since) => [`What T3 on ${on} kept is not there any more${since}.`, 'What came in before that stays whole. If T3 has moved its folder, put it back.'],
+const UNREAD: Record<Extract<Health, { why: 'unread' }>['how'], (on: string, since?: string) => string[]> = {
+  changed: (on, since) => [`T3 on ${on} has another form${since === undefined ? '' : ` since ${since}`}, and Records Room cannot read it.`, STILL, newest(on)],
+  busy: (on, since) => [`Another program ${since === undefined ? `holds the files of T3 on ${on}` : `has held the files of T3 on ${on} since ${since}`}, and Records Room cannot read them.`, STILL, `Close that program. If nobody knows which one it is, start ${on} anew.`],
+  unreadable: (on, since) => [since === undefined ? `The files of T3 on ${on} cannot be read.` : `The files of T3 on ${on} have been unreadable since ${since}.`, STILL, 'Look whether T3 itself still opens here.'],
+  missing: (on, since) => [`The files of T3 on ${on} are gone.${since === undefined ? '' : ` They were last there ${since}.`}`, 'What came in before that stays whole. If T3 has moved its folder, put it back.'],
 };
 
 /** How it is here, what is wrong, or what the person has to do, as its lines. `on` is this computer, and `store` the one of the archive. */
@@ -59,17 +71,44 @@ export function healthLines(one: Health, on: string, store: string, now: string,
   const [here, there, recent] = [plain(on), plain(store), recentIn(now, zone)];
   const broken = ([first, ...more]: string[]) => [`Broken. ${first}`, ...more];
   switch (one.why) {
-    case 'works': return [one.last === undefined ? `Works. Nothing was brought to ${there} yet.` : `Works. Brought to ${there} last: ${recent(one.last)}.`];
+    case 'works': return [one.last === undefined ? `Works. Nothing was brought to ${there} yet.` : `Works. Brought to ${there} last: ${recent(one.last)}.`, ...one.away === undefined ? [] : [`${there} has not answered since ${recent(one.away)}. What is said here waits.`]];
     case 'new': return ['Records Room has just started here. Ask the same again in a minute.'];
-    case 'silent': return broken([`Records Room on ${here} does not answer${one.since === undefined ? '' : `, and wrote down nothing since ${recent(one.since)}`}.`, STILL, `Start ${here} anew.`]);
-    case 'unread': return broken(UNREAD[one.how](here, one.since === undefined ? '' : ` since ${recent(one.since)}`));
-    case 'cuts': return broken([`T3 on ${here} names no file for the rest of a long result, so only its beginning comes in.`, 'What the archive already has stays whole. T3 names it since its version 0.1.18, so bring T3 up to date here.']);
-    case 'deletes': return broken([`T3 on ${here} is set to delete old commands and their results.`, 'What the archive already has stays whole. Switch that off in T3.']);
+    case 'silent': return broken([`Records Room on ${here} does not answer.${one.since === undefined ? '' : ` It was last at work ${recent(one.since)}.`}`, STILL, ...startsAgain(here)]);
+    case 'unread': return broken(UNREAD[one.how](here, one.since === undefined ? undefined : recent(one.since)));
+    case 'cuts': return broken([`T3 on ${here} cuts long results and names no file for the rest, so only their beginning comes in.`, `${STAYS} Bring T3 here up to date, to 0.1.18 or later.`, `If it is, ${newest(here).replace('Bring', 'bring')}`]);
+    case 'deletes': return broken([`T3 on ${here} is set to delete old commands and their results. What is not in the archive by then is lost.`, `${STAYS} Switch it off in the settings of T3.`]);
+    case 'clock-off': return broken([`The clocks of ${here} and ${there} are more than 5 minutes apart, so ${there} takes nothing from ${here}.`, 'Set the one that is wrong. What is said here waits until then.']);
+    case 'takes nothing': return broken([`${there} has taken nothing in since ${recent(one.since)}. What was said since waits here.`, one.isOwn ? 'Look whether the disk here is full.' : 'Type there: records check. If that finds nothing, look whether the disk there is full.']);
+    case 'late': return broken([
+      `Something from ${counted(one.conversations)} ${one.conversations === 1 ? 'conversation' : 'conversations'} has waited on ${here} since ${recent(one.since)}, although ${there} answers.`,
+      `It stays here, and ${here} goes on offering it.${one.isOwn ? '' : ' Type there: records check'}`,
+      one.isOwn ? `A newer release may take it. ${newest(here)}` : `If that finds nothing, a newer release may take it. ${newest(`${there} and ${here}`)}`,
+    ]);
+    case 'no-key': return broken([`${there} does not know this computer yet. Type there: ${one.adds}`]);
+    case 'key-taken-back': return broken([`The key of this computer was taken back on ${there}. It brings nothing and reads nothing any more.`]);
+    case 'stranger': return broken([`At ${plain(one.at)} another archive answers than the one that ${here} belongs to.`, `If the archive on ${there} was set up anew, type there: ${one.adds}`]);
+    case 'too-old': return broken([`Records Room on ${here} is too old for the archive on ${there}. ${newest(here)}`]);
+    case 'store-too-old': return broken([`The archive on ${there} is too old for Records Room on ${here}. ${newest(there)}`]);
+    case 'not there': return broken([`The archive on ${here} does not answer.`, ...startsAgain(here)]);
     case 'stands still': return broken(['The archive stands still, because a file of its own cannot be read. Tell the person: records open.']);
-    case 'refused': return broken(one.lines);
+    case 'unanswered': return broken(one.lines);
     case 'away': return awayLines(one, here, there, now, zone);
     case 'lost': return [`Waits for a person. There is no more room on ${here} for what the archive does not have yet.`, `From ${dayOf(one.from).replace(timesIn(zone).day(now).slice(-5), '')} on something may be lost that stands nowhere else. Make room here.`];
     case 'doubt': return doubtLines(one, here, now, zone);
+    case 'not let': {
+      const [it, stay, its] = one.conversations === 1 ? ['it', 'conversation stays', 'its'] : ['them', 'conversations stay', 'their'];
+      return [
+        `Waits for a person. ${counted(one.conversations)} ${stay} on ${here}, because ${there} does not let ${here} bring ${it}.`,
+        `A card here says that ${here} brings for ${its} area, and the area is the person's own.`,
+        `The yes may be missing. The person gives it on ${there}: records open`,
+        `If it asks for none, the card there is missing or does not name ${here}. Name ${here} there too, under agents_on.`,
+      ];
+    }
+    case 'kept': {
+      const long = one.tooLong ? [`${counted(one.tooLong)} ${one.tooLong === 1 ? 'thing here is' : 'things here are'} too long for the archive`] : [];
+      const unread = one.unread ? [`${counted(one.unread)} ${long.length ? '' : one.unread === 1 ? 'thing here ' : 'things here '}cannot be read`] : [];
+      return [`${[...long, ...unread].join(', and ')}. ${one.tooLong + one.unread === 1 ? 'It did not come in.' : 'None of them came in.'}`];
+    }
     case 'first': return ['Waits for a person. Nobody has chosen a passphrase for this archive yet. The person chooses it first: records open'];
     case 'state': return ['Waits for a person. They see it with: records open state'];
   }

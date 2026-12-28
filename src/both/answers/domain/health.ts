@@ -3,22 +3,28 @@ import type { Staying } from '../../areas/offers.ts';
 /** Folders of this computer, the one with the most conversations first. */
 type Folders = string[];
 /**
- * What `records check` finds. `works`: it brought something `last` at that moment. `new`: the taker has written nothing down yet. Broken is `silent`: the taker there does not answer, and it wrote last at that moment. `unread`:
+ * What `records check` finds. `works`: the store took something `last` at that moment, or had all of it, and has been `away` since that one. `new`: the taker has written nothing down yet. Broken is `silent`: the taker there does not answer, and it wrote last at that moment. `unread`:
  * T3 cannot be read. `cuts`: T3 names no file for the rest of a long result. `deletes`: it is set to delete old commands and their
- * results. `refused`: the store takes nothing, for this reason. `stands still`: the archive does.
+ * results. `takes nothing`: the store has taken nothing in since then, and `isOwn` says that it stands on this computer. `no-key` and `stranger`: `adds` is what somebody types there. `not there` and `stands still`: the archive on this computer is.
  *
  * The person is waited for when the store is `away`, `bytes` wait and there is room for `room` more, `until` a moment that nobody
- * knows better. `lost`: from this day on. `doubt`: conversations stay, by the reason. `first`: nobody has chosen a passphrase, and
+ * knows better. `lost`: from this day on. `doubt`: conversations stay, by the reason, and it `works` when nobody can do anything for them yet. `folders` are for the person alone. `not let`: the store does not let this computer bring so many of their own. `kept`: so many things are too long or cannot be read. `late`: something of so many was offered to the store then, and it has not taken it. `first`: nobody has chosen a passphrase, and
  * `state`: something stands there for them.
  */
 export type Health =
-  | { is: 'works'; why: 'works'; last?: string }
+  | { is: 'works'; why: 'works'; last?: string; away?: string }
   | { is: 'new'; why: 'new' }
   | { is: 'broken'; why: 'silent'; since?: string }
   | { is: 'broken'; why: 'unread'; how: 'changed' | 'busy' | 'unreadable' | 'missing'; since?: string }
-  | { is: 'broken'; why: 'cuts' | 'deletes' | 'stands still' }
-  | { is: 'broken'; why: 'refused'; lines: string[] }
+  | { is: 'broken'; why: 'cuts' | 'deletes' | 'clock-off' | 'key-taken-back' | 'too-old' | 'store-too-old' | 'not there' | 'stands still' }
+  | { is: 'broken'; why: 'takes nothing'; since: string; isOwn?: true }
+  | { is: 'broken'; why: 'late'; conversations: number; since: string; isOwn?: true }
+  | { is: 'broken'; why: 'no-key'; adds: string }
+  | { is: 'broken'; why: 'stranger'; at: string; adds: string }
+  | { is: 'broken'; why: 'unanswered'; lines: string[] }
   | { is: 'person'; why: 'away'; since: string; bytes: number; room: number; until?: string }
   | { is: 'person'; why: 'lost'; from: string }
-  | { is: 'person'; why: 'doubt'; stays: Staying[]; claimed: Folders; unsure: Folders; ofNoArea: Folders; moved: { from: string; to: string; since: string; until: string }[] }
+  | { is: 'person' | 'works'; why: 'doubt'; stays: Staying[]; folders?: { claimed: Folders; unsure: Folders; ofNoArea: Folders; moved: { from: string; to: string; since: string; until: string }[] } }
+  | { is: 'person'; why: 'not let'; conversations: number }
+  | { is: 'works'; why: 'kept'; tooLong: number; unread: number }
   | { is: 'person'; why: 'first' | 'state' };
