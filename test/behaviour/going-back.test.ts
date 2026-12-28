@@ -6,6 +6,8 @@ import { PROJECTS, THREADS } from '../../sim/worlds/threads.ts';
 type Opened = { code: number; shown: string[] };
 type Answer = { looked: string; upTo?: string; results?: unknown[]; lines: string[] };
 const [MINUTE, HOUR] = [60, 60 * 60];
+/** More than a day, in which the taker looks at nothing: each of its minutes would cost more than all that the archive does in the hour around it. */
+const A_DAY = 26 * HOUR;
 const YES = 'the passphrase';
 const ASKS = 'Passphrase for kestrel:';
 const QUESTION = ['', 'Type the passphrase to go back, or press Enter to leave it:', ASKS];
@@ -14,11 +16,11 @@ const QUESTION = ['', 'Type the passphrase to go back, or press Enter to leave i
 async function open() {
   const world = await openWorld(THREADS);
   const kestrel = world.on('kestrel');
-  const does = kestrel.taker as (does: 't3', ...given: unknown[]) => Promise<void>;
+  const does = kestrel.taker as (does: 't3' | 'kill' | 'start', ...given: unknown[]) => Promise<void>;
   for (const project of PROJECTS) await does('t3', 'project', ...project);
   await does('t3', 'thread', 'one', 'returns', 'The pilot');
   await does('t3', 'says', 'one', 'first', 'When does the pilot start?');
-  await kestrel.taker('start');
+  await does('start');
   await world.pass(HOUR + 2 * MINUTE);
   await does('t3', 'says', 'one', 'second', 'The scanners come in January.');
   await world.pass(3 * MINUTE);
@@ -27,14 +29,19 @@ async function open() {
   const says = async () => (await opens('open', YES)).shown.slice(3).filter((line) => line.startsWith('The archive') || line.startsWith('  on '));
   assert.equal((await finds('scanners')).results?.length, 1);
   assert.ok(kestrel.copy('Halden')!.ids.length > 0);
-  return { world, kestrel, does, opens, finds, says };
+  const quietDay = async () => {
+    await does('kill');
+    await world.pass(A_DAY);
+    await does('start');
+  };
+  return { world, kestrel, does, opens, finds, says, quietDay };
 }
 const NAMED = 'open restore today, 10:30';
 const SHOWN = [ASKS, 'The copy on kestrel is of today, 10:30. The archive goes back to that.', '  Comes again     what kestrel and mill brought later, as far as they still have it.', '  Stays           your passphrase, the keys of your computers and what each may, as they are now.', 'The archive that is replaced stays beside it for a day.', ...QUESTION];
 const GOES = 'The archive goes back to the copy of today, 10:30. The state says when it is done: records open';
 
 test('the archive goes back to its copy once the person says yes, and what came later comes again, also of a thread that T3 does not have any more', async () => {
-  const { world, kestrel, does, opens, finds, says } = await open();
+  const { world, kestrel, does, opens, finds, says, quietDay } = await open();
   const before = kestrel.held('Halden').map(({ id }) => id);
   const { ids } = kestrel.copy('Halden')!;
   assert.ok(before.length > ids.length);
@@ -51,7 +58,7 @@ test('the archive goes back to its copy once the person says yes, and what came 
   const later = await finds('scanners');
   assert.deepEqual([later.results?.length, (await finds('pilot')).results, later.upTo! > upTo], [1, pilot, true]);
   assert.deepEqual(await says(), ['The archive went back to the copy of today, 10:30. That was done today, 10:35. The one that was replaced stays beside it for a day.', '  on kestrel   today, 10:30   read back, can be restored']);
-  await world.pass(26 * HOUR);
+  await quietDay();
   assert.deepEqual([kestrel.replaced('Halden'), (await says()).length, (await finds('scanners')).results?.length], [undefined, 1, 1]);
 });
 
@@ -110,7 +117,7 @@ for (const files of [STATE, ORDERS, BOTH]) {
   const name = files.join(' ') as keyof typeof WHAT;
   const isOrders = name !== 'state';
   test(`the archive stands still without what it cannot start without, says so, and only that goes back at the person's word: ${name}`, async () => {
-    const { world, kestrel, does, opens, finds } = await broken(...files);
+    const { world, kestrel, does, opens, finds, quietDay } = await broken(...files);
     const before = kestrel.held('Halden');
     const { code, shown } = await opens('open');
     assert.deepEqual([code, shown.slice(2)], [1, [`The archive stands still. ${WHAT[name]}`, STILL, '  Bring it back from the copy of today, 10:30: records open restore "today, 10:30"', ...isOrders ? ['  The passphrase is the one that you had then.'] : []]]);
@@ -118,7 +125,8 @@ for (const files of [STATE, ORDERS, BOTH]) {
     assert.deepEqual([nobody.looked, nobody.reason, nobody.lines], ['nobody', 'broken', ['Nobody could look: the archive stands still, because a file of its own cannot be read. Tell the person: records open. This does not mean there is nothing.']]);
     // Nothing goes back by itself, however long nobody says a word, and what is said meanwhile waits.
     await does('t3', 'says', 'one', 'third', 'The crates stand on the quay.');
-    await world.pass(26 * HOUR);
+    await world.pass(5 * MINUTE);
+    await quietDay();
     assert.deepEqual([kestrel.held('Halden'), (await opens('open')).code], [before, 1]);
     const named = 'open restore yesterday, 10:30';
     const asked = [ASKS, 'The copy on kestrel is of yesterday, 10:30. Only what cannot be read goes back to that.', '  Stays           everything that came in.', ...isOrders ? ['  Goes back       your passphrase, the keys of your computers and what each may.', '  Do once more    what you changed of these since then. A key that ended since then counts again.'] : [], 'What cannot be read stays beside it for a day.', ...QUESTION];
@@ -132,7 +140,7 @@ for (const files of [STATE, ORDERS, BOTH]) {
     assert.deepEqual([ids.slice(0, before.length), new Set(ids).size], [before.map(({ id }) => id), ids.length]);
     assert.deepEqual([(await finds('scanners')).results?.length, (await finds('crates')).results?.length], [1, 1]);
     assert.match((await opens('open', YES)).shown[3]!, /^What .* went back to the copy of yesterday, 10:30\. That was done today, \d\d:\d\d\. What could not be read stays beside it for a day\.$/);
-    await world.pass(26 * HOUR);
+    await quietDay();
     assert.ok(kestrel.copy('Halden')!.ids.length > before.length);
   });
 }

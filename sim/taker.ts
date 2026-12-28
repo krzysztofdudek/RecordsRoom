@@ -17,6 +17,10 @@ const FLOOR = 1000;
 export type Looked = Stood & { at: string; whole: boolean };
 /** What of it outlives its programs: T3, its own folder and its note. */
 export type TakersThings = { t3: T3; disk: TakersDisk; note: NoteFile };
+export type Death = { at: number; how: 'before' | 'after' };
+/** All ways to die at these changes that leave something else behind. After one of them there is on the disk and in the store what is there before the next one, for the steps between them change nothing. */
+export const deathsAt = (changes: number[]): Death[] => [...changes.map((at): Death => ({ at, how: 'before' })), ...changes.slice(-1).map((at): Death => ({ at, how: 'after' }))];
+
 type Given = { name: string; home: string; saved?: TakersThings; clock: Clock; cards: Record<string, unknown>; line: Pick<StoreLine, 'beat' | 'bring' | 'file'>; store?: () => { certificate: string } | { certificate: string; on: string }; hangUp: () => void };
 
 /** The taker of one computer, with the folder of the agent's program that it reads and a folder of its own. `store` tells to which one its line leads. It runs from its first `start` on. */
@@ -107,19 +111,19 @@ export function openTaker({ name, home, saved, clock, cards, line, store = () =>
 
   /** Every call of a port of this run. `isSeen`: the port only reads, or all that it changes stands on the disk or in the note. A call of any other counts as one that changes something. A killed program does nothing any more: what it called reached the disk or did not, and nobody hears of it. */
   const watched = <P extends object>(port: P, mine: number, isSeen = false): P => Object.fromEntries(Object.entries(port).map(([call, does]) => [call, async (...given: unknown[]) => {
-    const never = new Promise<never>(() => {});
-    if (run !== mine) return never;
+    const never = () => new Promise<never>(() => {});
+    if (run !== mine) return never();
     steps += 1;
     const dies = killed?.at === steps ? killed.how : undefined;
     if (dies) {
       run += 1;
       killed = undefined;
     }
-    if (dies === 'before') return never;
+    if (dies === 'before') return never();
     const [at, was] = [steps, changed && onDisk()];
     try {
       const answer = await does(...given);
-      return run === mine ? answer : never;
+      return run === mine ? answer : await never();
     } finally {
       if (changed && (!isSeen || onDisk() !== was)) changed.push(at);
     }

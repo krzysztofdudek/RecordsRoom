@@ -90,7 +90,8 @@ export function copiesOn(disk: Disk): NightCopy {
     }),
     noted: async () => {
       const { tried, held, back, life } = copies;
-      return structuredClone({ ...tried ? { tried } : {}, ...held ? { held } : {}, ...back ? { back } : {}, ...life ? { life } : {} });
+      // What was noted is replaced as a whole, and never changed.
+      return { ...tried ? { tried } : {}, ...held ? { held } : {}, ...back ? { back } : {}, ...life ? { life } : {} };
     },
     note: async (what) => { Object.assign(copies, structuredClone(what)); },
   };

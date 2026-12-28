@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ATTACHED, RESULTS } from '../../sim/taker.ts';
+import { ATTACHED, RESULTS, deathsAt } from '../../sim/taker.ts';
 import { openWorld } from '../../sim/world.ts';
 import { PROJECTS, THREADS } from '../../sim/worlds/threads.ts';
 import type { FileOf } from '../../src/both/line/offers.ts';
@@ -302,10 +302,8 @@ test('killed at any step, the taker brings each file whole and once', async () =
   const its = [brought('viewedImagePath', TWO)];
   assert.deepEqual(whole, { looks: its, more: its, files: [sumOf(TWO)], waits: 0, faults: [] });
   assert.ok(kills.length > 15, `${kills.length}`);
-  for (const at of kills) {
-    for (const how of ['before', 'after'] as const) {
-      const { kills: _, ...one } = await fetched({ at, how });
-      assert.deepEqual(one, whole, `${how} ${at}`);
-    }
+  for (const death of deathsAt(kills)) {
+    const { kills: _, ...one } = await fetched(death);
+    assert.deepEqual(one, whole, `${death.how} ${death.at}`);
   }
 });

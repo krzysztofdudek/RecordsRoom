@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { shownBy } from '../../sim/computer.ts';
-import { ATTACHED } from '../../sim/taker.ts';
+import { ATTACHED, deathsAt } from '../../sim/taker.ts';
 import { openWorld, type World } from '../../sim/world.ts';
 import { LONG_AGO, PROJECTS, THREADS } from '../../sim/worlds/threads.ts';
 
@@ -268,11 +268,9 @@ test('killed at any step while it turns to another store, a taker brings everyth
   const { kills, ...whole } = await turned();
   assert.deepEqual([whole.held.map(({ id }) => id), whole.held.filter(({ files }) => files).length, whole.files, whole.isUpTo, whole.waits, whole.faults], [['early', 'early+1', 'messages/gives', 'threads/one/returns'], 1, 1, true, 0, []]);
   assert.ok(kills.length > 10, `${kills.length}`);
-  for (const at of kills) {
-    for (const how of ['before', 'after'] as const) {
-      const { kills: _, ...one } = await turned({ at, how });
-      assert.deepEqual(one, whole, `${how} ${at}`);
-    }
+  for (const death of deathsAt(kills)) {
+    const { kills: _, ...one } = await turned(death);
+    assert.deepEqual(one, whole, `${death.how} ${death.at}`);
   }
 });
 

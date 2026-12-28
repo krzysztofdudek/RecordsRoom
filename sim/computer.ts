@@ -61,8 +61,13 @@ const keyOf = (computer: string) => {
   halves.set(computer, half);
   return half;
 };
+const shown = new Map<string, string>();
 /** What this computer shows of its key. */
-export const shownBy = (computer: string) => shownOf(privateOf(computer));
+export const shownBy = (computer: string) => {
+  const its = shown.get(computer) ?? shownOf(privateOf(computer));
+  shown.set(computer, its);
+  return its;
+};
 type Fault = { name: string; about: string; times: number | 'always' };
 
 /** One computer: its disk, its programs, and what may go wrong with each of them. */

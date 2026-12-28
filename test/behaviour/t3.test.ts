@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { deathsAt } from '../../sim/taker.ts';
 import { openWorld } from '../../sim/world.ts';
 import { FIRST_DAY, LONG_AGO, PROJECTS, THREADS } from '../../sim/worlds/threads.ts';
 import { rowText } from '../../src/both/conversations/offers.ts';
@@ -646,9 +647,9 @@ test('killed at any step the taker loses no row, puts none in another area and b
   const { steps, kills, ...whole } = await hour();
   assert.deepEqual(whole, { halden: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'half'], studio: ['x'], waits: 0, trouble: CALM, faults: [] });
   assert.ok(steps > 60 && kills.length > 30);
-  for (const at of kills) for (const how of ['before', 'after'] as const) {
-    const { steps: _, kills: __, ...one } = await hour({ at, how });
-    assert.deepEqual({ at, how, ...one }, { at, how, ...whole });
+  for (const death of deathsAt(kills)) {
+    const { steps: _, kills: __, ...one } = await hour(death);
+    assert.deepEqual({ ...death, ...one }, { ...death, ...whole });
   }
 });
 

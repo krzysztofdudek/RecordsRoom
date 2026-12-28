@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Heard } from '../../src/both/line/offers.ts';
-import { openTaker } from '../../sim/taker.ts';
+import { deathsAt, openTaker } from '../../sim/taker.ts';
 import { openWorld } from '../../sim/world.ts';
 import { LAPTOP } from '../../sim/worlds/laptop.ts';
 
@@ -882,10 +882,8 @@ test('killed at any step, the taker loses nothing and nothing stands twice', asy
   assert.deepEqual([whole.ids, whole.studio, whole.faults], [['+1', 'a', 'a+1', 'b', 'b+1', 'c', 'c+1', 'd', 'd+1', 'e', 'e+1'], [], []]);
   assert.ok(steps > 40 && kills.length > 20);
   // Beside every other step the same is on the disk and in the store as beside one of these.
-  for (const at of kills) {
-    for (const how of ['before', 'after'] as const) {
-      const { steps: _, kills: __, ...one } = await hour({ at, how });
-      assert.deepEqual({ at, how, ...one }, { at, how, ...whole });
-    }
+  for (const death of deathsAt(kills)) {
+    const { steps: _, kills: __, ...one } = await hour(death);
+    assert.deepEqual({ ...death, ...one }, { ...death, ...whole });
   }
 });

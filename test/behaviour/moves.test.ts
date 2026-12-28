@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { deathsAt } from '../../sim/taker.ts';
 import { openWorld } from '../../sim/world.ts';
 import { PROJECTS, THREADS } from '../../sim/worlds/threads.ts';
 
@@ -434,9 +435,9 @@ test('killed at any step of its first looks at a moved thread the taker puts eac
   const { steps, kills, ...whole } = await first();
   assert.deepEqual(whole, { held: [['a'], ['d']], waits: 1, faults: [] });
   assert.ok(steps > 30 && kills.length > 15);
-  for (const at of kills) for (const how of ['before', 'after'] as const) {
-    const { steps: _, kills: __, ...one } = await first({ at, how });
-    assert.deepEqual({ at, how, ...one }, { at, how, ...whole });
+  for (const death of deathsAt(kills)) {
+    const { steps: _, kills: __, ...one } = await first(death);
+    assert.deepEqual({ ...death, ...one }, { ...death, ...whole });
   }
 });
 
