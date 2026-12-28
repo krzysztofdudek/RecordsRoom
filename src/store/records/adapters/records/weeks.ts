@@ -6,10 +6,10 @@ import { fault } from '../../../../both/faults/offers.ts';
 import { numbersAfter } from '../../domain/numbers.ts';
 import { lastParts } from '../../domain/parts.ts';
 import { FULL, isClosed, weekOf } from '../../domain/week.ts';
-import type { Numbered } from '../../domain/piece.ts';
+import type { Read } from '../../domain/piece.ts';
 import type { Records } from '../../ports/records.ts';
-import { aboutOf, isDamaged, make, notedFrom, opened, reading, sealOf, settle, type File, type Row } from './file.ts';
-import { pack, piecesIn } from './pack.ts';
+import { aboutOf, isDamaged, isWhole, make, notedFrom, opened, pieceFrom, reading, sealOf, settle, type File, type Row } from './file.ts';
+import { linesIn, pack } from './pack.ts';
 
 const NAME = /^((\d{4}-\d\d-\d\d)\.(\d+))\.sqlite$/;
 /** So many files stay open. One conversation goes on in one week, and only an old archive comes in for many at once. */
@@ -35,7 +35,7 @@ export function recordsIn(archive: string, full: number = FULL): Records & { clo
 
   /** Found since this start. */
   const passed = new Map<string, Passed>();
-  /** The writer's own work goes on without a file that is damaged or may not be opened. Whoever reads for an answer does not come this way. */
+  /** The writer's own work goes on without a file that is damaged or may not be opened. */
   const orPassed = <T extends object | number | boolean>(path: string, work: () => T): T | Passed => {
     const why = passed.get(path);
     if (why) return why;
@@ -55,6 +55,8 @@ export function recordsIn(archive: string, full: number = FULL): Records & { clo
     const [, name, week, part] = NAME.exec(file) ?? [];
     return name && week ? [{ path: `${folderOf(area)}/${file}`, name, week, part: Number(part) }] : [];
   }).toSorted((a, b) => a.part - b.part);
+
+  const pathOf = (area: string, name: string) => filesOf(area).find((one) => one.name === name)?.path;
 
   const state = openToWrite(`${folder}/state.sqlite`);
   state.exec('create table if not exists numbers (upto integer primary key) strict');
@@ -133,19 +135,24 @@ export function recordsIn(archive: string, full: number = FULL): Records & { clo
       // Once: when the next file is damaged too, it is not the file.
       return typeof put === 'string' ? into(file()) : put;
     },
-    after: async (area, number, most) => {
-      const found: Numbered[] = [];
-      for (const { path } of filesOf(area)) {
-        reading(path, (file) => {
-          let taken = 0;
-          for (const [piece] of piecesIn(file, number)) {
-            found.push(piece);
-            if (++taken === most) break;
-          }
-        });
-        found.sort((a, b) => a.number - b.number).splice(most);
-      }
-      return found;
+    after: async (area, name, number, most, room = Infinity) => {
+      const path = pathOf(area, name);
+      return path === undefined ? 'gone' : orPassed(path, () => reading(path, (file) => {
+        const found: Read = { pieces: [], unread: [] };
+        let size = 0;
+        for (const [row, line] of linesIn(file, number)) {
+          if (isWhole(row, line)) found.pieces.push(pieceFrom(row, line));
+          else found.unread.push(row.number);
+          size += row.size;
+          if (found.pieces.length + found.unread.length >= most || size >= room) break;
+        }
+        return found;
+      }));
+    },
+    numberAfter: async (area, name, number) => {
+      const path = pathOf(area, name);
+      const next = path === undefined ? 0 : orPassed(path, () => reading(path, (file) => (file.prepare('select coalesce(min(number), 0) as n from pieces where number > ?').get(number) as { n: number }).n));
+      return typeof next === 'number' && next ? next : undefined;
     },
     notedAfter: async (area, number, most) => {
       for (let from = number; ;) {

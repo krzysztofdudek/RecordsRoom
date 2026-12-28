@@ -1,4 +1,4 @@
-import { accessSync, closeSync, constants, existsSync, openSync, renameSync, rmSync, statSync } from 'node:fs';
+import { accessSync, closeSync, constants, existsSync, fsyncSync, openSync, renameSync, rmSync, statSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
 /** Somebody who opens or closes the same file holds it for a moment. */
@@ -29,19 +29,52 @@ export function shrink(file: DatabaseSync) {
 /** Brings the journal into the file. Closing does that too, and says nothing when it fails. */
 export const settleJournal = (file: DatabaseSync) => file.exec('pragma wal_checkpoint(truncate)');
 
+const forgetJournal = (path: string) => { for (const name of [`${path}-wal`, `${path}-shm`]) rmSync(name, { force: true }); };
+const forget = (path: string) => {
+  rmSync(path, { force: true });
+  forgetJournal(path);
+};
+
+/**
+ * A new file with the same rows takes the place of this one, which is closed. SQLite overwrites what is deleted, but not
+ * the copies it left behind when it moved rows from one page to another.
+ */
+export function writeAnew(file: DatabaseSync, path: string) {
+  const half = `${path}.new`;
+  forget(half);
+  try {
+    file.prepare('vacuum into ?').run(half);
+    // Two that open a file without a journal at once cannot both give it one.
+    openToWrite(half).close();
+    const handle = openSync(half, 'r+');
+    fsyncSync(handle);
+    closeSync(handle);
+    settleJournal(file);
+  } catch (error) {
+    forget(half);
+    throw error;
+  }
+  file.close();
+  // A reader that found no file here would make an empty one, and so it is never gone.
+  forgetJournal(path);
+  renameSync(half, path);
+  return openToWrite(path);
+}
+
 /**
  * Whether SQLite says that a file is not what was written: corrupt or no database, or, as one changed byte in its head makes
- * it, of an unknown format or only to be read, or a disk that no longer gives back its first page.
+ * it, of an unknown format or only to be read, or a disk that no longer gives back its first page. The number of an unknown
+ * format is that of every other mistake too, such as a table that is not there yet, so its words decide.
  */
 export function isDamage(error: unknown) {
-  const { errcode = 0 } = error as { errcode?: number };
-  return [11, 26].includes(errcode & 0xff) || [1, 8, 8458].includes(errcode);
+  const { errcode = 0, message } = error as { errcode?: number; message?: string };
+  return [11, 26].includes(errcode & 0xff) || [8, 8458].includes(errcode) || errcode === 1 && message === 'unsupported file format';
 }
 
 /** Whether there was no room. SQLite says so of a full disk, but of a quota that is used up only that a write failed, or that the index of the journal did not grow. */
 export function isFull(error: unknown) {
-  const { errcode = 0 } = error as { errcode?: number };
-  return (errcode & 0xff) === 13 || [778, 4874].includes(errcode);
+  const { errcode = 0, code } = error as { errcode?: number; code?: string };
+  return (errcode & 0xff) === 13 || [778, 4874].includes(errcode) || code === 'ENOSPC';
 }
 
 /** Whether the file, or one that SQLite keeps beside it, is there and this account may not open it. SQLite says the same when a full disk has no room for those. */
@@ -101,7 +134,7 @@ export function openDerived(path: string, tables: string) {
     return openSound(path, tables);
   } catch (error) {
     if (!isDamage(error)) throw error;
-    for (const name of [path, `${path}-wal`, `${path}-shm`]) rmSync(name, { force: true });
+    forget(path);
     return openSound(path, tables);
   }
 }

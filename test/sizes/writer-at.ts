@@ -1,4 +1,5 @@
 // The writer on real files with the time that each line brings, so that weeks pass and files are packed while it is killed.
+import { randomBytes } from 'node:crypto';
 import { createInterface } from 'node:readline';
 import { cardsIn } from '../../src/both/areas/adapters/card-files/folder.ts';
 import type { WriterLine } from '../../src/both/line/offers.ts';
@@ -7,12 +8,15 @@ import { ordersIn } from '../../src/store/person/adapters/orders/file.ts';
 import { placesIn } from '../../src/store/records/adapters/places/file.ts';
 import { recordsIn } from '../../src/store/records/adapters/records/weeks.ts';
 import { registersIn } from '../../src/store/records/adapters/register/file.ts';
+import { filesIn } from '../../src/store/search/adapters/index/files.ts';
+import { wordsInto } from '../../src/store/search/adapters/index-writing/words.ts';
 
 const [, , folder = '', full = ''] = process.argv;
 let now = '2026-09-01T00:00:00.000Z';
 const writer = await makeWriter({
   clock: { now: () => now, later: () => () => {} }, cards: cardsIn(`${folder}/cards`, 'kestrel'),
-  records: recordsIn(folder, Number(full)), register: registersIn(folder), places: placesIn(folder), orders: ordersIn(folder), tell: () => {},
+  records: recordsIn(folder, full ? Number(full) : undefined), register: registersIn(folder), places: placesIn(folder), orders: ordersIn(folder), tell: () => {},
+  index: wordsInto((area) => filesIn(`${folder}/areas/${area}`), { bytes: randomBytes }),
 });
 for await (const text of createInterface({ input: process.stdin })) {
   const { at, line } = JSON.parse(text) as { at: string; line: WriterLine };

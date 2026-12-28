@@ -286,7 +286,7 @@ test('real store-line: with the shipped store a delivery sent twice is here twic
   const each = [{ said: 'beat-first' }, { said: 'heard' }, HERE, HERE];
   assert.deepEqual(heard, [...each, ...each]);
   const records = recordsIn(folder);
-  const held = await records.after(signOf('Halden'), 0, 10);
+  const held = await records.notedAfter(signOf('Halden'), 0, 10);
   records.close();
   assert.deepEqual(held.map((one) => [one.id, one.computer]), [['one', 'kestrel']]);
 });

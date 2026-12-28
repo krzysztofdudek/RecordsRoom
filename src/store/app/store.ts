@@ -8,6 +8,8 @@ const LATE = 5_000;
 const HELD = 30_000;
 const STILL = 60_000;
 const PAUSE = 5_000;
+/** Deliveries that come close together are read for the search at once. */
+const SOON = 1_000;
 const QUIET = 2 * 60_000;
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
@@ -80,6 +82,16 @@ export async function makeStore({ clock, helpers }: { clock: Clock; helpers: Hel
   const tidy = () => { void toWriter(() => writer({ do: 'tidy' })).then((said) => { if (said === 'packed') tidy(); else clock.later(HOUR, tidy); }); };
   clock.later(HOUR, tidy);
 
+  /** One step at a time, and what waits for the writer goes between two of them. */
+  let indexing = false;
+  const index = () => { void toWriter(() => writer({ do: 'index' })).then((said) => { if (said === 'more') index(); else if (said === 'done') indexing = false; else clock.later(PAUSE, index); }); };
+  const indexSoon = () => {
+    if (indexing) return;
+    indexing = true;
+    clock.later(SOON, index);
+  };
+  indexSoon();
+
   const readings = new Map<string, Reading>();
   const readingOf = (area: string) => {
     const reading = readings.get(area) ?? { turn: inTurn(), open: 0 };
@@ -139,6 +151,7 @@ export async function makeStore({ clock, helpers }: { clock: Clock; helpers: Hel
         });
       } finally {
         queued -= 1;
+        indexSoon();
       }
     },
     ask: async (computer: string, area: string, question: unknown) => {

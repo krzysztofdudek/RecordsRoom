@@ -1,23 +1,51 @@
 import { fieldsOf, fromJson } from '../../json.ts';
 import { ATTACHMENTS, BLOCKS, FILE, IN_A_RESULT, LINES, MESSAGES, NAMED_FILE, SOURCE, USAGE, fits, type Form } from './claude-forms.ts';
-import type { Holds, Kind, Part } from './holds.ts';
+import type { Kind, Line, Part } from './holds.ts';
 
 type Fields = Record<string, unknown>;
 /** A longer line is not looked through. Reading one that is all brackets takes many times its size in memory, and the longest that was seen had 7 million characters. */
 export const LOOKED_THROUGH = 4 * 1024 * 1024;
+const DATA = '"data":"';
+/** What these hold stands in a message too. So does the last prompt, and an agent is called as its conversation is. */
+const REPEATS: ReadonlySet<unknown> = new Set(['queue-operation', 'api-request-blob']);
 
 const isText = (said: unknown) => typeof said === 'string';
 
-/** What a line of a conversation of Claude Code holds. */
-export function claudeHolds(text: string): Holds {
-  if (text.length > LOOKED_THROUGH) return { parts: [], strange: true };
+/** What of a line that is too long is no picture and no document. Those stand in one row of letters each. */
+function withoutPictures(text: string) {
+  const kept: string[] = [];
+  let from = 0;
+  for (let at = text.indexOf(DATA); at >= 0; at = text.indexOf(DATA, from)) {
+    kept.push(text.slice(from, at + DATA.length));
+    from = text.indexOf('"', at + DATA.length);
+    if (from < 0) return text;
+  }
+  return [...kept, text.slice(from)].join('');
+}
+
+/** What a line of a conversation of Claude Code holds and says, or nothing when it is too long to look through. */
+export function claudeLine(whole: string): Line | undefined {
+  const text = whole.length > LOOKED_THROUGH ? withoutPictures(whole) : whole;
+  if (text.length > LOOKED_THROUGH) return undefined;
   const line = fieldsOf(fromJson(text));
   const found = new Map<string, Part>();
+  const words: string[] = [];
+  let title: Line['title'];
   let strange = false;
+  let unread = false;
   const expect = (known: boolean) => { strange ||= !known; };
   const hold = (is: Kind, id?: unknown) => {
     const part = typeof id === 'string' ? { is, id } : { is };
     found.set(JSON.stringify(part), part);
+  };
+  const say = (said: unknown) => {
+    hold('words', line.uuid);
+    if (typeof said !== 'string') unread = true;
+    else if (!REPEATS.has(line.type)) words.push(said);
+  };
+  const call = (said: unknown, given: boolean) => {
+    hold('words');
+    if (typeof said === 'string') title = { text: said, given };
   };
   /** The text, or each block. */
   const each = (said: unknown, whole: () => void, one: (block: Fields) => void) => {
@@ -33,7 +61,7 @@ export function claudeHolds(text: string): Holds {
   const block = (said: Fields) => {
     known(said, BLOCKS);
     switch (said.type) {
-      case 'text': return hold('words', line.uuid);
+      case 'text': return say(said.text);
       case 'thinking':
       case 'redacted_thinking': return hold('thinking', line.uuid);
       case 'tool_use': return hold('command', said.id);
@@ -44,10 +72,13 @@ export function claudeHolds(text: string): Holds {
           if (inner.type === 'image') hold('picture taken', said.tool_use_id);
         });
       case 'image': return hold('picture given', line.uuid);
-      case 'document': return hold('document given', line.uuid);
+      case 'document':
+        unread = true;
+        return hold('document given', line.uuid);
+      default: unread ||= !BLOCKS.has(said.type);
     }
   };
-  const said = (content: unknown) => each(content, () => hold('words', line.uuid), block);
+  const said = (content: unknown) => each(content, () => say(content), block);
 
   // Only texts: an object may not let itself be made into one.
   expect(fits(line, LINES.get([line.type, line.subtype, line.operation].filter(isText).join('/'))));
@@ -58,6 +89,7 @@ export function claudeHolds(text: string): Holds {
       if (attached.type === 'queued_command') said(attached.prompt);
       if (attached.type === 'file') {
         expect(fits(attached.content, NAMED_FILE) && fits(fieldsOf(attached.content).file, FILE));
+        unread = true;
         hold('document given', line.uuid);
       }
       break;
@@ -69,10 +101,14 @@ export function claudeHolds(text: string): Holds {
     case 'queue-operation':
       if (line.operation !== 'dequeue') said(line.content);
       break;
-    case 'last-prompt':
     case 'custom-title':
+      call(line.customTitle, true);
+      break;
     case 'ai-title':
+      call(line.aiTitle, false);
+      break;
     case 'agent-name':
+    case 'last-prompt':
       hold('words');
       break;
     case 'call-started':
@@ -94,5 +130,7 @@ export function claudeHolds(text: string): Holds {
       hold('usage', id);
     }
   }
-  return { parts: [...found.values()], ...strange ? { strange } : {} };
+  // Where nothing but usage could be read, the rest may be what was said.
+  unread ||= strange && [...found.values()].every(({ is }) => is === 'usage');
+  return { holds: { parts: [...found.values()], ...strange ? { strange } : {} }, words, title, ...unread ? { unread } : {} };
 }

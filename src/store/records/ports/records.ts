@@ -1,16 +1,18 @@
-import type { Noted, Numbered, Piece } from '../domain/piece.ts';
+import type { Noted, Piece, Read } from '../domain/piece.ts';
 
 /**
  * Every line that came in, in files of one week and one area. An area is named by its sign. One writer holds them. A file
- * that is damaged, or may not be opened, is left as it is: nothing more goes into it, and only `after` fails over it. No
- * name that was seen or expected is given to a second file, so what is lost while a writer runs shows at the next start.
+ * that is damaged, or may not be opened, is left as it is: nothing more goes into it. No name that was seen or expected is given
+ * to a second file, so what is lost while a writer runs shows at the next start, and so does what was mended.
  */
 export type Records = {
   /** When this returns, the piece is on the disk. `unreadable`: a text with half a character in it, which no file keeps as it is. */
   add(area: string, piece: Piece): Promise<{ number: number; file: string } | 'unreadable'>;
-  /** So many pieces at most behind this number, the lowest first. It gives the words of any area without a leave, so it may never reach a reader. */
-  after(area: string, number: number, most: number): Promise<Numbered[]>;
-  /** The same without the words. */
+  /** So many pieces of one file at most behind this number, the lowest first, and no more once their texts have `room` bytes. It gives the words of any area without a leave, so it may never reach a reader. */
+  after(area: string, file: string, number: number, most: number, room?: number): Promise<Read | 'damaged' | 'shut' | 'gone'>;
+  /** The number behind this one in that file, without a look at its piece. */
+  numberAfter(area: string, file: string, number: number): Promise<number | undefined>;
+  /** What came in behind this number in all files, without the words. */
   notedAfter(area: string, number: number, most: number): Promise<Noted[]>;
   /** The highest number in each file. `Infinity` for one that may not be opened: it is there, and nothing says that it lost something. */
   files(area: string): Promise<Record<string, number>>;

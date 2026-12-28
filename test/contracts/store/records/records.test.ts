@@ -12,6 +12,9 @@ import { emptyDisk, recordsOn } from '../../../../sim/ports/store/records/record
 import { registerOn } from '../../../../sim/ports/store/records/register.ts';
 import { isDamaged, make } from '../../../../src/store/records/adapters/records/file.ts';
 import { recordsIn } from '../../../../src/store/records/adapters/records/weeks.ts';
+import { filesIn as indexFilesIn, openFile } from '../../../../src/store/search/adapters/index/files.ts';
+import { wordsIn } from '../../../../src/store/search/adapters/index/words.ts';
+import { wordsInto } from '../../../../src/store/search/adapters/index-writing/words.ts';
 import { catchUp, type Piece } from '../../../../src/store/records/offers.ts';
 
 type Records = ReturnType<typeof recordsIn>;
@@ -24,6 +27,9 @@ const WEEK = '2026-12-14';
 
 const piece = (id: string, more: Partial<Piece> = {}): Piece => ({ source: 'claude-code', place: 'returns', id, version: '1', computer: 'kestrel', said: '2026-12-15T08:30:00.000Z', came: '2026-12-15T08:30:00.000Z', text: `After the audit, ${id}.`, sum: `sum of ${id}`, ...more });
 const LATER = '2026-12-23T09:00:00.000Z';
+/** The pieces of all weeks that can be read, the lowest number first. */
+const allIn = async (records: Records, area: string) => (await Promise.all(Object.keys(await records.files(area)).map((file) => records.after(area, file, 0, 99))))
+  .flatMap((read) => typeof read === 'string' ? [] : read.pieces).toSorted((a, b) => a.number - b.number);
 
 function contract(side: string, make: () => Side) {
   const on = (name: string, work: (at: Side, open: Side['open']) => Promise<void>) => test(`${side} records: ${name}`, async () => {
@@ -46,10 +52,17 @@ function contract(side: string, make: () => Side) {
     const one = piece('one', { names: ['old/1'], holds: { parts: [{ is: 'words', id: 'one' }, { is: 'usage' }], strange: true }, text: 'caf\u00e9 \0 behind a zero \u2028' });
     const two = piece('two', { said: '2026-11-02T10:00:00.000Z' });
     assert.deepEqual([await records.add(A1, one), await records.add(A2, piece('three')), await records.add(A1, two)], [1, 2, 3].map((number) => ({ number, file: number === 3 ? '2026-11-02.1' : `${WEEK}.1` })));
-    assert.deepEqual(await records.after(A1, 0, 9), [{ ...one, number: 1 }, { ...two, number: 3 }]);
-    assert.deepEqual((await records.after(A1, 1, 9)).map((all) => all.id), ['two']);
-    assert.deepEqual((await records.after(A1, 0, 1)).map((all) => all.id), ['one']);
+    assert.deepEqual(await allIn(records, A1), [{ ...one, number: 1 }, { ...two, number: 3 }]);
     assert.deepEqual((await records.areas()).toSorted(), [A1, A2]);
+  });
+  on('one file is read behind a number, so many pieces and bytes at a time, and one piece however long it is', async (_at, open) => {
+    const records = open();
+    for (const id of ['one', 'two', 'three']) await records.add(A1, piece(id));
+    await records.add(A1, piece('old', { said: '2026-11-02T10:00:00.000Z' }));
+    const read = async (...how: [number, number, number?]) => (await records.after(A1, `${WEEK}.1`, ...how) as { pieces: Piece[] }).pieces.map((one) => one.id);
+    assert.deepEqual([await read(0, 9), await read(1, 9), await read(0, 1), await read(0, 9, 1), await read(0, 9, 22), await read(3, 9)], [['one', 'two', 'three'], ['two', 'three'], ['one'], ['one'], ['one', 'two'], []]);
+    assert.deepEqual([await records.numberAfter(A1, `${WEEK}.1`, 1), await records.numberAfter(A1, `${WEEK}.1`, 3), await records.numberAfter(A1, 'none.1', 0)], [2, undefined, undefined]);
+    assert.equal(await records.after(A1, 'none.1', 0, 9), 'gone');
   });
   on('a writer that starts again has all of it, and goes on with the next thousand', async (_at, open) => {
     const first = open();
@@ -57,7 +70,7 @@ function contract(side: string, make: () => Side) {
     first.close();
     const again = open();
     assert.deepEqual(await again.add(A1, piece('two')), { number: 1001, file: `${WEEK}.1` });
-    assert.deepEqual((await again.after(A1, 0, 9)).map((all) => [all.number, all.id]), [[1, 'one'], [1001, 'two']]);
+    assert.deepEqual((await allIn(again, A1)).map((all) => [all.number, all.id]), [[1, 'one'], [1001, 'two']]);
   });
   on('a second writer is refused while the first holds it', async (_at, open) => {
     open();
@@ -71,18 +84,18 @@ function contract(side: string, make: () => Side) {
     assert.deepEqual([await records.tidy(NOW), await records.tidy(NOW), await records.tidy(NOW)], [true, true, false]);
     assert.equal(at.packed(), 2);
     await records.add(A1, piece('three'));
-    assert.deepEqual((await records.after(A1, 0, 9)).map((all) => all.id), ['one', 'two', 'three']);
+    assert.deepEqual((await allIn(records, A1)).map((all) => all.id), ['one', 'two', 'three']);
   });
   on('a week that is over is packed after a quiet day, reads the same, and what comes later opens the next part', async (at, open) => {
     const records = open();
     for (const id of ['one', 'two']) await records.add(A1, piece(id));
-    const before = await records.after(A1, 0, 9);
+    const before = await allIn(records, A1);
     await records.tidy('2026-12-20T09:00:00.000Z');
     assert.equal(at.packed(), 0, 'the week is not over');
     await records.tidy(LATER);
     assert.equal(at.packed(), 1);
     await records.add(A1, piece('late', { came: LATER }));
-    const all = await records.after(A1, 0, 9);
+    const all = await allIn(records, A1);
     assert.deepEqual(all.slice(0, 2), before);
     assert.deepEqual(all.map((one) => one.id), ['one', 'two', 'late']);
   });
@@ -113,7 +126,7 @@ function contract(side: string, make: () => Side) {
     const records = open();
     assert.equal(await records.add(A1, piece('half', { text: 'After \ud83d the audit' })), 'unreadable');
     await records.add(A1, piece('whole', { text: 'After \ud83d\ude80 the audit' }));
-    assert.deepEqual((await records.after(A1, 0, 9)).map((all) => [all.number, all.text]), [[1, 'After \ud83d\ude80 the audit']]);
+    assert.deepEqual((await allIn(records, A1)).map((all) => [all.number, all.text]), [[1, 'After \ud83d\ude80 the audit']]);
   });
   on('a number that could not be noted leaves an archive that starts again', async (at, open) => {
     const first = open();
@@ -122,7 +135,7 @@ function contract(side: string, make: () => Side) {
     first.close();
     const again = open();
     await again.add(A1, piece('one'));
-    assert.deepEqual((await again.after(A1, 0, 9)).map((all) => all.id), ['one']);
+    assert.deepEqual((await allIn(again, A1)).map((all) => all.id), ['one']);
   });
   on('a file in which nothing stands takes in the next piece, however old its week is', async (at, open) => {
     const records = open();
@@ -163,19 +176,21 @@ function contract(side: string, make: () => Side) {
     });
   }
   for (const how of ['changed', 'torn', 'empty', 'shut'] as const) {
-    on(`a file that is ${how} is a fault for whoever reads, and holds up nothing else`, async (at, open) => {
+    on(`a file that is ${how} is named to whoever reads, and holds up nothing else`, async (at, open) => {
       const first = open();
       await first.add(A1, piece('one', { text: 'x'.repeat(100_000) }));
       await first.add(A2, piece('two'));
       first.close();
       at.spoil(how);
       const again = open();
-      await assert.rejects(async () => again.after(A1, 0, 9), /damaged|malformed|unable to open/);
+      const read = how === 'changed' ? { pieces: [], unread: [1] } : how === 'shut' ? 'shut' : 'damaged';
+      assert.deepEqual(await again.after(A1, `${WEEK}.1`, 0, 9), read);
       assert.deepEqual(await again.files(A1), how === 'changed' ? { [`${WEEK}.1`]: 1 } : how === 'shut' ? { [`${WEEK}.1`]: Infinity } : {});
       assert.deepEqual([await again.tidy(LATER), await again.tidy(LATER), at.packed()], [true, false, 1]);
       assert.deepEqual(await again.add(A1, piece('three', { came: LATER })), { number: 1001, file: `${WEEK}.2` });
       assert.deepEqual((await again.notedAfter(A1, 0, 9)).map((all) => all.id), ['three']);
-      await assert.rejects(async () => again.after(A1, 0, 9), /damaged|malformed|unable to open/);
+      assert.deepEqual(await again.after(A1, `${WEEK}.1`, 0, 9), how === 'shut' ? 'shut' : 'damaged');
+      assert.equal(await again.numberAfter(A1, `${WEEK}.1`, 0), undefined);
     });
   }
   on('a file that is damaged while a writer holds it takes no more, and the piece goes into the next part', async (at, open) => {
@@ -296,7 +311,7 @@ for (const packed of [false, true]) {
     const records = recordsIn(folder);
     try {
       assert.deepEqual(await records.files(A1), { [`${WEEK}.1`]: 7 });
-      assert.deepEqual(await records.after(A1, 0, 9), [{ ...JSON.parse(about), number: 7, text: 'After the audit.' }]);
+      assert.deepEqual(await allIn(records, A1), [{ ...JSON.parse(about), number: 7, text: 'After the audit.' }]);
       assert.deepEqual((await records.notedAfter(A1, 0, 9)).map((one) => one.sum), ['ab']);
       assert.equal((await records.add(A1, piece('two')) as { file: string }).file, `${WEEK}.${packed ? 2 : 1}`);
     } finally {
@@ -304,6 +319,23 @@ for (const packed of [false, true]) {
     }
   });
 }
+
+test('real records: of a packed week with one broken block the rest is read, and the broken part is named', async () => {
+  const folder = mkdtempSync(join(scratch, 'block-'));
+  const records = recordsIn(folder);
+  try {
+    // A block takes 16 MB, so the third piece stands in the second.
+    for (const id of ['one', 'two', 'three']) await records.add(A1, piece(id, { text: id.repeat(2_000_000) }));
+    assert.equal(await records.tidy(LATER), true);
+    const week = new DatabaseSync(join(folder, `areas/${A1}/records/${WEEK}.1.sqlite`));
+    week.exec("update blocks set bytes = x'00' where number = 1");
+    week.close();
+    const read = await records.after(A1, `${WEEK}.1`, 0, 9) as { pieces: Piece[]; unread: number[] };
+    assert.deepEqual([read.pieces.map((one) => one.id), read.unread], [['three'], [1, 2]]);
+  } finally {
+    records.close();
+  }
+});
 
 test('real records: a second start in the same process does not give the lock away', () => {
   const folder = mkdtempSync(join(scratch, 'lock-'));
@@ -397,6 +429,29 @@ test('real records: a first page that the disk does not give back is damage', ()
   assert.equal(isDamaged(Object.assign(new Error('database or disk is full'), { errcode: 13 })), false);
 });
 
+test('a new file is ready for several readers before it takes the place of the old one', () => {
+  const folder = mkdtempSync(join(scratch, 'anew-'));
+  const file = openFile(join(folder, 'old.sqlite'));
+  file.exec('create table one (n integer) strict');
+  // It cannot take this place, so it is left where it was made.
+  mkdirSync(join(folder, 'index.sqlite/taken'), { recursive: true });
+  assert.throws(() => indexFilesIn(folder).anew(1, file));
+  // SQLite keeps there whether a file has a journal beside it. Two readers that open one without at once cannot both give it one.
+  assert.deepEqual([...readFileSync(join(folder, 'index.sqlite.new')).subarray(18, 20)], [2, 2]);
+});
+
+test('a mistake of the program is no damage of an index, and does not cost it, but a head of another format is', async () => {
+  const files = indexFilesIn(mkdtempSync(join(scratch, 'mistake-')));
+  const index = wordsInto(() => files, { bytes: (n) => new Uint8Array(n) });
+  await index.note('a1', { '2026-12-14.1': { last: 1 } });
+  await index.finish('a1');
+  const look = (message: string) => wordsIn(files).look(() => { throw Object.assign(new Error(message), { errcode: 1 }); });
+  await assert.rejects(look('no such column: colour'), /no such column/);
+  assert.equal(files.isReported(1), false);
+  assert.equal(await look('unsupported file format'), 'failed');
+  assert.equal(files.isReported(1), true);
+});
+
 test('real records: a file that the disk did not take whole gets no name', () => {
   const path = join(mkdtempSync(join(scratch, 'short-')), 'week.sqlite');
   // The journal is written from its start again after the first row, so only the file itself grows over the limit.
@@ -427,7 +482,7 @@ test('real records: things of many weeks do not leave a file open for each', asy
     const before = open();
     for (let week = 0; week < 10; week++) await records.add(A1, piece(`${week}`, { said: new Date(Date.parse(LATER) - (week + 1) * 7 * 24 * 60 * 60_000).toISOString() }));
     assert.ok(open() - before <= 3 * 8, `${open() - before} more are open`);
-    assert.equal((await records.after(A1, 0, 99)).length, 10);
+    assert.equal((await allIn(records, A1)).length, 10);
   } finally {
     records.close();
   }

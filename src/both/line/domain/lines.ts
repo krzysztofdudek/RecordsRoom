@@ -4,8 +4,8 @@ import { fieldsOf, fromJson } from '../../json.ts';
 
 /** A thing on its way into the archive, as far as the store's programs look at it. */
 export type Thing = { area: string; source: string; place: string; id: string; version: string; said?: string; names?: string[]; text: string };
-/** What the store asks of the writer. `look`: the cards may have changed. `tidy`: pack what takes nothing in any more. */
-export type WriterLine = { do: 'look' } | { do: 'tidy' } | { do: 'take'; computer: string; thing: Thing };
+/** What the store asks of the writer. `look`: the cards may have changed. `tidy`: pack what takes nothing in any more. `index`: read on for the search. */
+export type WriterLine = { do: 'look' } | { do: 'tidy' } | { do: 'index' } | { do: 'take'; computer: string; thing: Thing };
 
 /** What the writer tells the store: the cards, and which computer has which key, by its public half. */
 export type Told = Cards & { computers: { name: string; key: string; takenBack?: string }[] };

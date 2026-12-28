@@ -1,0 +1,103 @@
+import type { Records, Register } from '../../records/offers.ts';
+import { entryOf } from '../domain/entry.ts';
+import type { Attempt, IndexWriting, Known, Passed } from '../ports/index-writing.ts';
+
+/** In one step, so that it stays well under a second. */
+const PIECES = 512;
+const BYTES = 4 * 1024 * 1024;
+const TIMES = 3;
+const FEWER = 8;
+
+/** Since the start: how far each file went then, which files are passed over, which are no longer there, and whether the disk is full. */
+type State = { held: Record<string, number>; passed: Map<string, Passed>; gone: string[]; full: boolean };
+
+/** The latest week first, and in it the last part. */
+const latestFirst = (a: string, b: string) => {
+  const [[a1 = '', a2], [b1 = '', b2]] = [a.split('.'), b.split('.')];
+  return b1.localeCompare(a1) || Number(b2) - Number(a2);
+};
+
+/** After a stop in the middle fewer pieces are taken, down to one, so that the one over which the writer ends is found. */
+function next(before: Attempt | undefined, after: number): Attempt {
+  if (!before?.times || before.after !== after) return { after, most: before?.most ?? PIECES, times: 1 };
+  return before.most === 1 ? { ...before, times: before.times + 1 } : { after, most: Math.ceil(before.most / FEWER), times: 1 };
+}
+
+/**
+ * Brings what the records hold into the index of each area, a step at a time. It goes by the numbers of each file, so
+ * whatever comes back is read, and nothing waits behind a file or a piece that cannot be read. A step says whether more
+ * is left to do, or that the disk is full. What was passed over is tried again when the program starts.
+ */
+export function follower({ records, register, index }: { records: Records; register: Register; index: IndexWriting }) {
+  const areas = new Map<string, State>();
+
+  /** The records are the truth: what a file no longer holds goes from the index too. */
+  const compared = async (area: string): Promise<State> => {
+    const files = await records.files(area);
+    const state: State = { held: Object.fromEntries(Object.entries(files).filter(([, highest]) => highest < Infinity)), passed: new Map(), gone: [], full: false };
+    for (const [file, { last, highest, damaged }] of Object.entries(await index.files(area))) {
+      const now = state.held[file];
+      // A file that was lost may have been begun again under its name, and holds higher numbers by now.
+      const next = now === undefined ? await records.after(area, file, highest, 1) : highest ? await records.numberAfter(area, file, highest - 1) ?? highest : 0;
+      if (next === 'gone' || now !== undefined && (now < highest || next !== highest)) state.gone.push(file);
+      else if (typeof next === 'string') {
+        state.passed.set(file, next);
+        state.held[file] = last;
+      } else if (damaged !== undefined) await index.rewind(area, file, damaged - 1);
+    }
+    return state;
+  };
+
+  const read = async (area: string, file: string, last: number, known: Known | undefined, state: State) => {
+    const after = known?.upTo ?? 0;
+    const before = await index.attempt(area, file);
+    // What had no room is no fault of the pieces.
+    const attempt = state.full && before ? before : next(before, after);
+    if (attempt !== before && await index.begin(area, file, attempt) === 'full') return 'full';
+    const most = Math.min(PIECES, attempt.most * FEWER);
+    if (attempt.times > TIMES) {
+      const number = await records.numberAfter(area, file, after);
+      return index.add(area, file, number ?? last, [], number === undefined ? [] : [{ number, why: 'failed' }], most);
+    }
+    const found = await records.after(area, file, after, attempt.most, BYTES);
+    if (typeof found === 'string') return void state.passed.set(file, found);
+    const numbers = [...found.pieces.map(({ number }) => number), ...found.unread];
+    // The register may know of more than a file holds that lost something meanwhile. The next start finds that out.
+    return index.add(area, file, numbers.length ? Math.max(...numbers) : last, found.pieces.map(entryOf), found.unread.map((number) => ({ number, why: 'damaged' as const })), most);
+  };
+
+  const step = async (area: string) => {
+    const state = areas.get(area) ?? await compared(area);
+    areas.set(area, state);
+    const [gone] = state.gone;
+    if (gone !== undefined) {
+      const numbers = await index.numbersIn(area, gone, PIECES);
+      if (await (numbers.length ? index.remove(area, numbers, 'dropped') : index.drop(area, gone)) === 'full') return 'full';
+      if (!numbers.length) state.gone.shift();
+      return 'more';
+    }
+    // The register does not know of a file that was damaged when it was made and is mended now.
+    const last = { ...state.held, ...await register.files(area) };
+    const known = await index.files(area);
+    const news = Object.entries(last).filter(([file, number]) => known[file]?.last !== number || known[file]?.passed !== state.passed.get(file));
+    if (news.length && await index.note(area, Object.fromEntries(news.map(([file, number]) => [file, { last: number, passed: state.passed.get(file) }]))) === 'full') return 'full';
+    const file = Object.keys(last).filter((one) => !state.passed.has(one) && (known[one]?.upTo ?? 0) < last[one]!).toSorted(latestFirst)[0];
+    if (file === undefined) {
+      // Last, so that nothing new waits for the room that writing the file anew needs.
+      return await index.finish(area) ?? await index.anew(area) ?? 'done';
+    }
+    state.full = await read(area, file, last[file]!, known[file], state) === 'full';
+    return state.full ? 'full' : 'more';
+  };
+
+  return async () => {
+    let full = false;
+    for (const area of await records.areas()) {
+      const said = await step(area);
+      if (said === 'more') return said;
+      // An area that waits for room holds up no other.
+      full ||= said === 'full';
+    }
+    return full ? 'full' : 'done';
+  };
+}

@@ -19,8 +19,9 @@ export const sealOf = (number: number, about: string, line: Uint8Array) => creat
 export const aboutOf = ({ text: _, ...about }: Piece) => JSON.stringify(about);
 
 /** One changed byte can make another kind of value of any column. */
+export const isWhole = (row: Row, line: Uint8Array | null): line is Uint8Array => line instanceof Uint8Array && row.seal instanceof Uint8Array && sealOf(row.number, row.about, line).equals(row.seal);
 export function pieceFrom(row: Row, line: Uint8Array | null): Numbered {
-  if (!(line instanceof Uint8Array && row.seal instanceof Uint8Array && sealOf(row.number, row.about, line).equals(row.seal))) throw fault('a damaged file of the records');
+  if (!isWhole(row, line)) throw fault('a damaged file of the records');
   return { number: row.number, ...fieldsOf(fromJson(row.about)) as Omit<Piece, 'text'>, text: Buffer.from(line).toString('utf8') };
 }
 
@@ -31,7 +32,7 @@ export function notedFrom({ number, about }: Pick<Row, 'number' | 'about'>, file
 }
 
 /** Whether work on a file failed because it is not what was written. A number too big for a number is damage too. */
-export const isDamaged = (error: unknown) => isDamage(error) || (error as Error).name === 'Fault' || (error as { code?: string }).code === 'ERR_OUT_OF_RANGE';
+export const isDamaged = (error: unknown) => isDamage(error) || (error as { errcode?: number }).errcode === 1 || (error as Error).name === 'Fault' || (error as { code?: string }).code === 'ERR_OUT_OF_RANGE';
 
 /** So that a new name in a folder is on the disk too. */
 export function settle(folder: string) {

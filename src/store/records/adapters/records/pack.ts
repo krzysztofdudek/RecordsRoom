@@ -9,25 +9,31 @@ import { forget, giveName, make, opened, pieceFrom, reading, type File, type Row
 const BLOCK = 16 * 1024 * 1024;
 const HOW = { params: { [constants.ZSTD_c_windowLog]: 24, [constants.ZSTD_c_enableLongDistanceMatching]: 1, [constants.ZSTD_c_checksumFlag]: 1 } };
 
-function unpressed(bytes: Uint8Array) {
+function unpressed(bytes: unknown) {
+  if (!(bytes instanceof Uint8Array)) return undefined;
   try {
     return zstdDecompressSync(bytes);
-  } catch {
-    throw fault('a damaged file of the records');
+  } catch (error) {
+    if (!(error as { code?: string }).code?.startsWith('ZSTD_')) throw error;
+    return undefined;
   }
 }
 
-/** The pieces of one file that fit, in the order of their numbers, each with its line held against its seal. */
-export function* piecesIn(file: File, after = 0): Generator<[Numbered, Row]> {
-  let block = { number: -1, bytes: Buffer.alloc(0) };
+/** The rows of one file in the order of their numbers, each with its line, or with null when its block cannot be read. */
+export function* linesIn(file: File, after = 0): Generator<[Row, Uint8Array | null]> {
+  let block: { number: number; bytes?: Buffer } = { number: -1 };
   for (const row of file.prepare('select * from pieces where number > ? order by number').iterate(after) as unknown as Iterable<Row>) {
     if (row.block !== null && row.block !== block.number) {
       const found = file.prepare('select bytes from blocks where number = ?').get(row.block) as { bytes: Uint8Array } | undefined;
-      if (!found) throw fault('a damaged file of the records');
-      block = { number: row.block, bytes: unpressed(found.bytes) };
+      block = { number: row.block, bytes: unpressed(found?.bytes) };
     }
-    yield [pieceFrom(row, row.block === null ? row.line : block.bytes.subarray(row.at!, row.at! + row.size)), row];
+    yield [row, row.block === null ? row.line : block.bytes?.subarray(row.at!, row.at! + row.size) ?? null];
   }
+}
+
+/** All pieces of one file, each line held against its seal. */
+export function* piecesIn(file: File): Generator<[Numbered, Row]> {
+  for (const [row, line] of linesIn(file)) yield [pieceFrom(row, line), row];
 }
 
 function fill(old: File, fresh: File) {

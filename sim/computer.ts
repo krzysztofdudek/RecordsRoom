@@ -1,6 +1,8 @@
+import type { Chance } from '../src/both/time/ports/chance.ts';
 import type { Clock } from '../src/both/time/ports/clock.ts';
 import { signOf } from '../src/both/areas/offers.ts';
 import { written, type Thing, type WriterLine } from '../src/both/line/offers.ts';
+import { forget, proven } from '../src/store/search/offers.ts';
 import { makeReader } from '../src/store/app/reader.ts';
 import { makeStore } from '../src/store/app/store.ts';
 import { makeWriter } from '../src/store/app/writer.ts';
@@ -14,6 +16,7 @@ import { ordersOn } from './ports/store/person/orders.ts';
 import { placesOn } from './ports/store/records/places.ts';
 import { emptyDisk, notFull, recordsOn, type Disk } from './ports/store/records/records.ts';
 import { registerOn } from './ports/store/records/register.ts';
+import { ALWAYS_REAL } from './real-only.ts';
 import { openTaker } from './taker.ts';
 
 /** `keys` names the computers that have joined. */
@@ -21,13 +24,31 @@ export type Computer = { cards: Record<string, unknown>; keys: string[] };
 type Fault = { name: string; about: string; times: number | 'always' };
 
 /** One computer: its disk, its programs, and what may go wrong with each of them. */
-export function openComputer(name: string, { cards, keys }: Computer, clock: Clock & { set(to: string): void }, stir: () => void) {
+export function openComputer(name: string, { cards, keys }: Computer, clock: Clock & { set(to: string): void }, chance: Chance, stir: () => void) {
   const files = { ...cards };
   const [log, life]: string[][] = [[], []];
   const disk = emptyDisk();
   const keyOf = (computer: string) => `the key of ${computer}`;
   const orders = ordersOn(disk);
   for (const one of keys) void orders.give(one, keyOf(one));
+  const indexes = new Map<string, ReturnType<typeof ALWAYS_REAL.indexFiles>>();
+  const indexOf = (sign: string) => {
+    const files = indexes.get(sign) ?? ALWAYS_REAL.indexFiles();
+    indexes.set(sign, files);
+    return files;
+  };
+  /** Whether this fails now, because somebody said so. */
+  const fails = (what: keyof Disk['full']) => {
+    if (!disk.full[what]) return false;
+    disk.full[what] -= 1;
+    return true;
+  };
+  /** What a start of the writer has of the index. */
+  const indexWriting = () => {
+    const index = ALWAYS_REAL.indexWriting(indexOf, chance);
+    const fits = <T extends unknown[], R>(what: 'index' | 'anew', work: (...given: T) => Promise<R>) => async (...given: T) => fails(what) ? 'full' as const : work(...given);
+    return { ...index, add: fits('index', index.add), anew: fits('anew', index.anew) };
+  };
   const kills = new Map<string, Fate>();
   const holds = new Map<string, PromiseWithResolvers<void>>();
   const held = new Map<string, PromiseWithResolvers<void>>();
@@ -64,11 +85,21 @@ export function openComputer(name: string, { cards, keys }: Computer, clock: Clo
       // As the door writes it to stdout.
       // The one before is gone, and the system gave up what it held.
       disk.held = false;
-      const writer = await makeWriter({ clock, cards: cardsOf(files, name), records: recordsOn(disk), register: registerOn(disk), places: placesOn(disk), orders, tell: (told) => say(written({ told })) });
+      const writer = await makeWriter({ clock, cards: cardsOf(files, name), records: recordsOn(disk), register: registerOn(disk), places: placesOn(disk), orders, index: indexWriting(), tell: (told) => say(written({ told })) });
       await writer({ do: 'look' });
       return (line) => writer(line as WriterLine);
     }),
-    reader: (area) => startOf(`reader ${area}`, async () => makeReader(area)),
+    reader: (area) => startOf(`reader ${area}`, async () => {
+      const files = indexOf(signOf(area));
+      return makeReader(area, ALWAYS_REAL.index({
+        ...files,
+        forms: () => fails('seen') ? [] : files.forms(),
+        open: (form) => {
+          if (fails('opened')) throw Object.assign(new Error('file is not a database'), { errcode: 26 });
+          return files.open(form);
+        },
+      }));
+    }),
   }, {
     fate: (program) => {
       const fate = kills.get(program);
@@ -136,12 +167,16 @@ export function openComputer(name: string, { cards, keys }: Computer, clock: Clo
     held: (area: string) => (disk.areas.get(signOf(area)) ?? []).flatMap((part) => part.pieces.map((piece) => ({ ...piece, week: part.week, part: part.part, packed: part.packed, damaged: part.damaged }))),
     places: () => Object.fromEntries(disk.places.of),
     fill: (what: keyof Disk['full'], times: number) => { disk.full[what] = times; },
-    lose: (what: 'register' | 'places') => {
-      if (what === 'register') disk.registers.clear();
+    /** What a deletion does to the index. */
+    forget: (area: string, numbers: number[]) => forget(indexWriting(), signOf(area), numbers),
+    proven: (area: string, numbers: number[]) => proven(indexWriting(), signOf(area), numbers),
+    lose: (what: 'register' | 'places' | 'index') => {
+      if (what === 'index') for (const files of indexes.values()) files.forms().forEach(files.remove);
+      else if (what === 'register') disk.registers.clear();
       else disk.places = { of: new Map(), upTo: new Map() };
     },
     /** What can happen to the last file of an area on the disk, while the writer is not there or does not look. */
-    spoil: (area: string, how: 'a line' | 'whole' | 'shut' | 'mended' | 'gone' | 'older') => {
+    spoil: (area: string, how: 'a line' | 'whole' | 'shut' | 'chokes' | 'mended' | 'gone' | 'older') => {
       const parts = disk.areas.get(signOf(area))!;
       if (how === 'gone') parts.pop();
       else if (how === 'older') parts.at(-1)!.pieces.pop();

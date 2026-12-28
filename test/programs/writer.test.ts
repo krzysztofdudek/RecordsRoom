@@ -172,6 +172,6 @@ test('somebody else who has the week to himself for a moment does not end the wr
 test('the shipped reader answers for the area it was started for', async () => {
   const reader = start('reader', { env: { AREA: 'Halden' } });
   reader.say({ n: 1, ask: { area: 'Studio' } });
-  assert.deepEqual(await said(reader), { n: 1, answer: { area: 'Halden' } });
+  assert.deepEqual(await said(reader), { n: 1, answer: { area: 'Halden', refused: 'no such filter', about: 'area' } });
   await reader.kill();
 });

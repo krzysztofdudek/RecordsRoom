@@ -74,7 +74,10 @@ function decided(side: string, make: () => { open(): Ports }) {
   const LEAVE = mayBring([{ name: 'Halden', read_by: [], agents_on: ['kestrel'], sources: [] }], 'kestrel', 'Halden', 'documents')!;
   const clock = movedTime().clock('2026-12-15T08:30:00.000Z');
   const bring = async (ports: Ports, ...all: Brought[]) => { for (const one of all) assert.equal(await takeIn({ clock, ...ports }, LEAVE, 'kestrel', { area: 'Halden', place: 'returns', id: 'one', ...one }), 'here'); };
-  const held = async ({ records }: Ports) => (await records.after((await records.areas())[0]!, 0, 99)).map(({ text, names }) => ({ text, names }));
+  const held = async ({ records }: Ports) => {
+    const read = await records.after((await records.areas())[0]!, '2026-12-14.1', 0, 99);
+    return typeof read === 'string' ? read : read.pieces.map(({ text, names }) => ({ text, names }));
+  };
   const monday = { source: 'claude-code', version: '1', text: 'It starts on Monday.' };
   const friday = { ...monday, text: 'It starts on Friday.' };
   const [first, second] = [{ source: 'documents', version: 'a', text: '18 January' }, { source: 'documents', version: 'b', text: '11 January' }];

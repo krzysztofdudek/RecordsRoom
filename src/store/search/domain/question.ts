@@ -1,0 +1,130 @@
+import { fieldsOf } from '../../../both/json.ts';
+import { aboutWord } from './entry.ts';
+import { endingsOf } from './endings.ts';
+import type { Term } from './excerpt.ts';
+import { formsOf } from './forms.ts';
+import { wordsOfAll } from './language.ts';
+import { askedParts, inRows, isEverywhere, isPicture, partsOf, placed, stemOf, termOf } from './words.ts';
+
+/** Each of these has to stand, in one of its ways, the first of which is the word as it was asked for. */
+export type Query = Term[][];
+/** What a filter lets through. `from` is within, `to` is not. */
+export type Sieve = { about: string[]; from?: number; to?: number };
+/** `little`: words of a longer wording that stand in nearly every text, so nobody looks for them. */
+export type Asked = { little: string[]; words: { said: string; query: Query }[]; filters: Map<string, Sieve>; limit: number };
+export type Refused = { refused: 'no words' | 'too many words' | 'no such filter' | 'no such value' | 'no such limit'; about?: string };
+
+const LIMIT = 8;
+const MOST_RESULTS = 50;
+/** More words are a page and no question, and would keep the reader busy for seconds. */
+const MOST_WORDS = 50;
+/** A longer word has no other forms, and to look for them takes seconds. */
+const LONGEST = 60;
+
+/** v2 is 2 as well. */
+const VERSION = /^v\d+$/;
+/** The first is the word as it was asked for. */
+export function waysOf(part: string, written: string): Term[] {
+  if (isPicture(part)) return [{ words: [termOf(part)] }];
+  const own = stemOf(part);
+  const whole = (one: string): Term => ({ words: [one] });
+  const beginning = (one: string): Term => ({ words: [one], start: true });
+  if (part.length > LONGEST || !/\p{L}/u.test(part)) return [whole(own), beginning(own)];
+  const { stems, beginnings } = endingsOf(written);
+  // Too many others begin with a word like these: man, manual.
+  const isOne = isEverywhere(own);
+  const others = new Set([...formsOf(written), ...stems, ...VERSION.test(part) ? [part.slice(1)] : [], ...isOne ? wordsOfAll('exchanged').map((ending) => stemOf(own + ending)) : []].filter((one) => one !== own));
+  return [whole(own), ...(own.length > 2 && !isOne ? [own, ...beginnings] : beginnings).map(beginning), ...[...others].map(whole)];
+}
+
+/** A word as it is typed. Letters that are written without spaces stand one behind the other. */
+type Typed = { typed: string; parts: string[] };
+/** The words of a text, each once, and at most one more than `most`. */
+function typedIn(text: string, most: number): Typed[] {
+  const all = new Map<string, Typed>();
+  let row: (Typed & { to: number }) | undefined;
+  const close = () => {
+    if (row) all.set(row.typed, row);
+    row = undefined;
+  };
+  for (const { raw, from, to } of placed(text.normalize('NFC'))) for (const part of all.size + (row?.parts.length ?? 0) > most ? [] : askedParts(raw)) {
+    if (!inRows(part) || row && row.to !== from) close();
+    if (inRows(part)) {
+      row ??= { typed: '', parts: [], to };
+      row.parts.push(part);
+      row.typed += raw;
+      row.to = to;
+    } else if (!all.has(part)) all.set(part, { typed: askedParts(raw).length === 1 ? raw : part, parts: [part] });
+  }
+  close();
+  return [...all.values()];
+}
+const LITTLE: ReadonlySet<string> = new Set(wordsOfAll('little'));
+const isLittle = ({ parts }: Typed) => parts.every((part) => LITTLE.has(part));
+/** The little words count only when a wording has no others. */
+const queryOf = (typed: Typed[]): Query => (typed.every(isLittle) ? typed : typed.filter((one) => !isLittle(one))).map(({ typed: written, parts }) => inRows(parts[0]!) ? [{ words: parts }] : waysOf(parts[0]!, written));
+/** The words of a text, each with all its ways. */
+export const queryFrom = (text: string): Query => queryOf(typedIn(text, MOST_WORDS));
+
+const DAY = 24 * 60 * 60_000;
+/** A day in UTC, or a moment with its zone. Whoever asks from another zone says the moments. */
+function momentsOf(said: string) {
+  const [, day, time] = /^(\d{4}-\d\d-\d\d)(T\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d))?$/.exec(said) ?? [];
+  // 30 February would be read as 2 March.
+  if (!day || !new Date(`${day}T00:00:00Z`).toJSON()?.startsWith(day)) return undefined;
+  const from = Date.parse(said);
+  return Number.isNaN(from) ? undefined : { from, to: from + (time ? 1 : DAY) };
+}
+
+/** Whether a text with these words has all that is asked for. */
+export function holdsAll(words: string[], query: Query) {
+  const all = new Set(words);
+  const stands = ({ words: row, start }: Term) => {
+    const [first = ''] = row;
+    if (row.length > 1) return words.some((one, at) => one === first && row.every((other, n) => words[at + n] === other));
+    return all.has(first) || start && [...all].some((one) => one.startsWith(first));
+  };
+  return query.every((ways) => ways.some(stands));
+}
+
+const FILTERS: Record<string, (said: string) => Sieve | undefined> = {
+  source: (said) => ({ about: [aboutWord('source', said)] }),
+  computer: (said) => ({ about: [aboutWord('computer', said)] }),
+  day: (said) => { const its = said.includes('T') ? undefined : momentsOf(said); return its && { about: [], ...its }; },
+  from: (said) => { const its = momentsOf(said); return its && { about: [], from: its.from }; },
+  to: (said) => { const its = momentsOf(said); return its && { about: [], to: its.to }; },
+  'as-of': (said) => { const its = momentsOf(said); return its && { about: [], to: its.to }; },
+};
+
+export function sieveOf(sieves: Iterable<Sieve>): Sieve {
+  const all = [...sieves];
+  const [from, to] = [all.flatMap(({ from = [] }) => from), all.flatMap(({ to = [] }) => to)];
+  return { about: all.flatMap(({ about }) => about), ...from.length ? { from: Math.max(...from) } : {}, ...to.length ? { to: Math.min(...to) } : {} };
+}
+
+/** `question` is for the search by meaning, which is not here yet. */
+export function askedFrom(question: unknown): Asked | Refused {
+  const { words: given, limit = LIMIT, question: _, ...others } = fieldsOf(question);
+  if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > MOST_RESULTS) return { refused: 'no such limit' };
+  const filters = new Map<string, Sieve>();
+  for (const [name, said] of Object.entries(others)) {
+    if (!Object.hasOwn(FILTERS, name)) return { refused: 'no such filter', about: name };
+    const sieve = typeof said === 'string' && said.trim() ? FILTERS[name]!(said) : undefined;
+    if (!sieve) return { refused: 'no such value', about: name };
+    filters.set(name, sieve);
+  }
+  const wordings: { said: string; typed: Typed[] }[] = [];
+  let left = MOST_WORDS;
+  for (const said of Array.isArray(given) ? given : [given]) {
+    if (typeof said !== 'string') continue;
+    const typed = typedIn(said, left);
+    left -= typed.flatMap(({ parts }) => parts).length;
+    // Before the ways of a word are looked for, which is what takes long.
+    if (left < 0) return { refused: 'too many words' };
+    if (typed.length) wordings.push({ said, typed });
+  }
+  if (!wordings.length) return { refused: 'no words' };
+  const little = wordings.flatMap(({ typed }) => typed.every(isLittle) ? [] : typed.filter(isLittle).map((one) => one.typed));
+  const words = wordings.map(({ said, typed }) => ({ said, query: queryOf(typed) }));
+  return { words, little: [...new Set(little)], filters, limit };
+}

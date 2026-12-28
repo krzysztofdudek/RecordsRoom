@@ -45,9 +45,14 @@ try {
   const peak = process.resourceUsage().maxRSS / 1024;
   const read = createHash('sha256');
   let from = 0;
-  for (let some = await records.after(AREA, from, 2000); some.length; some = await records.after(AREA, from, 2000)) {
-    for (const piece of some) read.update(piece.text);
-    from = some.at(-1)!.number;
+  const file = Object.keys(await records.files(AREA))[0]!;
+  const some = async () => {
+    const found = await records.after(AREA, file, from, 2000);
+    return typeof found === 'string' ? [] : found.pieces;
+  };
+  for (let pieces = await some(); pieces.length; pieces = await some()) {
+    for (const piece of pieces) read.update(piece.text);
+    from = pieces.at(-1)!.number;
   }
   records.close();
   const MB = (n: number) => `${(n / 1024 / 1024).toFixed(1)} MB`;

@@ -1,13 +1,13 @@
 import { fault } from '../../../../src/both/faults/offers.ts';
 import { numbersAfter } from '../../../../src/store/records/domain/numbers.ts';
 import { lastParts } from '../../../../src/store/records/domain/parts.ts';
-import type { Numbered } from '../../../../src/store/records/domain/piece.ts';
+import type { Numbered, Read } from '../../../../src/store/records/domain/piece.ts';
 import { FULL, isClosed, weekOf } from '../../../../src/store/records/domain/week.ts';
 import type { Key } from '../../../../src/store/person/offers.ts';
 import type { Records } from '../../../../src/store/records/ports/records.ts';
 
-/** Damaged in one line, which shows only when it is read, or as a whole, or not to be opened. */
-export type Part = { week: string; part: number; packed: boolean; pieces: Numbered[]; damaged?: 'a line' | 'whole' | 'shut' };
+/** Damaged in its last line, which shows only when it is read, or as a whole, or not to be opened. `chokes`: whoever reads its last line ends over it. */
+export type Part = { week: string; part: number; packed: boolean; pieces: Numbered[]; damaged?: 'a line' | 'whole' | 'shut' | 'chokes' };
 /** What of the writer's disk outlives it, and what can go wrong with it. */
 export type Disk = {
   noted: number;
@@ -17,10 +17,10 @@ export type Disk = {
   keys: Key[];
   /** A writer holds it. */
   held: boolean;
-  /** So many writes of each kind still fail: the disk is full. `note` is that of a number, `file` the making of a file. */
-  full: { note: number; file: number; records: number; register: number; places: number };
+  /** So many writes of each kind still fail: the disk is full. `note` is that of a number, `file` the making of a file, `anew` the room for a second index, `opened` the opening of an index by a reader, `seen` its look for one. */
+  full: { note: number; file: number; records: number; register: number; places: number; index: number; anew: number; opened: number; seen: number };
 };
-export const notFull = () => ({ note: 0, file: 0, records: 0, register: 0, places: 0 });
+export const notFull = () => ({ note: 0, file: 0, records: 0, register: 0, places: 0, index: 0, anew: 0, opened: 0, seen: 0 });
 export const emptyDisk = (): Disk => ({ noted: 0, areas: new Map(), registers: new Map(), places: { of: new Map(), upTo: new Map() }, keys: [], held: false, full: notFull() });
 
 export function writing(disk: Disk, what: keyof Disk['full']) {
@@ -41,8 +41,9 @@ export function recordsOn(disk: Disk, full: number = FULL): Records & { close():
   if (!disk.noted && all.length) throw fault('records without their state');
   /** Found damaged by this writer. */
   const found = new Set<Part>();
-  const whole = (part: Part) => (!part.damaged || part.damaged === 'a line') && !found.has(part);
+  const whole = (part: Part) => (!part.damaged || part.damaged === 'a line' || part.damaged === 'chokes') && !found.has(part);
   const wholeOf = (area: string) => (disk.areas.get(area) ?? []).filter(whole);
+  const partOf = (area: string, name: string) => (disk.areas.get(area) ?? []).find((part) => nameOf(part) === name);
   const last = lastParts();
   for (const [area, parts] of disk.areas) for (const part of parts) last.saw(area, nameOf(part), whole(part) ? highest(part) : 0);
   const next = numbersAfter(Math.max(disk.noted, ...all.filter(whole).map(highest)), (upTo) => {
@@ -67,10 +68,25 @@ export function recordsOn(disk: Disk, full: number = FULL): Records & { close():
       last.saw(area, nameOf(part), number);
       return { number, file: nameOf(part) };
     },
-    after: async (area, number, most) => {
-      const parts = disk.areas.get(area) ?? [];
-      if (parts.some((part) => part.damaged)) throw fault('a damaged file of the records');
-      return structuredClone(parts.flatMap((part) => part.pieces).filter((one) => one.number > number).toSorted((a, b) => a.number - b.number).slice(0, most));
+    after: async (area, name, number, most, room = Infinity) => {
+      const part = partOf(area, name);
+      if (!part) return 'gone';
+      if (!whole(part)) return part.damaged === 'shut' ? 'shut' : 'damaged';
+      const read: Read = { pieces: [], unread: [] };
+      let bytes = 0;
+      for (const one of part.pieces.filter((one) => one.number > number)) {
+        const last = one === part.pieces.at(-1);
+        if (last && part.damaged === 'chokes') throw new Error('ended over a piece');
+        if (last && part.damaged) read.unread.push(one.number);
+        else read.pieces.push(structuredClone(one));
+        bytes += Buffer.byteLength(one.text);
+        if (read.pieces.length + read.unread.length >= most || bytes >= room) break;
+      }
+      return read;
+    },
+    numberAfter: async (area, name, number) => {
+      const part = partOf(area, name);
+      return part && whole(part) ? part.pieces.find((one) => one.number > number)?.number : undefined;
     },
     notedAfter: async (area, after, most) => wholeOf(area)
       .flatMap((part) => part.pieces.map(({ source, place, id, version, computer, names, sum, number }) => ({ source, place, id, version, computer, names, sum, number, file: nameOf(part) })))

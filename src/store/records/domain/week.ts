@@ -14,10 +14,15 @@ function toldBy(said = '') {
   return isDay ? Date.parse(zone ? said : `${said}Z`) : NaN;
 }
 
-/** The Monday, in UTC, of the week in which a thing was said, or came in when the time it gives cannot be true. */
-export function weekOf(said: string | undefined, came: string) {
+/** When a thing was said, or came in when the time it gives cannot be true. */
+export function momentOf(said: string | undefined, came: string) {
   const told = toldBy(said);
-  const day = Math.floor((told >= EARLIEST && told <= Date.parse(came) + AHEAD ? told : Date.parse(came)) / DAY);
+  return told >= EARLIEST && told <= Date.parse(came) + AHEAD ? told : Date.parse(came);
+}
+
+/** The Monday, in UTC, of the week of that moment. */
+export function weekOf(said: string | undefined, came: string) {
+  const day = Math.floor(momentOf(said, came) / DAY);
   // Day 0 was a Thursday.
   return new Date((day - (day + 3) % 7) * DAY).toISOString().slice(0, 10);
 }

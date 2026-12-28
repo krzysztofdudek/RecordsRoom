@@ -37,7 +37,7 @@ export async function openWorld({ firstDay, seed, computers }: World, first: Mov
   };
 
   const moves = new Map(Object.entries(computers).map(([name, computer]) => {
-    const on = openComputer(name, computer, time.clock(firstDay), () => { stirred += 1; });
+    const on = openComputer(name, computer, time.clock(firstDay), seededChance(`${seed} ${name}`), () => { stirred += 1; });
     const made = async (what: unknown[], does: () => unknown) => {
       move(name, ...what as [string]);
       does();
@@ -68,8 +68,11 @@ export async function openWorld({ firstDay, seed, computers }: World, first: Mov
       takeBack: (computer: string) => made(['takeBack', computer], () => on.takeBack(computer)),
       held: on.held,
       places: on.places,
-      /** So many writes of this kind fail, for the disk is full. */
+      /** So many writes of this kind fail, for the disk is full, or so many times a reader finds the index as it is while the writer puts a new one in its place. */
       fill: (what: Parameters<typeof on.fill>[0], times: number) => made(['fill', what, times], () => on.fill(what, times)),
+      /** What a deletion takes out of the index, and that nothing of it was found any more. */
+      forget: (area: string, numbers: number[]) => { move(name, 'forget', area, numbers); return on.forget(area, numbers); },
+      proven: (area: string, numbers: number[]) => { move(name, 'proven', area, numbers); return on.proven(area, numbers); },
       lose: (what: Parameters<typeof on.lose>[0]) => made(['lose', what], () => on.lose(what)),
       /** The area's last file is damaged in one line or as a whole, may not be opened, is gone, or lies there as it was one piece earlier. Or all of them are mended. */
       spoil: (area: string, how: Parameters<typeof on.spoil>[1]) => made(['spoil', area, how], () => on.spoil(area, how)),

@@ -1,4 +1,5 @@
-export { placeSum, type Piece } from './domain/piece.ts';
+export { isChanging, placeSum, type Numbered, type Piece, type Read } from './domain/piece.ts';
+export { momentOf } from './domain/week.ts';
 export type { Places } from './ports/places.ts';
 export type { Records } from './ports/records.ts';
 export type { Register } from './ports/register.ts';

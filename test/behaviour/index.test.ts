@@ -1,0 +1,279 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { openWorld } from '../../sim/world.ts';
+import { LAPTOP } from '../../sim/worlds/laptop.ts';
+
+type Found = { looked?: string; reason?: string; results: { id: { outside: string }; at: string }[]; gaps: { since?: string; behind?: string; damaged: string[]; leftOut: number } };
+type Computer = Awaited<ReturnType<typeof openWorld>>['on'] extends (name: string) => infer C ? C : never;
+
+const user = (id: string, content: string, more: object = {}) => ({ area: 'Halden', source: 'claude-code', place: 'returns', id, version: '1', said: '2026-12-15T08:00:00.000Z', text: JSON.stringify({ type: 'user', uuid: id, sessionId: 'returns', timestamp: '2026-12-15T08:00:00.000Z', message: { role: 'user', content } }), ...more });
+const open = async (seed = LAPTOP.seed) => {
+  const world = await openWorld({ ...LAPTOP, seed });
+  const kestrel = world.on('kestrel');
+  await kestrel.card('Halden.json', { area: 1, name: 'Halden', agents_on: ['this computer'], sources: [{ kind: 'workspace', on: 'this computer' }] });
+  const find = async (words: string, more: object = {}) => (await kestrel.ask('Halden', { words: [words], ...more })).said as Found;
+  /** The writer ends over its next step, and starts again. */
+  const end = async () => {
+    await kestrel.kill('writer', 'before');
+    await kestrel.card('Halden.json', { area: 1, name: 'Halden', agents_on: ['this computer'], sources: [{ kind: 'workspace', on: 'this computer' }] });
+  };
+  const restart = async () => {
+    await end();
+    // Only a delivery sets the search going again before the hour.
+    await kestrel.bring([]);
+    await world.pass(20);
+  };
+  return { world, kestrel, find, end, restart };
+};
+const ids = (found: Found) => found.results.map((one) => one.id.outside);
+
+const WORDS = ['refund', 'audit', 'forklift', 'scanner', 'shelf', 'ledger', 'monday', 'plan'];
+const DAYS = ['2026-12-14', '2026-12-10', '2026-11-30', '2026-11-20'];
+/** Everything that a question can bring back. */
+const allOf = async (kestrel: Computer) => {
+  const answers = [];
+  for (const more of [{}, { source: 'workspace' }, { to: '2026-11-30' }, { from: '2026-12-10' }]) {
+    for (const words of [...WORDS.map((one) => [one]), ['refund', 'audit', 'ledger']]) answers.push((await kestrel.ask('Halden', { words, limit: 50, ...more })).said);
+  }
+  for (const place of ['returns', 'audit']) for (let n = 0; n < 12; n++) answers.push((await kestrel.ask('Halden', { open: { source: 'claude-code', place, id: `${n}` } })).said);
+  return answers;
+};
+
+for (let at = 0; at < 36; at++) {
+  /** In every third one the writer also ends over pieces. Those are left out for good, so it holds less than one made now. */
+  const chokes = at % 3 === 2;
+  test(`an index that grew over random days, kills and lost files ${chokes ? 'and pieces that end the writer becomes whole' : 'answers as one made now'}: ${at}`, async () => {
+    const { world, kestrel, end, restart } = await open(`${at}`);
+    let state = at * 7919 + 77_777;
+    const below = (n: number) => Math.floor((state = state * 48271 % 2147483647) / 2147483647 * n);
+    const one = <T>(of: readonly T[]) => of[below(of.length)]!;
+    const thing = () => {
+      const [id, place, said, version] = [`${below(12)}`, one(['returns', 'returns', 'audit']), `${one(DAYS)}T0${below(9)}:00:00.000Z`, one(['1', '1', '2', '10'])];
+      const text = `The ${one(WORDS)} and the ${one(WORDS)}s.`;
+      const more = { place, said, version, ...one([{}, { names: [`old/${id}`] }]) };
+      const line = (fields: object) => ({ ...user(id, ''), ...more, text: JSON.stringify({ uuid: id, sessionId: place, timestamp: said, ...fields }) });
+      return one([
+        () => user(id, text, more),
+        () => user(id, text, more),
+        () => ({ ...user(`${one(['Plan', 'Order'])}.md`, ''), ...more, source: 'workspace', version: text, text }),
+        () => line({ type: 'custom-title', customTitle: text }),
+        () => line({ type: 'ai-title', aiTitle: text }),
+        () => line({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: `call-${id}`, content: text }] } }),
+        () => ({ ...user(id, ''), ...more, text: `{"type":"user","${text}` }),
+      ])();
+    };
+    let spoilt = false;
+    for (let n = 0; n < 40; n++) {
+      await one([
+        () => kestrel.bring(Array.from({ length: 1 + below(6) }, thing)),
+        () => kestrel.bring([thing()]),
+        () => world.pass(one([1, 2, 30, chokes ? 60 : 4000])),
+        () => kestrel.kill('writer'),
+        async () => {
+          if (!kestrel.held('Halden').length) return;
+          await kestrel.spoil('Halden', one(['a line', 'whole', 'shut', chokes ? 'chokes' : 'a line', 'gone', 'older', 'mended'] as const));
+          spoilt = true;
+          await end();
+        },
+        () => kestrel.fill('index', 2),
+      ])();
+    }
+    if (spoilt) await kestrel.spoil('Halden', 'mended');
+    await kestrel.mend();
+    await restart();
+    const grown = await allOf(kestrel);
+    if (chokes) {
+      const { looked, gaps } = grown[0] as Found;
+      return assert.deepEqual([looked, gaps.since, gaps.behind], ['through', undefined, undefined]);
+    }
+    await kestrel.lose('index');
+    await restart();
+    const now = await allOf(kestrel);
+    // Only the first that differs, for all of them would fill the output.
+    const other = grown.findIndex((one, n) => JSON.stringify(one) !== JSON.stringify(now[n]));
+    assert.deepEqual(grown[other], now[other]);
+    assert.ok(now.some((one) => (one as Found).results?.length), 'something is found, or nothing is proven');
+    assert.ok(now.every((one) => (one as Found).looked !== 'nobody'));
+  });
+}
+
+const [LATE, EARLY] = [user('late', 'The late audit.'), user('early', 'The early audit.', { said: '2026-12-10T08:00:00.000Z' })];
+test('a piece over which the writer ends is left out after some tries and counted, and until then the answer says from which day it looked', async () => {
+  const { world, kestrel, find } = await open();
+  await kestrel.bring([LATE, user('older', 'The older audit.', { said: '2026-12-07T08:00:00.000Z' }), EARLY]);
+  await kestrel.spoil('Halden', 'chokes');
+  await world.pass(3);
+  const half = await find('audit');
+  assert.deepEqual([ids(half), half.looked, half.gaps], [['late'], 'part', { since: '2026-12-14', damaged: [], leftOut: 0 }]);
+  await world.pass(60);
+  const all = await find('audit');
+  assert.deepEqual([ids(all), all.looked, all.gaps], [['late', 'older'], 'through', { damaged: [], leftOut: 1 }]);
+});
+
+test('a damaged line in another week does not make the tries of a piece forgotten, though each start tries it again', async () => {
+  const { world, kestrel, find } = await open();
+  await kestrel.bring([EARLY]);
+  await kestrel.spoil('Halden', 'chokes');
+  await kestrel.bring([LATE]);
+  await kestrel.spoil('Halden', 'a line');
+  await world.pass(90);
+  const { gaps, looked } = await find('audit');
+  assert.deepEqual([gaps, looked], [{ damaged: [], leftOut: 2 }, 'through']);
+  const starts = kestrel.life.filter((one) => one === 'writer started').length;
+  assert.ok(starts > 4 && starts < 12, `${starts} starts of the writer`);
+});
+
+for (const how of ['whole', 'shut'] as const) {
+  test(`a week that cannot be read is named, what was found in it is still found, and the rest once it is mended: ${how}`, async () => {
+    const { world, kestrel, find, restart } = await open();
+    await kestrel.bring([EARLY, LATE]);
+    await world.pass(5);
+    await kestrel.bring([user('last', 'The last audit.')]);
+    await kestrel.spoil('Halden', how);
+    await restart();
+    const without = await find('audit');
+    assert.deepEqual([ids(without), without.looked, without.gaps.damaged], [['late', 'early'], 'part', ['2026-12-14']]);
+    await kestrel.spoil('Halden', 'mended');
+    await restart();
+    const again = await find('audit');
+    assert.deepEqual([ids(again), again.looked, again.gaps], [['last', 'late', 'early'], 'through', { damaged: [], leftOut: 0 }]);
+  });
+}
+
+test('one damaged line is counted, hides nothing beside it, and is found once it is mended', async () => {
+  const { kestrel, find, restart } = await open();
+  await kestrel.bring([LATE, user('last', 'The last audit.')]);
+  await kestrel.spoil('Halden', 'a line');
+  await restart();
+  const without = await find('audit');
+  assert.deepEqual([ids(without), without.gaps.leftOut], [['late'], 1]);
+  await kestrel.spoil('Halden', 'mended');
+  await restart();
+  const again = await find('audit');
+  assert.deepEqual([ids(again), again.gaps.leftOut], [['last', 'late'], 0]);
+});
+
+for (const how of ['gone', 'older'] as const) {
+  test(`what the records lost is not found any more, also when more came before anybody looked: ${how}`, async () => {
+    const { world, kestrel, find, end } = await open();
+    await kestrel.bring([user('kept', 'The kept audit.', { said: '2026-12-10T08:00:00.000Z' }), ...how === 'older' ? [user('first', 'The first audit.')] : [], LATE]);
+    await world.pass(5);
+    assert.ok(ids(await find('audit')).includes('late'));
+    await kestrel.spoil('Halden', how);
+    await end();
+    await kestrel.bring([user('last', 'The last audit.')]);
+    await world.pass(20);
+    const { results, gaps } = await find('audit');
+    assert.deepEqual([results.map((one) => one.id.outside), gaps], [['last', ...how === 'older' ? ['first'] : [], 'kept'], { damaged: [], leftOut: 0 }]);
+  });
+}
+
+test('a full disk is no fault of a message, and it is found once there is room', async () => {
+  const { world, kestrel, find } = await open();
+  await kestrel.fill('index', 12);
+  await kestrel.bring([LATE]);
+  await world.pass(30);
+  assert.equal((await find('audit')).reason, 'no-index');
+  await world.pass(60);
+  const { results, gaps } = await find('audit');
+  assert.deepEqual([results.length, gaps.leftOut], [1, 0]);
+});
+
+test('what came and is not yet in a whole index is said to be missing', async () => {
+  const { world, kestrel, find } = await open();
+  await kestrel.bring([LATE]);
+  await world.pass(5);
+  await kestrel.bring([EARLY]);
+  await kestrel.spoil('Halden', 'chokes');
+  await world.pass(3);
+  const found = await find('audit');
+  assert.deepEqual([ids(found), found.looked, found.gaps.behind?.slice(0, 10)], [['late'], 'through', LAPTOP.firstDay.slice(0, 10)]);
+});
+
+test('what is behind is named by the last thing before which nothing is missing, though the newest is read first', async () => {
+  const { world, kestrel, find } = await open();
+  await kestrel.bring([user('before', 'The audit before.')]);
+  await world.pass(5);
+  const until = (await kestrel.ask('Halden', { open: { source: 'claude-code', place: 'returns', id: 'before' } })).said;
+  assert.ok(until);
+  await kestrel.fault('writer', 'index', 'always');
+  await world.pass(3600);
+  // An older week came in first, and the newest is read before it.
+  await kestrel.bring([EARLY]);
+  await kestrel.spoil('Halden', 'chokes');
+  await world.pass(3600);
+  await kestrel.bring([LATE]);
+  await kestrel.mend();
+  await world.pass(6);
+  const found = await find('audit');
+  assert.deepEqual([ids(found).toSorted(), found.gaps.behind], [['before', 'late'], LAPTOP.firstDay]);
+});
+
+test('an area that waits for the room to write its index anew holds up nothing new, its own nor that of another', async () => {
+  const { world, kestrel, find, end } = await open();
+  await kestrel.card('Eldmoor.json', { area: 1, name: 'Eldmoor', agents_on: ['this computer'] });
+  await kestrel.bring([EARLY, LATE]);
+  await world.pass(5);
+  await kestrel.spoil('Halden', 'gone');
+  await kestrel.fill('anew', 1000);
+  await end();
+  await kestrel.bring([user('last', 'The last audit.'), { ...user('other', 'The other audit.'), area: 'Eldmoor', place: 'eldmoor' }]);
+  await world.pass(20);
+  const found = await find('audit');
+  assert.deepEqual([ids(found), found.looked, found.gaps], [['last', 'early'], 'through', { damaged: [], leftOut: 0 }]);
+  assert.deepEqual(ids((await kestrel.ask('Eldmoor', { words: ['audit'] })).said as Found), ['other']);
+});
+
+test('a deletion without room for a new index says so, and later it still knows what to look for, until nothing was found', async () => {
+  const { world, kestrel, find, end } = await open();
+  await kestrel.bring([EARLY, LATE]);
+  await world.pass(5);
+  const { number } = kestrel.held('Halden').find(({ id }) => id === 'late')!;
+  await kestrel.fill('anew', 1);
+  assert.equal(await kestrel.forget('Halden', [number]), 'full');
+  assert.deepEqual(ids(await find('audit')), ['early']);
+  await end();
+  const signs = await kestrel.forget('Halden', [number]);
+  assert.match(String(signs), /^[a-z]{10}$/);
+  assert.deepEqual(await kestrel.forget('Halden', [number]), signs);
+  assert.equal(await kestrel.proven('Halden', [number]), 'done');
+  assert.deepEqual(await kestrel.forget('Halden', [number]), []);
+});
+
+for (const [what, how] of [['is not there', 'seen'], ['cannot be read', 'opened']] as const) {
+  test(`a reader asks once more when the index ${what} for an instant, and does not have it made again`, async () => {
+    const { world, kestrel, find } = await open();
+    await kestrel.bring([LATE]);
+    await world.pass(5);
+    await kestrel.fill(how, 1);
+    const found = await find('audit');
+    await kestrel.bring([]);
+    await world.pass(5);
+    assert.deepEqual([found.reason, ids(found), kestrel.log], [undefined, ['late'], []]);
+  });
+}
+
+test('a time that cannot be true counts as when the thing came, and a question may name any day', async () => {
+  const { world, kestrel, find } = await open();
+  await kestrel.bring(['0001-01-01', '1969-12-31', '2026-12-09', '9999-12-31'].map((day) => user(day, 'The audit.', { said: `${day}T08:00:00.000Z` })));
+  await world.pass(5);
+  const found = await find('audit');
+  assert.deepEqual([ids(found).at(-1), new Set(found.results.map((one) => one.at.slice(0, 10)))], ['2026-12-09', new Set([LAPTOP.firstDay.slice(0, 10), '2026-12-09'])]);
+  assert.deepEqual(ids(await find('audit', { to: '2026-12-09' })), ['2026-12-09']);
+  for (const filter of [{ from: '9999-12-31' }, { to: '0001-01-01' }, { day: '1969-12-31' }, { from: '2026-12-31', to: '2026-01-01' }]) assert.deepEqual(ids(await find('audit', filter)), []);
+});
+
+test('what the taker brings from a file of the agent is found, and what is added to that file as well', async () => {
+  const card = { area: 1, name: 'Halden', agents_on: ['this computer'], recognise: { folders: ['/work/returns'] } };
+  const world = await openWorld({ ...LAPTOP, computers: { kestrel: { keys: ['kestrel'], cards: { 'Halden.json': card } } } });
+  const kestrel = world.on('kestrel');
+  const said = (uuid: string, content: string) => `${JSON.stringify({ type: 'user', uuid, timestamp: LAPTOP.firstDay, cwd: '/work/returns', message: { role: 'user', content } })}\n`;
+  const found = async (word: string) => ids((await kestrel.ask('Halden', { words: [word] })).said as Found);
+  await kestrel.taker('writes', 'returns/one.jsonl', said('first', 'The refund of the harbor ledger.'));
+  await kestrel.taker('start');
+  await world.pass(300);
+  assert.deepEqual([await found('refunds'), await found('forklift')], [['first'], []]);
+  await kestrel.taker('writes', 'returns/one.jsonl', said('second', 'And the forklift.'));
+  await world.pass(300);
+  assert.deepEqual([await found('refunds'), await found('forklift')], [['first'], ['second']]);
+});
