@@ -491,7 +491,7 @@ STAYS THERE
   Which folders these are, kestrel says itself, for all but the first line. Type there: records check
 ```
 
-- **The first line asks nothing of you.** Such conversations are of a client who has an archive elsewhere, or none. If they should come after all, name kestrel under `agents_on` on the card of that area, on kestrel and on harbor.
+- **The first line asks nothing of you.** Such conversations are of a client who has an archive elsewhere, or none. If they should come after all, name kestrel under `agents_on` on the card of that area, on kestrel and on harbor. When they are of an area of your own, because the cards of the two computers differ, `records check` on kestrel says so.
 - **harbor hears these numbers and nothing more:** no word, and no name of a folder, an area or a conversation. The name of a folder may tell who a client is.
 - **Once a card is mended,** they come in by themselves.
 - **Agents hear only of the second, third and fifth line,** because such words may belong to their area (section 12, `left-out`).
@@ -604,7 +604,7 @@ mill may read Studio and bring into it now.
 
 ### `records check`
 
-Anybody may run it on any computer, a timer too:
+Anybody may type it on any computer, an agent or a timer too. Only you see names of folders in it, in a terminal of your own:
 
 ```
 $ records check          (on mill)
@@ -620,6 +620,7 @@ The third is `Broken.`, with what mends it. The fourth is `Not joined yet.`, on 
 - **The time behind `Works.`** is the last at which harbor took something from mill, or had all that mill has for it. Before that it says `Works. Nothing was brought to harbor yet.`
 - **When harbor is away for more than an hour,** a second line says so, and it is still `Works.`: `harbor has not answered since today, 07:05. What is said here waits.`
 - **A taker that has only just started** cannot tell yet. It says `Records Room has just started here. Ask the same again in a minute.`, with code 1.
+- **What is too long or cannot be read** changes no first word. A line below says it: `2 things here are too long for the archive, and 1 cannot be read. None of them came in.`
 
 A computer tells only of its own trouble, and never of something kept apart. A newer release adds a line: `Records Room 0.6.0 is out, and mill has 0.5.2: records update`
 
@@ -656,6 +657,10 @@ Set the one that is wrong. What is said here waits until then.
 Broken. harbor has taken nothing in since today, 07:05. What was said since waits here.
 Type there: records check. If that finds nothing, look whether the disk there is full.
 
+Broken. Something from 3 conversations has waited on mill since today, 07:05, although harbor answers.
+It stays here, and mill goes on offering it. Type there: records check
+If that finds nothing, a newer release may take it. Type on harbor and here: records update
+
 Broken. harbor does not know this computer yet. Type there: records computers add mill <mill's key>
 
 Broken. The key of this computer was taken back on harbor. It brings nothing and reads nothing any more.
@@ -668,8 +673,9 @@ Broken. Records Room on mill is too old for the archive on harbor. Type here: re
 Broken. The archive on harbor is too old for Records Room on mill. Type there: records update
 ```
 
-- **On harbor itself** it says two things more, `Broken. The archive on harbor does not answer.`, with the same way to start it again, and `Broken. The archive stands still, because a file of its own cannot be read. Tell the person: records open.`
-- **T3 that another program holds,** and an archive that takes nothing in, are told after an hour, because both pass by themselves most of the time. The clocks, the keys and the releases are told at once.
+- **On harbor itself** it says two things more, `Broken. The archive on harbor does not answer.`, with the same way to start it again, and `Broken. The archive stands still, because a file of its own cannot be read. Tell the person: records open.` The two lines above that send somebody to harbor end there with `Look whether the disk here is full.` and with `A newer release may take it. Type here: records update`
+- **T3 that another program holds,** and an archive that takes nothing in, are told after an hour, because both pass by themselves most of the time. The hour goes on when Records Room is started anew meanwhile. The clocks, the keys and the releases are told at once.
+- **Something has waited too long** when harbor was offered it an hour ago and has not taken it since. A long queue, as on the first day, is no fault while harbor goes on taking things from it. Neither is a message whose files are still on their way. When harbor takes nothing at all, only the line about that stands.
 - **A time that nobody knows** is left out, such as when Records Room never ran on mill. Files of T3 that never could be read then `cannot be read`.
 
 **When T3 was taken off mill on purpose,** it must not say `Broken.` for good. You or an agent type there:
@@ -688,7 +694,14 @@ Waits for a person. There is no more room on mill for what the archive does not 
 From 19 December on something may be lost that stands nowhere else. Make room here.
 
 Waits for a person. Nobody has chosen a passphrase for this archive yet. The person chooses it first: records open
+
+Waits for a person. 5 conversations stay on mill, because harbor does not let mill bring them.
+A card here says that mill brings for their area, and the area is the person's own.
+The yes may be missing. The person gives it on harbor: records open
+If it asks for none, the card there is missing or does not name mill. Name mill there too, under agents_on.
 ```
+
+The last one is told at once, and it names no area. On harbor itself a missing yes stands in the state, so there the line about the state says it.
 
 **When words wait there because nobody knows whose they are,** it names the folders, because harbor does not know them:
 
@@ -713,7 +726,22 @@ A single one reads `1 conversation stays on kestrel, because nobody knows whose 
 2 more went from one project to another like that.
 ```
 
-Of more than three folders it names the three with the most conversations, and then `and 4 more`. It does the same with those that went from one project to another. It names no area. What belongs to an area that does not come to this archive waits for nobody, so it does not stand here.
+Of more than three folders it names the three with the most conversations, and then `and 4 more`. It does the same with those that went from one project to another. It names no area. What a card here keeps from this archive waits for nobody. Neither does what harbor does not let in of a client's area. Both are meant so, and neither stands here.
+
+**An agent, a script and a timer read numbers and reasons, and no name of a folder.** What an agent reads comes to harbor with its conversation, and the name of a folder may tell who a client is. The names stand only where `records open` would run:
+
+```
+$ records check          (on kestrel, typed by an agent)
+Waits for a person. 11 conversations stay on kestrel, because nobody knows whose they are.
+2: two cards claim their folder.
+4: a card here may claim them, and nobody can tell.
+3: no card names their folder.
+1 went from one project to another. What was said meanwhile may belong to either.
+1 without a folder.
+Which folders these are, the person sees in a terminal of their own: records check
+```
+
+The last line is left out when all of them are without a folder. Everything else, with the first word and the exit code, is the same for everybody.
 
 **When the store is away for long,** the taker keeps what was said, with the files that go with it, and the person has to know. Long is three days, as for a silent computer. When there is no room for what waits, it is one hour. Suppose harbor has been off since 2 December:
 
@@ -731,7 +759,7 @@ Agents there pass it on: `The archive needs the person. Tell them: records check
 
 **Three words in these lines are not there yet:**
 
-- **`records update`** comes with the look for a newer release, below. Until then each line that names it ends with `Bring the newest release of Records Room to mill.`, or to harbor.
+- **`records update`** comes with the look for a newer release, below. Until then each line that names it ends with `Bring the newest release of Records Room to mill.`, to harbor, or to both.
 - **`records open move --waiting`** comes with deleting and moving (section 9). Until then its line is left out. Nobody can settle these conversations before that, nor one without a folder. So while no others stay, the first word is `Works.`, and the lines about them stand below it.
 - **`records t3 rest`** comes right after `records check`. Until then its line is left out.
 
@@ -1068,7 +1096,7 @@ Each begins with `Nobody could look:` and ends with `This does not mean there is
 - `not-set-up`: `the person has not set the archive up yet. Tell them: records open.`
 - `broken` (section 7): `the archive stands still, because a file of its own cannot be read. Tell the person: records open.`
 - `no-index`: `the index is being made for the first time, 41% is done.`
-- `area-unknown`: `it is not known which area this conversation belongs to. The person names its folder on a card.` · `Records Room has just started here. Ask the same again in a minute.` · `this conversation was given to another area. Ask again in two minutes. If this line comes back, this computer may not ask there.` · `T3 on this computer cannot be read, so it is not known which area this conversation belongs to. The person sees why with: records check.` (in a thread of T3, unless one card stands there and no client's was taken away, section 7)
+- `area-unknown`: `it is not known which area this conversation belongs to. The person names its folder on a card.` · `Records Room has just started here. Ask the same again in a minute.` · `this conversation was given to another area. Ask again in two minutes. If this line comes back, this computer may not ask there.` · `T3 on this computer cannot be read, so it is not known which area this conversation belongs to. After an hour at the latest, records check says why.` (in a thread of T3, unless one card stands there and no client's was taken away, section 7)
 - `no-archive`: `the card of Halden names no archive.`
 - `not-allowed`: `this computer may not read the archive of Halden. The card of Halden says which may, and a computer that is new on it waits until the person says yes: records open.`
 - `no-key`: `this computer has no key to the archive.`

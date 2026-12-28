@@ -452,7 +452,7 @@ A question takes these steps:
 4. The reader notes which conversation gets which keys, and only then lets the answer go. When it cannot note it, there is no answer. The note also knows whether this conversation was told already that the archive needs the person.
 5. The answer travels as data and as finished lines. `records` prints the lines. It words one itself only when the store is away, too old, or has no key for this computer.
 
-**While harbor is off** `records` has to say since when, what waits, and until when there is room. The taker writes that into one small file in its folder, so `records check` can also tell when the taker itself is gone. There it also notes when harbor last took something from here, or had all of it. An answered `beat` is no sign of that, because a store with a full disk answers too.
+**While harbor is off** `records` has to say since when, what waits, and until when there is room. The taker writes that into one small file in its folder, so `records check` can also tell when the taker itself is gone. There it also notes when harbor last took something from here, or had all of it. An answered `beat` is no sign of that, because a store with a full disk answers too. And it notes since when something waits that harbor was offered and did not take.
 
 **Words from outside travel wrapped.** A title, a name, a file's name, a text: whatever somebody else chose is a value of its own kind from the moment it is read out of the records. One file takes it out, puts it between the marks and drops the signs that move a cursor, colour a line or turn its direction, also where the person reads it. Otherwise a title could write over the list before a yes. An error of the database is never printed.
 
@@ -464,7 +464,7 @@ A question takes these steps:
 
 **The assistant alone can ask whether something was handed out:** `given`, with a key and a conversation. A key that this conversation never got, one that never was, one deleted and one kept apart all bring the same plain no. When nobody could look, the answer says that.
 
-**Whether `records` runs inside an agent's program,** the port `caller` tells from the programs above it. `records open` and `records passphrase` then refuse.
+**Whether `records` runs inside an agent's program,** the port `caller` tells from the programs above it. `records open` and `records passphrase` then refuse, and `records check` names no folder. All three do the same without a terminal, because an agent may later read what a timer or a script printed.
 
 ### The plugin
 
@@ -824,6 +824,7 @@ It runs the real code of all programs in one process, in an invented world. Only
 | a day taken in UTC where the asker's is meant | the questions with `yesterday`, asked from a laptop in another time zone than harbor's |
 | a leave that somebody kept | the scenario of a card that takes a right away while a question is under way |
 | an adapter that hands out a title as plain text | the type check: the port asks for the wrapped kind |
+| the name of a folder in what an agent or a timer reads of `records check` | the scenes of `records check`, each typed by an agent, by a timer and by the person |
 | a statement to the database put together from pieces | the writer killed at 200 places |
 | what the taker removes outside its own folder | the contracts of `waiting` and `laid-out`, with a stranger's file beside theirs |
 | an order that is decided by a clock's time after all | sentence 11 |
