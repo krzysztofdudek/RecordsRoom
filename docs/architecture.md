@@ -1,6 +1,14 @@
 # Records Room: architecture
 
-**Most of this is not built yet.** So far there are the wall, the lines between the store's programs, the line between a computer and the store, the records on the disk, the index and the search by words, what a line of Claude Code holds, the taker for Claude Code, and the bones of the simulator. What people and agents see stands in [design.md](design.md). What another tool offers stands in [handing-over.md](handing-over.md), and what an older archive offers in [older-archive.md](older-archive.md). This document says how the promises there are kept, in the same invented world: harbor is the small server that keeps the archive, mill the computer for Halden's work, kestrel Lena Brandt's laptop with the assistant, finch an old laptop.
+**Most of this is not built yet.** So far there are:
+
+- the taker for Claude Code and for T3, with the files that T3 only names;
+- the store with the wall, the records, the index and the search by words, and with what goes apart for a Polish or a British ID number;
+- `records find`, `read`, `passphrase`, `join` and `computers add`, and of `records open` the first passphrase and a state that shows only the computers;
+- the installer for Linux, and further computers that bring to the store and ask it. A right that a card newly gives does not wait for the passphrase yet, it counts at once;
+- the simulator, with the part of the world that these need.
+
+What people and agents see stands in [design.md](design.md). What another tool offers stands in [handing-over.md](handing-over.md), and what an older archive offers in [older-archive.md](older-archive.md). This document says how the promises there are kept, in the same invented world: harbor is the small server that keeps the archive, mill the computer for Halden's work, kestrel Lena Brandt's laptop with the assistant, finch an old laptop.
 
 Five decisions carry the rest:
 
@@ -75,18 +83,20 @@ Whoever typed the command reads at once how it ended:
 - **Whoever can publish a release** in the public repository. Once somebody has brought it in, their program reads every file. Nothing on this computer can tell a release that the owner wanted from another. An agent that works here and is signed in there can do both: publish one, and type the command.
 - **A release that starts well and is wrong all the same.** Closed files are never changed and each has a copy, so much of the records survives it.
 - **What an agent finds in the person's home.** It can write into T3's database, send a message there in the person's name, through a browser or as a browser does, answer a question box there, and write into the files that agents' programs keep. What it answered in a box from the command line of an older T3 stands as the person's, because nothing there says otherwise. It can use the key of its computer, ask what that computer may ask, and bring what it may bring. It can put a tool of its own beside the others. In each of these ways it can make a line that looks as if the person had written it. It cannot make up a signed answer without the person's key, because the store checks the signature itself. But it can say that nothing is in doubt about one. Then an answer that was signed on a changed page reads `signed`, until the computer that asked says otherwise. And on a computer that works for two areas it can lay words to the coordinator, which name no area, into the other one.
-- **What an agent knows goes where the agent goes.** A conversation that the person gives to another area takes along what its agent has read. A thread that is carried to another computer, into a project of another area, brings its old messages too. And an agent of one area can write to a thread of another. What is said there stands in that area, and may hold words of the first.
+- **What an agent knows goes where the agent goes.** A conversation that the person gives to another area takes along what its agent has read. A thread that is carried to another computer, into a project of another area, brings its old messages too. The title of a thread goes with its present project, and can hold the first words said in the earlier area. And an agent of one area can write to a thread of another. What is said there stands in that area, and may hold words of the first.
+- **Whoever can change a line that is copied when a computer joins.** They can put in a key of their own. Then their computer counts as the new one, or the new one brings to their store.
 
 ## How they speak
 
-**The line** is HTTP over TLS 1.3. The computer and the store each have a pair of Ed25519 keys, and each knows the other's public half. The certificate that TLS asks for is made from the key and says no more than it. An address, a name or a private network proves nothing. Until a second computer joins, the store listens on its own computer only.
+**The line** is HTTP over TLS 1.3. The computer and the store each have a pair of Ed25519 keys, and each knows the other's public half. The certificate that TLS asks for is made from the key and says no more than it. An address, a name or a private network proves nothing. The store listens on its own computer, and at one address of that computer which somebody names with `sh install --address`. It never listens everywhere.
 
 **The store never calls.** A laptop has no address that holds, and it sleeps. The taker asks each minute, and what the store wants of it comes back with the answer.
 
 ### A computer's key
 
 - **Made** on the computer that uses it. It never leaves it.
-- **Given.** `records computers add wren`, typed on harbor by the person or an agent, prints a word of eight signs. On wren somebody types `records join harbor 4F7Q-2MXA`. Neither end sends the word. Each sends a checksum of the word, of the two public keys it saw, and of which end it is, made slow on purpose. Somebody in between has shown each end a key of their own, so the checksums do not fit. Whoever sends an end its own checksum back is refused, because it names the wrong end. The word lives ten minutes and five wrong tries.
+- **Given.** `records join`, typed on wren by the person or an agent, prints `records computers add wren <key>`. Typed on harbor, that prints `records join harbor <address> <key>` for wren. Each key is a public half with its signature, so nothing secret travels, and one that was not copied whole is refused. Only the store's own computer lets another one in. One name has one key: a new one for wren needs `--anew`, and the old one then never counts again.
+- **Turned to another store.** Before `records join` changes anything, it asks the store at that address, so a slip changes nothing. Then the taker sends that store everything that it still has. An archive that the computer kept itself stays on its disk.
 - **Taken back.** The store crosses the public half out. From then on it answers this key with `key-taken-back`, with the day and time, and nothing else.
 
 **The assistant has a key of its own.** It starts `records speak` as a child and speaks with it in lines. The call goes out with the key of kestrel. Then the store sends a random number, the assistant signs it, and only the signature travels. So its key never leaves the assistant, and it ends with the key of the computer.
@@ -102,12 +112,11 @@ Whoever typed the command reads at once how it ended:
 
 | Message | From | It carries | What comes back |
 |---|---|---|---|
-| `join` | a new computer | its public key and the checksum of the word | the store's own checksum, and the sign of its keys, such as `ha` |
 | `beat` | the taker, each minute | its clock, its release, up to when it looked through each source, how long each agent's program keeps its files, its own trouble, its collections, how much was held outside T3, which orders it carried out | for each source `here`, `safe`, `later`, `unreadable`; the areas this computer may read; new orders |
 | `bring` | the taker | things of one source in that source's order, each with its place and version | one answer for each thing: `here`, with the area where its place stands, or why not |
 | `file` | the taker | a part of a file, under the file's checksum | which parts are there |
 | `ask` | `records` | the question, the area, the conversation, the asker's day and time zone, for the state the number of the newest release | the answer, as data and as the lines to print |
-| `order` | `records open`, or the assistant for a deletion | a word of the person, its proof, the number of the list, and an id made by the asker | the list to agree to, or what was done |
+| `order` | `records`, or the assistant for a deletion | a word of the person, its proof, the number of the list, and an id made by the asker; or the name and the key of a new computer | the list to agree to, or what was done |
 
 **Versions.** Each message carries the version of the messages in its path, so the store hears it even of a message that it could not read. A release speaks its own version and the one before, so the computers need not be updated on one day. An example of each message of both is kept for the tests. An older one gets `too-old`. When the store is the older one, `records` says so.
 

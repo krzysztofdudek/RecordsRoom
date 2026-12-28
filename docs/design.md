@@ -399,7 +399,8 @@ It runs under your name on your computer, so your name proves nothing.
 - Two areas on one computer are held apart by that computer alone: an agent on kestrel that pretends to be another conversation gets the other area's answers.
 - A program that replaces `records` or watches your keyboard learns the passphrase.
 - An agent that writes into T3's database, sends a message there under your name, through a browser or as a browser does, or answers a question box that waits for you, can put words into your mouth. Where an agent answered such a box from the command line of an older T3, the answer stands as yours too. It cannot make up a signed answer without your key. Only an agent on the store's own computer could pass one off, by changing the archive's files. But an agent on any computer of the area can say that nothing is in doubt about an answer. Then one that you signed on a changed page passes for a good one, until the computer that asked says otherwise. And on kestrel, which works for two areas, it can lay what you told the coordinator of one into the other.
-- What an agent has read goes along with it. When you give a conversation to another area, or carry a thread to another computer into a project of another area, what is said there afterwards may hold words of the first. A thread that is carried over brings its old messages too.
+- What an agent has read goes along with it. When you give a conversation to another area, or carry a thread to another computer into a project of another area, what is said there afterwards may hold words of the first. A thread that is carried over brings its old messages too, and the title of a thread can hold words of an area that it has left.
+- Whoever can change a line that you copy when a computer joins (section 10) can put in a key of their own. Then their computer counts as the new one, or the new one brings to their archive.
 
 **A forgotten passphrase** cannot be looked up. A new one is set on the store's computer:
 
@@ -623,7 +624,23 @@ A computer that still runs should come in once more before that. Only the comput
 
 When kestrel's key is taken back, the assistant's there goes with it. `computers take-back-assistant kestrel` shuts out the assistant alone.
 
-With a single laptop the key is made at the first start. For another computer somebody types `records computers add wren` on harbor, you or an agent. It prints what to type on wren: `records join harbor 4F7Q-2MXA`. That gives wren a key and no right. What wren may read and bring, the cards say. The assistant gets its own key like this:
+With a single laptop the key is made at the first start. Another computer, wren, joins with three lines, typed by you or an agent. The first two each print the next one:
+
+```
+$ records join                                    (on wren)
+Not joined yet. On the computer that keeps the archive type: records computers add wren <wren's key>
+
+$ records computers add wren <wren's key>         (on harbor)
+wren has a key to the archive on harbor now, and no right with it. That comes from the cards here: it brings into Studio, and reads Studio.
+On wren type: records join harbor 192.0.2.7 <harbor's key>
+
+$ records join harbor 192.0.2.7 <harbor's key>    (on wren)
+wren belongs to the archive on harbor now, and begins to bring within a minute.
+```
+
+Nothing in these lines is secret, but nobody may change them on the way (section 6).
+
+The assistant gets its own key like this:
 
 ```
 harbor> computers add-assistant kestrel
@@ -813,13 +830,18 @@ This cannot be undone. Type the passphrase to shorten, or press Enter to leave i
 **Putting it on a computer** takes one command from the unpacked release. It asks nothing and needs no administrator, so an agent can type it too. A second time does no harm. **Choose a computer where few agents work:** the store runs under your name, and each agent there can open the archive's files (section 6).
 
 ```
-$ sh install --store          (on harbor)
+$ sh install --store --address 192.0.2.7      (on harbor)
 Records Room 0.5.2 runs on harbor, under your name. Every program that runs under your name here, agents too,
-can open the archive's files, with all areas. In a terminal of your own type: records open
+can open the archive's files, with all areas. In a terminal of your own type:
+records open
+The archive answers other computers at 192.0.2.7. Only one whose key you add is let in.
 
-$ sh install                  (on mill)
-Records Room 0.5.2 runs on mill. Not joined yet. On the computer that keeps the archive type: records computers add mill
+$ sh install                                  (on mill)
+Records Room 0.5.2 runs on mill. What is said here waits here until it has joined.
+Not joined yet. On the computer that keeps the archive type: records computers add mill <mill's key>
 ```
+
+`--address` is an address of harbor that the others reach. Without it the archive answers on harbor alone. How mill goes on stands in section 10.
 
 `sh install --remove` takes the programs away. It leaves the archive, the key and what waits, and names their folder.
 
@@ -861,7 +883,7 @@ Each begins with `Nobody could look:` and ends with `This does not mean there is
 - `late` (after 5 seconds): `the archive did not answer in time. Ask the same again, it goes on looking.`
 - `not-set-up`: `the person has not set the archive up yet. Tell them: records open.`
 - `no-index`: `the index is being made for the first time, 41% is done.`
-- `area-unknown`: `it is not known which area this conversation belongs to. The person names its folder on a card.` · `this conversation was given to another area. Ask again in two minutes. If this line comes back, this computer may not ask there.`
+- `area-unknown`: `it is not known which area this conversation belongs to. The person names its folder on a card.` · `Records Room has just started here. Ask the same again in a minute.` · `this conversation was given to another area. Ask again in two minutes. If this line comes back, this computer may not ask there.`
 - `no-archive`: `the card of Halden names no archive.`
 - `not-allowed`: `this computer may not read the archive of Halden. The card of Halden says which may.`
 - `no-key`: `this computer has no key to the archive.`
@@ -878,7 +900,7 @@ The first line is `Looked at part of Halden, up to 15 December 2026, 09:28.` Eac
 - `source-missing`: `No mail has come since 1 December 2026, and the card of Halden asks for it.`
 - `t3-unread`: `Conversations on mill are not read since 15 December 2026, 08:40. T3 there changed its form.` · `Conversations on mill are not here since 15 December 2026, 08:40. T3 there shows nothing new.`
 - `older-coming` (Cabinet is Lena's older archive, section 11): `What Cabinet has from before 2 June 2025 is still coming over. Look there too.`
-- `filling` (the first days, or a restore): `What was said on mill before 2 June 2026 is still being read.` · `What came after 1 December 2026 is still coming back.`
+- `filling` (the first look at a computer, or a restore): `What was said on mill is still being read.` · `What came after 1 December 2026 is still coming back.`
 - `not-searched-yet` (after an hour): `What came since 15 December 2026, 07:10 is not searched yet.`
 - `index-again`: `The index is being made again. It knows everything from 3 November 2026 on.`
 - `damaged`: `Part of the week of 23 November 2026 cannot be read.`
