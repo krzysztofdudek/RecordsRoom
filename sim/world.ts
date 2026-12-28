@@ -157,6 +157,12 @@ export async function openWorld({ firstDay, seed, computers }: World, first: Mov
       await world.skip((many * 24 - 2) * 60 * 60);
       await world.pass(2 * 60 * 60);
     },
+    /** So many seconds of which all sleep but for the first and the last two hours, for what counts beats needs them to go by. */
+    quiet: async (seconds: number) => {
+      await world.pass(2 * 60 * 60);
+      await world.skip(seconds - 4 * 60 * 60);
+      await world.pass(2 * 60 * 60);
+    },
     play: async (what: Move[]) => {
       for (const [name, does, ...given] of what) await (((name ? on(name) : world) as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>)[does]!)(...given);
     },

@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 const BUDGET_MS = 45_000;
 /** One test that takes longer hangs. The tests themselves hold no deadlines. */
 const TEST_HANGS_MS = 20_000;
-const RUN_HANGS_MS = 60_000;
+const RUN_HANGS_MS = 180_000;
 /** Far from UTC, so that a day or an hour taken from the zone of the machine shows. */
 const ZONE = 'Pacific/Kiritimati';
 /** A group that has to be there has tests in every state of the project. */

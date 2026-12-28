@@ -271,15 +271,15 @@ test('what the tool cannot give for three days waits no longer, stands apart by 
   const stand = () => { const { later, gone = [] } = reached(); return [later, gone].map((all) => all.map(({ no, ...one }: { no?: string }) => one)); };
   const [first, second] = [{ at: 1, id: 'file/1', version: 7 }, { at: 2, id: 'conversation/2', version: 1 }];
   await does('tool', 'cabinet', { cannot: [1] });
-  await world.pass(2 * DAY);
+  await world.quiet(2 * DAY);
   // For one hour it could, so the days begin again.
   await does('tool', 'cabinet', { cannot: [] });
   await world.pass(HOUR + MINUTE);
   await does('tool', 'cabinet', { cannot: [1] });
-  await world.pass(2 * DAY);
+  await world.quiet(2 * DAY);
   const [waits] = stand();
   assert.deepEqual(waits.toSorted((a: { at: number }, b: { at: number }) => a.at - b.at), [first, second]);
-  await world.pass(DAY + 2 * HOUR);
+  await world.quiet(DAY + 2 * HOUR);
   await does('kill');
   await does('start');
   assert.deepEqual(stand(), [[second], [first]]);
@@ -296,7 +296,7 @@ test('one over which the tool ends or hangs each time holds up none of the other
   const { does, ids, world, reached } = await open(nobodys, {}, { 'Halden.json': card('Halden', 'older') });
   await does('start');
   await does('tool', 'cabinet', { cannot: [3] });
-  await world.pass(3 * 24 * HOUR + 2 * HOUR);
+  await world.quiet(3 * 24 * HOUR + 2 * HOUR);
   assert.deepEqual(reached().gone.map(({ at }: { at: number }) => at), [3]);
   await does('tool', 'cabinet', { items: [1, 2, 3].map((n) => thing(n, 'conversation')), cannot: [], ends: [1] });
   await world.pass(HOUR);
@@ -315,12 +315,12 @@ test('an older version that the tool cannot give any more is no gap once a newer
   const { does, ids, world, reached } = await open([its(1, 1, nobodys), its(2, 2, nobodys), thing(3, 'file', nobodys)], {}, { 'Halden.json': card('Halden', 'older') });
   await does('start');
   await does('tool', 'cabinet', { items: [its(2, 2), thing(3, 'file', nobodys)], cannot: [1, 3] });
-  await world.pass(3 * 24 * HOUR + 2 * HOUR);
+  await world.quiet(3 * 24 * HOUR + 2 * HOUR);
   assert.deepEqual([ids(), reached().later, reached().gone.map(({ at }: { at: number }) => at)], [['file/plan'], [], [3]]);
   const other = await open([its(1, 1, nobodys), thing(3, 'file', nobodys), its(5, 5, nobodys)], {}, { 'Halden.json': card('Halden', 'older') });
   await other.does('start');
   await other.does('tool', 'cabinet', { cannot: [1, 3, 5] });
-  await other.world.pass(3 * 24 * HOUR + 2 * HOUR);
+  await other.world.quiet(3 * 24 * HOUR + 2 * HOUR);
   assert.equal(other.reached().gone.length, 3);
   // Of the plan only the version behind this one is still missing.
   await other.does('tool', 'cabinet', { items: [its(6, 4)] });

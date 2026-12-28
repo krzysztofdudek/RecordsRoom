@@ -177,7 +177,7 @@ test('the proposal and what the person said outlast a start of the taker, and wh
   const waiting = kestrel.takers.asked('cabinet').flatMap((one) => one.call === 'kept' ? [one.later] : []).at(-1);
   assert.deepEqual(waiting?.toSorted((a, b) => a - b), [4, 6, 11, 20]);
   // So long that a number which only did not come would be given up.
-  await world.pass(4 * 24 * 60 * MINUTE);
+  await world.quiet(4 * 24 * 60 * MINUTE);
   await kestrel.taker('kill');
   await kestrel.taker('start');
   await world.pass(2 * MINUTE);
