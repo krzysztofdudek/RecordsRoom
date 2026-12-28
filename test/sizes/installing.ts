@@ -9,11 +9,16 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { openT3 } from '../driver/t3.ts';
 
 const IMAGE = 'records-room-linux';
+/** In a container without rights over the computer around it systemd cannot lay these around polkit, and then does not start it. What polkit allows stays the same. */
+const FILTERS = ['SystemCallFilter=', 'SystemCallArchitectures=', 'RestrictAddressFamilies=', 'RestrictNamespaces=no', 'RestrictRealtime=no', 'RestrictSUIDSGID=no', 'MemoryDenyWriteExecute=no', 'LockPersonality=no', 'ProtectClock=no', 'ProtectHostname=no', 'ProtectKernelModules=no', 'ProtectKernelLogs=no', 'ProtectKernelTunables=no', 'PrivateDevices=no'];
 /** With polkit an account may say itself that its services start with the computer, and without it only an administrator may. */
 const LINUX = `FROM debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends systemd systemd-sysv dbus libpam-systemd polkitd procps && useradd -m lena && useradd -m ada
+RUN mkdir /etc/systemd/system/polkit.service.d && printf '%s\\n' '[Service]' ${FILTERS.map((one) => `'${one}'`).join(' ')} > /etc/systemd/system/polkit.service.d/container.conf
 STOPSIGNAL SIGRTMIN+3
 CMD ["/sbin/init"]`;
+/** With these systemd runs in a container without such rights. */
+const SYSTEMD = ['--cgroupns=private', '--security-opt', 'writable-cgroups=true', '--tmpfs', '/run', '--tmpfs', '/run/lock', '--tmpfs', '/tmp'];
 const OWN = '/home/lena/.local/share/records-room';
 
 const scratch = mkdtempSync(join(tmpdir(), 'installing-'));
@@ -41,7 +46,8 @@ function other(name: string, version: string, path: string, change: (text: strin
 async function computer(name: string) {
   const id = `records-room-${name}-${process.pid}`;
   names.push(id);
-  execFileSync('docker', ['run', '--detach', '--privileged', '--hostname', `${name}.example`, '--name', id, '--volume', `${scratch}:/releases:ro`, IMAGE], { stdio: 'ignore' });
+  const { status, stderr } = spawnSync('docker', ['run', '--detach', ...SYSTEMD, '--hostname', `${name}.example`, '--name', id, '--volume', `${scratch}:/releases:ro`, IMAGE], { encoding: 'utf8' });
+  if (status) throw new Error(/security-opt/.test(stderr) ? `This Docker is too old: it does not know writable-cgroups.\n${stderr}` : `${id} does not start: ${stderr}`);
   const as = (who: string, command: string) => new Promise<{ code: number; text: string }>((done) => {
     execFile('docker', ['exec', '--user', who, '--env', `HOME=/home/${who}`, id, 'sh', '-c', command], { encoding: 'utf8' }, (error, out, wrong) => done({ code: error ? Number(error.code) : 0, text: `${out}${wrong}`.trim() }));
   });
