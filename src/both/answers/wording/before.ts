@@ -2,15 +2,16 @@ import type { Asking, Quoted, Reach } from '../domain/answer.ts';
 import { plain, quote, type Row } from './fence.ts';
 import { fromWhere, isAFile, kindOf, leftOutLine, NEWEST } from './found.ts';
 import { handedLine, reachLines } from './reach.ts';
-import { timesIn, type Times } from './times.ts';
+import { backOf, timesIn, type Times } from './times.ts';
 
 const FROM: Record<string, string> = { agent: 'an agent', 'an agent': 'an agent', 'another person': 'another person' };
 
-function quotedLines(result: Quoted, n: number, mark: string, { full }: Times) {
+function quotedLines(result: Quoted, n: number, mark: string, times: Times) {
+  const { full } = times;
   const { who, name, at, computer, back, key, title, text, before, after, without, kind, beforeIt } = result;
   const isFile = isAFile(kind);
   const lacks = without.length ? [`without ${without.map((word) => `"${plain(word)}"`).join(', ')}`] : [];
-  const head = [`${n}. ${kindOf(result)}`, who, ...lacks, ...back ? ['taken back by the person'] : [], `${isFile ? 'saved ' : ''}${full(at)}`, fromWhere(computer), key].join(' · ');
+  const head = [`${n}. ${kindOf(result)}`, who, ...lacks, ...back ? [backOf(back, times)] : [], `${isFile ? 'saved ' : ''}${full(at)}`, fromWhere(computer), key].join(' · ');
   const replied: Row[] = beforeIt ? [['Before it, ', beforeIt.name ?? beforeIt.with ?? FROM[beforeIt.who] ?? beforeIt.who, ': ', beforeIt.text]] : [];
   const words: Row[] = [[title, ...name ? [' · ', name] : []], ...replied, ...before ? [['…']] : [], { text, moved: 0 }, ...after ? [['…']] : []];
   return ['', head, quote(mark, words), ...kind === 'workspace' ? [NEWEST] : []];

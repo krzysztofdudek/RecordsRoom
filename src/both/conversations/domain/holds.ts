@@ -2,6 +2,7 @@ import { claudeLine } from './claude.ts';
 import { claudeTells } from './claude-tells.ts';
 import { codexLine } from './codex.ts';
 import { copilotLine } from './copilot.ts';
+import { deskLine } from './desk.ts';
 import { fieldsOf, fromJson } from '../../json.ts';
 import { handedLine } from './handed.ts';
 import { insideOf, notedWho, OLDER } from './older.ts';
@@ -14,15 +15,17 @@ export type Part = { is: Kind; id?: string };
 /** A line that only the program needs holds no part. `strange`: something in it has a form that nobody knows here, and `parts` is what was known all the same. `program`: the agent's, in which the conversation goes on. */
 export type Holds = { parts: Part[]; strange?: true; program?: string };
 
+/** The person took it back, or for an answer: since when, and whether another one took its place. */
+export type Back = true | { at: string; why: 'changed' | 'taken back' };
 /**
  * `said`: each text that somebody or an agent said. `title`: how the conversation is called from here on, `given` by a person or by a program, or without that how this thing alone is called. `unread`: something may be said in it that is not in `said`, such as in a document or in a form that nobody knows here.
  * `native`: what the agent's program calls the conversation in which T3 has this. `back`: the person took its turn back. `same` is alike for a message and its copy in another conversation, and only the copy is `copied`.
  */
-export type Line = { holds: Holds; said: Said[]; title?: { text: string; given?: boolean }; unread?: true; native?: string; back?: true; same?: string; copied?: true };
+export type Line = { holds: Holds; said: Said[]; title?: { text: string; given?: boolean }; unread?: true; native?: string; back?: Back; same?: string; copied?: true };
 /** What a line says of itself. `version` is the time that T3 gave a row, for a line of Claude Code never changes. */
 export type Tells = { id?: string; version?: string; said?: string; folder?: string };
 
-const READERS: ReadonlyMap<string, (text: string, noted?: Who) => Line | undefined> = new Map([['claude-code', claudeLine], ['codex', codexLine], ['copilot', copilotLine], ['t3', rowLine]]);
+const READERS: ReadonlyMap<string, (text: string, noted?: Who) => Line | undefined> = new Map([['claude-code', claudeLine], ['codex', codexLine], ['copilot', copilotLine], ['t3', rowLine], ['front-desk', deskLine]]);
 const readLine = (source: string, text: string, noted?: Who) => READERS.get(source)?.(text, noted);
 /** What the thing says that an older archive handed over. A file beside a conversation says how it is called, and what is in it was not read. */
 function olderLine(text: string): Line | undefined {

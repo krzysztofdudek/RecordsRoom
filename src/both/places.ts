@@ -5,7 +5,7 @@ import { existsSync, readFileSync, renameSync, statSync } from 'node:fs';
  * `index` one folder for each area. `isOld`: this computer was not brought over yet, so all of it lies as an earlier release
  * laid it. `named`: a setting names the folder of the archive, and nobody may make that one.
  */
-export type Places = { isOld: boolean; own: string; archive: string; named: boolean; index: string; address: string; copies: string; olderFloor: string; tools: string; cards: readonly [string, string] };
+export type Places = { isOld: boolean; own: string; archive: string; named: boolean; index: string; address: string; copies: string; olderFloor: string; tools: string; frontDesk: readonly string[]; cards: readonly [string, string] };
 
 /** A file stands in the place of the folder once that was brought over. */
 const isFolder = (path: string) => statSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
@@ -15,13 +15,15 @@ const oldOf = (home: string) => `${home}/.local/share/records-room`;
 export function placesOf(home: string): Places {
   const [all, old] = [`${home}/.oma/records-room`, oldOf(home)];
   const cards = [`${home}/.oma/areas`, `${home}/.config/areas`] as const;
+  // The command of Front Desk, which is not ours.
+  const frontDesk = [`${home}/.local/bin/front-desk`, `${home}/.oma/bin/front-desk`];
   if (!existsSync(`${all}/data`) && isFolder(old)) {
     const archive = `${old}/archive`;
-    return { isOld: true, own: old, archive, named: false, index: `${archive}/areas`, address: `${archive}/address.txt`, copies: `${archive}/copies.txt`, olderFloor: `${old}/older-floor.txt`, tools: `${old}/tools`, cards };
+    return { isOld: true, own: old, archive, named: false, index: `${archive}/areas`, address: `${archive}/address.txt`, copies: `${archive}/copies.txt`, olderFloor: `${old}/older-floor.txt`, tools: `${old}/tools`, frontDesk, cards };
   }
   const [config, data] = [`${all}/config`, `${all}/data`];
   const elsewhere = existsSync(`${config}/archive.txt`) ? readFileSync(`${config}/archive.txt`, 'utf8').trim() : '';
-  return { isOld: false, own: data, archive: elsewhere || `${data}/archive`, named: elsewhere !== '', index: `${all}/cache/index`, address: `${config}/address.txt`, copies: `${config}/copies.txt`, olderFloor: `${config}/older-floor.txt`, tools: `${config}/tools`, cards };
+  return { isOld: false, own: data, archive: elsewhere || `${data}/archive`, named: elsewhere !== '', index: `${all}/cache/index`, address: `${config}/address.txt`, copies: `${config}/copies.txt`, olderFloor: `${config}/older-floor.txt`, tools: `${config}/tools`, frontDesk, cards };
 }
 
 /** The installer lays a file beside the old folder before it brings that over, and this one puts it into the place when the installer was stopped between. An earlier release would else begin a new archive there. */

@@ -2,7 +2,7 @@
 
 **Most of this is not built yet.** So far there are:
 
-- the taker for Claude Code and for T3, with the files that T3 only names;
+- the taker for Claude Code and for T3, with the files that T3 only names, and for the answers of Front Desk;
 - the store with the wall, the records, the index and the search by words, and with what goes apart for a Polish or a British ID number. What an older archive handed over is searched too, each thing once, with the lines of old conversations with Codex and Copilot;
 - `records find`, `read`, `passphrase`, `join` and `computers add`, and of `records open` the first passphrase, a state that shows only the computers, what stays on them, the copies and what the cards newly give, the yes to these, and going back to a copy;
 - `records check`, without a newer release and `t3 rest`, and `records open waiting`, without what went from one project to another;
@@ -457,7 +457,7 @@ SQLite's own word search does the work. A text goes in with small letters and wi
 
 ### Before you ask
 
-**The strict first heading** has no table of its own. When somebody asks, the store takes the conversations that have every word somewhere, and in them holds each pair of neighbouring sentences that the person wrote, said or answered against the words, with all questions of the message they replied to and that message's last sentence. A single sentence stands alone. A message stands under the first heading when one such pair holds all the words but for the little ones. Words are the same when their stems are. The search by meaning is not asked. Five places are there, one of them always for the newest answer from Front Desk *(not built yet)*, and the rest is counted. The messages are gone through the newest first, and only until 200 are counted or 0.8 seconds are over. The count then says `more than`, and after the time the answer says that older ones may hold the words too.
+**The strict first heading** has no table of its own. When somebody asks, the store takes the conversations that have every word somewhere, and in them holds each pair of neighbouring sentences that the person wrote, said or answered against the words, with all questions of the message they replied to and that message's last sentence. A single sentence stands alone. A message stands under the first heading when one such pair holds all the words but for the little ones. Words are the same when their stems are. The search by meaning is not asked. Five places are there, one of them always for the newest answer from Front Desk, and the rest is counted. So that it is found however many are newer, what was answered there is gone through first, by itself. The messages are gone through the newest first, and only until 200 are counted or 0.8 seconds are over. The count then says `more than`, and after the time the answer says that older ones may hold the words too.
 
 **The second heading** is the ordinary search with one thing before it. A reply of one or two sentences leads it when the words stand in the message before, and that message comes with it. It is found in the same pass.
 
@@ -467,7 +467,11 @@ SQLite's own word search does the work. A text goes in with small letters and wi
 
 - **It stands once,** whichever computers of its area bring it, and in the area that Front Desk names for it.
 - **Words to the coordinator** answer no question, so they count alone.
-- **How the taker asks for them** is left open here until Front Desk has settled the form in which it hands them over.
+- **How the taker asks for them.** On each computer for which a card gives such answers, it runs `front-desk answers --since <moment> --json` each minute. It finds the command by its whole path, in `~/.local/bin` or `~/.oma/bin`, starts it without a shell, with `HOME` and a fixed `PATH` alone, and ends it after a minute. It reads no file of Front Desk. A computer without the command, or one to which the desk does not give them, brings none, and that is no fault. What has a form that nobody knows is counted with what cannot be read.
+- **From which moment.** The first time from the beginning, then from a day before the last asking. All is asked anew under other cards, after the archive went back to a copy, and when the desk says that it went back to one.
+- **What is kept of each** is the mark, the person, the hour, the question, the proof and the end. An old signature stays there, and nothing reads it. What changes while the answer does not, such as who used it, is left out, so each computer brings the same text and it stands once. One that an older archive holds under the same mark stands once too.
+- **Taken back or changed.** The end makes a newer version, and both stay in the records. One that was taken back before its agent had it comes with its mark and its hour alone, so a computer that brought it before lays the end beside the words that it remembers, which it does for seven days.
+- **Not brought yet:** the files that came with a question or an answer.
 
 **What was agreed for a whole Workspace** counts each decision by itself *(not built yet)*. A line in the `README.md` at its top names the file, usually `Agreed.md`, in the form that [House Rules](https://github.com/krzysztofdudek/HouseRules/blob/main/docs/design.md) sets in part 7. Of what came from a Workspace above, under `## From above`, only an entry that says exactly `Taken:` counts. So a slip may hide a decision that was taken, and never brings back one that was refused. Without that line nobody guesses by a file's name: there is no such decision, and the files are found like any other.
 

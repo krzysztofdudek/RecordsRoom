@@ -11,6 +11,7 @@ import { noteOn, type NoteFile } from './ports/taker/bringing/note.ts';
 import { newDisk, usedOn, waitingOn, type TakersDisk } from './ports/taker/bringing/waiting.ts';
 import { newProgram, sessionsOf, writes } from './ports/taker/sources/source-sessions.ts';
 import { newT3, stoodIn, t3Of, t3Program, type Stood, type T3 } from './ports/taker/sources/source-t3.ts';
+import { frontDeskOf, type DeskThere } from './ports/taker/sources/source-front-desk.ts';
 import { toolsOf, type ToolThere } from './ports/taker/sources/source-tools.ts';
 export { ATTACHED, RESULTS } from './ports/taker/sources/files-of-t3.ts';
 
@@ -37,6 +38,7 @@ export function openTaker({ name, home, saved, clock, cards, line, store = () =>
   const folders = newFolders();
   /** The other programs that hand something over, by their names. */
   const tools = new Map<string, ToolThere>();
+  const desk: DeskThere = { asked: [] };
   const note: NoteFile = saved?.note ?? {};
   const room = { size: Infinity, used: () => usedOn(disk) };
   // One from an earlier release has fewer tables.
@@ -161,6 +163,7 @@ export function openTaker({ name, home, saved, clock, cards, line, store = () =>
       sessions: watched(sessionsOf(program), mine, true),
       t3: watched(rows(lookedAt.t3), mine, true),
       tools: watched(toolsOf(tools), mine, true),
+      desk: watched(frontDeskOf(desk), mine, true),
       waiting: watched(waitingOn(() => disk), mine, true),
       note: watched(lookedAt.note, mine, true),
       room: watched(roomOn(room), mine, true),
@@ -193,6 +196,8 @@ export function openTaker({ name, home, saved, clock, cards, line, store = () =>
       },
       /** Another program puts down its file, with all that it has, or has something else from now on. */
       tool: (name: string, has: Partial<ToolThere>) => { tools.set(name, { series: 'one', items: [], files: {}, asked: [], ...tools.get(name), ...has }); },
+      /** Front Desk on this computer gives these answers from now on. */
+      desk: (has: Partial<DeskThere>) => { Object.assign(desk, has); },
       /** It keeps its conversations for so many days. */
       keeps: (days: number) => { program.keeps = days; },
       /** A file, or a folder with its `/`, may not be opened. */
@@ -267,6 +272,8 @@ export function openTaker({ name, home, saved, clock, cards, line, store = () =>
     /** The area that the store named for a conversation, as the taker has it. */
     areaOf: (conversation: string) => (JSON.parse(disk.conversations.get(conversation) ?? '{}') as { area?: string }).area,
     read,
+    /** From which moments Front Desk was asked. */
+    askedDesk: () => desk.asked,
     /** What this tool was asked, in its order. */
     asked: (name: string) => tools.get(name)!.asked,
     copies: () => [...disk.copies.values()].map(({ about }) => JSON.parse(about)),

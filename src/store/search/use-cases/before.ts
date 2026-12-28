@@ -4,7 +4,7 @@ import type { Clock } from '../../../both/time/offers.ts';
 import { askedFrom, holdsAll, namedIn, type Asked, type Query, type When } from '../domain/question.ts';
 import { isQuestion, pairsOf, sentencesOf } from '../domain/sentences.ts';
 import { wordsOf } from '../domain/words.ts';
-import type { Index, Look, Shown } from '../ports/index.ts';
+import type { Exchange, Index, Look, Shown } from '../ports/index.ts';
 import type { Vectors } from '../ports/vectors.ts';
 import { near } from './near.ts';
 import { once, resultsOf } from './find.ts';
@@ -22,31 +22,47 @@ const SHORT = 2;
 const ENOUGH = 200;
 const PATIENCE = 800;
 
-type Candidate = { id: number; number: number; at: number; before: number[]; leads?: true };
+type Candidate = { id: number; number: number; at: number; before: number[]; leads?: true; desk?: true };
 
-/** Where the person's own words hold all of it, and short replies to a message that does. The newest first, until there are enough or `isLate`: `stopped` says which. */
+/** Where the person's own words hold all of it, and short replies to a message that does. The newest first, until there are enough or `isLate`: `stopped` says which. `answered`: the newest such answer of Front Desk, however many stand before it. */
 function repliesOf(queries: Query[], look: Look, isLate: () => boolean) {
-  const { holding, newest } = look.around(queries, OTHERS);
+  const { holding, newest, desk } = look.around(queries, OTHERS);
   const all = queries.flat();
   const holds = (texts: string[]) => holdsAll(texts.flatMap(wordsOf), all);
   const [strict, leading]: [Candidate[], Candidate[]] = [[], []];
-  for (const { its, before } of newest) {
-    const stopped = strict.length >= ENOUGH ? 'enough' as const : isLate() ? 'late' as const : undefined;
-    if (stopped) return { strict, leading, stopped };
+  const weigh = ({ its, before }: Exchange) => {
     const number = its[0]!.number;
-    if (!holding.every((some) => some.has(number) || before.length > 0 && some.has(before[0]!.number))) continue;
+    // A piece that holds the question beside the answer is replied to there.
+    const own = its.filter(({ who }) => OTHERS.has(who));
+    const replied = own.length ? own : before;
+    if (!holding.every((some) => some.has(number) || replied.length > 0 && some.has(replied[0]!.number))) return;
     for (const { id, at, who } of its) {
       if (!OWN.has(who)) continue;
-      const theirs = before.map((one) => look.words(one.id));
+      const theirs = replied.map((one) => look.words(one.id));
       const said = theirs.flatMap(sentencesOf);
       const context = [...said.filter(isQuestion), ...said.slice(-1)];
       const mine = sentencesOf(look.words(id));
-      const one = { id, number, at, before: before.map((turn) => turn.id) };
+      const one = { id, number, at, before: replied.map((turn) => turn.id) };
       if (pairsOf(mine).some((pair) => holds([...context, ...pair]))) strict.push(one);
       else if (mine.length <= SHORT && theirs.length && holds(theirs)) leading.push({ ...one, leads: true });
     }
+  };
+  let answered: Candidate | undefined;
+  for (const exchange of desk) {
+    if (isLate()) break;
+    const before = strict.length;
+    weigh(exchange);
+    if (strict.length === before) continue;
+    answered = { ...strict[before]!, desk: true };
+    break;
   }
-  return { strict, leading };
+  strict.length = leading.length = 0;
+  for (const exchange of newest) {
+    const stopped = strict.length >= ENOUGH ? 'enough' as const : isLate() ? 'late' as const : undefined;
+    if (stopped) return { strict, leading, answered, stopped };
+    weigh(exchange);
+  }
+  return { strict, leading, answered };
 }
 
 /** Without what stands twice: copied into a further conversation, or told by T3 and by the agent's program. The newest first. */
@@ -75,10 +91,15 @@ function answerOf(asked: Asked, look: Look, isLate: () => boolean, close: Awaite
   const queries = asked.words.flatMap(({ query }) => query).map((ways): Query => [ways]);
   const all = queries.flat();
   // One word alone says too little about what somebody said.
-  const { strict, leading, stopped } = queries.length > 1 ? repliesOf(queries, look, isLate) : { strict: [], leading: [], stopped: undefined };
-  const holding = single(strict, look);
-  const first = holding.slice(0, FIRST).map((one) => shownWith(one, all, look));
-  const taken = new Set(strict.map(({ number }) => number));
+  const { strict, leading, answered, stopped } = queries.length > 1 ? repliesOf(queries, look, isLate) : { strict: [], leading: [], answered: undefined, stopped: undefined };
+  const fromDesk = answered ? [answered] : [];
+  const holding = single([...strict, ...fromDesk], look);
+  const newest = holding.slice(0, FIRST);
+  const theDesk = holding.find(({ desk }) => desk);
+  // The newest answer of Front Desk has a place, however many are newer.
+  if (theDesk && !newest.includes(theDesk)) newest[FIRST - 1] = theDesk;
+  const first = newest.map((one) => shownWith(one, all, look));
+  const taken = new Set([...strict, ...fromDesk].map(({ number }) => number));
   const leads = single(leading.filter(({ number }) => !taken.has(number)), look).slice(0, CLOSEST).map((one) => shownWith(one, all, look));
   for (const { number } of leads) taken.add(number);
   const found = resultsOf({ ...asked, limit: Math.min(MOST, CLOSEST + taken.size) }, look, close === 'failed' ? [] : close);

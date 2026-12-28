@@ -189,9 +189,9 @@ Results 5 to 7 are left out here. Answers 2 and 3 disagree. Records Room does no
 - The line under the heading counts by the words it looked for, and names the others after them: `Not looked for: not.` So read the quotation itself, because it may say no where you expect yes.
 - "No, stop here for today" stays out when the message before it named the words only in passing.
 - What was agreed for a whole Workspace counts too, each decision by itself, as `the file's words`. A line in its `README.md` names the file, in the form of [House Rules](https://github.com/krzysztofdudek/HouseRules/blob/main/docs/design.md), part 7. What a Workspace above decided counts only where this one says that it took it. Without that line a Workspace has no such decisions, and its files are found like any other. *(not built yet)*
-- An answer that you changed or took back in Front Desk stays, and its line says so: `changed on 5 December 2026`.
+- An answer that you changed or took back in Front Desk stays, and its line says so: `changed on 5 December 2026` or `taken back on 5 December 2026`.
 - A text of somebody else that you pasted into T3 can stand here too. The words `typed or pasted` say so.
-- At most five stand here, and the newest answer from Front Desk is always one of them *(not built yet)*. The rest are counted: `5 of 14 that hold these words. The others: records find`. Records Room reads the newest first and stops at 200 or after 0.8 seconds. It then says `more than`, and after the time that older ones may hold these words too.
+- At most five stand here, and the newest answer from Front Desk is always one of them. The rest are counted: `5 of 14 that hold these words. The others: records find`. Records Room reads the newest first and stops at 200 or after 0.8 seconds. It then says `more than`, and after the time that older ones may hold these words too.
 
 **Under the second heading** stands the rest. A reply of one or two sentences, such as "The second one", leads it when the words stand elsewhere in the message before, and that message comes with it. Then comes what you said in other words, then what others said.
 

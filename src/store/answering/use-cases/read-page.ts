@@ -174,7 +174,7 @@ export async function readPage({ index, reading, given }: Ports, leave: MayRead,
   };
   return page(draft, some.length, async (n) => {
     const entry = some[n]!;
-    const about = { key: keys.get(entry.number) ?? within, at: entry.at, ...entry.back ? { back: true as const } : {} };
+    const about = { key: keys.get(entry.number) ?? within, at: entry.at, ...entry.back ? { back: entry.back } : {} };
     const did = isCall(entry) ? await doneIn(reading, leave, source, program, entry, results) : [];
     return [
       ...sayAll(program, said.get(entry.number)!, about),

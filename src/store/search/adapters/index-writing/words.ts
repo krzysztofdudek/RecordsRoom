@@ -4,7 +4,7 @@ import { fault } from '../../../../both/faults/offers.ts';
 import { fromJson } from '../../../../both/json.ts';
 import type { Chance } from '../../../../both/time/offers.ts';
 import type { Who } from '../../../../both/conversations/offers.ts';
-import { IS_NOBODYS, ITS, SIGN_LETTERS, TITLES, UNITS, listed, placeOf, shownOf, signFrom, tailOf, unitAt, type Entry, type Twin } from '../../domain/entry.ts';
+import { type Entry, IS_NOBODYS, ITS, SIGN_LETTERS, TITLES, type Twin, UNITS, backAsNumber, listed, placeOf, shownOf, signFrom, tailOf, unitAt } from '../../domain/entry.ts';
 import { BESIDE } from '../../domain/words.ts';
 import type { Attempt, IndexWriting, Known } from '../../ports/index-writing.ts';
 import { FORM, type File, type IndexFiles } from '../index/files.ts';
@@ -190,7 +190,7 @@ export function wordsInto(filesOf: (area: string) => IndexFiles, chance: Chance,
         const its = known.get(key) ?? (conversation.get(one.source, one.place) as { id: number }).id;
         known.set(key, its);
         const same = one.same === undefined ? null : checksum([one.same], 16);
-        put.run(one.number, id, its, one.id, one.version, Buffer.from(one.sum, 'hex'), one.names?.length ? JSON.stringify(one.names) : null, one.computer, one.at, one.came, one.holds ? JSON.stringify(one.holds) : null, one.given === undefined ? null : Number(one.given), one.title ?? null, one.project ?? null, one.back ? 1 : null, same, one.copied ? 1 : null, one.unread ? 'unread' : null);
+        put.run(one.number, id, its, one.id, one.version, Buffer.from(one.sum, 'hex'), one.names?.length ? JSON.stringify(one.names) : null, one.computer, one.at, one.came, one.holds ? JSON.stringify(one.holds) : null, one.given === undefined ? null : Number(one.given), one.title ?? null, one.project ?? null, one.back ? backAsNumber(one.back) : null, same, one.copied ? 1 : null, one.unread ? 'unread' : null);
         // The name of a conversation, or of a thing without a word in it, has no writer that anybody can prove.
         const said = one.said.length || one.title === undefined ? one.said : [{ who: 'nobody knows who' as const, text: '' }];
         for (const [n, { who, name, text }] of said.entries()) says.run(one.number * UNITS + n, who, name ?? null, text);

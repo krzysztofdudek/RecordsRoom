@@ -16,6 +16,7 @@ import { askerDoor } from '../doors/asker.ts';
 import { sumOf } from '../bringing/offers.ts';
 import { noteIn } from '../bringing/adapters/note/file.ts';
 import { waitingIn } from '../bringing/adapters/waiting/sqlite.ts';
+import { frontDeskAt } from '../sources/adapters/source-front-desk/command.ts';
 import { sessionsIn } from '../sources/adapters/source-sessions/folder.ts';
 import { t3At } from '../sources/adapters/source-t3/sqlite.ts';
 import { toolsIn } from '../sources/adapters/source-tools/programs.ts';
@@ -29,7 +30,7 @@ const end = () => {
 // Node would print the words of what broke, and other accounts may read the log.
 process.on('uncaughtException', end);
 closeOld(home);
-const { own: folder, cards, tools, olderFloor: floors } = placesOf(home);
+const { own: folder, cards, tools, frontDesk, olderFloor: floors } = placesOf(home);
 const waiting = waitingIn(folder);
 const key = keyIn(folder, systemChance);
 const known = `${folder}/store.pem`;
@@ -49,6 +50,7 @@ const taker = await makeTaker({
   sessions: sessionsIn(`${home}/.claude/projects`, `${home}/.claude/settings.json`),
   t3: t3At(`${home}/.t3/userdata/statev2.sqlite`, `${home}/.claude/projects`),
   tools: toolsIn(tools, systemClock),
+  desk: frontDeskAt(frontDesk, home, systemClock),
   waiting,
   note: noteIn(folder),
   room: roomAt(folder),

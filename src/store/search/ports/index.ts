@@ -1,11 +1,11 @@
-import type { Outside } from '../../../both/answers/offers.ts';
+import type { Back, Outside } from '../../../both/answers/offers.ts';
 import type { Holds, Said, Who } from '../../../both/conversations/offers.ts';
 import type { Saying } from '../domain/entry.ts';
 import type { Mark, Worded } from '../domain/meaning.ts';
 import type { Query, Sieve } from '../domain/question.ts';
 
 /** `number` is that of its piece. `program`: the agent's, in whose conversation it stands. `who` wrote it, and by which `name` and in which `project` when that is known. `back`: the person took that turn back. `title`: that of the conversation, or the name of the file. `text`: the part of it that has the words asked for, and `before` and `after` say that more stands there. */
-export type Shown = { number: number; source: string; place: Outside; id: Outside; names: Outside[]; computer: string; at: string; program?: string; who: Who; name?: Outside; project?: Outside; back?: true; title: Outside; text: Outside; before?: true; after?: true };
+export type Shown = { number: number; source: string; place: Outside; id: Outside; names: Outside[]; computer: string; at: string; program?: string; who: Who; name?: Outside; project?: Outside; back?: Back; title: Outside; text: Outside; before?: true; after?: true };
 /**
  * What it knows of itself. `isWhole`: once nothing was missing. `files`: how far each file of the records is read, without
  * those that were `passed` over because they cannot be read. `leftOut`: so many things are kept and not searched,
@@ -13,14 +13,14 @@ export type Shown = { number: number; source: string; place: Outside; id: Outsid
  */
 export type State = { isWhole: boolean; files: Record<string, number>; passed: string[]; things: number; leftOut: number };
 /** A piece of a conversation as it stands now, also one that no search finds. `says`: somebody said something in it. */
-export type Stands = { number: number; id: string; at: string; says: boolean; back?: true; holds?: Holds };
+export type Stands = { number: number; id: string; at: string; says: boolean; back?: Back; holds?: Holds };
 
 /** What one wrote in a piece. `id` as in a result, and `number` that of its piece. */
 export type Turn = { id: number; number: number; who: Who; at: number };
 /** What was written in a piece, and in the last one before it that somebody replies to. */
 export type Exchange = { its: Turn[]; before: Turn[] };
-/** `holding`: for each query the pieces that have it. `newest`: the exchanges of each conversation that has every one of them somewhere, the newest first, read as far as somebody goes. */
-export type Around = { holding: Set<number>[]; newest: Iterable<Exchange> };
+/** `holding`: for each query the pieces that have it. `newest`: the exchanges of each conversation that has every one of them somewhere, the newest first, read as far as somebody goes. `desk`: of these, those of Front Desk alone, read the same way. */
+export type Around = { holding: Set<number>[]; newest: Iterable<Exchange>; desk: Iterable<Exchange> };
 
 /** One state of the index, whatever is written meanwhile. An `id` holds within it. */
 export type Look = {

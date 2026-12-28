@@ -1,4 +1,5 @@
 import { dayIn, momentIn } from '../../time/offers.ts';
+import type { Back } from '../domain/answer.ts';
 
 /** The times as somebody in that zone reads them. */
 export function timesIn(zone: string) {
@@ -15,6 +16,8 @@ export function timesIn(zone: string) {
     },
   };
 }
+/** What stands in the line of a thing that no longer holds. */
+export const backOf = (back: Back, { day }: Times) => back === true ? 'taken back by the person' : `${back.why} on ${day(back.at)}`;
 /** A number as people write it: 12,400. */
 export const counted = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, ',');
 export type Times = ReturnType<typeof timesIn>;

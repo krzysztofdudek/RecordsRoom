@@ -1,4 +1,4 @@
-import { byWriter, insideOf, lineOf, OLDER, standOf, whomOf, type Holds, type Said } from '../../../both/conversations/offers.ts';
+import { byWriter, insideOf, lineOf, OLDER, standOf, whomOf, type Back, type Holds, type Said } from '../../../both/conversations/offers.ts';
 import { fieldsOf, fromJson } from '../../../both/json.ts';
 import { isChanging, isFile, momentOf, textSum, type Numbered } from '../../records/offers.ts';
 import { BESIDE, plain, wordsOf } from './words.ts';
@@ -11,8 +11,12 @@ import { BESIDE, plain, wordsOf } from './words.ts';
 export type Entry = {
   number: number; source: string; place: string; id: string; version: string; sum: string; names?: string[]; computer: string;
   came: string; at: number; holds?: Holds & { native?: string }; title?: string; given?: boolean; said: Said[]; unread?: true;
-  project?: string; back?: true; same?: string; copied?: true;
+  project?: string; back?: Back; same?: string; copied?: true;
 };
+
+/** In one number, as the index keeps it: 1 for a turn that the person took back, else the moment, below nothing when another one took its place. */
+export const backAsNumber = (back: Back) => back === true ? 1 : (back.why === 'changed' ? -1 : 1) * Date.parse(back.at);
+export const backFrom = (number: number): Back => number === 1 ? true : { at: new Date(Math.abs(number)).toISOString(), why: number < 0 ? 'changed' : 'taken back' };
 
 /** In front of the version of what an older archive handed over. What its own source brought comes before it, whatever that one's version is. */
 const FROM_OLDER = 'older/';

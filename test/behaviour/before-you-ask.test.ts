@@ -100,7 +100,7 @@ test('it stops after 0.8 seconds, and then says neither that there is nothing no
   let read = 0;
   const newest = [1, 2, 3].map((number) => ({ its: [{ id: number, number, who: 'the person, typed' as const, at: number }], before: [] }));
   const look = {
-    around: () => ({ holding: [], newest }),
+    around: () => ({ holding: [], newest, desk: [] }),
     words: () => (read += 1, 'Refunds in cash.'),
     show: (id: number) => ({ number: id }),
     saying: () => undefined,

@@ -7,6 +7,7 @@ export { fetchAgain, heldFile, noteLays, pathIn } from './use-cases/fetch.ts';
 export { look, type Look } from './use-cases/look.ts';
 export { lookAtT3, tellFolder, type LookAtT3 } from './use-cases/look-at-t3.ts';
 export { roomFor, wantedOf, type Shelf } from './use-cases/make-room.ts';
+export { takeAnswers } from './use-cases/take-answers.ts';
 export { sendFiles } from './use-cases/send-files.ts';
 export { takeOffered } from './use-cases/take-offered.ts';
 export { filesAgain, turnTo } from './use-cases/turn-to.ts';

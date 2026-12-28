@@ -15,3 +15,4 @@ export { reachLines } from './wording/reach.ts';
 export { refused, type Refusal } from './wording/refused.ts';
 export { counted, recentIn, timesIn } from './wording/times.ts';
 export { noEntry, notSettled, settledLines, settleLines, waitsLines } from './wording/waiting.ts';
+export type { Back } from './domain/answer.ts';

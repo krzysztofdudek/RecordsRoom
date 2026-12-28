@@ -1,4 +1,5 @@
 import { fieldsOf, fromJson } from '../../json.ts';
+import { deskPlace } from './desk.ts';
 import { rowText } from './t3.ts';
 import type { Who } from './who.ts';
 
@@ -62,6 +63,10 @@ export function standOf({ source, place, id, text }: Stand & { text: string }): 
   if (kind === 'conversation') return its !== undefined && isText(conversation) ? { source: its, place: conversation, id } : itself;
   if (kind === 'line') return its === undefined ? itself : lineStand(its, thing, id) ?? itself;
   if (kind === 'row') return rowStand(thing) ?? itself;
+  // An older archive may hold an answer of Front Desk by its mark, and then it is the same one.
+  const mark = kind === 'answer' && typeof thing.id === 'string' ? thing.id.replace(/^front-desk\//, '') : '';
+  const desk = mark !== thing.id ? deskPlace(mark) : undefined;
+  if (desk !== undefined) return { source: 'front-desk', place: desk, id: mark };
   return { ...itself, source: OTHERS.get(kind) ?? source };
 }
 

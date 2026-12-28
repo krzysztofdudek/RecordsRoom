@@ -4,8 +4,8 @@ import type { Proposing } from '../../both/answers/offers.ts';
 import type { Areas, Brought, FilePart, Heard, Moved, NotTaken, Opens, StoreLine, TakersNote, Thing, Trouble, Untaken, WhatWaits } from '../../both/line/offers.ts';
 import type { DiskRoom } from '../../both/room/offers.ts';
 import type { Clock } from '../../both/time/offers.ts';
-import { areaFor, bring, eitherOf, fetchAgain, filesAgain, findFolders, folderOfFile, goesTo, heldFile, isFileGone, isGone, layOf, look, lookAtT3, makeWaits, mayGoAlong, noteLays, pathIn, proposalFrom, roomFor, sendFiles, stayOf, staysMoved, sumOf, takeOffered, tellFolder, triesFrom, turnTo, waitingIn, waitsOf, wantedOf, type Copy, type IsTaken, type Look, type LookAtT3, type Note, type Seen, type Shelf, type Waiting } from '../bringing/offers.ts';
-import { HANDED, type SourceSessions, type SourceT3, type SourceTools, type Thread, type Tool } from '../sources/offers.ts';
+import { areaFor, bring, eitherOf, fetchAgain, filesAgain, findFolders, folderOfFile, goesTo, heldFile, isFileGone, isGone, layOf, look, lookAtT3, makeWaits, mayGoAlong, noteLays, pathIn, proposalFrom, roomFor, sendFiles, stayOf, staysMoved, sumOf, takeAnswers, takeOffered, tellFolder, triesFrom, turnTo, waitingIn, waitsOf, wantedOf, type Copy, type IsTaken, type Look, type LookAtT3, type Note, type Seen, type Shelf, type Waiting } from '../bringing/offers.ts';
+import { HANDED, type SourceFrontDesk, type SourceSessions, type SourceT3, type SourceTools, type Thread, type Tool } from '../sources/offers.ts';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -19,13 +19,13 @@ const MOST_OF_FOLDERS = 16 * 1024;
 const LAST_DAY = Date.parse('9999-12-31');
 
 /** `homes` are the names of the person's home folder, and `store` tells the store at the other end of the line from any other. `isJoined`: that one is on another computer. */
-type Ports = { clock: Clock; here: string; homes: string[]; cards: CardFiles; repositories: Repositories; sessions: SourceSessions; t3: SourceT3; tools: SourceTools; waiting: Waiting; note: Note; room: DiskRoom; line: Pick<StoreLine, 'beat' | 'bring' | 'file'>; store: string; isJoined: boolean; floor: number; olderFloor(): number };
+type Ports = { clock: Clock; here: string; homes: string[]; cards: CardFiles; repositories: Repositories; sessions: SourceSessions; t3: SourceT3; tools: SourceTools; desk: SourceFrontDesk; waiting: Waiting; note: Note; room: DiskRoom; line: Pick<StoreLine, 'beat' | 'bring' | 'file'>; store: string; isJoined: boolean; floor: number; olderFloor(): number };
 
 /** The same for the same cards, in whatever order the disk lists them. */
 export const sumOfCards = ({ cards, unread }: Cards) => sumOf(Buffer.from([...cards, ...unread].map((one) => JSON.stringify(one)).toSorted().join('\n')));
 
 /** The taker: what it does in each minute. */
-export async function makeTaker({ clock, here, homes, cards, repositories, sessions, t3, tools, waiting, note, room, line, store, isJoined, floor, olderFloor }: Ports) {
+export async function makeTaker({ clock, here, homes, cards, repositories, sessions, t3, tools, desk, waiting, note, room, line, store, isJoined, floor, olderFloor }: Ports) {
   const { copies, conversations, words, aside } = await waiting.all();
   const numbered = (files: boolean) => new Map(copies.filter(({ source }) => (source === 'file') === files).map((one) => [one.number, one]));
   const shelf: Shelf = { copies: numbered(false), files: numbered(true), fresh: new Set(), conversations, words };
@@ -35,7 +35,7 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
   // A note that names no store is from a release that knew only the one of its own computer, or it was lost.
   if (last?.store !== store && (isJoined || last?.store !== undefined)) {
     if (!await turnTo(waiting, shelf, true)) noted = last?.store;
-    last = last && { ...last, heard: '', since: '', brought: undefined, upTo: {}, tools: {}, life: undefined, whose: undefined };
+    last = last && { ...last, heard: '', since: '', brought: undefined, upTo: {}, tools: {}, desk: undefined, life: undefined, whose: undefined };
   }
   let life = last?.life;
   /** The same as in the note, unless what follows from it could not be noted. */
@@ -45,6 +45,10 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
   const looked = new Map<number, number>();
   let upTo = { ...last?.upTo };
   let reached = { ...last?.tools };
+  let ofDesk = last?.desk;
+  /** What of Front Desk went to the store since this start, and how many of its answers nobody could read at the last asking. */
+  const sentOfDesk = new Set<string>();
+  let unreadOfDesk = 0;
   /** Of each tool, the look at which what waits there was tried last. */
   const tried = new Map<string, number>();
   /** What the person said of things in the older archive here, and for each tool what of it was heeded since this start. */
@@ -170,7 +174,7 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
     const late = refusedIn(now).filter(({ since }) => Date.parse(tries.now) - Date.parse(since) >= HOUR * MINUTE);
     const [free, taken, doubted, threads, notHere] = [untaken(nobodys), untaken(claimed), untaken(unsure), fitting(moved), untaken(kept)];
     const common: Omit<Trouble, 'ofNoArea' | 'claimed' | 'notHere' | 'unsure' | 'gone' | 'moved'> = {
-      noFolder: stays.get('no-folder') ?? 0, missing: [...not === 'missing' ? ['t3'] : [], ...missing ? ['claude-code'] : []], tooLong, unread: unread + lost + ofT3.lost + aside + ofTools.unread,
+      noFolder: stays.get('no-folder') ?? 0, missing: [...not === 'missing' ? ['t3'] : [], ...missing ? ['claude-code'] : []], tooLong, unread: unread + lost + ofT3.lost + aside + ofTools.unread + unreadOfDesk,
       ...not === 'changed' || not === 'unreadable' || not === 'busy' && held >= HOUR || not === 'missing' && last?.t3 ? { t3: { why: not, ...last?.t3 ? { since: last.t3 } : {} } } : {},
       ...newestRest(ofT3)?.named === false ? { cuts: true } : {},
       ...deletes ? { deletes } : {},
@@ -289,7 +293,8 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
       if (heard.said === 'heard' && heard.life !== life) {
         // The archive went back to a copy, and nobody here knows what it still has.
         life = heard.life;
-        [upTo, reached] = [{}, {}];
+        [upTo, reached, ofDesk] = [{}, {}, undefined];
+        sentOfDesk.clear();
         if (await turnTo(waiting, shelf, false)) notedLife = life;
       }
       // Somebody took away what an older archive had handed over, so it has to do that once more. What is still there is only counted again.
@@ -361,6 +366,10 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
       if (how === 'sent') await bringAll(number);
       if (!takes) break;
     }
+    if (takes) {
+      const taken = await takeAnswers({ now: tries.now, desk, seen, here, send, isOver: () => over, sent: sentOfDesk }, sum, ofDesk);
+      [ofDesk, unreadOfDesk, takes] = [taken.desk, taken.unread, !taken.stop];
+    }
     // A card that somebody replaces is gone for a moment, and what names no area would be another's.
     const mayAsk = (await seen()).stand;
     let [broken, open, behind] = [0, false, asked.filter(({ older }) => !older).length];
@@ -395,7 +404,7 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
     const took = isBrought || hasAll ? now : last?.brought;
     // Of what was refused before it took something else, that says nothing.
     const stuck = refusedIn(after).map(({ since }) => since).filter((since) => since > (took ?? '')).toSorted()[0];
-    last = { heard: said, since: last?.heard === said ? last.since : now, ...took === undefined ? {} : { brought: took }, ...held ? { busy: held } : {}, cards: settled ?? '', ...noted === undefined ? {} : { store: noted }, ...notedLife === undefined ? {} : { life: notedLife }, upTo, ...seenAt === undefined ? {} : { t3: seenAt }, ...rest ? { rest } : {}, ...Object.keys(reached).length ? { tools: reached } : {}, ...whose ? { whose } : {}, ...proposed ? { proposed } : {}, ...clients.length ? { clients } : {} };
+    last = { heard: said, since: last?.heard === said ? last.since : now, ...took === undefined ? {} : { brought: took }, ...held ? { busy: held } : {}, cards: settled ?? '', ...noted === undefined ? {} : { store: noted }, ...notedLife === undefined ? {} : { life: notedLife }, upTo, ...seenAt === undefined ? {} : { t3: seenAt }, ...rest ? { rest } : {}, ...Object.keys(reached).length ? { tools: reached } : {}, ...ofDesk ? { desk: ofDesk } : {}, ...whose ? { whose } : {}, ...proposed ? { proposed } : {}, ...clients.length ? { clients } : {} };
     const isAlone = ({ source, over, place, path }: Copy) => source === 't3' ? ofT3.threads !== undefined && ofT3.threads.get(place)?.gone !== false : over || found.there?.has(path) === false;
     const waits = (some: Copy[]) => some.reduce((so, one) => so + waitsOf(one) - one.left.reduce((all, { why, length }) => why === 'given' ? all + length : all, 0), 0);
     const copied = [...shelf.copies.values()];

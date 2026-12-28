@@ -1,7 +1,7 @@
 import { isDamage } from '../../../../both/database.ts';
 import type { Holds, Said, Who } from '../../../../both/conversations/offers.ts';
 import { fromJson } from '../../../../both/json.ts';
-import { IS_NOBODYS, NUMBERS, TITLES, UNITS, namesOf, placesWithin, shownOf, unitAt, type Twin } from '../../domain/entry.ts';
+import { backFrom, IS_NOBODYS, NUMBERS, TITLES, UNITS, namesOf, placesWithin, shownOf, unitAt, type Twin } from '../../domain/entry.ts';
 import { excerptOf } from '../../domain/excerpt.ts';
 import { mondayOf, REST, WEEK } from '../../domain/meaning.ts';
 import { holdsAll, type Query, type Sieve } from '../../domain/question.ts';
@@ -44,7 +44,7 @@ function lookInto(file: File, weighed: number): Look {
   const about = (one: Thing) => ({
     number: one.number, ...programOf(one.source, one.conversation), source: one.source, place: { outside: one.place }, id: { outside: one.id }, computer: one.computer, at: new Date(one.at).toISOString(),
     ...one.project === null ? {} : { project: { outside: one.project } },
-    ...one.back ? { back: true as const } : {},
+    ...one.back ? { back: backFrom(one.back) } : {},
     names: (one.given === null ? namesOf(one.source, twinsOf(one), one.number) : []).map((outside) => ({ outside })),
     title: titleOf(one),
   });
@@ -82,9 +82,9 @@ function lookInto(file: File, weighed: number): Look {
       const turns = file.prepare(`select unit as id, number, who, at from things join units on unit between number * ${UNITS} and number * ${UNITS} + ${UNITS - 1} where conversation = ? and listed is not null and text <> '' order by at, number, unit`);
       const latest = file.prepare('select number, conversation from things where conversation in (select value from json_each(?)) and given is null order by at desc, number desc');
       /** A conversation is read once it is reached. */
-      function* newest() {
+      function* newest(of: typeof latest) {
         const read = new Map<number, Map<number, Exchange>>();
-        for (const row of latest.iterate(JSON.stringify([...inAll ?? []]))) {
+        for (const row of of.iterate(JSON.stringify([...inAll ?? []]))) {
           const { number, conversation } = row as { number: number; conversation: number };
           let exchanges = read.get(conversation);
           if (!exchanges) {
@@ -101,7 +101,8 @@ function lookInto(file: File, weighed: number): Look {
           if (exchange) yield exchange;
         }
       }
-      return { holding, newest: newest() };
+      const ofDesk = file.prepare("select number, conversation from things where conversation in (select value from json_each(?)) and given is null and conversation in (select id from conversations where source = 'front-desk') order by at desc, number desc");
+      return { holding, newest: newest(latest), desk: newest(ofDesk) };
     },
     words: (id) => unit(id).text,
     // SQLite would gather every text for a beginning again for each one that is asked.
@@ -150,7 +151,7 @@ function lookInto(file: File, weighed: number): Look {
         const all = file.prepare(`select number, id, version, hex(sum) as sum, at, back, holds, ${IS_NOBODYS} as nobodys, exists (select 1 from units where unit between number * ${UNITS} and number * ${UNITS} + ${UNITS - 1} and text <> '') as says from things where conversation = ? and given is null`).all(one.conversation) as (Twin & { id: string; at: number; back: number | null; holds: string | null; says: number })[];
         const shown = new Set([...Map.groupBy(all, ({ id }) => id).values()].flatMap((twins) => shownOf(one.source, twins)));
         return all.filter((entry) => shown.has(entry.number)).toSorted((a, b) => a.at - b.at || a.number - b.number)
-          .map(({ number, id, at, back, holds, says }): Stands => ({ number, id, at: new Date(at).toISOString(), says: says === 1, ...back ? { back: true } : {}, ...holds === null ? {} : { holds: fromJson(holds) as Holds } }));
+          .map(({ number, id, at, back, holds, says }): Stands => ({ number, id, at: new Date(at).toISOString(), says: says === 1, ...back ? { back: backFrom(back) } : {}, ...holds === null ? {} : { holds: fromJson(holds) as Holds } }));
       };
       return { id: one.id, source: one.source, computer: one.computer, title: titleOf(one), ...programOf(one.source, one.conversation), entries };
     },

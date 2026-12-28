@@ -12,6 +12,27 @@ import type { SourceTools, Tool } from '../../ports/source-tools.ts';
 const HANGS = 60_000;
 /** Where a tool finds the programs of the system by their names. */
 const SYSTEM = '/usr/local/bin:/usr/bin:/bin';
+/** Another tool of this computer that is asked once: without a shell, and with the same two names and no more as one that stays. It starts in the person's home. What it writes beside is thrown away, for it may quote an answer. Gives all that it printed, or nothing when it failed, took more than a minute or printed more than `most` bytes. */
+export function printed(program: string, given: string[], home: string, most: number, clock: Clock): Promise<string | undefined> {
+  return new Promise((done) => {
+    const child = spawn(program, given, { cwd: home, stdio: ['ignore', 'pipe', 'ignore'], env: { HOME: home, PATH: SYSTEM } });
+    const parts: Uint8Array[] = [];
+    let size = 0;
+    const stop = () => { child.kill('SIGKILL'); child.stdout.destroy(); over(null); };
+    const waits = clock.later(HANGS, stop);
+    const over = (code: number | null) => {
+      waits();
+      done(code === 0 ? Buffer.concat(parts).toString() : undefined);
+    };
+    child.once('error', () => over(null)).once('close', over);
+    child.stdout.on('data', (bytes: Uint8Array) => {
+      size += bytes.length;
+      if (size > most) stop();
+      else parts.push(bytes);
+    });
+  });
+}
+
 /** `say` gives the answer to a line, or `broken`. */
 type Run = { say(line: string): Promise<unknown>; end(): void };
 

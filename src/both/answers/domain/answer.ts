@@ -41,10 +41,12 @@ export type Note =
 
 /** How far somebody looked: everything up to `upTo`, but for the gaps. */
 export type Reach = { looked: 'through' | 'part'; area: string; upTo: string; gaps: Gap[]; notes: Note[] };
+/** The person took it back, or for an answer: since when, and whether another one took its place. */
+export type Back = true | { at: string; why: 'changed' | 'taken back' };
 /** `kind`: what it stands in, `with` which agent's program if it is a conversation. `without`: the words that it does not have. `by`: it was found by its meaning alone. */
 export type Result = {
   key: string; kind: 'conversation' | 'workspace' | 'document' | 'other'; with?: string; source: string; who: string; name?: Outside; at: string; computer: string;
-  back?: true; title: Outside; text: Outside; before?: true; after?: true; without: string[]; by?: 'meaning';
+  back?: Back; title: Outside; text: Outside; before?: true; after?: true; without: string[]; by?: 'meaning';
   /** By what its source knows it. */
   place?: Outside; id?: Outside; names?: Outside[]; project?: Outside;
 };
@@ -57,7 +59,7 @@ export type Asking = { words: string[]; notLookedFor: string[]; also: string[]; 
 export type Finding = { words: string[]; filters: Record<string, string>; leftNothing: string[]; results: Result[]; more: boolean; limit: number };
 
 /** One entry of a page. `who` wrote it, by `name` when that is known. `did` is what an agent did, with `about` what. `on`: it goes on from the page before. */
-export type Entry = { key: string; at: string; who: string; name?: string | Outside; did?: string; about?: Outside; back?: true; on?: true; text?: Outside };
+export type Entry = { key: string; at: string; who: string; name?: string | Outside; did?: string; about?: Outside; back?: Back; on?: true; text?: Outside };
 /** What a text lacks. `first` and `last`: so many `letters` of it were kept. `middle`: so many are gone. `named`: there was a file with all of it. */
 export type Lacks = { how: 'first' | 'last' | 'middle'; letters: number; named?: true };
 /**
