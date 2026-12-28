@@ -767,15 +767,16 @@ Without room the third line begins `There is no room for more. From now on the w
 
 Agents there pass it on: `The archive needs the person. Tell them: records check`
 
-**Three words in these lines are not there yet:**
+**Two words in these lines are not there yet:**
 
 - **`records update`** comes with the look for a newer release, below. Until then each line that names it ends with `Bring the newest release of Records Room to mill.`, to harbor, or to both.
-- **`records open waiting`** is not built yet. Until then its line is left out for you. The state names `records check` in its place, and an agent reads `Which folders these are, the person sees in a terminal of their own: records check`, unless all of them are without a folder. Nobody can settle before that what lay in a folder that is gone, what has no folder, and what went from one project to another. So while no others stay, the first word is `Works.`, and the lines about them stand below it. The last of these three comes only with deleting and moving (section 9).
 - **`records t3 rest`** comes right after `records check`. Until then its line is left out.
+
+**What went from one project to another** nobody can settle yet. That comes with deleting and moving (section 9). While nothing else stays, the first word is `Works.`, and the lines about it stand below it. The state and an agent's last line then name `records check` in place of `records open waiting`.
 
 ### What waits, in one answer
 
-*(not built yet)* Some of what stays lies in folders that will never stand on a card. Programs begin conversations in temporary folders, and an old project is thrown away with its folder. You settle these on the computer where they wait, because harbor knows neither their folders nor their words. Suppose old trials wait on kestrel too:
+Some of what stays lies in folders that will never stand on a card. Programs begin conversations in temporary folders, and an old project is thrown away with its folder. You settle these on the computer where they wait, because harbor knows neither their folders nor their words. Suppose old trials wait on kestrel too:
 
 ```
 $ records open waiting          (on kestrel)
@@ -801,7 +802,7 @@ Give a folder to an area: records open waiting 2 Studio
 Leave something here for good: records open waiting 1 stay
 ```
 
-Beside each folder or conversation stand its first words. More than three folders in one place stand as one line, and each number can be answered alone, down to a single conversation.
+Beside each folder or conversation stand its first words. When only an agent or a program wrote there, the line says so: `an agent wrote: Count the lamps once more.` More than three folders in one place stand as one line, and each number can be answered alone, down to a single conversation.
 
 **Several folders at once can only stay here.** In `/tmp` a client's work may lie beside your own, and no word lets all of it out. `records open waiting 1 Studio` says: `Nothing was noted. These are 312 folders, and a client's work may lie in one of them. Give one at a time, such as: records open waiting 1.3 Studio`. The same holds for what has no folder.
 
@@ -818,6 +819,18 @@ Type the passphrase again to say yes, or press Enter to leave it:
 Noted. They come in within a few minutes.
 ```
 
+**A folder on a client's card goes to that client alone.** Once such a folder is gone, nobody can tell whether a repository of another card stood there, so it waits. Its line names the client: `~/halden/ramps, gone, named on the card of the client Halden`. Every other area is refused. With the number 5, `records open waiting 5 Studio` answers: `Nothing was noted. The card of the client Halden names this folder, so it goes to Halden or stays here.`
+
+**A folder that two cards claim** goes only to one of their two areas, and the list names both *(not built yet)*. So far it goes to any area for which harbor lets kestrel bring.
+
+**A file can wait too.** An agent of Halden looked at a picture in `~/plans`, and nobody knows whose that folder was. The conversation is in Halden, and only the step that names the picture waits. Each file has a line of its own below its folder: `the file hall.png, named in Halden: Count the ramps.` Give the folder to Halden, and the file goes along. With any other answer the step goes to Halden without it, and the file cannot go there later. The screen says so before your yes:
+
+```
+1 conversation of Halden waits here, because it names a file from ~/plans. It goes to Halden without that file, and the file cannot go there later:
+  15 December   T3 Code   Count the ramps.
+      hall.png
+```
+
 **Leaving takes nothing away:**
 
 ```
@@ -829,9 +842,12 @@ Type the passphrase again to say yes, or press Enter to leave it:
 Noted. Nobody is asked about them any more.
 ```
 
-- **The yes holds for the conversations that you were shown,** and for what is said in them later. A new one in the same place waits for an answer of its own.
+- **The yes holds for the conversations that you were shown,** and for what is said in them later in T3. One that was held outside T3 comes in as it stood when it was read on the first day. A new one in the same place waits for an answer of its own.
+- **The yes holds for each file that you were shown;** one that is named later waits for its own.
+- **When a card or a folder has changed before your yes,** you read `What waits on kestrel has changed meanwhile, and nothing was noted. Look once more: records open waiting`
 - **What you left here** stands at the end of the list, with the day of your word, and can be answered again.
 - **An area counts only when harbor lets kestrel bring for it.** Else: `harbor does not let kestrel bring for Halden, so nothing was noted.`
+- **When nothing waits,** the first line is `Nothing on kestrel waits for a word of yours.` Before kestrel has read everything, it is `Nothing that was read on kestrel so far waits for a word of yours, but not everything was read yet. Ask the same again later.` What went from one project to another has a line below that: `1 conversation went from one project to another, and nobody can settle that yet: records check`
 - **Temporary folders have no rule of their own.** A client's work may have run there too, so they wait like all others. One answer is enough for them: what was held outside T3 comes in on the first day alone, so there are no new ones each week.
 
 ### A newer release
