@@ -16,13 +16,20 @@ import { AT_CALL } from './at-call.ts';
 
 /** Small, so that a file is full after two things. */
 const FULL = 6000;
-type Line = { at: string; line: { do: string; thing?: { id: string; area: string } } };
+type Line = { at: string; line: { do: string; things?: { id: string; area: string }[] } };
 const scratch = mkdtempSync(join(tmpdir(), 'kills-'));
 const LIBRARY = join(scratch, 'at-call.so');
 
-const thing = (id: string, area: string, day: string): Line => ({ at: `2026-12-${day}T08:00:00.000Z`, line: { do: 'take', computer: 'kestrel', thing: { area, source: 'claude-code', place: `${area} 1`, id, version: '1', text: `${id} ${'After the audit, the pilot store starts on Monday. '.repeat(80)}` } } } as Line);
+const thing = (id: string, area: string, said?: string) => ({ area, source: 'claude-code', place: `${area} 1`, id, version: '1', ...said ? { said: `2026-${said}T08:00:00.000Z` } : {}, text: `${id} ${id === 'half' ? '\ud83d' : ''}${'After the audit, the pilot store starts on Monday. '.repeat(80)}` });
+const take = (day: string, ...things: { id: string; area: string }[]): Line => ({ at: `2026-12-${day}T08:00:00.000Z`, line: { do: 'take', computer: 'kestrel', things } } as Line);
 const tidy = (day: string): Line => ({ at: `2026-12-${day}T09:00:00.000Z`, line: { do: 'tidy' } });
-const LINES = [thing('one', 'Halden', '15'), thing('two', 'Studio', '15'), thing('three', 'Halden', '15'), tidy('15'), thing('one', 'Halden', '16'), thing('four', 'Halden', '16'), tidy('23')];
+/** One thing alone, and a delivery over two areas, two weeks and more than a full file, with one in the middle that is refused. */
+const LINES = [
+  take('15', thing('one', 'Halden')),
+  take('15', thing('two', 'Studio'), thing('three', 'Halden'), thing('half', 'Halden'), thing('old', 'Halden', '11-03'), thing('five', 'Halden'), thing('six', 'Halden')),
+  tidy('15'), take('16', thing('one', 'Halden'), thing('four', 'Halden')), tidy('23'),
+];
+const answerTo = ({ line: { things } }: Line) => things?.map(({ id }) => id === 'half' ? 'unreadable' : 'here').join(' ') ?? 'tidied';
 
 function start(folder: string, at = 0, how = 'none') {
   const env = { ...process.env, LD_PRELOAD: LIBRARY, ARCHIVE: folder, TRACE: `${folder}.trace`, AT: `${at}`, HOW: how };
@@ -102,7 +109,7 @@ async function scene(name: string) {
   writeFileSync(`${folder}.trace`, '');
   if (name === 'new') return folder;
   const writer = start(folder);
-  for (const line of LINES.slice(0, 3)) await writer.ask(line);
+  for (const line of LINES.slice(0, 2)) await writer.ask(line);
   await writer.kill();
   for (const lost of [folder, ...readdirSync(join(folder, 'areas')).map((area) => join(folder, 'areas', area))]) {
     for (const file of readdirSync(lost)) if (/^(places|register)/.test(file)) rmSync(join(lost, file));
@@ -116,10 +123,10 @@ async function all(folder: string) {
   const found = held(folder).files.flatMap(({ pieces }) => pieces.map(({ id }) => id));
   for (const [at, line] of LINES.entries()) {
     const said = await told(writer, line);
-    if (said !== (line.line.thing ? 'here' : 'tidied')) throw new Error(`${line.line.thing?.id ?? 'tidy'} got ${said}`);
-    const { area } = line.line.thing ?? {};
-    const last = area && !LINES.slice(at + 1).some((one) => one.line.thing?.area === area);
-    const open = last ? unsettled(folder).filter(([, path]) => path.includes(signOf(area))) : [];
+    if (said !== answerTo(line)) throw new Error(`${line.line.things?.map(({ id }) => id).join(' ') ?? 'tidy'} got ${said}`);
+    const later = LINES.slice(at + 1).flatMap((one) => one.line.things?.map(({ area }) => area) ?? []);
+    const last = line.line.things?.map(({ area }) => area).filter((area) => !later.includes(area)) ?? [];
+    const open = last.length ? unsettled(folder).filter(([, path]) => last.some((area) => path.includes(signOf(area)))) : [];
     if (open.length) throw new Error(`here, and lost in a power cut: ${open.join(' ')}`);
   }
   await writer.kill();
@@ -140,7 +147,7 @@ async function disturbed(from: string, calm: string, at: number, how: keyof type
     let said: string | undefined = '';
     for (const line of LINES) {
       said = await told(writer, line);
-      if (said === 'here') here.push(line.line.thing!.id);
+      if (said === answerTo(line)) here.push(...line.line.things?.map(({ id }) => id).filter((id) => id !== 'half') ?? []);
       if (said === undefined) break;
     }
     await writer.kill();

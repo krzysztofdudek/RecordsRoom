@@ -34,7 +34,7 @@ const start = (name: string, on = folder, env = {}) => {
     },
   };
 };
-const take = (id: string, day: string, content: string) => ({ do: 'take', computer: 'kestrel', thing: { area: 'Halden', source: 'claude-code', place: 'returns', id, version: '1', said: `2026-${day}T08:00:00.000Z`, text: JSON.stringify({ type: 'user', uuid: id, message: { role: 'user', content } }) } });
+const take = (id: string, day: string, content: string) => ({ do: 'take', computer: 'kestrel', things: [{ area: 'Halden', source: 'claude-code', place: 'returns', id, version: '1', said: `2026-${day}T08:00:00.000Z`, text: JSON.stringify({ type: 'user', uuid: id, message: { role: 'user', content } }) }] });
 const index = async (writer: ReturnType<typeof start>) => {
   let said = await writer.ask({ do: 'index' });
   while (said === 'more') said = await writer.ask({ do: 'index' });
@@ -50,7 +50,7 @@ const find = async (word: string) => {
 
 test('the shipped writer makes the index, the shipped reader finds in it, and only this account may open it', async () => {
   const writer = start('writer');
-  for (const [id, day, text] of [['one', '11-03', 'Forklift quillbarrow.'], ['two', '11-10', 'The forklift and the ledger.']] as const) assert.deepEqual(await writer.ask(take(id, day, text)), { said: 'here', area: 'Halden' });
+  for (const [id, day, text] of [['one', '11-03', 'Forklift quillbarrow.'], ['two', '11-10', 'The forklift and the ledger.']] as const) assert.deepEqual(await writer.ask(take(id, day, text)), [{ said: 'here', area: 'Halden' }]);
   assert.equal(await index(writer), 'done');
   assert.deepEqual(await find('forklifts'), ['one', 'two']);
   await writer.kill();
@@ -100,7 +100,7 @@ test('a reader that comes while the index is made says that there is none, and l
   const other = join(folder, 'other');
   cpSync(join(folder, 'cards'), join(other, 'cards'), { recursive: true });
   const writer = start('writer', other);
-  assert.deepEqual(await writer.ask(take('one', '11-03', 'The forklift.')), { said: 'here', area: 'Halden' });
+  assert.deepEqual(await writer.ask(take('one', '11-03', 'The forklift.')), [{ said: 'here', area: 'Halden' }]);
   await writer.kill();
   const its = join(other, 'areas', readdirSync(join(other, 'areas'))[0]!);
   writeFileSync(join(its, 'index.sqlite'), '');

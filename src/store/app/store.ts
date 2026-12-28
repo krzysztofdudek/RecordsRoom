@@ -124,14 +124,24 @@ export async function makeStore({ clock, helpers }: { clock: Clock; helpers: Hel
           if (!('computer' in caller)) return caller;
           const { computer } = caller;
           const all = things.map((thing) => ({ thing, sum: sumOf(computer, thing), answer: { said: 'failed' } as Answered }));
+          const answers = () => all.map(({ sum, answer }) => aside.has(sum) ? { said: 'aside' as const } : answer);
+          const sound = all.filter(({ sum }) => !aside.has(sum));
+          // All of them at once, for the disk takes as long over one as over all. When the writer ends over them, each goes alone, and then it shows which one it was.
+          if (sound.length > 1 && !sound.some(({ sum }) => doubted.has(sum))) {
+            const said = await within(helpers.writer, { do: 'take', computer, things: sound.map(({ thing }) => thing) } satisfies WriterLine, STILL);
+            if (said !== ENDED) {
+              for (const [n, answer] of (said as Answered[]).entries()) sound[n]!.answer = answer;
+              return answers();
+            }
+          }
           // Only what goes through in this delivery counts: a disk freed once may be full again.
           for (const sum of doubted.keys()) doubted.set(sum, false);
           /** False when the writer ended over it. */
           const give = async (one: typeof all[number]) => {
-            const said = await writer({ do: 'take', computer, thing: one.thing });
+            const said = await writer({ do: 'take', computer, things: [one.thing] });
             if (said === ENDED) return false;
             doubted.delete(one.sum);
-            one.answer = said as Answered;
+            [one.answer] = said as [Answered];
             return true;
           };
           // What is doubted goes last, so that it cannot hold back what stands behind it.
@@ -158,7 +168,7 @@ export async function makeStore({ clock, helpers }: { clock: Clock; helpers: Hel
           }
           // Something went through, so what is doubted is tried once more: a full disk may have been freed.
           for (const one of all) if (!aside.has(one.sum) && doubted.get(one.sum) && !await give(one)) putAside(one.sum);
-          return all.map(({ sum, answer }) => aside.has(sum) ? { said: 'aside' } : answer);
+          return answers();
         });
       } finally {
         queued -= 1;

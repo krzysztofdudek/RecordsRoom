@@ -7,24 +7,50 @@ export function registerOn(disk: Disk): Register {
     // One of an earlier release knew no keys, and is made again.
     return register?.pieces ? { computers: new Map<string, string>(), ...register, pieces: register.pieces } : { computers: new Map<string, string>(), sums: new Map<string, number>(), files: {} as Record<string, number>, pieces: new Map<number, Omit<Kept, 'number'>>() };
   };
+  type Added = { sums: Map<string, number>; files: Record<string, number>; pieces: Map<number, Omit<Kept, 'number'>>; isMore: boolean };
+  let isHeld = false;
+  let waiting = new Map<string, Added>();
+  const nothing = (): Added => ({ sums: new Map(), files: {}, pieces: new Map(), isMore: false });
+  const higher = (one: number | undefined, other: number | undefined) => one === undefined || other !== undefined && other > one ? other : one;
+  const filesOf = (area: string) => {
+    const files = { ...of(area).files };
+    for (const [file, number] of Object.entries(waiting.get(area)?.files ?? {})) files[file] = higher(files[file], number)!;
+    return files;
+  };
+  const write = (area: string, { sums, files, pieces, isMore }: Added) => {
+    writing(disk, 'register');
+    const register = of(area);
+    for (const [sum, number] of sums) register.sums.set(sum, higher(register.sums.get(sum), number)!);
+    for (const [file, number] of Object.entries(files)) register.files[file] = higher(register.files[file], number)!;
+    for (const [number, one] of pieces) {
+      register.pieces.set(number, one);
+      register.computers.set(one.computer, one.came);
+    }
+    disk.registers.set(area, { ...register, isMaking: isMore });
+  };
+  const lastWith = (key: string, pieces: Added['pieces'] = new Map()) => [...pieces].reduce<number | undefined>((so, [number, one]) => one.key === key ? higher(so, number) : so, undefined);
   return {
-    numberOf: async (area, sum) => of(area).sums.get(sum),
-    keyOf: async (area, number) => of(area).pieces.get(number)?.key,
-    lastOf: async (area, key) => [...of(area).pieces].filter(([, one]) => one.key === key).map(([number]) => number).toSorted((a, b) => a - b).at(-1),
-    add: async (area, things, pieces = [], isMore = false) => {
-      writing(disk, 'register');
-      const register = of(area);
-      for (const { sum, number, file } of things) {
-        register.sums.set(sum, Math.max(register.sums.get(sum) ?? 0, number));
-        register.files[file] = Math.max(register.files[file] ?? 0, number);
-      }
-      for (const { number, ...one } of pieces) {
-        register.pieces.set(number, one);
-        register.computers.set(one.computer, one.came);
-      }
-      disk.registers.set(area, { ...register, isMaking: isMore });
+    hold: async () => { isHeld = true; },
+    settle: async () => {
+      isHeld = false;
+      for (const [area, added] of waiting) write(area, added);
+      waiting = new Map();
     },
-    files: async (area) => ({ ...of(area).files }),
+    numberOf: async (area, sum) => higher(of(area).sums.get(sum), waiting.get(area)?.sums.get(sum)),
+    keyOf: async (area, number) => (waiting.get(area)?.pieces.get(number) ?? of(area).pieces.get(number))?.key,
+    lastOf: async (area, key) => higher(lastWith(key, of(area).pieces), lastWith(key, waiting.get(area)?.pieces)),
+    add: async (area, things, pieces = [], isMore = false) => {
+      const added = isHeld && waiting.get(area) || nothing();
+      for (const { sum, number, file } of things) {
+        added.sums.set(sum, higher(added.sums.get(sum), number)!);
+        added.files[file] = higher(added.files[file], number)!;
+      }
+      for (const { number, ...one } of pieces) added.pieces.set(number, one);
+      added.isMore = isMore;
+      if (isHeld) waiting.set(area, added);
+      else write(area, added);
+    },
+    files: async (area) => filesOf(area),
     isMade: async (area) => !disk.registers.get(area)?.isMaking,
     clear: async (area, damaged = []) => { const { pieces, computers } = of(area); disk.registers.set(area, { computers, sums: new Map(), files: {}, pieces: new Map([...pieces].filter(([, { file }]) => damaged.includes(file))), isMaking: true }); },
   };

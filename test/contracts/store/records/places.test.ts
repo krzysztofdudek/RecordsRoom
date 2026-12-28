@@ -22,6 +22,25 @@ function contract(side: string, make: () => Side) {
     const again = at.open();
     assert.deepEqual([await again.of('one'), await again.of('two'), await again.upTo('a1'), await again.upTo('a3')], [[{ area: 'a1', computer: 'kestrel' }, { area: 'a0', computer: 'mill' }], [{ area: 'a1', computer: 'mill' }], 8, 0]);
   });
+  test(`${side} places: what is held is seen by this writer alone, and stands once it is settled`, async () => {
+    const at = make();
+    const holding = async (places: Places) => {
+      await places.hold();
+      await places.add('a1', [{ sum: 'one', computer: 'kestrel', number: 5 }]);
+      await places.add('a0', [{ sum: 'one', computer: 'mill', number: 7 }]);
+      await places.add('a1', [{ sum: 'one', computer: 'finch', number: 8 }]);
+    };
+    const seen = async (places: Places) => [await places.of('one'), await places.upTo('a1')];
+    const all = [[{ area: 'a1', computer: 'kestrel' }, { area: 'a0', computer: 'mill' }], 8];
+    const first = at.open();
+    await holding(first);
+    assert.deepEqual(await seen(first), all);
+    const again = at.open();
+    assert.deepEqual(await seen(again), [[], 0]);
+    await holding(again);
+    await again.settle();
+    assert.deepEqual(await seen(at.open()), all);
+  });
   test(`${side} places: a damaged one starts empty, to be made again from the records`, async () => {
     const at = make();
     await at.open().add('a1', [{ sum: 'one', computer: 'kestrel', number: 5 }]);

@@ -6,5 +6,9 @@ export type Places = {
   of(sum: string): Promise<Stands[]>;
   /** All of them or none. In an area where it is known a place stays as it was. */
   add(area: string, places: { sum: string; computer: string; number: number }[]): Promise<void>;
+  /** From here on what is added may wait for `settle`, and only this writer sees it before. A stop loses what waits. */
+  hold(): Promise<void>;
+  /** When this returns, all that was added is on the disk. */
+  settle(): Promise<void>;
   upTo(area: string): Promise<number>;
 };

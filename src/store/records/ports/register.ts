@@ -9,6 +9,10 @@ export type Register = {
   lastOf(area: string, key: string): Promise<number | undefined>;
   /** All of them or none. `isMore`: others stand in the records that it does not know yet, and whoever reads it is told so. */
   add(area: string, things: { sum: string; number: number; file: string }[], pieces?: Kept[], isMore?: boolean): Promise<void>;
+  /** From here on what is added may wait for `settle`, and only this writer sees it before. A stop loses what waits. */
+  hold(): Promise<void>;
+  /** When this returns, all that was added is on the disk. */
+  settle(): Promise<void>;
   files(area: string): Promise<Record<string, number>>;
   /** Nobody stopped in the middle of making it. */
   isMade(area: string): Promise<boolean>;

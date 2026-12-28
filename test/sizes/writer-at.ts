@@ -23,5 +23,5 @@ for await (const text of createInterface({ input: process.stdin })) {
   const { at, line } = JSON.parse(text) as { at: string; line: WriterLine };
   now = at;
   const said = await writer(line);
-  process.stdout.write(`${typeof said === 'string' ? said : said.said}\n`);
+  process.stdout.write(`${typeof said === 'string' ? said : Array.isArray(said) ? said.map((one) => one.said).join(' ') : said.said}\n`);
 }

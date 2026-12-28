@@ -30,6 +30,22 @@ export function isFormed(file: DatabaseSync, table: string, columns: Record<stri
   const there = new Map(file.prepare('select name, type from pragma_table_info(?)').all(table).map(({ name, type }) => [name, type]));
   return Object.entries(columns).every(([name, type]) => there.get(name) === type);
 }
+/** What stands between `begin` and `end` goes to the disk together. After `hold` it waits there, for all of them to go with `settle`. */
+export function together() {
+  let isHeld = false;
+  const waiting = new Set<DatabaseSync>();
+  return {
+    begin: (file: DatabaseSync) => { if (!waiting.has(file)) file.exec('begin'); },
+    end: (file: DatabaseSync) => { if (isHeld) waiting.add(file); else file.exec('commit'); },
+    hold: async () => { isHeld = true; },
+    settle: async () => {
+      isHeld = false;
+      for (const file of waiting) file.exec('commit');
+      waiting.clear();
+    },
+  };
+}
+
 /** Whether somebody else holds the file just now. */
 export const isHeld = (error: unknown) => [5, 6].includes(((error as { errcode?: number }).errcode ?? 0) & 0xff);
 /** Whether SQLite said it, and no mistake of ours in between. */

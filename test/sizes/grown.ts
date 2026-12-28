@@ -66,7 +66,7 @@ async function caughtUp() {
 async function growing() {
   for (let kill = 0; kill < KILLS; kill++) {
     const its = writer();
-    const lines = Array.from({ length: 5 + below(30) }, () => below(3) ? { do: 'take', computer: 'kestrel', thing: thing() } : { do: 'index' });
+    const lines = Array.from({ length: 5 + below(30) }, () => below(3) ? { do: 'take', computer: 'kestrel', things: Array.from({ length: 1 + below(4) }, thing) } : { do: 'index' });
     for (const line of lines) its.send(line);
     for (let left = below(lines.length); left > 0; left--) await its.next();
     // Up to some thousandths of a second of work, so that it is not always at the beginning of a line.

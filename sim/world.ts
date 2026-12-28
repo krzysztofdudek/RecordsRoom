@@ -84,6 +84,7 @@ export async function openWorld({ firstDay, seed, computers }: World, first: Mov
       joins: (computer: string, key?: string) => made(['joins', computer, ...key ? [key] : []], () => on.joins(computer, key)),
       takeBack: (computer: string) => made(['takeBack', computer], () => on.takeBack(computer)),
       held: on.held,
+      writes: on.writes,
       files: on.files,
       places: on.places,
       /** So many writes of this kind fail, for the disk is full, or so many times a reader finds the index as it is while the writer puts a new one in its place. */

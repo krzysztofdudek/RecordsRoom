@@ -22,7 +22,7 @@ import { terminalDoor } from '../src/asker/doors/terminal.ts';
 import { callerWith } from './ports/asker/asking/caller.ts';
 import { placesOn } from './ports/store/records/places.ts';
 import { readingOn } from './ports/store/records/reading.ts';
-import { emptyDisk, notFull, recordsOn, type Disk } from './ports/store/records/records.ts';
+import { emptyDisk, notFull, recordsOn, writes, type Disk } from './ports/store/records/records.ts';
 import { registerOn } from './ports/store/records/register.ts';
 import { ALWAYS_REAL } from './real-only.ts';
 import { openTaker, type TakersThings } from './taker.ts';
@@ -97,7 +97,8 @@ export function openComputer(name: string, { cards, keys }: Computer, clock: Clo
       // As the door writes it to stdout.
       // The one before is gone, and the system gave up what it held.
       disk.held = false;
-      const writer = await makeWriter({ clock, chance, here: name, cards: cardsOf(files, name), records: recordsOn(disk), files: filesOn(disk), register: registerOn(disk), places: placesOn(disk), orders, index: indexWriting(), tell: (told) => say(written({ told })) });
+      const places = placesOn(disk);
+      const writer = await makeWriter({ clock, chance, here: name, cards: cardsOf(files, name), records: recordsOn(disk), files: filesOn(disk), register: registerOn(disk), places: { ...places, of: (sum) => { stir(); return places.of(sum); } }, orders, index: indexWriting(), tell: (told) => say(written({ told })) });
       await writer({ do: 'look' });
       return (line) => writer(line as WriterLine);
     }),
@@ -185,6 +186,8 @@ export function openComputer(name: string, { cards, keys }: Computer, clock: Clo
     joins: async (computer: string, key = computer) => { await orders.give(computer, keyOf(key)); await (await opened()).cardsChanged(); },
     takeBack: async (computer: string) => { await orders.takeBack(computer, clock.now()); await (await opened()).cardsChanged(); },
     /** The pieces of an area, as they lie on the disk. */
+    /** How often its disk was waited for. */
+    writes: () => writes.get(disk) ?? 0,
     held: (area: string) => (disk.areas.get(signOf(area)) ?? []).flatMap((part) => part.pieces.map((piece) => ({ ...piece, week: part.week, part: part.part, packed: part.packed, damaged: part.damaged }))),
     /** The checksums of the whole files of an area. */
     files: (area: string) => [...disk.files].flatMap(([name, { whole }]) => whole && name.startsWith(`${signOf(area)} `) ? [name.split(' ')[1]!] : []),

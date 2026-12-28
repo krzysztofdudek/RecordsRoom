@@ -45,6 +45,16 @@ export async function makeWriter(ports: Ports) {
     return answer === 'here' && next ? { said: answer, area: areaBroughtTo(next) } : { said: answer };
   };
 
+  /** What came together is settled together, and answered after that. The register comes last, for it says that the others are complete. A fault ends this program before anything was answered. */
+  const takeAll = async (read: Cards, computer: string, things: Thing[]) => {
+    const all = things.length > 1 ? [ports.records, ports.places, ports.register] : [];
+    for (const one of all) await one.hold();
+    const answers: Answered[] = [];
+    for (const thing of things) answers.push(await take(read, computer, thing));
+    for (const one of all) await one.settle();
+    return answers;
+  };
+
   const put = async ({ cards }: Cards, computer: string, part: FilePart): Promise<Said> => {
     const leave = mayBring(cards, computer, part.area, part.source);
     return leave ? { said: 'parts', upTo: await takePart(ports.files, leave, part) } : { said: 'not-allowed' };
@@ -55,7 +65,7 @@ export async function makeWriter(ports: Ports) {
     ports.tell({ ...read, computers: await ports.orders.keys() });
     if (line.do === 'look') return 'told';
     if (line.do === 'index') return follow();
-    if (line.do === 'take') return take(read, line.computer, line.thing);
+    if (line.do === 'take') return takeAll(read, line.computer, line.things);
     if (line.do === 'part') return put(read, line.computer, line.part);
     return await ports.records.tidy(ports.clock.now()) ? 'packed' : 'tidied';
   };

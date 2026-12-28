@@ -129,6 +129,36 @@ function contract(side: string, make: () => Side) {
     await records.add(A1, piece('whole', { text: 'After \ud83d\ude80 the audit' }));
     assert.deepEqual((await allIn(records, A1)).map((all) => [all.number, all.text]), [[1, 'After \ud83d\ude80 the audit']]);
   });
+  on('pieces that are held are seen by this writer, and stand once they are settled', async (_at, open) => {
+    const first = open(30);
+    await first.hold();
+    for (const id of ['one', 'two', 'three']) await first.add(A1, piece(id));
+    await first.add(A2, piece('four'));
+    await first.settle();
+    first.close();
+    const again = open();
+    assert.deepEqual([await allIn(again, A1), await allIn(again, A2)].map((all) => all.map((one) => [one.number, one.id])), [[[1, 'one'], [2, 'two'], [3, 'three']], [[4, 'four']]]);
+    assert.deepEqual(Object.keys(await again.files(A1)).toSorted(), [`${WEEK}.1`, `${WEEK}.2`], 'the first part was full');
+    await again.add(A1, piece('five'));
+    again.close();
+    assert.equal((await allIn(open(), A1)).at(-1)!.id, 'five', 'and nothing is held any more');
+  });
+  on('a stop before they are settled leaves a beginning of what came, whatever file each went into', async (_at, open) => {
+    const old = { said: '2026-11-02T10:00:00.000Z' };
+    const all = [piece('one'), piece('two', old), piece('three'), piece('four', old), piece('five')];
+    for (let count = 1; count <= all.length; count++) {
+      const area = `a${count}`.repeat(6);
+      const first = open();
+      await first.hold();
+      for (const one of all.slice(0, count)) await first.add(area, one);
+      first.close();
+      const again = open();
+      const left = (await allIn(again, area)).map(({ id }) => id);
+      assert.deepEqual(left, all.slice(0, left.length).map(({ id }) => id));
+      assert.ok(left.length < count, 'the last one waited');
+      again.close();
+    }
+  });
   on('a number that could not be noted leaves an archive that starts again', async (at, open) => {
     const first = open();
     at.failNote();
@@ -200,6 +230,15 @@ function contract(side: string, make: () => Side) {
     at.spoil('without its table');
     assert.deepEqual(await records.add(A1, piece('two')), { number: 2, file: `${WEEK}.2` });
     assert.deepEqual((await records.notedAfter(A1, 0, 9)).map((all) => all.id), ['two']);
+  });
+  on('a file that is damaged before anything waits in it holds up no delivery', async (at, open) => {
+    const records = open();
+    await records.add(A1, piece('one'));
+    at.spoil('without its table');
+    await records.hold();
+    for (const id of ['two', 'three']) assert.equal((await records.add(A1, piece(id)) as { file: string }).file, `${WEEK}.2`);
+    await records.settle();
+    assert.deepEqual((await records.notedAfter(A1, 0, 9)).map((all) => all.id), ['two', 'three']);
   });
   on('records without their state are not taken for new ones', async (at, open) => {
     const first = open();

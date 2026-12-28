@@ -28,7 +28,10 @@ export type Disk = {
 export const notFull = () => ({ note: 0, part: 0, file: 0, records: 0, register: 0, places: 0, index: 0, anew: 0, opened: 0, seen: 0, given: 0 });
 export const emptyDisk = (): Disk => ({ noted: 0, areas: new Map(), registers: new Map(), places: { of: new Map(), upTo: new Map() }, keys: [], files: new Map(), held: false, full: notFull() });
 
+/** How often something was written that waits for the disk. */
+export const writes = new WeakMap<Disk, number>();
 export function writing(disk: Disk, what: keyof Disk['full']) {
+  writes.set(disk, (writes.get(disk) ?? 0) + 1);
   if (!disk.full[what]) return;
   disk.full[what] -= 1;
   throw new Error('the disk is full');
@@ -63,7 +66,24 @@ export function recordsOn(disk: Disk, full: number = FULL): Records & { close():
     writing(disk, 'note');
     disk.noted = upTo;
   });
+  let isHeld = false;
+  /** The pieces that wait for one part. */
+  let waiting: { part: Part; pieces: Numbered[] } | undefined;
+  const settleWaiting = () => {
+    if (waiting) {
+      writing(disk, 'records');
+      waiting.part.pieces.push(...waiting.pieces);
+    }
+    waiting = undefined;
+  };
+  /** As the writer sees it. */
+  const withWaiting = (part: Part) => waiting?.part === part ? { ...part, pieces: [...part.pieces, ...waiting.pieces] } : part;
   return {
+    hold: async () => { isHeld = true; },
+    settle: async () => {
+      isHeld = false;
+      settleWaiting();
+    },
     seal: async (chance, computer) => disk.seal ??= { sign: signFor(computer), secret: Buffer.from(chance.bytes(32)).toString('hex') },
     add: async (area, piece) => {
       if (!piece.text.isWellFormed()) return 'unreadable';
@@ -73,12 +93,18 @@ export function recordsOn(disk: Disk, full: number = FULL): Records & { close():
       const week = weekOf(piece.said, piece.came);
       const seen = last.of(area, week);
       let part = parts.findLast((one) => one.week === week);
-      if (!part || !whole(part) || part.part < seen.part || highest(part) < seen.number || part.packed || closedAt(part, piece.came, full)) {
+      if (!part || !whole(part) || part.part < seen.part || highest(withWaiting(part)) < seen.number || part.packed || closedAt(withWaiting(part), piece.came, full)) {
         writing(disk, 'file');
         parts.push(part = { week, part: Math.max(part?.part ?? 0, seen.part) + 1, packed: false, pieces: [] });
       }
-      writing(disk, 'records');
-      part.pieces.push({ ...structuredClone(piece), number });
+      if (isHeld) {
+        if (waiting?.part !== part) settleWaiting();
+        waiting ??= { part, pieces: [] };
+        waiting.pieces.push({ ...structuredClone(piece), number });
+      } else {
+        writing(disk, 'records');
+        part.pieces.push({ ...structuredClone(piece), number });
+      }
       last.saw(area, nameOf(part), number);
       return { number, file: nameOf(part) };
     },

@@ -22,6 +22,41 @@ test('here is said only when the thing is on the disk, and a thing brought again
   assert.deepEqual(ids(kestrel.held('Halden')), ['one']);
 });
 
+for (const what of ['records', 'places', 'register'] as const) {
+  test(`of a delivery that finds the disk full at the ${what} nothing is said to be here, and afterwards each of its things stands once`, async () => {
+    const { kestrel } = await open();
+    const all = ['one', 'two', 'three'].map((id) => line(id));
+    await kestrel.fill(what, 99);
+    assert.deepEqual((await kestrel.bring(all)).said, ['failed', 'failed', 'failed']);
+    await kestrel.mend();
+    assert.deepEqual((await kestrel.bring(all)).said, ['here', 'here', 'here']);
+    assert.deepEqual(ids(kestrel.held('Halden')).toSorted(), ['one', 'three', 'two']);
+  });
+}
+
+for (const fate of ['before', 'done'] as const) {
+  test(`a writer that is killed ${fate === 'done' ? 'once a delivery is on the disk, and before it says so,' : 'before a delivery'} has said nothing of it, and all of it stands once`, async () => {
+    const { kestrel } = await open();
+    await kestrel.kill('writer', fate);
+    assert.deepEqual((await kestrel.bring(['one', 'two', 'three'].map((id) => line(id)))).said, ['here', 'here', 'here']);
+    assert.deepEqual(ids(kestrel.held('Halden')), ['one', 'two', 'three']);
+  });
+}
+
+test('a hundred things of one delivery wait for the disk as often as two, and what is refused among them holds up no other', async () => {
+  const { kestrel } = await open();
+  const waited = async (all: ReturnType<typeof line>[]) => {
+    const before = kestrel.writes();
+    const { said } = await kestrel.bring(all);
+    return { said, writes: kestrel.writes() - before };
+  };
+  await kestrel.bring([line('first')]);
+  const two = await waited([line('one'), line('two')]);
+  const many = Array.from({ length: 100 }, (_, n) => line(`${n}`, n === 50 ? { text: 'After \ud83d the audit' } : n === 51 ? { area: 'Nowhere', place: 'nowhere' } : {}));
+  assert.deepEqual(await waited(many), { said: many.map((_, n) => n === 50 ? 'unreadable' : n === 51 ? 'not-allowed' : 'here'), writes: two.writes });
+  assert.equal(two.writes, 3);
+});
+
 const texts = (all: { text: string }[]) => all.map((one) => one.text);
 
 test('a thing that two computers bring stands once', async () => {

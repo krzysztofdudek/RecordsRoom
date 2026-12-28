@@ -79,7 +79,15 @@ export function recordsIn(archive: string, full: number = FULL): Records & { clo
 
   /** The files that took in something since this start, by area and week. The one that was used longest ago stands first. */
   const open = new Map<string, Held>();
+  let isHeld = false;
+  /** The one file in which pieces wait. Were there two, a stop could leave a later piece and take the one before it. */
+  let waiting: File | undefined;
+  const settleWaiting = () => {
+    waiting?.exec('commit');
+    waiting = undefined;
+  };
   const shut = (key: string) => {
+    if (open.get(key)?.file === waiting) settleWaiting();
     open.get(key)?.file.close();
     open.delete(key);
   };
@@ -115,6 +123,11 @@ export function recordsIn(archive: string, full: number = FULL): Records & { clo
   };
 
   return {
+    hold: async () => { isHeld = true; },
+    settle: async () => {
+      isHeld = false;
+      settleWaiting();
+    },
     seal: async (chance, computer) => {
       const sealed = () => state.prepare('select sign, secret from seal').get() as Seal | undefined;
       if (!sealed()) state.prepare('insert into seal values (?, ?)').run(signFor(computer), Buffer.from(chance.bytes(32)).toString('hex'));
@@ -128,6 +141,10 @@ export function recordsIn(archive: string, full: number = FULL): Records & { clo
       const line = Buffer.from(piece.text);
       const week = weekOf(piece.said, piece.came);
       const into = (held: Held) => {
+        if (isHeld && !waiting) {
+          held.file.exec('begin');
+          waiting = held.file;
+        }
         held.file.prepare('insert into pieces values (?, ?, ?, ?, ?, ?, null, null)').run(number, sealOf(number, about, line), about, piece.came, line.length, line);
         held.bytes += line.length;
         held.lastCame = piece.came;
@@ -136,7 +153,9 @@ export function recordsIn(archive: string, full: number = FULL): Records & { clo
       };
       const file = () => fileFor(area, week, piece.came);
       const held = file();
-      const put = orPassed(held.path, () => into(held));
+      if (waiting !== held.file) settleWaiting();
+      // Pieces that wait in a damaged file are lost, so that is no matter of this piece alone.
+      const put = waiting ? into(held) : orPassed(held.path, () => into(held));
       // Once: when the next file is damaged too, it is not the file.
       return typeof put === 'string' ? into(file()) : put;
     },
@@ -199,6 +218,8 @@ export function recordsIn(archive: string, full: number = FULL): Records & { clo
       return false;
     },
     close: () => {
+      // What was not settled is lost, as in a stop.
+      waiting = undefined;
       for (const key of [...open.keys()]) shut(key);
       state.close();
       alone.close();

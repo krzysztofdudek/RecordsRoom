@@ -14,8 +14,8 @@ export const MISSING = ['gone', 'like-a-key', 'too-long', 'elsewhere', 'no-room'
 export const isBrought = (file: FileOf): file is Extract<FileOf, { sum: string }> => 'sum' in file;
 /** Bytes of a file from there on, in base64. Without any it only asks how much of the file is there. */
 export type FilePart = { area: string; source: string; sum: string; size: number; from: number; bytes: string };
-/** What the store asks of the writer. `look`: the cards may have changed. `tidy`: pack what takes nothing in any more. `index`: read on for the search. `part`: put a part of a file to the others. */
-export type WriterLine = { do: 'look' } | { do: 'tidy' } | { do: 'index' } | { do: 'take'; computer: string; thing: Thing } | { do: 'part'; computer: string; part: FilePart };
+/** What the store asks of the writer. `look`: the cards may have changed. `take`: one answer for each thing, once all of them are on the disk. `tidy`: pack what takes nothing in any more. `index`: read on for the search. `part`: put a part of a file to the others. */
+export type WriterLine = { do: 'look' } | { do: 'tidy' } | { do: 'index' } | { do: 'take'; computer: string; things: Thing[] } | { do: 'part'; computer: string; part: FilePart };
 
 /** What the writer tells the store: the cards, and which computer has which key, by its public half. */
 export type Told = Cards & { computers: { name: string; key: string; takenBack?: string }[] };

@@ -1,5 +1,5 @@
 import { mkdirSync } from 'node:fs';
-import { openDerived } from '../../../../both/database.ts';
+import { openDerived, together } from '../../../../both/database.ts';
 import type { Register } from '../../ports/register.ts';
 
 /** An earlier form had no keys, and `reach` under another name. So nothing is noted there, and it is made again. */
@@ -16,6 +16,7 @@ const TABLES = `
 
 export function registersIn(folder: string): Register & { close(): void } {
   const open = new Map<string, ReturnType<typeof openDerived>>();
+  const { begin, end, hold, settle } = together();
   const of = (area: string) => {
     let file = open.get(area);
     if (!file) {
@@ -34,7 +35,7 @@ export function registersIn(folder: string): Register & { close(): void } {
       const saw = file.prepare('insert or replace into computers values (?, ?)');
       const put = file.prepare('insert into things values (?, ?) on conflict (sum) do update set number = max(number, excluded.number)');
       const note = file.prepare('insert into reach values (?, ?) on conflict (name) do update set number = max(number, excluded.number)');
-      file.exec('begin');
+      begin(file);
       for (const { sum, number, file: name } of things) {
         put.run(sum, number);
         note.run(name, number);
@@ -44,8 +45,10 @@ export function registersIn(folder: string): Register & { close(): void } {
         saw.run(computer, came);
       }
       file.exec(isMore ? 'insert or ignore into making values (1)' : 'delete from making');
-      file.exec('commit');
+      end(file);
     },
+    hold,
+    settle,
     files: async (area) => Object.fromEntries((of(area).prepare('select name, number from reach').all() as { name: string; number: number }[]).map(({ name, number }) => [name, number])),
     isMade: async (area) => !of(area).prepare('select 1 from making').get(),
     clear: async (area, damaged = []) => {

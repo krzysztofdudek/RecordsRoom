@@ -10,7 +10,11 @@ import type { Noted, Piece, Read } from '../domain/piece.ts';
 export type Records = {
   /** With what the keys of this archive are made. It is made once, by chance and from the name of the store's computer, and goes with the archive wherever that goes. */
   seal(chance: Chance, computer: string): Promise<Seal>;
-  /** When this returns, the piece is on the disk. `unreadable`: a text with half a character in it, which no file keeps as it is. */
+  /** From here on what is added may wait for `settle`, and a stop loses it: never a piece without those that were added behind it, so what is left is always a beginning. A file that is found damaged while pieces wait in it is a fault. */
+  hold(): Promise<void>;
+  /** When this returns, all that was added is on the disk. */
+  settle(): Promise<void>;
+  /** When this returns and nothing is held, the piece is on the disk. `unreadable`: a text with half a character in it, which no file keeps as it is. */
   add(area: string, piece: Piece): Promise<{ number: number; file: string } | 'unreadable'>;
   /** So many pieces of one file at most behind this number, the lowest first, and no more once their texts have `room` bytes. It gives the words of any area without a leave, so it may never reach a reader. */
   after(area: string, file: string, number: number, most: number, room?: number): Promise<Read | 'damaged' | 'shut' | 'gone'>;

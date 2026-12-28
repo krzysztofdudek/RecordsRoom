@@ -39,6 +39,27 @@ function contract(side: string, make: () => Side) {
     assert.deepEqual([await again.keyOf('a1', 3), await again.keyOf('a1', 4), await again.keyOf('a1', 6), await again.keyOf('a2', 3)], ['ha-one', 'ha-two', undefined, undefined]);
     assert.deepEqual([await again.lastOf('a1', 'ha-one'), await again.lastOf('a1', 'ha-two'), await again.lastOf('a1', 'ha-returns'), await again.lastOf('a2', 'ha-one')], [5, 4, undefined, undefined]);
   });
+  test(`${side} register: what is held is seen by this writer alone, and stands once it is settled`, async () => {
+    const at = make();
+    const first = at.open();
+    const file = '2026-12-14.1';
+    const kept = (number: number) => ({ number, key: 'ha-one', file, came: '2026-12-15T08:30:00.000Z', computer: 'kestrel' });
+    const seen = async (register: Register) => [await register.numberOf('a1', 'one'), await register.keyOf('a1', 4), await register.lastOf('a1', 'ha-one'), await register.files('a1'), await register.numberOf('a2', 'one')];
+    await first.add('a1', [{ sum: 'one', number: 3, file }], [kept(3)]);
+    const holding = async (register: Register) => {
+      await register.hold();
+      await register.add('a1', [{ sum: 'one', number: 4, file }], [kept(4)]);
+      await register.add('a1', [{ sum: 'two', number: 5, file }], [kept(5)]);
+      await register.add('a2', [{ sum: 'one', number: 6, file }]);
+    };
+    await holding(first);
+    assert.deepEqual(await seen(first), [4, 'ha-one', 5, { [file]: 5 }, 6]);
+    const again = at.open();
+    assert.deepEqual(await seen(again), [3, undefined, 3, { [file]: 3 }, undefined]);
+    await holding(again);
+    await again.settle();
+    assert.deepEqual(await seen(at.open()), [4, 'ha-one', 5, { [file]: 5 }, 6]);
+  });
   test(`${side} register: says that it is being made, from when it is cleared until no more comes, also after a start`, async () => {
     const at = make();
     const first = at.open();

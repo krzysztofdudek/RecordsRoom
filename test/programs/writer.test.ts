@@ -28,9 +28,10 @@ const start = (name: string, given: { env?: Record<string, string>; limit?: numb
   return program;
 };
 
-const take = (n: number, id: string, text = 'After the audit.') => ({ n, ask: { do: 'take', computer: 'kestrel', thing: { area: 'Halden', source: 'claude-code', place: 'returns', id, version: '1', text } } });
-const HERE = { said: 'here', area: 'Halden' };
-const said = async (program: ReturnType<typeof start>) => JSON.parse(await program.next() ?? 'null') as { told?: { cards: { name: string }[] }; n?: number; answer?: { said: string; area?: string; reason?: string } } | null;
+const thing = (id: string, text = 'After the audit.') => ({ area: 'Halden', source: 'claude-code', place: 'returns', id, version: '1', text });
+const take = (n: number, id: string, text?: string) => ({ n, ask: { do: 'take', computer: 'kestrel', things: [thing(id, text)] } });
+const HERE = [{ said: 'here', area: 'Halden' }];
+const said = async (program: ReturnType<typeof start>) => JSON.parse(await program.next() ?? 'null') as { told?: { cards: { name: string }[] }; n?: number; answer?: { said: string; area?: string }[] } | null;
 /** The writer tells before each answer. */
 const answer = async (program: ReturnType<typeof start>) => {
   let line = await said(program);
@@ -80,7 +81,7 @@ test('a writer whose disk ends in the middle of a write says nothing is here, an
   await said(short);
   const big = 'x'.repeat(3_000_000);
   short.say(take(1, 'big', big));
-  assert.notEqual((await answer(short))?.answer?.said, 'here');
+  assert.notEqual((await answer(short))?.answer?.[0]?.said, 'here');
   await short.kill();
   assert.ok(!held().includes('big'));
   const again = start('writer');
@@ -172,7 +173,7 @@ test('somebody else who has the week to himself for a moment does not end the wr
 test('the shipped reader answers for the area it was started for', async () => {
   const reader = start('reader', { env: { AREA: 'Halden' } });
   reader.say({ n: 1, ask: { area: 'Studio', question: { area: 'Studio' } } });
-  const { n, answer } = (await said(reader))!;
+  const { n, answer } = JSON.parse(await reader.next() ?? '{}') as { n?: number; answer?: { area?: string; reason?: string } };
   assert.deepEqual([n, answer?.area, answer?.reason], [1, 'Halden', 'not-allowed']);
   await reader.kill();
 });
