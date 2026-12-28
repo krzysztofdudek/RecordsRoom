@@ -27,8 +27,8 @@ export function toldAs(folder: string, homes: readonly string[]) {
 /** Whether a card may name a thing by something that nobody can look at here: a repository that is not known, or a folder with a star or without its whole way. */
 const mayClaim = (card: Card, isKnown: boolean) => !isKnown && Boolean(card.shows?.repositories.length) || placesOf(card).some((one) => one.includes('*') || !one.startsWith('/'));
 
-/** Whether a client's card names a folder in which this lies. */
-export const isAtClients = ({ cards }: Cards, folder: string) => cards.some((one) => !one.isOwn && placesOf(one).some((place) => lies(plain(folder), place)));
+/** The areas of the clients whose cards name a folder in which this lies, by any of its names. */
+export const clientsAt = ({ cards }: Cards, names: readonly string[]) => cards.filter((one) => !one.isOwn && placesOf(one).some((place) => names.some((name) => lies(plain(name), place)))).map(({ name }) => name);
 
 /** A card, and the places by which it names a folder. */
 type Named = { card: Card; places: string[] };

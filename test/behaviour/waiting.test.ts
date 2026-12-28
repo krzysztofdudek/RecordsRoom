@@ -34,6 +34,13 @@ async function open(cards: Cards = { 'Halden.json': HALDEN, 'Studio.json': WAITS
   const left = await harbor.listens('kestrel');
   /** The person types `records open waiting` with this behind it, and then these lines. */
   const waiting = async (more = '', ...lines: string[]) => (await kestrel.opens(`open waiting${more && ` ${more}`}`, lines)).said as Opened;
+  /** The person typed this and sees what they would say yes to, and before they type the passphrase for it, this happens. */
+  const yesAfter = async (more: string, happens: () => Promise<unknown>) => {
+    const yes = await kestrel.opens(`open waiting ${more}`, [YES, null]);
+    await happens();
+    await kestrel.typesNow(YES);
+    return (yes.said as Opened).shown;
+  };
   /** All that stands behind the question for the passphrase. */
   const list = async (more = '') => (await waiting(more, YES)).shown.slice(1);
   const check = async () => ((await kestrel.opens('check', [])).said as Opened).shown;
@@ -43,7 +50,7 @@ async function open(cards: Cards = { 'Halden.json': HALDEN, 'Studio.json': WAITS
     await minutes(3);
   };
   const held = (area = 'Studio') => harbor.held(area).map(({ text }) => String(text));
-  return { harbor, kestrel, joins, does, t3: (...given: unknown[]) => does('t3', ...given), waiting, list, check, minutes, starts, held, left, note: () => kestrel.takers.note(), takers: kestrel.takers };
+  return { harbor, kestrel, joins, does, t3: (...given: unknown[]) => does('t3', ...given), waiting, yesAfter, list, check, minutes, starts, held, left, note: () => kestrel.takers.note(), takers: kestrel.takers };
 }
 type Open = Awaited<ReturnType<typeof open>>;
 
@@ -232,15 +239,15 @@ test('only the person hears what waits: no agent, no script, and nobody without 
 const FILES: [word: string, says: string[], files: (string | undefined)[]][] = [
   ['Halden', [
     'This conversation from ~/plans goes to Halden, and all agents of Halden can find it then:', '  2 November    Claude Code   Which of the two drawings is the newer one?',
-    '1 conversation of Halden waits here, because a file from ~/plans is named in it. It goes to Halden with that file:', '  15 December   T3 Code   Count the ramps.',
+    '1 conversation of Halden waits here, because it names a file from ~/plans. It goes to Halden with that file:', '  15 December   T3 Code   Count the ramps.', '      hall.png',
   ], [undefined]],
   ['Studio', [
     'This conversation from ~/plans goes to Studio, and all agents of Studio can find it then:', '  2 November    Claude Code   Which of the two drawings is the newer one?',
-    '1 conversation of Halden waits here, because a file from ~/plans is named in it. It goes to Halden without that file:', '  15 December   T3 Code   Count the ramps.',
+    '1 conversation of Halden waits here, because it names a file from ~/plans. It goes to Halden without that file, and the file cannot go there later:', '  15 December   T3 Code   Count the ramps.', '      hall.png',
   ], ['elsewhere']],
   ['stay', [
     'This conversation from ~/plans stays on kestrel for good. harbor never gets it, and no agent finds it.', 'Nothing is deleted. You can still give this folder to an area later.',
-    '1 conversation of Halden waits here, because a file from ~/plans is named in it. It goes to Halden without that file.',
+    '1 conversation of Halden waits here, because it names a file from ~/plans. It goes to Halden without that file, and the file cannot go there later:', '  15 December   T3 Code   Count the ramps.', '      hall.png',
   ], ['elsewhere']],
 ];
 for (const [word, says, files] of FILES) test(`a row that waits for the sake of a file stands under the folder of that file, and by the word "${word}" it goes ${files[0] ? 'without it' : 'with it'}`, async () => {
@@ -254,7 +261,7 @@ for (const [word, says, files] of FILES) test(`a row that waits for the sake of 
   await does('writes', 'plans/which.jsonl', typed('Which of the two drawings is the newer one?', '2026-11-02', '/ada/plans') + typed('Then take that one.', '2026-11-04', '/ada/plans'));
   await starts();
   const row = () => harbor.held('Halden').find(({ id }) => id === 'turn_items/looks')?.files as { not?: string }[] | undefined;
-  assert.deepEqual([row(), (await list()).slice(2, 5)], [undefined, ['1   ~/plans, gone · 2 conversations, 2 November to 15 December 2026', '      1.1   Which of the two drawings is the newer one?', '      1.2   a file here, named in Halden: Count the ramps.']]);
+  assert.deepEqual([row(), (await list()).slice(2, 5)], [undefined, ['1   ~/plans, gone · 2 conversations, 2 November to 15 December 2026', '      1.1   Which of the two drawings is the newer one?', '      1.2   the file hall.png, named in Halden: Count the ramps.']]);
   const { shown } = await waiting(`1 ${word}`, YES, YES);
   assert.deepEqual(shown.slice(1, -2), [...says, SURE]);
   assert.equal(shown.at(-1), word === 'stay' ? 'Noted. Nobody is asked about them any more.' : 'Noted. They come in within a few minutes.');
@@ -302,6 +309,124 @@ test('two files of one conversation that lie in two folders wait each for a word
   assert.equal((await waiting('1 stay', YES, YES)).code, 0);
   await minutes(3);
   assert.deepEqual([await waits(), isHere(), takers.faults], [['~/plans, gone'], [true, false], []]);
+});
+
+/** Two cards here: the person's own, which also names a repository, and one of a client. So nobody can tell whose a folder of that client was once it is gone. */
+const OWN = { ...HALDEN, recognise: { folders: ['/work/plans'], repositories: ['git.halden.example/plans'] } };
+const AT_CLIENTS = { 'Halden.json': OWN, 'Studio.json': STUDIO };
+const ONLY_STUDIO = 'Nothing was noted. The card of the client Studio names this folder, so it goes to Studio or stays here.';
+
+test("a folder that a client's card names says so once it is gone, and goes to that client or nowhere", async () => {
+  const { does, waiting, list, starts, minutes, held, takers } = await open(AT_CLIENTS, AT_CLIENTS);
+  await does('goes', '/ada/studio/easels');
+  await does('goes', '/ada/plans');
+  await does('writes', 'easels/how.jsonl', typed('How high is the easel?', '2026-11-03', '/ada/studio/easels'));
+  await does('writes', 'plans/which.jsonl', typed('Which of the two drawings is the newer one?', '2026-11-02', '/ada/plans'));
+  await starts();
+  assert.deepEqual((await list()).slice(2), [
+    '1   ~/studio/easels, gone, named on the card of the client Studio · 1 conversation, 3 November 2026', '      1.1   How high is the easel?',
+    '2   ~/plans, gone · 1 conversation, 2 November 2026', '      2.1   Which of the two drawings is the newer one?', '',
+    'Give a folder to an area: records open waiting 1 Studio', 'Leave something here for good: records open waiting 1 stay',
+  ]);
+  assert.deepEqual(await waiting('1 Halden', YES, YES), { code: 1, shown: [ASKS, ONLY_STUDIO] });
+  // The taker refuses it by itself, whoever asks at its socket, and also what the person left there before.
+  const taker = takers.answers()!;
+  const idOf = async (words: string) => (await taker.whatWaits() as { waits: Waits[] }).waits.filter((one) => one.words.includes(words)).map(({ id }) => id);
+  assert.equal(await taker.settle({ ids: await idOf('easel'), area: 'Halden' }), "a client's");
+  assert.equal((await waiting('1 stay', YES, YES)).code, 0);
+  assert.deepEqual([(await waiting('2 Halden', YES, YES)).shown[1], await taker.settle({ ids: await idOf('easel'), area: 'Halden' })], [ONLY_STUDIO, "a client's"]);
+  await minutes(3);
+  assert.deepEqual([held('Halden'), held()], [[], []]);
+  assert.equal((await waiting('2 Studio', YES, YES)).code, 0);
+  assert.equal((await waiting('1 Halden', YES, YES)).code, 0);
+  await minutes(3);
+  assert.deepEqual([held('Halden').map((one) => one.includes('drawings')), held().map((one) => one.includes('easel')), takers.faults], [[true], [true], []]);
+});
+
+test("a folder and a file to which a link in a client's folder leads go to that client or nowhere", async () => {
+  const all = await open(AT_CLIENTS, AT_CLIENTS);
+  const { does, t3, harbor, waiting, list, starts, minutes, held, takers } = all;
+  await does('links', '/ada/studio/ext', '/stuff');
+  await t3('project', 'plans', '/work/plans', 'Plans');
+  await t3('thread', 'one', 'plans', 'The ramps');
+  await t3('says', 'one', 'ours', 'Count the ramps.');
+  await looksAt(all, 'looks', '/ada/studio/ext/hall.png');
+  await does('writes', 'stuff/how.jsonl', typed('How high is the easel?', '2026-11-03', '/ada/studio/ext'));
+  await starts();
+  assert.deepEqual((await list()).slice(2, 5), ['1   ~/studio/ext, which a card may claim, named on the card of the client Studio · 2 conversations, 3 November to 15 December 2026', '      1.1   How high is the easel?', '      1.2   the file hall.png, named in Halden: Count the ramps.']);
+  for (const number of ['1', '1.1', '1.2']) assert.deepEqual((await waiting(`${number} Halden`, YES, YES)).shown.slice(1), [ONLY_STUDIO]);
+  const { waits } = await takers.answers()!.whatWaits() as { waits: Waits[] };
+  for (const { id } of waits) assert.equal(await takers.answers()!.settle({ ids: [id], area: 'Halden' }), "a client's");
+  assert.equal((await waiting('1 Studio', YES, YES)).code, 0);
+  await minutes(3);
+  assert.deepEqual([held().length, held('Halden').some((one) => one.includes('easel')), harbor.held('Halden').find(({ id }) => id === 'turn_items/looks')?.files, takers.faults], [1, false, [{ of: 'viewedImagePath', not: 'elsewhere' }], []]);
+});
+
+test("what the person left here stays out of other areas once a client's card names its repository", async () => {
+  const { kestrel, does, waiting, list, starts, minutes, held, takers } = await open(AT_CLIENTS, AT_CLIENTS);
+  await does('repository', '/ada/easels', ['git@git.studio.example:easels.git']);
+  await does('writes', 'easels/how.jsonl', typed('How high is the easel?', '2026-11-03', '/ada/easels'));
+  await starts();
+  assert.equal((await waiting('1 stay', YES, YES)).code, 0);
+  await kestrel.card('Studio.json', { ...STUDIO, recognise: { folders: ['/ada/studio'], repositories: ['git.studio.example/easels'] } });
+  await minutes(3);
+  assert.equal((await list())[2], '1   ~/easels, named on the card of the client Studio · 1 conversation, 3 November 2026 · left here on 15 December 2026');
+  assert.equal((await waiting('1 Halden', YES, YES)).shown[1], ONLY_STUDIO);
+  assert.equal((await waiting('1 Studio', YES, YES)).code, 0);
+  await minutes(3);
+  assert.deepEqual([held().length, held('Halden'), takers.faults], [1, [], []]);
+});
+
+test('what the cards say of a folder since the person saw it counts, and not what they said before', async () => {
+  const { kestrel, does, yesAfter, list, starts, minutes, held, takers } = await open({ 'Halden.json': OWN, 'Garden.json': { ...GARDEN, recognise: { folders: ['/ada/garden'] } } }, AT_CLIENTS);
+  await does('goes', '/ada/studio/easels');
+  await does('writes', 'easels/how.jsonl', typed('How high is the easel?', '2026-11-03', '/ada/studio/easels'));
+  await starts();
+  const shown = await yesAfter('1 Halden', async () => {
+    await kestrel.card('Studio.json', STUDIO);
+    await kestrel.card('Garden.json', { ...GARDEN, recognise: { folders: ['/ada/studio'] } });
+    await kestrel.card('Halden.json', HALDEN);
+    await minutes(3);
+  });
+  assert.equal(shown.at(-1), 'What waits on kestrel has changed meanwhile, and nothing was noted. Look once more: records open waiting');
+  await minutes(3);
+  assert.deepEqual([held('Halden'), (await list())[2], takers.faults], [[], '1   ~/studio/easels, which two cards claim · 1 conversation, 3 November 2026', []]);
+});
+
+/** Shows a picture that lies at this path to the agent of a thread, as a tool of its own. */
+const looksAt = async ({ t3 }: Pick<Open, 't3'>, id: string, path: string, text = id) => {
+  await t3('file', path, `\x89PNG\r\n\x1a\n ${text}`);
+  await t3('entry', 'one', id, 'dynamic_tool', { toolName: 'view', input: {}, viewedImagePath: path });
+};
+
+test('a yes holds for the files that the person was shown, each by its name, and one that is named later waits for its own', async () => {
+  const all = await open(undefined, { 'Halden.json': HALDEN, 'Studio.json': STUDIO });
+  const { does, t3, harbor, waiting, yesAfter, list, starts, minutes, takers } = all;
+  await t3('project', 'plans', '/work/plans', 'Plans');
+  await t3('thread', 'one', 'plans', 'The ramps');
+  await t3('says', 'one', 'ours', 'Count the ramps.');
+  for (const [id, name] of [['p', 'p'], ['q', 'q'], ['twice', 'p']] as const) await looksAt(all, id, `/ada/plans/${name}.png`, name);
+  await does('goes', '/ada/plans');
+  await starts();
+  assert.deepEqual((await list()).slice(0, 5), [
+    '1 conversation waits on kestrel, because nobody knows whose it is.', '', '1   ~/plans, gone · 1 conversation, 15 December 2026',
+    '      1.1   the file p.png, named in Halden: Count the ramps.', '      1.2   the file q.png, named in Halden: Count the ramps.',
+  ]);
+  assert.deepEqual(await yesAfter('1 Halden', async () => {
+    await looksAt(all, 'r', '/ada/plans/r.png');
+    await minutes(3);
+  }), [
+    ASKS, '1 conversation of Halden waits here, because it names 2 files from ~/plans. It goes to Halden with these files:',
+    '  15 December   T3 Code   Count the ramps.', '      p.png', '      q.png', SURE, ASKS, 'Noted. It comes in within a few minutes.',
+  ]);
+  await minutes(3);
+  const isHere = () => ['p', 'q', 'twice', 'r', 'again'].map((id) => harbor.held('Halden').some((one) => one.id === `turn_items/${id}`));
+  assert.deepEqual([isHere(), (await list())[3]], [[true, true, true, false, false], '      1.1   the file r.png, named in Halden: Count the ramps.']);
+  assert.deepEqual((await waiting('1 stay', YES, YES)).shown.slice(1, -2), ['1 conversation of Halden waits here, because it names a file from ~/plans. It goes to Halden without that file, and the file cannot go there later:', '  15 December   T3 Code   Count the ramps.', '      r.png', SURE]);
+  // The picture at the same place may be another one by now.
+  await looksAt(all, 'again', '/ada/plans/p.png', 'something else');
+  await minutes(3);
+  assert.deepEqual([isHere(), (await list())[3], takers.faults], [[true, true, true, true, false], '      1.1   the file p.png, named in Halden: Count the ramps.', []]);
 });
 
 test('a word that the disk has no room for is not noted, and nothing goes by it', async () => {
@@ -392,7 +517,7 @@ test('the first words are those that nobody knows an agent wrote, and the progra
   await t3('session', 'one', 'its', 'its', 'codex');
   await minutes(2);
   const all = await list('1');
-  assert.deepEqual(all.slice(1, 4).map((one) => one.replace(/^ +1\.\d +/, '')).toSorted(), ['Look at the oak for me.', `${'[31mCount[0m the ramps, '.padEnd(72, 'x')}…`, 'nothing that can be read']);
+  assert.deepEqual(all.slice(1, 4).map((one) => one.replace(/^ +1\.\d +/, '')).toSorted(), [`${'[31mCount[0m the ramps, '.padEnd(72, 'x')}…`, 'an agent wrote: Look at the oak for me.', 'nothing that can be read']);
   assert.deepEqual((await waiting('1 Studio', YES)).shown.slice(2, 5).map((one) => one.slice(16, 24).trim()).toSorted(), ['Codex', 'T3 Code', 'T3 Code']);
   await does('kill');
   await does('spoils');
@@ -431,7 +556,7 @@ test('more than three folders in one place stand together, whatever the reason, 
 });
 
 test('each conversation is counted once, and the days say no more than they have to', () => {
-  const twice = waits('~/a', { conversation: 'one', of: 'Halden' });
+  const twice = waits('~/a', { conversation: 'one', of: 'Halden', file: '~/a/hall.png' });
   assert.equal(listed([twice, { ...twice, folder: '~/b' }])[0], '1 conversation waits on kestrel, because nobody knows whose it is.');
   const days = (...all: (string | undefined)[]) => listed(all.map((day, n) => ({ ...waits('~/a', { words: `${n}` }), at: day === undefined ? undefined : `${day}T10:00:00.000Z` }) as Waits))[2]!.replace(/.* conversations?/, '');
   assert.deepEqual([days('2025-12-30', '2026-01-02'), days('2026-01-02', '2026-01-02'), days(undefined, '2026-01-02'), days(undefined)], [', 30 December 2025 to 2 January 2026', ', 2 January 2026', ', 2 January 2026', '']);
@@ -439,7 +564,7 @@ test('each conversation is counted once, and the days say no more than they have
   const said = (all: Waits[], area?: string) => settleLines(entriesOf(all)[0]!, area, '2026-12-15T08:30:00.000Z', { on: 'kestrel', store: 'harbor', zone: 'Europe/Berlin' });
   assert.deepEqual(said([waits('~/a', { at: '2025-12-30T10:00:00.000Z' }), waits('~/a')], 'Studio').slice(1, 3), ['  30 December 2025   Claude Code   Test', '  4 December         Claude Code   Test']);
   // Where only files wait nothing is said of a conversation that stays.
-  assert.deepEqual(said([twice, { ...twice, conversation: 'two' }]), ['2 conversations of Halden wait here, because a file from ~/a is named in them. They go to Halden without that file.', SURE]);
+  assert.deepEqual(said([twice, { ...twice, conversation: 'two' }, { ...twice, file: '~/a/q.png' }]), ['2 conversations of Halden wait here, because they name 3 files from ~/a. They go to Halden without these files, and the files cannot go there later:', '  4 December    Claude Code   Test', '      hall.png', '      q.png', '  4 December    Claude Code   Test', '      hall.png', SURE]);
   assert.deepEqual(said([waits(undefined), waits(undefined, { words: 'Once more' })]), ['These 2 conversations without a folder stay on kestrel for good. harbor never gets them, and no agent finds them.', 'Nothing is deleted. You can still give one of them to an area later.', SURE]);
   assert.equal(said(['~/a', '~/b', '~/c', '~/d'].map((one) => waits(one)))[0], 'These 4 conversations from ~ stay on kestrel for good. harbor never gets them, and no agent finds them.');
 });

@@ -33,5 +33,11 @@ export function entriesOf(waits: Waits[]): Entry[] {
   return numbered([...gathered(waits.filter((one) => one.left === undefined)), ...[...left].toSorted(([a], [b]) => a < b ? 1 : -1).flatMap(([at, all]) => gathered(all).map((one) => ({ ...one, left: at })))]);
 }
 export const entryAt = (all: Entry[], number: string): Entry | undefined => all.flatMap((one) => one.number === number ? [one] : number.startsWith(`${one.number}.`) ? entryAt(one.parts, number) ?? [] : [])[0];
+/** How many conversations stand in it. One stands there for each file of it, too. */
+export const conversationsIn = (all: Waits[]) => new Set(all.map(({ conversation }) => conversation)).size;
+/** The clients whose cards name the folder, when that is so for any of them. */
+export const clientsIn = (all: Waits[]) => [...new Set(all.flatMap(({ clients = [] }) => clients))];
+/** Into which of these areas all of it may go: what a client's card names goes to that client alone. */
+export const areasFor = ({ all }: Entry, into: string[]) => into.filter((area) => all.every(({ clients }) => !clients || clients.includes(area)));
 /** Whether all of it may go to one area: beside a person's own words a client's may lie in the next folder, and what has none may be anybody's. */
 export const mayGoTogether = ({ is, all }: Entry) => is !== 'place' && (is !== 'none' || all.length === 1);

@@ -48,8 +48,8 @@ export type Source = 'claude-code' | 't3' | 'file';
 export type Conversation = { folder?: string; area?: string; earlier?: true; project?: string; changes?: number };
 /** What the person said of a conversation, or of a file that it names, and when: into which `area` it goes, and without one that it stays here. */
 export type Word = { area?: string; at: string };
-/** By this a word is noted: for a conversation, or for what it names of the files in this folder. */
-export const wordKey = (conversation: string, folder?: string) => JSON.stringify(folder === undefined ? [conversation] : [conversation, folder]);
+/** By this a word is noted: for a conversation, or for these files that it names. */
+export const wordKey = (conversation: string, ...files: string[]) => JSON.stringify([conversation, ...files]);
 /** A row of a thread that was seen: in which stay of it first, and by a mark what it said when it was taken into the copy. Before that, `says` is empty. */
 export type Noted = { stay: string; says: string };
 

@@ -39,5 +39,5 @@ export async function waiting(ports: Ports, number?: string, word?: string): Pro
   if (said.ordered !== 'state') return { came: 'not-done', lines: said.lines };
   const settled = await taker.settle({ ids: entry.all.map(({ id }) => id), ...area === undefined ? {} : { area } });
   if (settled === 'away') return own({ is: 'broken', why: 'silent' });
-  return { came: settled === 'noted' ? 'done' : 'not-done', lines: settledLines(settled, entry.all.length === 1, area, about) };
+  return { came: settled === 'noted' ? 'done' : 'not-done', lines: settledLines(settled, entry, area, about) };
 }

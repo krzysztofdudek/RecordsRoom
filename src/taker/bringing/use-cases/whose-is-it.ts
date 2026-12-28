@@ -1,5 +1,5 @@
 import { dirname, basename, join } from 'node:path';
-import { isAtClients, mayBring, whose, type Cards, type Found } from '../../../both/areas/offers.ts';
+import { clientsAt, mayBring, whose, type Cards, type Found } from '../../../both/areas/offers.ts';
 import { filesOf, tellsOf } from '../../../both/conversations/offers.ts';
 import { wordKey, type Copy, type Lay } from '../domain/copy.ts';
 import { isChosen } from '../domain/fetched.ts';
@@ -105,19 +105,22 @@ export async function layOf(seen: Pick<Seen, 'namesOf' | 'repositoryOf'>, path: 
 /**
  * Whether the file of this name may go along with a row of this area. A row is no leave for a file that lies at another one's. What was
  * noted when it was fetched counts before what stands there now. `unknown`: nobody can tell whether a client's card names the place, or two of the person's own do,
- * and the person said nothing of it for this conversation.
+ * and the person said nothing of this file for this conversation.
  */
 export async function mayGoAlong(seen: Seen, here: string, shelf: Shelf, conversation: string, name: string, area: string): Promise<'yes' | 'no' | 'unknown'> {
   const { names, found } = layIn(shelf, name) ?? await lyingAt(seen, pathIn(name));
   const said = whose(seen.cards, here, names, found);
   if (said === 'nobody' || typeof said === 'object' && said.area === area) return 'yes';
   // The folder is gone, and a repository of the person's own may have stood there too. The client's card still names it.
-  if (said === 'unsure' && (found === 'gone' || found === 'unknown') && !seen.cards.unread.length && isAtClients(seen.cards, names.at(-1)!)) return 'no';
+  if (said === 'unsure' && (found === 'gone' || found === 'unknown') && !seen.cards.unread.length && clientsAt(seen.cards, names.slice(-1)).length) return 'no';
   const isByOwn = () => whose({ ...seen.cards, cards: seen.cards.cards.filter(({ isOwn }) => isOwn) }, here, names, found) === said;
   if (said !== 'unsure' && !(said === 'two cards' && isByOwn())) return 'no';
-  const word = shelf.words.get(wordKey(conversation, folderOfFile(name)));
+  const word = shelf.words.get(wordKey(conversation, name));
   return !word ? 'unknown' : word.area === area ? 'yes' : 'no';
 }
+
+/** The clients whose cards name the place of a file. */
+export const clientsOf = async (seen: Seen, shelf: Shelf, name: string) => clientsAt(seen.cards, (layIn(shelf, name) ?? await lyingAt(seen, pathIn(name))).names);
 
 /** Whether nobody can tell whose a folder is because it is no longer there. A card that cannot be read is told before that. */
 export const isGone = async ({ cards, namesOf, repositoryOf }: Seen, folder: string) => !cards.unread.length && await repositoryOf((await namesOf(folder)).at(-1)!) === 'gone';

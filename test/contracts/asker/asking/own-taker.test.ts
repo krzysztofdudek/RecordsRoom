@@ -39,12 +39,12 @@ const older = {
 };
 const WAITS: WhatWaits = { waits: [
   { id: '["one"]', conversation: 'one', why: 'gone', folder: '~/plans', place: '~', at: AWAY, program: 'Claude Code', words: 'Which of the two drawings is the newer one?' },
-  { id: '["two","/ada/plans"]', conversation: 'two', why: 'unsure', folder: '~/plans', place: '~', program: 'T3 Code', words: '', of: 'Halden', left: AWAY },
+  { id: '["two","hall.png"]', conversation: 'two', why: 'unsure', folder: '~/plans', place: '~', program: 'T3 Code', words: 'Test', by: 'an agent', of: 'Halden', file: '~/plans/hall.png', clients: ['Garden'], left: AWAY },
   { id: '["three"]', conversation: 'three', program: 'Copilot', words: 'Test' },
 ], into: ['Studio', 'Halden'], moved: 2, isPart: true };
 const whatWaits = async () => WAITS;
 /** Says of each word by its area what came of it. */
-const settle = async ({ ids, area }: Settles): Promise<Settled> => ids.length < 2 ? 'not shown' : area === undefined ? 'noted' : area === 'Halden' ? 'not let' : area === 'Studio' ? 'many folders' : 'full';
+const settle = async ({ ids, area }: Settles): Promise<Settled> => ids.length < 2 ? 'not shown' : area === undefined ? 'noted' : area === 'Mill' ? "a client's" : area === 'Halden' ? 'not let' : area === 'Studio' ? 'many folders' : 'full';
 
 /** `make` gives the taker of a computer, and what ends it. */
 function contract(side: string, make: () => Promise<{ taker: OwnTaker; end(): Promise<void> }>) {
@@ -66,8 +66,8 @@ function contract(side: string, make: () => Promise<{ taker: OwnTaker; end(): Pr
     const { taker } = await make();
     assert.deepEqual(await taker.whatWaits(), WAITS);
     const said = [];
-    for (const area of [undefined, 'Halden', 'Studio', 'Garden']) said.push(await taker.settle({ ids: ['["one"]', '["three"]'], ...area === undefined ? {} : { area } }));
-    assert.deepEqual([...said, await taker.settle({ ids: [] })], ['noted', 'not let', 'many folders', 'full', 'not shown']);
+    for (const area of [undefined, 'Halden', 'Studio', 'Garden', 'Mill']) said.push(await taker.settle({ ids: ['["one"]', '["three"]'], ...area === undefined ? {} : { area } }));
+    assert.deepEqual([...said, await taker.settle({ ids: [] })], ['noted', 'not let', 'many folders', 'full', "a client's", 'not shown']);
   });
   test(`${side} own-taker: none that runs is away`, async () => {
     const { taker, end } = await make();
