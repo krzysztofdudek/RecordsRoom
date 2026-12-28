@@ -2,8 +2,10 @@
 // disk that is full from there on. The next one is killed as well, or finds the disk still full. The one after that has
 // everything that was said to be here, and holds what one that was never disturbed holds. Linux only, with gcc, and
 // quick only where a sync costs nothing.
-//   TMPDIR=/dev/shm node test/sizes/kills.ts [kill|half|full]
+//   TMPDIR=/dev/shm node test/sizes/kills.ts [kill|half|full|all [<calls of each part> [<seed>]]]
+// With a number of calls each part is cut into so many stretches, and the seed says which call of each stretch is taken.
 import { execFileSync, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
@@ -136,6 +138,15 @@ async function all(folder: string) {
 /** The calls at which a disturbance differs from the one at the next call. A kill loses nothing that waits for the sync of a file. */
 const AT = { kill: /^(?!sync .*sqlite)/, half: /^write/, full: /^(write|make|folder)/ };
 
+const [, , asked = 'all', most = '', seed = `${Date.now()}`] = process.argv;
+/** One call of each stretch, or all when no number was given. */
+function some(calls: number[], part: string) {
+  const count = Number(most) || calls.length;
+  if (count >= calls.length) return calls;
+  const chance = (n: number) => createHash('sha256').update(`${seed} ${part} ${n}`).digest().readUInt32BE() / 2 ** 32;
+  return Array.from({ length: count }, (_, n) => calls[Math.floor((n + chance(n)) * calls.length / count)]!);
+}
+
 /** False when the run went on to its end. */
 async function disturbed(from: string, calm: string, at: number, how: keyof typeof AT) {
   const folder = join(scratch, `${how} ${from.split('/').at(-1)} ${at}`);
@@ -172,6 +183,7 @@ async function disturbed(from: string, calm: string, at: number, how: keyof type
 
 try {
   const began = performance.now();
+  if (Number(most)) console.log(`with the seed ${seed}`);
   writeFileSync(join(scratch, 'at-call.c'), AT_CALL);
   execFileSync('gcc', ['-shared', '-fPIC', '-O1', '-w', '-o', LIBRARY, join(scratch, 'at-call.c'), '-ldl']);
   const wrong: string[] = [];
@@ -182,14 +194,15 @@ try {
     writeFileSync(`${calmly}.trace`, '');
     const { held: calm } = await all(calmly);
     const trace = readFileSync(`${calmly}.trace`, 'utf8').trim().split('\n');
-    for (const how of (process.argv[2] ? [process.argv[2]] : Object.keys(AT)) as (keyof typeof AT)[]) {
-      const calls = trace.flatMap((call, at) => AT[how].test(call) ? [at + 1] : []);
+    for (const how of (asked === 'all' ? Object.keys(AT) : [asked]) as (keyof typeof AT)[]) {
+      const every = trace.flatMap((call, at) => AT[how].test(call) ? [at + 1] : []);
+      const calls = some(every, `${name} ${how}`);
       const count = calls.length;
       let ended = 0;
       await Promise.all(Array.from({ length: availableParallelism() }, async () => {
         for (let at = calls.pop(); at; at = calls.pop()) await disturbed(from, calm, at, how).then((one) => { ended += Number(one); }, (error: Error) => { wrong.push(error.message); });
       }));
-      console.log(`${name}, ${how}: at ${count} of ${trace.length} calls, ended ${ended} times`);
+      console.log(`${name}, ${how}: at ${count} of ${every.length} calls, ended ${ended} times, ${wrong.length} wrong so far`);
     }
   }
   console.log(`${wrong.length ? `${wrong.length} WRONG\n${wrong.slice(0, 8).join('\n')}` : 'the same each time'}; ${((performance.now() - began) / 1000).toFixed(0)} s`);
