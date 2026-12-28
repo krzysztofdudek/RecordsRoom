@@ -482,6 +482,7 @@ DELETING
 - **Away, silent, resting.** A computer is away after an hour without a word. The rest goes on. After three days it is silent: it moves to the top, and answers of its areas become `Looked at part`. After `computers rest finch` nothing is expected from it until it speaks again, and no answer names it, unless a card names it for a source.
 - **The date of a copy** is read back from the disk. One that did not finish does not count.
 - **Safe** means that a copy on another disk has it. Until then the tool that gave it, or the taker on that computer, keeps its own. Without a second disk the nightly copy counts, once it was read back.
+- **When the index has no room,** the state says: `There is no room on harbor for the index, so what comes in is not searched. Make room there, and it goes on by itself.`
 
 **What stays there** is no fault, so it never stands under `WAITS FOR YOU`. Each reason has a line of its own, with the number of conversations:
 
@@ -1183,7 +1184,7 @@ The first line is `Looked at part of Halden, up to 15 December 2026, 09:28.` Eac
 - `t3-unread`: `Conversations on mill are not read since 15 December 2026, 08:40. T3 there changed its form.` (on that computer itself only where one card stands, else `area-unknown`) · `Conversations on mill are not here since 15 December 2026, 08:40. T3 there shows nothing new.`
 - `older-coming` (Cabinet is Lena's older archive, section 11): `What Cabinet has is still coming over. Look there too.`
 - `filling` (the first look at a computer, or a restore): `What was said on mill is still being read.` · `What came after 1 December 2026 is still coming back.`
-- `not-searched-yet` (after an hour): `What came since 15 December 2026, 07:10 is not searched yet.`
+- `not-searched-yet` (after an hour, and at once when there is no room): `What came since 15 December 2026, 07:10 is not searched yet.` · `What came since 15 December 2026, 07:10 is not searched yet, because the archive has no room for its index.`
 - `index-again`: `The index is being made again. It knows everything from 3 November 2026 on.`
 - `damaged`: `Part of the week of 23 November 2026 cannot be read.`
 - `meaning-broken` (unless you ask by words only): `Searched by words alone: search by meaning does not answer.`
