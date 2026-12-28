@@ -14,9 +14,9 @@ const TEST_HANGS_MS = 20_000;
 const RUN_HANGS_MS = 180_000;
 /** Far from UTC, so that a day or an hour taken from the zone of the machine shows. */
 const ZONE = 'Pacific/Kiritimati';
-/** A group that has to be there has tests in every state of the project. */
+/** A group that has to be there has tests in every state of the project. One that is ours runs in test/runner.mjs, the others in Node's own runner. */
 const GROUPS = [
-  { name: 'behaviour', pattern: 'test/behaviour/**/*.test.ts', needed: true },
+  { name: 'behaviour', pattern: 'test/behaviour/**/*.test.ts', needed: true, isOurs: true },
   { name: 'contracts', pattern: 'test/contracts/**/*.test.ts', needed: true },
   { name: 'whole', pattern: 'test/{programs,wall}/**/*.test.ts', needed: false },
 ];
@@ -55,8 +55,9 @@ function typeCheck() {
 }
 
 /** One process for a group, so that its processor time is all that the tests of it took. */
-function run({ files }) {
-  const child = spawnSync(process.execPath, ['--test', '--test-isolation=none', `--test-timeout=${TEST_HANGS_MS}`, `--test-reporter=${new URL('reporter.mjs', import.meta.url)}`, ...files], { cwd: root, env: { ...process.env, TZ: ZONE }, stdio: ['pipe', 'pipe', 'pipe', ...(wanted ? [3] : [])], encoding: 'utf8', timeout: RUN_HANGS_MS, killSignal: 'SIGKILL', maxBuffer: 1 << 26 });
+function run({ files, isOurs }) {
+  const runner = isOurs ? [join(root, 'test/runner.mjs'), `${TEST_HANGS_MS}`] : ['--test', '--test-isolation=none', `--test-timeout=${TEST_HANGS_MS}`, `--test-reporter=${new URL('reporter.mjs', import.meta.url)}`];
+  const child = spawnSync(process.execPath, [...runner, ...files], { cwd: root, env: { ...process.env, TZ: ZONE }, stdio: ['pipe', 'pipe', 'pipe', ...(wanted ? [3] : [])], encoding: 'utf8', timeout: RUN_HANGS_MS, killSignal: 'SIGKILL', maxBuffer: 1 << 26 });
   told(child);
   const lines = child.stdout.split('\n').flatMap((line) => { try { return [JSON.parse(line)]; } catch { return []; } });
   // A hook that failed is told as a failure without a kind.
