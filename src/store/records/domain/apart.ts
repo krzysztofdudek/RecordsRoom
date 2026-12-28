@@ -11,6 +11,14 @@ const FROM_OLDER = '/older';
 /** The folder inside an area for what an older archive handed over. It has records, a register, files and a part that is kept apart, all of its own, so that it goes as a whole. What stands there refuses nothing to the area itself. */
 export const olderOf = (area: string) => `${area}${FROM_OLDER}`;
 export const isOlder = (area: string) => area.includes(FROM_OLDER);
+/** Which folder's files are searched together with those of an area, or of what is kept apart in it. */
+export const besideOf = (area: string) => area.endsWith(APART) ? apartOf(olderOf(area.slice(0, -APART.length))) : olderOf(area);
+/** Where the search has a file of such a folder. Two of them may have the same name, so that of an older archive's stands behind the name of its folder. */
+export const searchedIn = (area: string, file: string) => isOlder(area) ? { area: area.replace(FROM_OLDER, ''), file: `${FROM_OLDER.slice(1)}/${file}` } : { area, file };
+/** Whether an older archive handed over what lies in the file that the search calls so. */
+export const isBeside = (file: string) => file.startsWith(`${FROM_OLDER.slice(1)}/`);
+/** The folder and the file that the search calls so. */
+export const lyingIn = (area: string, file: string) => isBeside(file) ? { area: besideOf(area), file: file.slice(FROM_OLDER.length) } : { area, file };
 /** The folder of an area into which this source brings. */
 export const folderFor = (area: string, source: string) => source === OLDER ? olderOf(area) : area;
 /** The area itself, for a place stands in that. */

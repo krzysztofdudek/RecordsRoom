@@ -1,5 +1,5 @@
 import { areaBroughtTo, signOf, type MayBring } from '../../../both/areas/offers.ts';
-import { holdsOf } from '../../../both/conversations/offers.ts';
+import { holdsOf, standOf } from '../../../both/conversations/offers.ts';
 import { isBrought, type FilePart, type Thing } from '../../../both/line/offers.ts';
 import type { Chance, Clock } from '../../../both/time/offers.ts';
 import type { Seal } from '../domain/key.ts';
@@ -16,7 +16,8 @@ import { firstKeys, keep, sumsIn } from './keep.ts';
  * under the old name after that is another file, and gets one of its own.
  */
 async function keysFor(register: Register, seal: Seal, area: string, piece: Pick<Piece, 'source' | 'place' | 'id' | 'sum' | 'text'>) {
-  const first = firstKeys(seal, piece);
+  // What an older archive hands over has the key that it has from its own source, so one key opens it whichever of the two came first.
+  const first = firstKeys(seal, { ...standOf(piece), sum: piece.sum });
   if (!isFile(piece.source)) return first;
   /** The key of the last thing with this sum, while nothing newer has that key. */
   const openedBy = async (sum: string) => {

@@ -1,7 +1,7 @@
 import { isDamage } from '../../../../both/database.ts';
 import type { Holds, Said, Who } from '../../../../both/conversations/offers.ts';
 import { fromJson } from '../../../../both/json.ts';
-import { NUMBERS, UNITS, namesOf, placesWithin, shownOf, unitAt, type Twin } from '../../domain/entry.ts';
+import { IS_NOBODYS, NUMBERS, TITLES, UNITS, namesOf, placesWithin, shownOf, unitAt, type Twin } from '../../domain/entry.ts';
 import { excerptOf } from '../../domain/excerpt.ts';
 import { holdsAll, type Query, type Sieve } from '../../domain/question.ts';
 import { wordsOf } from '../../domain/words.ts';
@@ -11,6 +11,8 @@ import { FORM, type File, type IndexFiles } from './files.ts';
 /** So many texts with what was asked for are weighed. */
 const WEIGHED = 25_000;
 type Thing = { number: number; source: string; place: string; id: string; conversation: number; computer: string; at: number; title: string | null; given: number | null; project: string | null; back: number | null; same: Uint8Array | null; copied: number | null; holds: string | null };
+/** The sources of conversations with an agent. */
+const TALKS: ReadonlySet<string> = new Set(['t3', 'claude-code', 'codex', 'copilot']);
 type Unit = { who: Who; name: string | null; text: string };
 
 /** Each word goes in quotes, so none is taken for a sign of the search. No word has a quote in it. */
@@ -21,9 +23,9 @@ const matching = (query: Query, about: string[]) => [
 
 function lookInto(file: File, weighed: number): Look {
   const thing = file.prepare('select number, source, place, things.id as id, conversation, computer, at, title, given, project, back, same, copied, holds from things join conversations on conversations.id = conversation where number = ?');
-  const twinsOf = (one: Thing) => (file.prepare('select number, version, hex(sum) as sum, names from things where conversation = ? and id = ? and given is null').all(one.conversation, one.id) as (Twin & { names: string | null })[])
+  const twinsOf = (one: Thing) => (file.prepare(`select number, version, hex(sum) as sum, names, ${IS_NOBODYS} as nobodys from things where conversation = ? and id = ? and given is null`).all(one.conversation, one.id) as (Twin & { names: string | null })[])
     .map((twin) => ({ ...twin, names: fromJson(twin.names ?? '[]') as string[] }));
-  const calledNow = file.prepare('select title from things where conversation = ? and given is not null order by given desc, number desc limit 1');
+  const calledNow = file.prepare(`select title from things where conversation = ? and given is not null order by ${TITLES} limit 1`);
   const unitsOf = file.prepare(`select who, name, text from units where unit between ? * ${UNITS} and ? * ${UNITS} + ${UNITS - 1} order by unit`);
   const original = file.prepare('select number from things where same = ? and copied is null order by number limit 1');
   /** The number of the last text that is weighed, when more have it. */
@@ -35,13 +37,21 @@ function lookInto(file: File, weighed: number): Look {
     return program === undefined ? {} : { program };
   };
   const calledIn = (conversation: number) => ({ outside: (calledNow.get(conversation) as { title: string } | undefined)?.title ?? '' });
+  const titleOf = (one: Thing) => one.given === null && one.title !== null ? { outside: one.title } : calledIn(one.conversation);
   const about = (one: Thing) => ({
     number: one.number, ...programOf(one.source, one.conversation), source: one.source, place: { outside: one.place }, id: { outside: one.id }, computer: one.computer, at: new Date(one.at).toISOString(),
     ...one.project === null ? {} : { project: { outside: one.project } },
     ...one.back ? { back: true as const } : {},
     names: (one.given === null ? namesOf(one.source, twinsOf(one), one.number) : []).map((outside) => ({ outside })),
-    title: one.given === null && one.title !== null ? { outside: one.title } : calledIn(one.conversation),
+    title: titleOf(one),
   });
+  const natives = file.prepare("select distinct json_extract(holds, '$.native') as native from things where conversation = ? and id >= 'provider_threads/' and id < 'provider_threads0' and json_extract(holds, '$.native') is not null");
+  /** A program that sent out another agent has that one's conversation beside its own. */
+  const nativeOf = ({ source, place, conversation, holds }: Thing) => {
+    if (source !== 't3') return [place];
+    const { native } = fromJson(holds ?? '{}') as { native?: string };
+    return [...native === undefined ? [] : [native], ...natives.all(conversation).map((row) => row.native as string)];
+  };
   const read = (id: number) => thing.get(Math.floor(unitAt(id) / UNITS)) as Thing;
   const unit = (id: number) => file.prepare('select who, name, text from units where unit = ?').get(unitAt(id)) as Unit;
 
@@ -62,6 +72,12 @@ function lookInto(file: File, weighed: number): Look {
       return queries.map((query) => holdsAll(words, query));
     },
     conversationOf: (id) => read(id).conversation,
+    saying: (id) => {
+      const one = read(id);
+      if (!TALKS.has(one.source)) return undefined;
+      const { who, text } = unit(id);
+      return { isT3: one.source === 't3', native: nativeOf(one), at: one.at, who, words: text.replace(/\s+/g, ' ').trim() };
+    },
     show: (id, query): Shown => {
       const one = read(id);
       const { who, name, text: whole } = unit(id);
@@ -72,12 +88,12 @@ function lookInto(file: File, weighed: number): Look {
       const one = thing.get(number) as Thing | undefined;
       if (!one) return undefined;
       const entries = () => {
-        const all = file.prepare(`select number, id, version, hex(sum) as sum, at, back, holds, exists (select 1 from units where unit between number * ${UNITS} and number * ${UNITS} + ${UNITS - 1} and text <> '') as says from things where conversation = ? and given is null`).all(one.conversation) as (Twin & { id: string; at: number; back: number | null; holds: string | null; says: number })[];
+        const all = file.prepare(`select number, id, version, hex(sum) as sum, at, back, holds, ${IS_NOBODYS} as nobodys, exists (select 1 from units where unit between number * ${UNITS} and number * ${UNITS} + ${UNITS - 1} and text <> '') as says from things where conversation = ? and given is null`).all(one.conversation) as (Twin & { id: string; at: number; back: number | null; holds: string | null; says: number })[];
         const shown = new Set([...Map.groupBy(all, ({ id }) => id).values()].flatMap((twins) => shownOf(one.source, twins)));
         return all.filter((entry) => shown.has(entry.number)).toSorted((a, b) => a.at - b.at || a.number - b.number)
           .map(({ number, id, at, back, holds, says }): Stands => ({ number, id, at: new Date(at).toISOString(), says: says === 1, ...back ? { back: true } : {}, ...holds === null ? {} : { holds: fromJson(holds) as Holds } }));
       };
-      return { source: one.source, computer: one.computer, title: calledIn(one.conversation), ...programOf(one.source, one.conversation), entries };
+      return { id: one.id, source: one.source, computer: one.computer, title: titleOf(one), ...programOf(one.source, one.conversation), entries };
     },
     said: (number) => {
       const { copied, same } = thing.get(number) as Thing;
@@ -87,7 +103,7 @@ function lookInto(file: File, weighed: number): Look {
     state: () => {
       const { whole } = file.prepare('select whole from state').get() as { whole: number | null };
       const files = file.prepare('select name, upto, passed from files order by name desc').all() as { name: string; upto: number; passed: string | null }[];
-      const { things, out } = file.prepare('select count(*) as things, count(missing) as "out" from things').get() as { things: number; out: number };
+      const { things, out } = file.prepare('select iif((select whole from state) is null, (select count(*) from things), 0) as things, (select count(*) from things where missing is not null) as "out"').get() as { things: number; out: number };
       return {
         isWhole: whole !== null,
         files: Object.fromEntries(files.flatMap(({ name, upto, passed }) => passed === null ? [[name, upto]] : [])),

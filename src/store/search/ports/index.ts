@@ -1,13 +1,14 @@
 import type { Outside } from '../../../both/answers/offers.ts';
 import type { Holds, Said, Who } from '../../../both/conversations/offers.ts';
+import type { Saying } from '../domain/entry.ts';
 import type { Query, Sieve } from '../domain/question.ts';
 
 /** `number` is that of its piece. `program`: the agent's, in whose conversation it stands. `who` wrote it, and by which `name` and in which `project` when that is known. `back`: the person took that turn back. `title`: that of the conversation, or the name of the file. `text`: the part of it that has the words asked for, and `before` and `after` say that more stands there. */
 export type Shown = { number: number; source: string; place: Outside; id: Outside; names: Outside[]; computer: string; at: string; program?: string; who: Who; name?: Outside; project?: Outside; back?: true; title: Outside; text: Outside; before?: true; after?: true };
 /**
  * What it knows of itself. `isWhole`: once nothing was missing. `files`: how far each file of the records is read, without
- * those that were `passed` over because they cannot be read. `leftOut`: so many of its `things` are kept and not searched,
- * or not all that may be said in them, for nobody could read it.
+ * those that were `passed` over because they cannot be read. `leftOut`: so many things are kept and not searched,
+ * or not all that may be said in them, for nobody could read it. `things`: how many it has, as long as it is not whole.
  */
 export type State = { isWhole: boolean; files: Record<string, number>; passed: string[]; things: number; leftOut: number };
 /** A piece of a conversation as it stands now, also one that no search finds. `says`: somebody said something in it. */
@@ -21,9 +22,11 @@ export type Look = {
   /** Which of these it has. */
   holds(id: number, queries: Query[]): boolean[];
   conversationOf(id: number): number;
+  /** What was said there, when it is a conversation with an agent. */
+  saying(id: number): Saying | undefined;
   show(id: number, query: Query): Shown;
-  /** The conversation in which the piece of this number stands, and `entries` all of it, in its order, as long as the index is looked into. Nothing when that piece is not in the index. */
-  conversation(number: number): { source: string; computer: string; title: Outside; program?: string; entries(): Stands[] } | undefined;
+  /** The conversation in which the piece of this number stands, by the `id` that this one has there, and `entries` all of it, in its order, as long as the index is looked into. Nothing when that piece is not in the index. */
+  conversation(number: number): { id: string; source: string; computer: string; title: Outside; program?: string; entries(): Stands[] } | undefined;
   /** What each who wrote in this piece said, for a copy as its original says. */
   said(number: number): Said[];
   state(): State;

@@ -1,0 +1,175 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { openWorld } from '../../sim/world.ts';
+import { LAPTOP } from '../../sim/worlds/laptop.ts';
+
+const MINUTE = 60;
+const SAID = '2026-06-03T08:55:00.000Z';
+const card = (name: string) => ({ area: 1, name, agents_on: ['this computer'], recognise: { folders: [`/work/${name}`] }, sources: [{ kind: 'older', on: 'kestrel' }] });
+type Item = Record<string, unknown>;
+type Outside = { outside: string };
+type Result = { key: string; who: string; kind: string; source: string; computer: string; at: string; name?: Outside; title: Outside; text: Outside; id: Outside; names: Outside[] };
+type Said = { looked: string; lines: string[]; results: Result[]; notes: { note: string; things?: number }[]; entries?: { key: string; who: string; name?: Outside; text?: Outside }[]; refused?: string; title?: Outside };
+const thing = (at: number, kind: string, more: Item = {}): Item => ({ at, from: 'cabinet', id: `${kind}/${at}`, version: 1, kind, area: 'Halden', said: SAID, ...more });
+const words = (id: string, content: string, more: Item = {}) => JSON.stringify({ type: 'user', uuid: id, sessionId: 'returns', message: { role: 'user', content }, ...more });
+const line = (at: number, text: string, more: Item = {}) => thing(at, 'line', { program: 'Claude Code', conversation: 'returns', computer: 'finch', line: at, words: text, ...more });
+const row = (at: number, table: string, key: string, its: Item, more: Item = {}) => thing(at, 'row', { table: `orchestration_v2_projection_${table}`, thread: 'floor', computer: 'finch', words: JSON.stringify({ key: JSON.stringify([key]), u: SAID, row: { thread_id: 'floor', ...its } }), ...more });
+const message = (id: string, text: string, more: Item = {}) => ({ run_id: 'r1', created_at: SAID, updated_at: SAID, payload_json: JSON.stringify({ id, role: 'user', createdBy: 'user', creationSource: 'web', text, ...more }) });
+const own = (id: string, content: string, more: object = {}) => ({ area: 'Halden', source: 'claude-code', place: 'returns', id, version: '1', said: SAID, text: words(id, content), ...more });
+
+/** Kestrel with these things of an older archive in its store, and the search done with them. */
+async function open(items: Item[], more: Item = {}) {
+  const world = await openWorld({ ...LAPTOP, computers: { kestrel: { keys: ['kestrel'], cards: { 'Halden.json': card('Halden'), 'Studio.json': card('Studio') } } } });
+  const kestrel = world.on('kestrel');
+  await kestrel.taker('start');
+  await world.pass(MINUTE);
+  await kestrel.taker('kill');
+  await kestrel.taker('tool', 'cabinet', { items, older: true, ...more });
+  await kestrel.taker('start');
+  await world.pass(2 * MINUTE);
+  const ask = async (question: object, area = 'Halden') => (await kestrel.ask(area, question)).said as unknown as Said;
+  const find = async (...all: string[]) => (await ask({ words: all })).results;
+  return { world, kestrel, ask, find, bring: async (...things: ReturnType<typeof own>[]) => { await kestrel.bring(things); await world.pass(MINUTE); } };
+}
+const told = (all: Result[]) => all.map(({ who, text }) => [who, text.outside]);
+
+test('what an older archive handed over is found and opened like all else, by its key here and by the one that it had there', async () => {
+  const { find, ask } = await open([line(1, words('l1', 'The scanners land in January.'), { was: ['c-17'], who: 'typed', who_by: 'line' }), line(2, words('l2', 'Then count the shelves.'))]);
+  const [found, ...more] = await find('scanners');
+  assert.deepEqual([more, found!.kind, found!.source, found!.computer, found!.at, found!.who, found!.names], [[], 'conversation', 'claude-code', 'finch', SAID, 'the person, typed', [{ outside: 'c-17' }]]);
+  for (const read of [found!.key, 'c-17']) {
+    const { entries } = await ask({ read, whole: true });
+    assert.deepEqual(entries!.map(({ who, text }) => [who, text!.outside]), [['the person, typed', 'The scanners land in January.'], ['nobody knows who', 'Then count the shelves.']]);
+  }
+  assert.deepEqual((await ask({ read: 'c-17', exact: true })).entries!.map(({ text }) => text!.outside), [words('l1', 'The scanners land in January.')]);
+  assert.equal((await ask({ words: ['scanners'] }, 'Studio')).results.length, 0);
+});
+
+test('a line that came from both stands once and has one key, whichever was first, and the one that knows who wrote it stands', async () => {
+  const text = 'The scanners land in January.';
+  for (const isFirst of [true, false]) {
+    const { kestrel, world, find, ask, bring } = await open(isFirst ? [line(1, words('l1', text), { who: 'typed', who_by: 't3' })] : []);
+    const first = isFirst ? (await find('scanners'))[0]!.key : undefined;
+    await bring(own('l1', text));
+    if (!isFirst) {
+      await kestrel.taker('tool', 'cabinet', { items: [line(1, words('l1', text), { who: 'typed', who_by: 't3' })], older: true });
+      await world.pass(2 * MINUTE);
+    }
+    const found = await find('scanners');
+    assert.deepEqual(told(found), [['the person, typed or pasted', text]]);
+    if (first) assert.equal(found[0]!.key, first);
+    assert.equal((await ask({ read: found[0]!.key, whole: true })).entries!.length, 1);
+  }
+});
+
+test('where an own source has another text of it, that one stands, whatever number the older archive gave its own', async () => {
+  const { find, bring } = await open([line(1, words('l1', 'The scanners land in January.'), { version: 881 })]);
+  await bring(own('l1', 'The scanners land in March.'));
+  assert.deepEqual(told(await find('scanners')), [['nobody knows who', 'The scanners land in March.']]);
+});
+
+test('of what the older archive had in more than one text the newest stands, in whatever order they came', async () => {
+  const { find } = await open([row(1, 'messages', 'm1', message('m1', 'The scanners land in March.'), { version: 12 }), row(2, 'messages', 'm1', message('m1', 'The scanners land in January.'), { version: 9 })]);
+  assert.deepEqual(told(await find('scanners')), [['the person, typed or pasted', 'The scanners land in March.']]);
+});
+
+test('what T3 and the program of an agent both have is found once, as T3 has it, and the same words of another conversation stand beside it', async () => {
+  const text = 'The scanners land in January.';
+  const { find } = await open([
+    row(1, 'messages', 'm1', message('m1', text), { conversation: 'returns' }),
+    line(2, words('l1', text), { said: '2026-06-03T09:40:00.000Z' }),
+    line(3, words('l2', text, { sessionId: 'audit' }), { conversation: 'audit' }),
+  ]);
+  assert.deepEqual((await find('scanners')).map(({ source, id }) => [source, id.outside]).toSorted(), [['claude-code', 'l2'], ['t3', 'messages/m1']]);
+});
+
+test('where nobody noted which conversation it is, the time tells whether both have the same', async () => {
+  const text = 'The scanners land in January.';
+  const { find } = await open([row(1, 'messages', 'm1', message('m1', text)), line(2, words('l1', text), { said: '2026-06-03T08:55:04.000Z' }), line(3, words('l2', text), { said: '2026-06-04T08:55:04.000Z' })]);
+  assert.deepEqual((await find('scanners')).map(({ id }) => id.outside).toSorted(), ['l2', 'messages/m1']);
+});
+
+test('who wrote it says the older archive only where the line and the row do not, and a guess stays one', async () => {
+  const said = (at: number, who: Item, content = `scanners ${at}`) => line(at, words(`l${at}`, content), who);
+  const { ask } = await open([
+    said(1, { who: 'typed', who_by: 'line' }), said(2, { who: 'typed', who_by: 'guess' }), said(3, { who: 'pasted', who_by: 'line' }), said(4, { who: 'a program', who_by: 'line' }), said(5, { who: 'nobody', who_by: 'line' }), said(6, {}),
+    said(7, { who: 'typed', who_by: 'line' }, '[from a program: nightly check] scanners 7'),
+    row(8, 'messages', 'm8', message('m8', 'scanners 8', { creationSource: 'server' }), { who: 'an agent', who_by: 't3' }),
+    row(9, 'messages', 'm9', message('m9', 'scanners 9'), { who: 'an agent', who_by: 't3' }),
+  ]);
+  const all = (await ask({ words: ['scanners'], limit: 20 })).results.toSorted((a, b) => a.text.outside.at(-1)!.localeCompare(b.text.outside.at(-1)!)).map(({ who }) => who);
+  assert.deepEqual(all, ['the person, typed', 'probably the person', 'pasted by the person', 'a program', 'nobody knows who', 'nobody knows who', 'a program', 'an agent', 'the person, typed or pasted']);
+});
+
+test('a message, a mail, an event, a meeting and an answer say who said what, and what each is', async () => {
+  const lines = [{ person: 'Lena Brandt', self: true, who: 'spoken', words: 'Do the scanners fit?' }, { person: 'Ines Marchetti', who: 'another person', words: 'The scanners fit.' }];
+  const { find, ask } = await open([
+    thing(1, 'message', { in: 'chat/72', person: 'Ines Marchetti', who: 'another person', words: 'No scanners before the audit.', title: 'Returns core team' }),
+    thing(2, 'mail', { in: 'thread/3', person: 'Lena Brandt', self: true, who: 'typed', who_by: 'line', words: 'Send forty scanners.', title: 'Order' }),
+    thing(3, 'event', { person: 'Tomas Reyl', words: '', title: 'Scanners weekly' }),
+    thing(4, 'meeting', { title: 'Doors', lines }),
+    thing(5, 'answer', { question: { by: 'the assistant', text: 'How many scanners?' }, words: 'Forty scanners.', who: 'answering', who_by: 'line', signed: false }),
+  ]);
+  assert.deepEqual((await find('scanners')).map(({ source, kind, who, name }) => [source, kind, who, name?.outside]).toSorted(), [
+    ['assistant', 'other', 'an agent', 'the assistant'], ['assistant', 'other', "written down as the person's, not signed", undefined],
+    ['calendar', 'other', 'nobody knows who', undefined],
+    ['mail', 'other', 'the person, typed', 'Lena Brandt'], ['meetings', 'other', 'another person', 'Ines Marchetti'], ['meetings', 'other', 'the person, spoken', 'Lena Brandt'], ['teams', 'other', 'another person', 'Ines Marchetti'],
+  ].toSorted());
+  const [mail] = await find('forty', 'send');
+  const { lines: page, title } = await ask({ read: mail!.key });
+  assert.equal(title!.outside, 'Order');
+  assert.match(page.join('\n'), /\nMail · 3 June 2026.* · computer unknown, through an older archive · .*entries 1 to 1 of 1\n/);
+  assert.match(page.join('\n'), /Lena Brandt, the person\n.*Send forty scanners\./);
+});
+
+test('a message that was taken back there is no longer found, and a meeting with more people than one piece has places for loses nobody', async () => {
+  const people = Array.from({ length: 12 }, (_, n) => ({ person: `Speaker ${n + 1}`, who: 'another person', words: `shelf number${n + 1}` }));
+  const { find } = await open([
+    thing(1, 'message', { id: 'message/1', in: 'chat/72', words: 'No scanners before the audit.' }), thing(2, 'message', { id: 'message/1', in: 'chat/72', version: 2, withdrawn: true }),
+    thing(3, 'meeting', { lines: people }), thing(4, 'mail', { words: 'A pallet.' }),
+  ]);
+  assert.deepEqual([(await find('scanners')).length, (await find('pallet')).length], [0, 1]);
+  for (const { person, words: its } of people) assert.match((await find(...its.split(' ')))[0]!.text.outside, new RegExp(its), person);
+});
+
+test('the title that an own source gave stands, and else the newest of the older archive', async () => {
+  const titled = (at: number, version: number, title: string) => row(at, 'threads', 'floor', { title, project_id: 'p1', payload_json: '{}' }, { version });
+  const items = [titled(1, 7, 'Doors and shelves'), titled(2, 3, 'New thread'), row(3, 'messages', 'm1', message('m1', 'The scanners fit.'))];
+  const { find, bring } = await open(items);
+  assert.equal((await find('scanners'))[0]!.title.outside, 'Doors and shelves');
+  await bring({ ...own('threads/floor/p1', ''), source: 't3', place: 'floor', text: JSON.stringify({ id: 'threads/floor/p1', row: { thread_id: 'floor', project_id: 'p1', title: 'The doors', payload_json: '{}' } }) });
+  assert.equal((await find('scanners'))[0]!.title.outside, 'The doors');
+});
+
+test('what nobody can read of it is counted and not found, and its key opens it as it is', async () => {
+  const { ask, find } = await open([thing(1, 'raw', { words: 'scanners', was: ['c-9'] }), line(2, 'scanners', { program: 'Tabulator', was: ['c-8'] })]);
+  assert.deepEqual([(await find('scanners')).length, (await ask({ words: ['scanners'] })).notes], [0, [{ note: 'left-out', things: 2 }]]);
+  assert.equal((JSON.parse((await ask({ read: 'c-9' })).entries![0]!.text!.outside) as Item).words, 'scanners');
+  assert.deepEqual((await ask({ read: 'c-8' })).entries!.map(({ who, text }) => [who, text!.outside]), [['as its source gave it', 'scanners']]);
+});
+
+test('a file beside a conversation is found by its name, and what is in it is counted as not searched', async () => {
+  const { ask } = await open([thing(1, 'file', { conversation: 'returns', path: 'out/pallets.csv' })]);
+  const { results, notes } = await ask({ words: ['pallets'] });
+  assert.deepEqual([results.map(({ title }) => title.outside), notes], [['pallets.csv'], [{ note: 'left-out', things: 1 }]]);
+  assert.match((await ask({ read: results[0]!.key })).entries![0]!.text!.outside, /out\/pallets\.csv/);
+});
+
+test('nothing of it that is kept apart is found or opened, also when the same words stand beside', async () => {
+  const { ask, find } = await open([thing(1, 'message', { apart: true, words: 'The scanners are secret.', was: ['c-1'] }), thing(2, 'message', { words: 'The scanners fit.' })]);
+  assert.deepEqual(told(await find('scanners')), [['nobody knows who', 'The scanners fit.']]);
+  assert.equal((await ask({ read: 'c-1' })).refused, 'no such key');
+});
+
+test('once its folder is taken away nothing of it is found, and what came from its own source stays', async () => {
+  const text = 'The scanners land in January.';
+  const { world, kestrel, find, bring } = await open([line(1, words('l1', text), { who: 'typed', who_by: 'line' }), line(2, words('l2', 'The scanners fit.'))]);
+  await bring(own('l1', text));
+  await kestrel.taker('kill');
+  await kestrel.kill('writer', 'before');
+  await kestrel.card('Halden.json', card('Halden'));
+  await kestrel.dropOlder('Halden');
+  await kestrel.bring([]);
+  await world.pass(MINUTE);
+  assert.deepEqual(told(await find('scanners')), [['nobody knows who', text]]);
+});

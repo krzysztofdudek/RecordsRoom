@@ -79,18 +79,6 @@ test('each of up to 3,000 older keys of a thing comes over, and one with more st
   assert.deepEqual([reached(), takers.faults], [{ series: 'one', here: 9, unread: [8], older: true, later: [] }, []]);
 });
 
-test('no agent finds or opens anything of it yet', async () => {
-  const { kestrel, does, world } = await open([line(1, said('l1', 'The scanners land in January.'), { was: ['c-17'] })]);
-  await does('start');
-  await world.pass(HOUR);
-  const { key } = kestrel.older('Halden').held[0]!;
-  // The words that this area has itself are found.
-  await kestrel.bring([{ area: 'Halden', source: 'claude-code', place: 'labels', id: 'l2', version: '1', said: SAID, text: said('l2', 'The scanners come on a pallet.') }]);
-  await world.pass(MINUTE);
-  const answers = await Promise.all([{ words: ['scanners'] }, { read: key }, { read: 'c-17' }].map(async (question) => JSON.stringify(await kestrel.ask('Halden', question))));
-  assert.deepEqual(answers.map((one) => [one.includes('January'), one.includes('pallet'), one.includes('"refused"')]), [[false, true, false], [false, false, true], [false, false, true]]);
-});
-
 test('what stood apart there stands apart here, with its file, and so does what holds an ID number where it goes apart', async () => {
   const calls = said('l3', [{ type: 'tool_use', id: 'c1', name: 'Bash', input: { command: 'cat drivers.csv' } }], 'assistant');
   const gives = said('l4', [{ type: 'tool_result', tool_use_id: 'c1', content: `Lena Brandt,${ID}` }]);

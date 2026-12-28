@@ -1,3 +1,4 @@
+import { searchedIn } from '../../records/offers.ts';
 import type { IndexWriting } from '../ports/index-writing.ts';
 
 const PIECES = 512;
@@ -13,7 +14,10 @@ export async function forget(index: IndexWriting, area: string, numbers: number[
   return await index.anew(area) ?? index.signsOf(area, numbers);
 }
 /** Takes out what went to another place in the records. No reader finds it from then on, and what it leaves behind in the file goes when the follower has nothing else to do. The file of the records, which holds nothing behind `upTo` any more, counts as read up to there. */
-export const hide = async (index: IndexWriting, area: string, file: string, numbers: number[], upTo: number) => await index.remove(area, numbers, 'dropped') ?? index.rewind(area, file, upTo);
+export async function hide(index: IndexWriting, folder: string, name: string, numbers: number[], upTo: number) {
+  const { area, file } = searchedIn(folder, name);
+  return await index.remove(area, numbers, 'dropped') ?? index.rewind(area, file, upTo);
+}
 /** Nothing of these was found any more, so nobody has to know what to look for. */
 export async function proven(index: IndexWriting, area: string, numbers: number[]) {
   for (const some of slices(numbers)) if (await index.letGo(area, some) === 'full') return 'full';

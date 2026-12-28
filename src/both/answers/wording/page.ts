@@ -1,6 +1,6 @@
 import type { Entry, Page, Reach } from '../domain/answer.ts';
 import { quote, type Row } from './fence.ts';
-import { kindOf, NEWEST } from './found.ts';
+import { fromWhere, isAFile, kindOf, NEWEST } from './found.ts';
 import { handedLine, reachLines } from './reach.ts';
 import { timesIn } from './times.ts';
 
@@ -16,12 +16,12 @@ function entryRows({ at, who, name, did, about, back, on, text }: Entry, day: st
 export function pageLines(reach: Reach, page: Page, zone: string, mark: string) {
   const { key, opened, title, computer, from, to, first, last, of, asked, next, keys, entries, kind } = page;
   const { full, span, day, time } = timesIn(zone);
-  const isFile = kind !== 'conversation';
+  const isFile = isAFile(kind);
   const before = first - 1;
   const rows = entries.flatMap((one, n) => isFile ? one.text ? [{ text: one.text, moved: 0 }] : [] : entryRows(one, day(one.at) === day(entries[n - 1]?.at ?? from) ? undefined : day(one.at), time(one.at)));
   return [
     ...reachLines(reach, zone),
-    [kindOf(page).replace(/^./, (first) => first.toUpperCase()), isFile ? `saved ${full(from)}` : span(from, to), `from ${computer}`, key, ...isFile ? [] : [`entries ${first} to ${last} of ${of}`]].join(' · '),
+    [kindOf(page).replace(/^./, (first) => first.toUpperCase()), isFile ? `saved ${full(from)}` : span(from, to), fromWhere(computer), key, ...isFile ? [] : [`entries ${first} to ${last} of ${of}`]].join(' · '),
     handedLine(keys),
     '',
     quote(mark, [[title], ...rows]),

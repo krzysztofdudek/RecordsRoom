@@ -1,6 +1,7 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { areaOf, signOf } from '../../../../both/areas/offers.ts';
 import { openToWrite } from '../../../../both/database.ts';
+import { besideOf, lyingIn, searchedIn } from '../../domain/apart.ts';
 import { nameSum, placeSum } from '../../domain/piece.ts';
 import type { Reading } from '../../ports/reading.ts';
 import type { Kept } from '../../ports/register.ts';
@@ -19,48 +20,67 @@ export function readingIn(archive: string, picked: (path: string, numbers: numbe
       file.close();
     }
   };
-  const folderOf = (leave: Parameters<typeof areaOf>[0]) => `${archive}/areas/${signOf(areaOf(leave))}`;
-  const inRegister = <T>(leave: Parameters<typeof areaOf>[0], nothing: T, work: (file: ReturnType<typeof openToWrite>) => T) => asked(`${folderOf(leave)}/register.sqlite`, nothing, (file) => file.prepare("select 1 from sqlite_master where name = 'reach'").get() ? work(file) : nothing);
+  const signIn = (leave: Parameters<typeof areaOf>[0]) => signOf(areaOf(leave));
+  /** That of the area, and that of what an older archive handed over for it. */
+  const foldersOf = (leave: Parameters<typeof areaOf>[0]) => [signIn(leave), besideOf(signIn(leave))];
+  const inRegister = <T>(area: string, nothing: T, work: (file: ReturnType<typeof openToWrite>) => T) => asked(`${archive}/areas/${area}/register.sqlite`, nothing, (file) => file.prepare("select 1 from sqlite_master where name = 'reach'").get() ? work(file) : nothing);
+  /** What each of the two says. */
+  const inEach = <T>(leave: Parameters<typeof areaOf>[0], nothing: T, work: (file: ReturnType<typeof openToWrite>) => T) => foldersOf(leave).map((area) => inRegister(area, nothing, work));
+  const filesIn = (area: string) => {
+    const folder = `${archive}/areas/${area}/records`;
+    return existsSync(folder) ? readdirSync(folder).filter((name) => FILE.test(name)).map((name) => name.slice(0, -'.sqlite'.length)) : [];
+  };
+  const calledIn = (area: string, name: string) => searchedIn(area, name).file;
   return {
     files: async (leave) => {
-      const folder = `${folderOf(leave)}/records`;
-      const isMade = inRegister(leave, false, (file) => !file.prepare('select 1 from making').get());
-      const noted = inRegister(leave, [], (file) => file.prepare('select name, number from reach').all()) as { name: string; number: number }[];
-      if (isMade && noted.length || !existsSync(folder) || !readdirSync(folder).some((name) => FILE.test(name))) return Object.fromEntries(noted.map(({ name, number }) => [name, number]));
-      return 'unknown';
+      const all: Record<string, number> = {};
+      for (const area of foldersOf(leave)) {
+        const isMade = inRegister(area, false, (file) => !file.prepare('select 1 from making').get());
+        const noted = inRegister(area, [], (file) => file.prepare('select name, number from reach').all()) as { name: string; number: number }[];
+        if (!(isMade && noted.length) && filesIn(area).length) return 'unknown';
+        for (const { name, number } of noted) all[calledIn(area, name)] = number;
+      }
+      return all;
     },
-    unread: async (leave) => {
-      const folder = `${folderOf(leave)}/records`;
-      const [noted, held] = inRegister(leave, [[], []], (file) => [
+    unread: async (leave) => foldersOf(leave).flatMap((area) => {
+      const [noted, held] = inRegister(area, [[], []], (file) => [
         file.prepare('select name from reach').all(),
         // From name to name, for there may be millions of pieces.
         file.prepare('with recursive names (name) as (select min(file) from kept union all select (select min(file) from kept where file > name) from names where name is not null) select name from names where name is not null').all(),
       ] as { name: string }[][]).map((all) => all.map(({ name }) => name)) as [string[], string[]];
-      const there = existsSync(folder) ? readdirSync(folder).filter((name) => FILE.test(name)).map((name) => name.slice(0, -'.sqlite'.length)) : [];
-      return [...new Set([...held, ...there])].filter((name) => !noted.includes(name) && !isSound(`${folder}/${name}.sqlite`)).toSorted();
+      return [...new Set([...held, ...filesIn(area)])].filter((name) => !noted.includes(name) && !isSound(`${archive}/areas/${area}/records/${name}.sqlite`)).toSorted().map((name) => calledIn(area, name));
+    }),
+    count: async (leave) => inEach(leave, 0, (file) => (file.prepare('select count(*) as n from kept').get() as { n: number }).n).reduce((all, one) => all + one),
+    next: async (leave, name, number) => {
+      const { area, file: its } = lyingIn(signIn(leave), name);
+      return inRegister(area, undefined, (file) => {
+        const found = file.prepare('select number, came from kept where number > ? and file = ? order by number limit 1').get(number, its) as { number: number; came: string } | undefined;
+        return found && { ...found };
+      });
     },
-    count: async (leave) => inRegister(leave, 0, (file) => (file.prepare('select count(*) as n from kept').get() as { n: number }).n),
-    next: async (leave, name, number) => inRegister(leave, undefined, (file) => {
-      const found = file.prepare('select number, came from kept where number > ? and file = ? order by number limit 1').get(number, name) as { number: number; came: string } | undefined;
-      return found && { ...found };
-    }),
-    cameBefore: async (leave, number) => inRegister(leave, undefined, (file) => (file.prepare('select came from kept where number < ? order by number desc limit 1').get(number) as { came: string } | undefined)?.came),
-    cameFrom: async (leave, computer) => inRegister(leave, undefined, (file) => (file.prepare('select came from computers where name = ?').get(computer) as { came: string } | undefined)?.came),
-    kept: async (leave, numbers) => inRegister(leave, [], (file) => {
-      const of = file.prepare('select * from kept where number = ?');
-      return numbers.flatMap((number) => of.get(number) as Noted | undefined ?? []).map(({ within, ...one }) => ({ ...one, ...within === null ? {} : { within } }));
-    }),
-    opened: async (leave, key) => inRegister(leave, undefined, (file) => {
+    cameBefore: async (leave, number) => inEach(leave, undefined, (file) => file.prepare('select number, came from kept where number < ? order by number desc limit 1').get(number) as { number: number; came: string } | undefined).flatMap((one) => one ?? []).toSorted((a, b) => b.number - a.number)[0]?.came,
+    cameFrom: async (leave, computer) => inEach(leave, undefined, (file) => (file.prepare('select came from computers where name = ?').get(computer) as { came: string } | undefined)?.came).flatMap((one) => one ?? []).toSorted().at(-1),
+    kept: async (leave, numbers) => {
+      const found = new Map(foldersOf(leave).flatMap((area) => inRegister(area, [], (file) => {
+        const of = file.prepare('select * from kept where number = ?');
+        return numbers.flatMap((number) => of.get(number) as Noted | undefined ?? []).map(({ within, ...one }) => [one.number, { ...one, file: calledIn(area, one.file), ...within === null ? {} : { within } }] as const);
+      })));
+      return numbers.flatMap((number) => found.get(number) ?? []);
+    },
+    opened: async (leave, key) => inEach(leave, undefined, (file) => {
       const last = (what: string, by: string) => (file.prepare(what).get(by) as { number: number | null } | undefined)?.number ?? undefined;
       const [thing, conversation, named] = [last('select max(number) as number from kept where key = ?', key), last('select max(number) as number from kept where within = ?', key), last('select number from things where sum = ?', nameSum(key))];
       const number = thing ?? conversation ?? named;
       return number === undefined ? undefined : { number, whole: thing === undefined && conversation !== undefined };
+    }).find((one) => one !== undefined),
+    pieces: async (leave, of) => [...Map.groupBy(of, ({ file }) => file)].flatMap(([name, some]) => {
+      const { area, file } = lyingIn(signIn(leave), name);
+      return picked(`${archive}/areas/${area}/records/${file}.sqlite`, some.map(({ number }) => number));
     }),
-    pieces: async (leave, of) => [...Map.groupBy(of, ({ file }) => file)].flatMap(([name, some]) => picked(`${folderOf(leave)}/records/${name}.sqlite`, some.map(({ number }) => number))),
     isElsewhere: async (leave, computer, all) => asked(`${archive}/places.sqlite`, false, (file) => {
       const last = file.prepare('select area from stands where sum = ? and computer = ? order by number desc limit 1');
       const stands = all.flatMap((one) => (last.get(placeSum(one), computer) as { area: string } | undefined)?.area ?? []);
-      return stands[0] !== undefined && stands[0] !== signOf(areaOf(leave));
+      return stands[0] !== undefined && stands[0] !== signIn(leave);
     }),
   };
 }

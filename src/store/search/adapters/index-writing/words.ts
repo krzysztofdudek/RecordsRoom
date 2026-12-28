@@ -4,7 +4,7 @@ import { fault } from '../../../../both/faults/offers.ts';
 import { fromJson } from '../../../../both/json.ts';
 import type { Chance } from '../../../../both/time/offers.ts';
 import type { Who } from '../../../../both/conversations/offers.ts';
-import { SIGN_LETTERS, UNITS, listed, placeOf, shownOf, signFrom, tailOf, unitAt, type Entry, type Twin } from '../../domain/entry.ts';
+import { IS_NOBODYS, ITS, SIGN_LETTERS, TITLES, UNITS, listed, placeOf, shownOf, signFrom, tailOf, unitAt, type Entry, type Twin } from '../../domain/entry.ts';
 import { BESIDE } from '../../domain/words.ts';
 import type { Attempt, IndexWriting, Known } from '../../ports/index-writing.ts';
 import { FORM, type File, type IndexFiles } from '../index/files.ts';
@@ -12,8 +12,6 @@ import { TABLES } from './tables.ts';
 
 type Listing = { source: string; computer: string; title: string | null; project: string | null; who: Who; name: string | null; text: string; sign: string | null; listed: Uint8Array | null };
 type Place = { id: number; source: string; thing: string | null };
-/** The units of a thing. */
-const ITS = `unit between things.number * ${UNITS} and things.number * ${UNITS} + ${UNITS - 1}`;
 const IS_LISTED = `exists (select 1 from units where ${ITS} and listed is not null)`;
 
 /** Everything that says the same at the same time, with the things of which it is a text. */
@@ -24,10 +22,10 @@ const checksum = (words: readonly string[], bytes = 8) => createHash('sha256').u
 
 /** Which of the things of these conversations are shown now, by their ids, and what that changes in the list of words. */
 function listAgain(file: File, touched: Map<string, Place>, chance: Chance) {
-  const twins = file.prepare(`select number, version, hex(sum) as sum, same, copied, exists (select 1 from units where ${ITS}) as said, ${IS_LISTED} as listed from things where conversation = ? and id = ? and given is null`);
+  const twins = file.prepare(`select number, version, hex(sum) as sum, same, copied, exists (select 1 from units where ${ITS}) as said, ${IS_NOBODYS} as nobodys, ${IS_LISTED} as listed from things where conversation = ? and id = ? and given is null`);
   // Of copies alone the first one stands.
   const elsewhere = file.prepare('select 1 from things where same = ? and (copied is null or number < ?) and (conversation, id) is not (?, ?)');
-  const called = file.prepare(`select number, ${IS_LISTED} as listed, title, given from things where conversation = ? and given is not null order by given desc, number desc`);
+  const called = file.prepare(`select number, ${IS_LISTED} as listed, title, given from things where conversation = ? and given is not null order by ${TITLES}`);
   const changes: { number: number; put: boolean }[] = [];
   const compare = (all: { number: number; listed: number }[], shown: number[]) => {
     for (const one of all) if (!!one.listed !== shown.includes(one.number)) changes.push({ number: one.number, put: !one.listed });
@@ -36,7 +34,7 @@ function listAgain(file: File, touched: Map<string, Place>, chance: Chance) {
     if (thing === null) {
       // The newest title of a person counts, else that of a program. It was said when it was first given.
       const all = called.all(id) as { number: number; listed: number; title: string; given: number }[];
-      const same = all.filter((one) => one.title === all[0]!.title && one.given === all[0]!.given);
+      const same = all.filter((one) => one.title === all[0]!.title && one.given === all[0]!.given).toSorted((a, b) => b.number - a.number);
       compare(all, same.slice(-1).map(({ number }) => number));
     } else {
       const all = twins.all(id, thing) as (Twin & { said: number; listed: number; same: Uint8Array | null; copied: number | null })[];
@@ -150,8 +148,8 @@ export function wordsInto(filesOf: (area: string) => IndexFiles, chance: Chance,
         known.set(key, its);
         const same = one.same === undefined ? null : checksum([one.same], 16);
         put.run(one.number, id, its, one.id, one.version, Buffer.from(one.sum, 'hex'), one.names?.length ? JSON.stringify(one.names) : null, one.computer, one.at, one.came, one.holds ? JSON.stringify(one.holds) : null, one.given === undefined ? null : Number(one.given), one.title ?? null, one.project ?? null, one.back ? 1 : null, same, one.copied ? 1 : null, one.unread ? 'unread' : null);
-        // The name of a conversation has no writer that anybody can prove.
-        const said = one.said.length || one.given === undefined ? one.said : [{ who: 'nobody knows who' as const, text: '' }];
+        // The name of a conversation, or of a thing without a word in it, has no writer that anybody can prove.
+        const said = one.said.length || one.title === undefined ? one.said : [{ who: 'nobody knows who' as const, text: '' }];
         for (const [n, { who, name, text }] of said.entries()) says.run(one.number * UNITS + n, who, name ?? null, text);
         // One that was read otherwise before may have stood there as a thing, and is a title now.
         for (const thing of anew.has(one.number) ? [one.id, null] : [one.given === undefined ? one.id : null]) touch(touched, { id: its, source: one.source, thing });

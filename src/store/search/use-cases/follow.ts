@@ -1,4 +1,4 @@
-import { isOlder, type Records, type Register } from '../../records/offers.ts';
+import { besideOf, lyingIn, searchedIn, type Records, type Register } from '../../records/offers.ts';
 import { entryOf, type Entry } from '../domain/entry.ts';
 import type { Attempt, IndexWriting, Known, Passed } from '../ports/index-writing.ts';
 
@@ -13,8 +13,10 @@ const FEWER = 8;
 /** Since the start: how far each file went then, which files are passed over, which are no longer there, whether the disk is full, and between which numbers what could not be read then is still to be tried. */
 type State = { held: Record<string, number>; passed: Map<string, Passed>; gone: string[]; full: boolean; anew: Map<string, { after: number; upTo: number }> };
 
-/** The latest week first, and in it the last part. */
+/** What came from its own source first, of that the latest week, and in it the last part. */
 const latestFirst = (a: string, b: string) => {
+  const [isA, isB] = [a, b].map((one) => one.includes('/')) as [boolean, boolean];
+  if (isA !== isB) return Number(isA) - Number(isB);
   const [[a1 = '', a2], [b1 = '', b2]] = [a.split('.'), b.split('.')];
   return b1.localeCompare(a1) || Number(b2) - Number(a2);
 };
@@ -31,8 +33,19 @@ function next(before: Attempt | undefined, after: number): Attempt {
  * is left to do, or that the disk is full. What was passed over is tried again when the program starts, and so is a piece in
  * which something could not be read, because this release may know its form.
  */
-export function follower({ records, register, index }: { records: Records; register: Register; index: IndexWriting }) {
+export function follower({ records: all, register, index }: { records: Records; register: Register; index: IndexWriting }) {
   const areas = new Map<string, State>();
+  /** The files of an area and those that an older archive handed over for it, each by the name that the search has for it. */
+  const inBoth = async (area: string, filesOf: (folder: string) => Promise<Record<string, number>>) => {
+    const there = await all.areas();
+    const some = await Promise.all([area, besideOf(area)].filter((folder) => there.includes(folder)).map(async (folder) => Object.entries(await filesOf(folder)).map(([file, number]) => [searchedIn(folder, file).file, number] as const)));
+    return Object.fromEntries(some.flat());
+  };
+  const records = {
+    files: (area: string) => inBoth(area, all.files),
+    after: (area: string, name: string, ...more: [number, number, number?]) => { const { area: folder, file } = lyingIn(area, name); return all.after(folder, file, ...more); },
+    numberAfter: (area: string, name: string, number: number) => { const { area: folder, file } = lyingIn(area, name); return all.numberAfter(folder, file, number); },
+  };
 
   /** The records are the truth: what a file no longer holds goes from the index too. */
   const compared = async (area: string): Promise<State> => {
@@ -112,7 +125,7 @@ export function follower({ records, register, index }: { records: Records; regis
       return 'more';
     }
     // The register does not know of a file that was damaged when it was made and is mended now.
-    const last = { ...state.held, ...await register.files(area) };
+    const last = { ...state.held, ...await inBoth(area, register.files) };
     const known = await index.files(area);
     const news = Object.entries(last).filter(([file, number]) => known[file]?.last !== number || known[file]?.passed !== state.passed.get(file));
     if (news.length && await index.note(area, Object.fromEntries(news.map(([file, number]) => [file, { last: number, passed: state.passed.get(file) }]))) === 'full') return 'full';
@@ -127,8 +140,7 @@ export function follower({ records, register, index }: { records: Records; regis
 
   return async () => {
     let full = false;
-    // Nobody is answered from an older archive yet, so nothing reads it.
-    for (const area of (await records.areas()).filter((one) => !isOlder(one))) {
+    for (const area of new Set((await all.areas()).map((folder) => searchedIn(folder, '').area))) {
       const said = await step(area);
       if (said === 'more') return said;
       // An area that waits for room holds up no other.

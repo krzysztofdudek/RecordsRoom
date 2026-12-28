@@ -2,7 +2,7 @@ import type { MayRead } from '../../../both/areas/offers.ts';
 import type { Numbered, Piece } from '../domain/piece.ts';
 import type { Kept } from './register.ts';
 
-/** What a reader sees of the records and of the register. It changes nothing there, and gives nothing without a leave, and then only of the area that the leave is for. */
+/** What a reader sees of the records and of the register, of what came from its own source and of what an older archive handed over. A file of the latter has `older/` in front of its name. It changes nothing there, and gives nothing without a leave, and then only of the area that the leave is for. */
 export type Reading = {
   /** The highest number that was noted for each file. `unknown`: something lies in the records, and the register is gone or still being made. */
   files(leave: MayRead): Promise<Record<string, number> | 'unknown'>;

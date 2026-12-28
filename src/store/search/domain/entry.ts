@@ -1,5 +1,6 @@
-import { byWriter, lineOf, whomOf, type Holds, type Said } from '../../../both/conversations/offers.ts';
-import { isChanging, isFile, momentOf, type Numbered } from '../../records/offers.ts';
+import { byWriter, insideOf, lineOf, OLDER, standOf, whomOf, type Holds, type Said } from '../../../both/conversations/offers.ts';
+import { fieldsOf, fromJson } from '../../../both/json.ts';
+import { isChanging, isFile, momentOf, textSum, type Numbered } from '../../records/offers.ts';
 import { BESIDE, plain, wordsOf } from './words.ts';
 
 /**
@@ -9,25 +10,50 @@ import { BESIDE, plain, wordsOf } from './words.ts';
  */
 export type Entry = {
   number: number; source: string; place: string; id: string; version: string; sum: string; names?: string[]; computer: string;
-  came: string; at: number; holds?: Holds; title?: string; given?: boolean; said: Said[]; unread?: true;
+  came: string; at: number; holds?: Holds & { native?: string }; title?: string; given?: boolean; said: Said[]; unread?: true;
   project?: string; back?: true; same?: string; copied?: true;
 };
+
+/** In front of the version of what an older archive handed over. What its own source brought comes before it, whatever that one's version is. */
+const FROM_OLDER = 'older/';
+/** The titles of a conversation, the one that counts first: the newest of a person, else that of a program. An older archive's says nothing against another, and the order in which those came says nothing of which one is newer. */
+export const TITLES = `given desc, version like '${FROM_OLDER}%', iif(version like '${FROM_OLDER}%', version, null) desc, number desc`;
+const isFromOlder = ({ version }: { version: string }) => version.startsWith(FROM_OLDER);
+/** So that 10 comes after 9. */
+const rank = (version: string) => version.replace(/\d+/g, (digits) => digits.padStart(20, '0'));
+
+/** What an older archive handed over stands among all else as if its own source had brought it. Without the computer from which it came there, nobody knows that. */
+function asItself({ source, place, id, version, sum, computer, text }: Numbered) {
+  if (source !== OLDER) return { source, place, id, version, sum, computer };
+  const from = fieldsOf(fromJson(text)).computer;
+  const inside = insideOf(text);
+  return { ...standOf({ source, place, id, text }), version: `${FROM_OLDER}${rank(version)}`, sum: inside ? textSum(inside.text) : sum, computer: typeof from === 'string' ? kept(from) : '' };
+}
+
+/** A piece has a place for no more writers than these, so the last of them have theirs together, by name. */
+function fitting(all: Said[]): Said[] {
+  if (all.length <= UNITS) return all;
+  const inOrder = [...all.filter(({ name }) => name === undefined), ...all.filter(({ name }) => name !== undefined)];
+  const rest = inOrder.slice(UNITS - 1);
+  return [...inOrder.slice(0, UNITS - 1), { who: rest.every(({ who }) => who === rest[0]!.who) ? rest[0]!.who : 'nobody knows who', text: rest.map(({ name = '', text }) => `${name}: ${text}`).join('\n\n') }];
+}
 
 /** A database cuts a text at a zero byte, and changes half a character. */
 const kept = (text: string) => text.toWellFormed().replaceAll('\0', ' ');
 
 /** What a command or a tool gave back is named in `holds` and gives no words, and neither does what only repeats a message. */
-export function entryOf({ number, source, place, id, version, sum, names, computer, said, came, project, text }: Numbered): Entry {
-  const entry = { number, source, place, id, version, sum, names, computer, came, at: momentOf(said, came), said: [] };
+export function entryOf(piece: Numbered): Entry {
+  const { number, source, id, names, said, came, project, text } = piece;
+  const entry = { number, ...asItself(piece), names, came, at: momentOf(said, came), said: [] };
   if (isFile(source)) return { ...entry, title: kept(id), said: [{ who: "the file's words", text: kept(text) }] };
   const line = lineOf(source, text);
   if (!line) return { ...entry, unread: true };
-  const { holds, said: all, title, unread, ...about } = line;
+  const { holds, native, said: all, title, unread, ...about } = line;
   return {
-    ...entry, ...about, holds,
-    ...title ? { title: kept(title.text), given: title.given } : {},
+    ...entry, ...about, holds: { ...holds, ...native === undefined ? {} : { native } },
+    ...title ? { title: kept(title.text), ...title.given === undefined ? {} : { given: title.given } } : {},
     ...project === undefined ? {} : { project: kept(project) },
-    said: byWriter(all).map((one) => ({ ...one, text: kept(one.text) })),
+    said: fitting(byWriter(all)).map((one) => ({ ...one, text: kept(one.text) })),
     ...unread ? { unread } : {},
   };
 }
@@ -35,6 +61,9 @@ export function entryOf({ number, source, place, id, version, sum, names, comput
 const DAY = 24 * 60 * 60_000;
 /** More writers than one piece has. What each of them said in it is a unit, which is found by itself. */
 export const UNITS = 8;
+/** The units of a thing. */
+export const ITS = `unit between things.number * ${UNITS} and things.number * ${UNITS} + ${UNITS - 1}`;
+export const IS_NOBODYS = `exists (select 1 from units where ${ITS} and who = 'nobody knows who')`;
 /** More units than an archive will ever number. With a day before it, the number still is one that JavaScript holds exactly. */
 export const NUMBERS = 2 ** 37;
 /** Its place in the word index: by the day, so that the latest are found first and a time is a stretch of places, whatever came in first. */
@@ -57,25 +86,48 @@ export function listed({ title, source, computer, project, who, name, text, sign
   return [[title ?? '', text].flatMap(wordsOf).join(' '), [...about, sign].join(' ')] as const;
 }
 
+/** What somebody said in a conversation with an agent. `native`: what the agent's program calls that conversation, as far as it is known. */
+export type Saying = { isT3: boolean; native: string[]; at: number; who: Said['who']; words: string };
+/** T3 notes when a message was sent, and the program when it took it up, which is later while the agent still works. */
+const [NEAR, WHILE_IT_WORKS] = [10 * 60_000, 6 * 60 * 60_000];
+/** Whether T3 and the agent's program each tell the same words of the same conversation. Where nobody noted that it is the same one, the time decides. */
+export function isSameSaying(one: Saying, other: Saying) {
+  if (one.isT3 === other.isT3 || one.words !== other.words || !one.words) return false;
+  const isKnown = one.native.length > 0 && other.native.length > 0;
+  return (!isKnown || one.native.some((name) => other.native.includes(name))) && Math.abs(one.at - other.at) <= (isKnown ? WHILE_IT_WORKS : NEAR);
+}
+/** Of two that say the same, whether the first one stands: T3's, unless the program's line alone tells who wrote it. */
+export const goesBefore = (one: Saying, other: Saying) => {
+  const isNobodys = ({ who }: Saying) => who === 'nobody knows who';
+  return isNobodys(one) === isNobodys(other) ? one.isT3 : isNobodys(other);
+};
+
 /** 16 letters by chance. The word index leaves out the letters that a word shares with the one before it, so only the last ten stand there for certain. */
 export const signFrom = (bytes: Uint8Array) => `${BESIDE}${Array.from(bytes, (one) => String.fromCharCode(97 + one % 26)).join('')}`;
 export const SIGN_LETTERS = 16;
 export const tailOf = (sign: string) => sign.slice(-10);
 
-/** One of the things that have the same source, place and id. */
-export type Twin = { number: number; version: string; sum: string };
-/** So that 10 comes after 9. */
-const rank = (version: string) => version.replace(/\d+/g, (digits) => digits.padStart(20, '0'));
+/** One of the things that have the same source, place and id. `nobodys`: it has a text of which nobody knows who wrote it. */
+export type Twin = { number: number; version: string; sum: string; nobodys?: number };
 const lowest = (all: Twin[]) => Math.min(...all.map(({ number }) => number));
 
 /**
  * Which of them are shown, whatever came in first. Of a file, a document and a row of T3 the newest text. Of anything else the highest
- * version, and when two texts came under it, both, for nobody knows which one is right.
+ * version, and when two texts came under it, both, for nobody knows which one is right. What an older archive handed over
+ * is shown where nothing else came, and in place of the same text when it alone knows who wrote that.
  */
-export function shownOf(source: string, twins: Twin[]) {
-  if (isChanging(source)) return twins.length ? [Math.max(...twins.map(({ number }) => number))] : [];
-  const versions = twins.map(({ version }) => rank(version)).toSorted();
-  const top = twins.filter(({ version }) => rank(version) === versions.at(-1));
+export function shownOf(source: string, all: Twin[]): number[] {
+  const older = all.filter(isFromOlder);
+  const twins = all.filter((one) => !isFromOlder(one));
+  if (older.length && twins.length) {
+    return shownOf(source, twins).map((number) => {
+      const own = twins.find((one) => one.number === number)!;
+      return own.nobodys ? older.find((one) => one.sum === own.sum && !one.nobodys)?.number ?? number : number;
+    });
+  }
+  if (isChanging(source) && twins.length) return [Math.max(...twins.map(({ number }) => number))];
+  const versions = all.map(({ version }) => rank(version)).toSorted();
+  const top = all.filter(({ version }) => rank(version) === versions.at(-1));
   return [...Map.groupBy(top, ({ sum }) => sum).values()].map(lowest);
 }
 /** The names of one that is shown: its own, and those of all that it stands for. */

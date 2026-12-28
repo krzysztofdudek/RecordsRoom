@@ -19,7 +19,7 @@ import { recordsIn } from '../../../../src/store/records/adapters/records/weeks.
 import { registersIn } from '../../../../src/store/records/adapters/register/file.ts';
 import { takeIn, type Reading } from '../../../../src/store/records/offers.ts';
 
-const CARDS = ['Halden', 'Studio'].map((name) => ({ name, read_by: ['mill'], agents_on: ['kestrel', 'mill'], sources: [{ kind: 'workspace', on: 'mill' }] }));
+const CARDS = ['Halden', 'Studio'].map((name) => ({ name, read_by: ['mill'], agents_on: ['kestrel', 'mill'], sources: ['workspace', 'older'].map((kind) => ({ kind, on: 'mill' })) }));
 const [HALDEN, STUDIO] = CARDS.map(({ name }) => mayRead(CARDS, 'mill', name)!) as [ReturnType<typeof mayRead> & object, ReturnType<typeof mayRead> & object];
 type Side = { ports: Omit<Parameters<typeof takeIn>[0], 'clock' | 'chance' | 'here'>; reading: Reading; pack(now: string): Promise<boolean>; spoil(): void; loseRegister(): void };
 
@@ -73,6 +73,26 @@ function contract(side: string, make: () => Side) {
     assert.equal(new Set([one!.key, two!.key, three!.key, one!.within, three!.within]).size, 5);
     assert.equal(one!.within, two!.within);
     assert.deepEqual([await reading.opened(HALDEN, one!.key), await reading.opened(HALDEN, one!.within!), await reading.opened(HALDEN, 'meeting/2026-12-07-returns-weekly')], [{ number: 1, whole: false }, { number: 2, whole: true }, { number: 1, whole: false }]);
+  });
+
+  test(`${side} reading: what an older archive handed over is read with the rest, in files of its own, and a key that both have opens what came from its own source`, async () => {
+    const { reading, bring, clock } = open();
+    const line = (uuid: string, more: object = {}) => JSON.stringify({ kind: 'line', program: 'Claude Code', conversation: 'returns', words: JSON.stringify({ uuid }), ...more });
+    const older = (id: string, text: string, more: object = {}) => bring(id, { source: 'older', place: '["cabinet","conversation/returns"]', text, ...more });
+    await older('line/1', line('one'), { names: ['c-1'] });
+    await bring('one');
+    clock.set('2026-12-15T09:30:00.000Z');
+    await older('line/2', line('two'));
+    assert.deepEqual([await reading.files(HALDEN), await reading.count(HALDEN), await reading.unread(HALDEN)], [{ '2026-12-14.1': 2, 'older/2026-12-14.1': 3 }, 3, []]);
+    const kept = await reading.kept(HALDEN, [3, 2, 1]);
+    assert.deepEqual(kept.map(({ number, file }) => [number, file]), [[3, 'older/2026-12-14.1'], [2, '2026-12-14.1'], [1, 'older/2026-12-14.1']]);
+    const [two, own, one] = kept;
+    assert.deepEqual([one!.key, one!.within, two!.within], [own!.key, own!.within, own!.within]);
+    assert.deepEqual([await reading.opened(HALDEN, own!.key), await reading.opened(HALDEN, 'c-1'), await reading.opened(HALDEN, two!.key)], [{ number: 2, whole: false }, { number: 1, whole: false }, { number: 3, whole: false }]);
+    assert.deepEqual((await reading.pieces(HALDEN, kept)).map((piece) => 'text' in piece && [piece.number, piece.id]).toSorted(), [[1, 'line/1'], [2, 'one'], [3, 'line/2']]);
+    assert.deepEqual([await reading.next(HALDEN, 'older/2026-12-14.1', 1), await reading.next(HALDEN, '2026-12-14.1', 2)], [{ number: 3, came: '2026-12-15T09:30:00.000Z' }, undefined]);
+    assert.deepEqual([await reading.cameBefore(HALDEN, 3), await reading.cameFrom(HALDEN, 'mill')], ['2026-12-15T08:30:00.000Z', '2026-12-15T09:30:00.000Z']);
+    assert.deepEqual([await reading.opened(STUDIO, 'c-1'), await reading.kept(STUDIO, [1, 3]), await reading.files(STUDIO)], [undefined, [], {}]);
   });
 
   test(`${side} reading: nothing of another area is there, by its key, its name or its number`, async () => {

@@ -1,8 +1,9 @@
 import type { MayRead } from '../../../both/areas/offers.ts';
 import { lacksLine, pageLines, refused, UNREADABLE, type Entry, type Outside, type Page, type Reach, type Reason } from '../../../both/answers/offers.ts';
-import { cutIn, didIn, gaveIn, type Did, type Said } from '../../../both/conversations/offers.ts';
+import { cutIn, didIn, gaveIn, insideOf, OLDER, type Did, type Said } from '../../../both/conversations/offers.ts';
 import type { Given, Place, Rest } from '../../handing/offers.ts';
-import type { Reading } from '../../records/offers.ts';
+import { isBeside, type Numbered, type Reading } from '../../records/offers.ts';
+import { fieldsOf, fromJson } from '../../../both/json.ts';
 import type { Index, Look, Stands, State } from '../../search/offers.ts';
 import { wantedFrom, type Asked } from '../domain/asked.ts';
 import { lettersOf, partOf, titleOf } from '../domain/part.ts';
@@ -17,6 +18,14 @@ type Ports = { index: Index; reading: Reading; given: Given };
 type Draft = Omit<Page, 'next' | 'keys' | 'entries' | 'last'>;
 
 const outside = (text: string): Outside => ({ outside: text });
+/** As its own source gave it. An older archive hands that over inside a thing of its own, and says so of whatever it had in another form. */
+function asGiven({ source, text }: Pick<Numbered, 'source' | 'text'>) {
+  if (source !== OLDER) return text;
+  const { kind, words, original } = fieldsOf(fromJson(text));
+  return [original, ...kind === 'line' || kind === 'row' ? [words] : []].find((one) => typeof one === 'string') ?? text;
+}
+/** The same, in the form in which what an agent did is read. */
+const lineIn = ({ source, text }: Pick<Numbered, 'source' | 'text'>) => source === OLDER ? insideOf(text)?.text : text;
 const placeOf = ({ id, at, number }: Stands): Place => ({ id, at, number });
 const isCall = ({ holds }: Stands) => holds?.parts.some(({ is }) => is === 'command') ?? false;
 /** Where the entries behind this place begin. */
@@ -70,7 +79,7 @@ function withMarks(text: string, program: string | undefined, isNamed = false) {
 async function doneIn(reading: Reading, leave: MayRead, source: string, program: string | undefined, entry: Stands, results: Map<string, number>) {
   const calls = entry.holds?.parts.flatMap(({ is, id }) => is === 'command' && id !== undefined ? [id] : []) ?? [];
   const wanted = new Map(calls.flatMap((id) => { const number = results.get(id); return number === undefined || number === entry.number ? [] : [[id, number]]; }));
-  const pieces = new Map((await reading.pieces(leave, await reading.kept(leave, [entry.number, ...wanted.values()]))).map((one) => [one.number, 'text' in one ? one.text : undefined]));
+  const pieces = new Map((await reading.pieces(leave, await reading.kept(leave, [entry.number, ...wanted.values()]))).map((one) => [one.number, 'text' in one ? lineIn(one) : undefined]));
   const own = pieces.get(entry.number);
   if (own === undefined) return [{ did: 'did something', gave: UNREADABLE }];
   return didIn(source, own).map((did): Did => {
@@ -90,7 +99,8 @@ function stretchIn(look: Look, talk: NonNullable<ReturnType<Look['conversation']
   const results = new Map(found.flatMap(({ number, holds }) => holds?.parts.flatMap(({ is, id }) => is === 'result' && id !== undefined ? [[id, number] as const] : []) ?? []));
   const entries = found.filter((one) => one.says || isCall(one));
   const all = rest?.end ? entries.slice(0, behind(entries, rest.end)) : entries;
-  const own = isWhole ? 0 : Math.max(0, placeIn(all, number, results));
+  const place = placeIn(all, number, talk.id, results);
+  const own = isWhole ? 0 : Math.max(0, place);
   const start = rest?.after ? behind(all, rest.after) : Math.max(0, own - before);
   const some = all.slice(start, after === undefined ? all.length : own + after + 1);
   const said = new Map<number, Said[]>();
@@ -101,12 +111,12 @@ function stretchIn(look: Look, talk: NonNullable<ReturnType<Look['conversation']
     said.set(one.number, its);
     letters += its.reduce((so, { text }) => so + text.length, 1);
   }
-  return { ...talk, all, some: some.slice(0, said.size), start, own, results, said };
+  return { ...talk, all, some: some.slice(0, said.size), start, own, results, said, isShown: isWhole || place >= 0 };
 }
-/** Where the piece of this number stands. A result stands with its call. */
-function placeIn(entries: Stands[], number: number, results: Map<string, number>) {
-  const same = entries.findIndex((one) => one.number === number);
-  if (same >= 0) return same;
+/** Where the piece of this number stands, or another text of the same thing in its place. A result stands with its call. */
+function placeIn(entries: Stands[], number: number, id: string, results: Map<string, number>) {
+  const [same, other] = [entries.findIndex((one) => one.number === number), entries.findIndex((one) => one.id === id)];
+  if (same >= 0 || other >= 0) return same >= 0 ? same : other;
   return entries.findIndex(({ holds }) => holds?.parts.some(({ is, id }) => is === 'command' && id !== undefined && results.get(id) === number));
 }
 
@@ -139,12 +149,14 @@ export async function readPage({ index, reading, given }: Ports, leave: MayRead,
   };
   const programOf = talk?.program === undefined ? {} : { with: talk.program };
 
-  if (asked.exact || kept.within === undefined) {
+  // What an older archive had, and nobody can read or nobody said, still opens by itself.
+  if (asked.exact || kept.within === undefined || stretch && !rest && !stretch.isShown && isBeside(kept.file)) {
     const [piece] = await reading.pieces(leave, [kept]);
     if (!piece || !('text' in piece)) return { reason: 'failed' };
-    const { source, computer, id, said, came, text } = piece;
-    const [at, kind] = [said ?? came, kindOf(source)];
-    const entry: Entry = { key: kept.key, at, who: kind === 'conversation' ? 'as its source gave it' : "the file's words", text: outside(text) };
+    const { id, said, came } = piece;
+    const { source, computer } = talk ?? piece;
+    const [at, kind, text] = [said ?? came, kindOf(source), asGiven(piece)];
+    const entry: Entry = { key: kept.key, at, who: ['conversation', 'other'].includes(kind) ? 'as its source gave it' : "the file's words", text: outside(text) };
     const draft: Draft = { key: kept.key, opened: kept.key, kind, ...programOf, source, computer, title: talk?.title ?? outside(id), from: at, to: at, first: 1, of: 1, asked: 0 };
     return page(draft, 1, async () => [entry], (_, letters) => letters ? { key: kept.key, letters, ...asked.exact ? { exact: true } : {} } : undefined);
   }
@@ -157,7 +169,7 @@ export async function readPage({ index, reading, given }: Ports, leave: MayRead,
   const { within } = kept;
   const keys = new Map((await reading.kept(leave, some.map(({ number }) => number))).map((one) => [one.number, one.key]));
   const draft: Draft = {
-    key: within, opened: rest ? keys.get(some[0]!.number) ?? within : asked.key, kind: 'conversation', ...programOf, source, computer, title,
+    key: within, opened: rest ? keys.get(some[0]!.number) ?? within : asked.key, kind: kindOf(source), ...programOf, source, computer, title,
     from: all[0]!.at, to: all.at(-1)!.at, first: start + 1, of: all.length, asked: rest ? 0 : own - start,
   };
   return page(draft, some.length, async (n) => {

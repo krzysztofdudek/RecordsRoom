@@ -67,11 +67,12 @@ function attachedIn(attachments: unknown[], id: unknown): Pick<Found, 'parts' | 
   };
 }
 
-function messageIn(turn: unknown, message: Fields): Found {
+function messageIn(turn: unknown, message: Fields, noted: Who): Found {
   const { id, text, role, context } = message;
   const { records, guest } = fieldsOf(context);
   const { name, text: guests } = fieldsOf(guest);
-  const who = writerOf(turn, message);
+  const itself = writerOf(turn, message);
+  const who = itself === NOBODY ? noted : itself;
   const bare = isText(text) ? text.replace(OWN.effort, '') : '';
   const [isOnlyAttached, isPlan] = [bare === OWN.onlyAttached, bare.startsWith(OWN.plan)];
   // The box has the answer too, and says whose it is.
@@ -92,7 +93,7 @@ function messageIn(turn: unknown, message: Fields): Found {
 }
 
 /** The questions are the agent's, and an answer the person's, unless T3 names the thread of an agent that gave it. Where it names none, the message that repeats the answer may say that an agent gave it, or that it came neither from the browser nor from the telephone. */
-function boxIn(turn: unknown, answered: unknown, { id, questions, questionAnswer, answeredBy }: Fields): Found {
+function boxIn(turn: unknown, answered: unknown, { id, questions, questionAnswer, answeredBy }: Fields, noted: Who): Found {
   const { answers, attachmentsByQuestionId } = fieldsOf(questionAnswer);
   const beside = Object.values(fieldsOf(attachmentsByQuestionId));
   const attached = attachedIn(beside.flatMap(listOf), id);
@@ -100,7 +101,7 @@ function boxIn(turn: unknown, answered: unknown, { id, questions, questionAnswer
   const asked = listOf(questions).map(fieldsOf);
   const { createdBy = 'user', creationSource = 'web' } = fieldsOf(answered);
   const isAgents = createdBy === 'agent' || answeredBy !== undefined && answeredBy !== null;
-  const who: Who = isAgents ? 'an agent' : isText(turn) && createdBy === 'user' && TYPED.has(creationSource) ? 'the person, answering' : NOBODY;
+  const who: Who = isAgents ? 'an agent' : isText(turn) && createdBy === 'user' && TYPED.has(creationSource) ? 'the person, answering' : noted;
   const texts = asked.map(({ question, options }) => [question, ...listOf(options).map(fieldsOf).flatMap(({ label, description }) => [[label, description].filter(isText).join(': ')])].filter(isText).join('\n'));
   return {
     said: [...texts.map((text): Said => ({ who: 'an agent', text })), ...given.filter(isText).map((text) => ({ who, text }))].filter(({ text }) => text),
@@ -110,7 +111,7 @@ function boxIn(turn: unknown, answered: unknown, { id, questions, questionAnswer
   };
 }
 
-function entryIn(turn: unknown, answered: unknown, entry: Fields): Found {
+function entryIn(turn: unknown, answered: unknown, entry: Fields, noted: Who): Found {
   const { id, type, messageId } = entry;
   const has = (...names: string[]) => names.some((name) => entry[name] !== undefined && entry[name] !== null);
   const parts = (...all: (Part['is'] | false)[]): Part[] => all.flatMap((is) => is ? [{ is, ...isText(id) ? { id } : {} }] : []);
@@ -119,7 +120,7 @@ function entryIn(turn: unknown, answered: unknown, entry: Fields): Found {
     // The message has these words too.
     case 'user_message':
     case 'assistant_message': return { said: [], parts: [{ is: 'words', ...isText(messageId) ? { id: messageId } : {} }], known: true };
-    case 'user_input_request': return boxIn(turn, answered, entry);
+    case 'user_input_request': return boxIn(turn, answered, entry, noted);
     case 'proposed_plan': return { said: agents(entry.markdown), parts: parts('words'), known: true };
     case 'handoff_request': return { said: agents(entry.continuationPrompt), parts: parts('words'), known: true };
     case 'secret_request': return { said: agents([entry.label, entry.reason].filter(isText).join('\n')), parts: parts('words'), known: true };
@@ -141,16 +142,17 @@ const mayHoldWords = (said: unknown): boolean => isText(said) ? /[^\x21-\x7e]/.t
 
 const tableOf = (id: unknown) => isText(id) ? id.slice(0, id.indexOf('/')) : '';
 
-/** What a row of T3 holds and says, or nothing when it is too long to look through. */
-export function rowLine(text: string): Line | undefined {
+/** What a row of T3 holds and says, or nothing when it is too long to look through. `noted`: for whom an older archive took whoever wrote it, which counts where T3 does not say it. */
+export function rowLine(text: string, noted: Who = NOBODY): Line | undefined {
   if (text.length > LOOKED_THROUGH) return undefined;
   const { id, row, back, answered } = fieldsOf(fromJson(text));
   const { payload_json: payload, run_id: turn, created_at: at, title } = fieldsOf(row);
   const kept = fieldsOf(fromJson(isText(payload) ? payload : ''));
   const table = tableOf(id);
   const isEntry = table === 'turn_items';
+  const native = table === 'provider_threads' ? fieldsOf(kept.nativeThreadRef).nativeId : undefined;
   const program = table === 'provider_threads' && isText(kept.driver) && Object.hasOwn(PROGRAMS, kept.driver) ? PROGRAMS[kept.driver] : undefined;
-  const found = isEntry ? entryIn(turn, answered, kept) : table === 'messages' ? messageIn(turn, kept) : { said: [], parts: [], known: true };
+  const found = isEntry ? entryIn(turn, answered, kept, noted) : table === 'messages' ? messageIn(turn, kept, noted) : { said: [], parts: [], known: true };
   // What nobody knows has no form that it could fit.
   const form = isEntry ? ITEMS.get(kept.type) : ROWS.get(table);
   const strange = !found.known || !fits(kept, form);
@@ -162,6 +164,7 @@ export function rowLine(text: string): Line | undefined {
     said: found.said,
     ...found.unread || hides && !found.parts.length ? { unread: true } : {},
     ...table === 'threads' && isText(title) ? { title: { text: title, given: kept.titleRenamed === true } } : {},
+    ...isText(native) && native ? { native } : {},
     ...back === true ? { back } : {},
     ...table === 'messages' && isText(at) && kept.text ? { same: JSON.stringify([at, kept.text]), ...isCopied(turn, kept) ? { copied: true } : {} } : {},
   };

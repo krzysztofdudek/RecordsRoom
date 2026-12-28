@@ -24,8 +24,8 @@ function withoutPictures(text: string) {
   return [...kept, text.slice(from)].join('');
 }
 
-/** What a line of a conversation of Claude Code holds and says, or nothing when it is too long to look through. */
-export function claudeLine(whole: string): Line | undefined {
+/** What a line of a conversation of Claude Code holds and says, or nothing when it is too long to look through. `noted`: for whom an older archive took whoever wrote it. */
+export function claudeLine(whole: string, noted: Who = 'nobody knows who'): Line | undefined {
   const text = whole.length > LOOKED_THROUGH ? withoutPictures(whole) : whole;
   if (text.length > LOOKED_THROUGH) return undefined;
   const line = fieldsOf(fromJson(text));
@@ -33,7 +33,7 @@ export function claudeLine(whole: string): Line | undefined {
   const said: Said[] = [];
   let title: Line['title'];
   /** The lines alone do not tell the person from a program yet, unless it says so itself at the beginning. */
-  let who: Who = fieldsOf(line.message).role === 'assistant' ? 'an agent' : 'nobody knows who';
+  let who: Who = fieldsOf(line.message).role === 'assistant' ? 'an agent' : noted;
   let strange = false;
   let unread = false;
   const expect = (known: boolean) => { strange ||= !known; };
@@ -45,7 +45,7 @@ export function claudeLine(whole: string): Line | undefined {
     hold('words', line.uuid);
     if (typeof text !== 'string') unread = true;
     else if (!REPEATS.has(line.type)) {
-      if (!said.length && who === 'nobody knows who' && isByAProgram(text)) who = 'a program';
+      if (!said.length && who !== 'an agent' && isByAProgram(text)) who = 'a program';
       said.push({ who, text });
     }
   };
