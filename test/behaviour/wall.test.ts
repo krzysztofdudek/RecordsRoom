@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { NOT_READABLE, cardsFrom, type Why } from '../../src/both/areas/domain/card.ts';
-import { areaBroughtTo, areaOf, mayBring, mayRead, whose, type MayBring, type MayRead } from '../../src/both/areas/offers.ts';
+import { areaBroughtTo, areaOf, clientsFrom, clientsOf, mayBring, mayRead, whose, withGone, type MayBring, type MayRead } from '../../src/both/areas/offers.ts';
+import { withFolders } from '../../src/both/areas/domain/whose.ts';
+import neighbours from '../saved-messages/house-rules-0.0.3.json' with { type: 'json' };
 
 const COMPUTERS = ['harbor', 'mill', 'kestrel', 'finch'];
 const halden = (more: object = {}) => ({ area: 1, name: 'Halden', agents_on: ['mill', 'kestrel'], ...more });
@@ -142,8 +144,8 @@ test('what the wall did not give is a fault, and one kind of leave is not the ot
 });
 
 const at = (recognise?: object, more: object = {}) => ({ agents_on: ['this computer'], ...recognise ? { recognise } : {}, ...more });
-/** Whose a conversation is that began in this folder on harbor. */
-const WHOSE: [string, unknown[], string | undefined, string][] = [
+/** Whose a conversation is that began in this folder on harbor, which lies in no repository, or of which nobody can tell. */
+const WHOSE: [string, unknown[], string | undefined, string, 'unknown'?][] = [
   ['a folder on a card', [halden(at({ folders: ['/work/returns'] })), studio()], '/work/returns', 'Halden'],
   ['what lies below a folder on a card', [halden(at({ folders: ['/work/returns'] })), studio()], '/work/returns/shelves/left', 'Halden'],
   ['a folder with a slash at its end', [halden(at({ folders: ['/work/returns/'] })), studio()], '/work/returns/shelves', 'Halden'],
@@ -166,18 +168,22 @@ const WHOSE: [string, unknown[], string | undefined, string][] = [
   ['a card that names another computer', [halden(at({ computers: ['mill'] })), studio()], '/anywhere', 'nobody'],
   ['nothing that fits', [halden(at({ folders: ['/work/returns'] })), studio()], '/anywhere', 'nobody'],
   ['no card', [], '/work/returns', 'nobody'],
-  ['a folder of one area while another names a repository', [halden(at({ folders: ['/work/returns'] })), studio(at({ repositories: ['studio/*'] }))], '/work/returns', 'unsure'],
-  ['a folder of the area that names a repository itself', [halden(at({ folders: ['/work/returns'], repositories: ['halden/*'] })), studio()], '/work/returns', 'Halden'],
-  ['a Workspace while another area names a repository', [halden(at(undefined, { workspace_folder: '/work/Halden' })), studio(at({ repositories: ['studio/*'] }))], '/work/Halden', 'Halden'],
+  ['a folder of one area while another names a repository', [halden(at({ folders: ['/work/returns'] })), studio(at({ repositories: ['studio/*'] }))], '/work/returns', 'unsure', 'unknown'],
+  ['a folder of the area that names a repository itself', [halden(at({ folders: ['/work/returns'], repositories: ['halden/*'] })), studio()], '/work/returns', 'Halden', 'unknown'],
+  ['a Workspace while another area names a repository', [halden(at(undefined, { workspace_folder: '/work/Halden' })), studio(at({ repositories: ['studio/*'] }))], '/work/Halden', 'Halden', 'unknown'],
   ['a folder with a star that this release cannot follow', [halden(at({ folders: ['/work/returns'] })), studio(at({ folders: ['/work/*/plans'] }))], '/work/returns', 'unsure'],
   ['the only card that can be read, beside a torn one', [halden(at()), undefined], '/anywhere', 'unsure'],
   ['the only card that can be read, beside a torn one, and no folder', [halden(at()), undefined], undefined, 'nobody'],
   ['a folder on a card beside a torn one', [halden(at({ folders: ['/work/returns'] })), undefined], '/work/returns', 'unsure'],
   ['a Workspace beside a torn card', [halden(at(undefined, { workspace_folder: '/work/Halden' })), undefined], '/work/Halden/Topics', 'Halden'],
-  ['nothing that fits, beside a card that names a repository', [halden(at({ folders: ['/work/returns'] })), studio(at({ repositories: ['studio/*'] }))], '/anywhere', 'unsure'],
+  ['nothing that fits, beside a card that names a repository', [halden(at({ folders: ['/work/returns'] })), studio(at({ repositories: ['studio/*'] }))], '/anywhere', 'unsure', 'unknown'],
   ['a folder of one area while another names one without its whole way', [halden(at({ folders: ['/work/returns'] })), studio(at({ folders: ['studio'] }))], '/work/returns', 'unsure'],
   ['a card that names this computer while another has its Workspace somewhere', [halden(at({ computers: ['harbor'] })), studio(at(undefined, { workspace_folder: 'Studio' }))], '/anywhere', 'unsure'],
   ['a word beside a torn card', [halden(at({ words: ['returns'] })), undefined], '/work/returns', 'unsure'],
+  ['a folder on no card, of which nobody can tell, beside a client\'s card', [halden(at({ computers: ['harbor'] }, { kind: 'own' })), studio()], '/anywhere', 'unsure', 'unknown'],
+  ['the same without a card that names this computer', [halden(at({ folders: ['/work'] }, { kind: 'own' })), studio()], '/anywhere', 'unsure', 'unknown'],
+  ['the same beside another card of the person\'s own', [halden(at({ computers: ['harbor'] }, { kind: 'own' })), studio(at(undefined, { kind: 'own' }))], '/anywhere', 'Halden', 'unknown'],
+  ['a folder on the person\'s own card, of which nobody can tell', [halden(at({ folders: ['/work'] }, { kind: 'own' })), studio()], '/work/plans', 'Halden', 'unknown'],
 ];
 /** The same for a folder with what Git says of it: the root of its repository and the addresses there, that it lies in none, that it is gone, or that nobody can tell. */
 const OWN = (recognise: object, more: object = {}) => halden(at(recognise, { kind: 'own', ...more }));
@@ -195,6 +201,9 @@ const BY_GIT: [string, unknown[], string, Parameters<typeof whose>[3], string][]
   ['a repository of which nobody can tell', [OWN(LENAS), CLIENT({ folders: ['/work/easels'] })], '/work/easels', 'unknown', 'unsure'],
   ['a repository on a card beside a torn one', [OWN(LENAS), undefined], '/work/plans', of('/work/plans', 'https://git.halden.example/lena/plans'), 'unsure'],
   ['a Workspace in a repository of another area', [OWN({}, { workspace_folder: '/work/Halden' }), CLIENT({ repositories: ['git.halden.example/lena/*'] })], '/work/Halden/Topics', of('/work/Halden', 'https://git.halden.example/lena/halden'), 'Halden'],
+  ['a client\'s folder in the person\'s own Workspace', [OWN({}, { workspace_folder: '/work/Halden' }), CLIENT({ folders: ['/work/Halden/easels'] })], '/work/Halden/easels', 'none', 'Halden'],
+  ['a client\'s folder with a star in one of the person\'s own', [OWN({ folders: ['/work'] }), CLIENT({ folders: ['/work/*/easels'] })], '/work/plans/easels', 'none', 'unsure'],
+  ['a client\'s folder in one of the person\'s own with a star', [OWN({ folders: ['/work/*/easels'] }), CLIENT({ folders: ['/work/plans/easels/oak'] })], '/work/plans/easels/oak', 'none', 'unsure'],
   ['a repository with an address of each area', [OWN(LENAS), CLIENT({ repositories: ['git.halden.example/mill/*'] })], '/work/plans', of('/work/plans', 'https://git.halden.example/lena/plans', 'https://git.halden.example/mill/plans'), 'two cards'],
   ['a repository of which one of two addresses is on a card', [OWN(LENAS), CLIENT({ words: ['easels'] })], '/work/plans', of('/work/plans', 'https://git.halden.example/wren/plans', 'https://git.halden.example/lena/plans'), 'Halden'],
   // Two cards name the place, and the narrower one is a client's.
@@ -238,11 +247,76 @@ test('whose, by Git: an address says the same in every form that Git takes, and 
   assert.deepEqual(whose(read([OWN({ repositories: ['halden/lena/*'] }), CLIENT({ repositories: ['git.halden.example/mill/*'] })]), 'harbor', ['/copies/one'], { root: '/copies/one', addresses: ['halden:lena/plans'] }), { area: 'Halden' });
 });
 
-test('whose, by Git: a folder with two names is the client\'s also where a link leads into it', () => {
+test('whose: a folder with two names is judged by the place where it really stands, and by both when nobody can look there', () => {
   const cards = read([OWN({ folders: ['/work', '/disk'] }), CLIENT({ folders: ['/work/easels', '/disk/easels'] })]);
   assert.deepEqual(whose(cards, 'harbor', ['/work/easels/oak', '/disk/easels/oak'], 'none'), { area: 'Studio' });
-  // By the one name the client's is the narrower, and by the other the person's own.
-  const both = read([OWN({ folders: ['/work', '/disk/easels/oak'] }), CLIENT({ folders: ['/work/easels', '/disk/easels'] })]);
-  assert.equal(whose(both, 'harbor', ['/work/easels/oak', '/disk/easels/oak'], 'none'), 'two cards');
+  const beside = read([OWN({ folders: ['/work/plans'], computers: ['harbor'] }), CLIENT({ folders: ['/work/easels'] })]);
+  const [into, outOf] = [['/work/plans/oak', '/work/easels/oak'], ['/work/easels/ours', '/work/plans/ours']];
+  assert.deepEqual([into, outOf].map((names) => whose(beside, 'harbor', names, 'none')), [{ area: 'Studio' }, { area: 'Halden' }]);
+  for (const found of ['gone', 'unknown'] as const) assert.deepEqual([into, outOf].map((names) => whose(beside, 'harbor', names, found)), ['two cards', 'two cards'], found);
+  assert.deepEqual(whose(beside, 'harbor', ['/copies/oak', '/work/easels/oak'], 'gone'), { area: 'Studio' });
 });
-for (const [what, files, folder, area] of WHOSE) test(`whose: ${what}`, () => { assert.deepEqual(whose(read(files), 'harbor', folder === undefined ? undefined : [folder]), isWord(area)); });
+
+/** What Git says of a folder in a worktree of the repository in the second folder. */
+const copyOf = (root: string, also: string) => ({ root, addresses: ['https://git.halden.example/wren/plans'], also: [also] });
+const MAC = { folders: ['/work/plans'], computers: ['harbor'] };
+const BY_ITS_MAIN: [string, unknown[], string, ReturnType<typeof copyOf>, string][] = [
+  ['of a client\'s clone, beside its folder', [OWN(MAC), CLIENT({ folders: ['/work/easels'] })], '/copies/oak/shelves', copyOf('/copies/oak', '/work/easels/oak/shelves'), 'Studio'],
+  ['of the person\'s own repository, at the folder of a client in it', [OWN(MAC), CLIENT({ folders: ['/work/plans/easels'] })], '/copies/plans/easels', copyOf('/copies/plans', '/work/plans/easels'), 'Studio'],
+  ['of the person\'s own repository, beside the folder of a client in it', [OWN(MAC), CLIENT({ folders: ['/work/plans/easels'] })], '/copies/plans/shelves', copyOf('/copies/plans', '/work/plans/shelves'), 'Halden'],
+  ['of a client\'s clone, in a folder of the person\'s own', [OWN(MAC), CLIENT({ folders: ['/work/easels'] })], '/work/plans/copies/oak', copyOf('/work/plans/copies/oak', '/work/easels/oak'), 'two cards'],
+  ['of the person\'s own repository, in a client\'s folder', [OWN(MAC), CLIENT({ folders: ['/work/easels'] })], '/work/easels/plans', copyOf('/work/easels/plans', '/work/plans'), 'two cards'],
+  ['with a word of one, of a repository with a word of the other', [OWN({ words: ['plans'] }), CLIENT({ words: ['easels'] })], '/copies/plans', copyOf('/copies/plans', '/copies/easels'), 'two cards'],
+];
+for (const [what, files, folder, git, area] of BY_ITS_MAIN) test(`whose: a worktree ${what}`, () => { assert.deepEqual(whose(read(files), 'harbor', [folder], git), isWord(area)); });
+
+const said = (all: ReturnType<typeof read>, folder: string, found: 'none' | 'gone' = 'none') => whose(all, 'harbor', [folder], found);
+test('whose: a client\'s card that was taken away goes on naming its places until a card of its name stands again, and the only one that stands takes no place of it', () => {
+  const [own, hers] = [OWN(MAC), CLIENT({ folders: ['/work/plans/easels'] })];
+  const clients = clientsOf(read([own, hers]), []);
+  assert.deepEqual(clients.map(({ name }) => name), ['Studio']);
+  const without = withGone(read([own]), clientsFrom(JSON.parse(JSON.stringify(clients))));
+  assert.deepEqual([said(without, '/work/plans/easels'), said(without, '/work/plans'), said(without, '/anywhere'), said(without, '/copies/oak', 'gone')], [{ area: 'Studio' }, { area: 'Halden' }, { area: 'Halden' }, 'unsure']);
+  assert.deepEqual(said(withGone(read([OWN({ folders: ['/work/plans'] })]), clients), '/anywhere'), { area: 'Halden' });
+  assert.equal(mayBring(without.cards, 'harbor', 'Studio', 't3'), null);
+  assert.deepEqual(clientsOf(read([own]), clients), clients);
+  // The person says otherwise.
+  const other = read([own, CLIENT({ folders: ['/work/roses'] })]);
+  assert.deepEqual([said(withGone(other, clients), '/work/plans/easels'), clientsOf(other, clients).flatMap(({ shows }) => shows.folders)], [{ area: 'Halden' }, ['/work/roses']]);
+  assert.deepEqual(clientsOf(read([own, CLIENT({}, { kind: 'own' })]), clients), []);
+  assert.deepEqual([undefined, 'Studio', [null, { name: 'Studio' }, { name: 'Studio', shows: { folders: '/work' } }]].map(clientsFrom), [[], [], []]);
+});
+for (const [what, files, folder, area, found = 'none'] of WHOSE) test(`whose: ${what}`, () => { assert.deepEqual(whose(read(files), 'harbor', folder === undefined ? undefined : [folder], found), isWord(area)); });
+
+type Place = { path: string; addresses?: string[] };
+type Asked = Place & { cards: (keyof typeof neighbours.cards)[]; computer?: string; leads_to?: string; whose: string | null; by: string; agents_work_on_it_here?: boolean; ssh?: object; inside?: Place[] };
+/** Where the taker keeps something in for a reason that House Rules leaves to the person, or to the place where a thing goes. */
+const KEPT_IN: [string, (one: Asked) => boolean, string, number][] = [
+  ['a card cannot be read, and may claim it too', ({ cards }) => cards.some((one) => /unreadable/.test(one)), 'unsure', 5],
+  ['nobody here asks the settings of ssh where a short name leads', ({ ssh }) => ssh !== undefined, 'unsure', 3],
+  ['an address leads elsewhere than it reads', ({ addresses }) => addresses?.some((one) => one.includes('..')) ?? false, 'unsure', 1],
+  ['a folder with a star has no certain place', ({ cards }) => cards.some((one) => /star/.test(one)), 'unsure', 1],
+];
+const ON = 'Laptop';
+/** What was asked about counts as the folder of a conversation. A repository begins beside the file that names it. */
+function askedHere({ cards, computer = ON, path, leads_to = path, addresses, inside = [] }: Asked) {
+  const at = (one: string) => one.replace('~', '/ada');
+  const all = withFolders(cardsFrom(Object.fromEntries(cards.map((one, n) => [`${n}.json`, neighbours.cards[one]])), computer), '/ada', (one) => [one]);
+  const roots = [{ path, addresses }, ...inside].flatMap((one) => one.addresses ? [{ root: at(one.path).replace(/\/[^/]*$/, ''), addresses: one.addresses }] : []);
+  const repository = roots.filter(({ root }) => `${at(leads_to)}/`.startsWith(`${root}/`)).toSorted((a, b) => b.root.length - a.root.length)[0];
+  return { all: all.cards, said: whose(all, computer, [at(path), at(leads_to)], repository ?? 'none') };
+}
+/** Their file, with the one letter that is not of the English alphabet written by its number. */
+test('whose: each question of House Rules has their answer, but for what the taker keeps in', () => {
+  const asked = neighbours.questions as Asked[];
+  const kept = KEPT_IN.map(() => 0);
+  for (const [n, one] of asked.entries()) {
+    const { all, said } = askedHere(one);
+    const why = KEPT_IN.findIndex(([, is]) => is(one));
+    if (why >= 0) kept[why]! += 1;
+    assert.deepEqual(said, isWord(KEPT_IN[why]?.[2] ?? one.whose ?? (one.by === 'two cards' ? 'two cards' : 'nobody')), `${n}: ${one.path}`);
+    // `here: holds` says that this computer only keeps what is the area's. It keeps no conversation from its archive.
+    if (one.agents_work_on_it_here !== undefined && !one.cards.includes('Theatre, only kept')) assert.equal(mayBring(all, one.computer ?? ON, one.whose!, 't3') !== null, one.agents_work_on_it_here, `${n}: ${one.path}`);
+  }
+  assert.deepEqual([asked.length, kept], [85, KEPT_IN.map(([, , , times]) => times)]);
+});

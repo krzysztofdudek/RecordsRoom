@@ -8,4 +8,4 @@ export { lookAtT3, tellFolder, type LookAtT3 } from './use-cases/look-at-t3.ts';
 export { roomFor, wantedOf, type Shelf } from './use-cases/make-room.ts';
 export { sendFiles } from './use-cases/send-files.ts';
 export { filesAgain, turnTo } from './use-cases/turn-to.ts';
-export { areaFor, eitherOf, findFolders, type IsTaken, type Seen } from './use-cases/whose-is-it.ts';
+export { areaFor, eitherOf, findFolders, goesTo, mayGoAlong, type IsTaken, type Seen } from './use-cases/whose-is-it.ts';

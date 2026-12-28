@@ -350,12 +350,11 @@ test('a full disk stops the taker and loses nothing, and the store hears of it',
   assert.deepEqual(ids(), ['a', 'b', 'c']);
 });
 
-test('a conversation of no area stays where it is, and the store hears its folder and no word of it', async () => {
+test('a conversation of no area stays where it is, and the store hears neither its folder nor a word of it, only the number', async () => {
   const { world, kestrel, does, ids, takers } = await open([file(lines(words('a', { cwd: '/work/garden' }))), file(lines(words('b', { cwd: '/work/garden' })), 'returns/two.jsonl'), file(lines(words('c')), 'returns/three.jsonl')]);
   await does('start');
   assert.deepEqual([ids(), ids('Studio'), takers.sent], [['c'], [], ['beat', ['c']]]);
-  const trouble = { ...CALM, ofNoArea: [{ folder: '/work/garden', conversations: 2 }] };
-  assert.deepEqual([await kestrel.troubleOf('kestrel'), takers.note().trouble], [trouble, trouble]);
+  assert.deepEqual([await kestrel.troubleOf('kestrel'), takers.note().trouble], [{ ...CALM, stays: 2 }, { ...CALM, ofNoArea: [{ folder: '/work/garden', conversations: 2 }] }]);
   // The program deletes it, and then a card claims it.
   await does('removes', RETURNS);
   await world.pass(DAY);
@@ -364,7 +363,7 @@ test('a conversation of no area stays where it is, and the store hears its folde
   assert.deepEqual([ids('Studio').toSorted(), takers.note().trouble.ofNoArea], [['a', 'b'], []]);
 });
 
-test('an area that does not have this computer bring gets nothing from it, and the store hears the folder', async () => {
+test('an area that does not have this computer bring gets nothing from it, and the note names the folder', async () => {
   const { does, ids, takers } = await open([file(lines(words('a')))], { 'Halden.json': { ...HALDEN, agents_on: ['mill'] }, 'Studio.json': STUDIO });
   await does('start');
   assert.deepEqual([ids(), takers.sent, takers.note().trouble.ofNoArea], [[], ['beat'], [{ folder: '/work/returns', conversations: 1 }]]);

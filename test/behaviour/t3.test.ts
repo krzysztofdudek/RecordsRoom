@@ -394,7 +394,7 @@ test('what was said while T3 could not be read stands where it was said, and in 
   await does('says', 'one', 'd', 'The brush is wet.');
   await minute();
   const told = { ...CALM, moved: [{ conversation: 'one', from: '/work/studio', to: '/work/returns', since, until }] };
-  assert.deepEqual([held(), held('Studio'), trouble(), await kestrel.troubleOf('kestrel')], [['a', 'b', 'd'], ['c'], told, told]);
+  assert.deepEqual([held(), held('Studio'), trouble(), await kestrel.troubleOf('kestrel')], [['a', 'b', 'd'], ['c'], told, { ...CALM, stays: 1 }]);
   // It is the same after a new start, and once both belong to one area they go there.
   await taker('kill');
   await taker('start');

@@ -1,7 +1,7 @@
 import type { Shows } from './card.ts';
 
-/** The folder in which a repository of Git begins, and all addresses that it knows itself by. */
-export type Repository = { root: string; addresses: readonly string[] };
+/** The folder in which a repository of Git begins, and all addresses that it knows itself by. `also`: the folder that was asked about lies in a worktree, and there it stands in the repository that this one was made from. */
+export type Repository = { root: string; addresses: readonly string[]; also?: readonly string[] };
 /** What the disk says of a folder: its repository, that it lies in `none`, that it is `gone`, or that nobody can tell. */
 export type Found = Repository | 'none' | 'gone' | 'unknown';
 

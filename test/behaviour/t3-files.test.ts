@@ -61,7 +61,7 @@ test('the rest of a long result, a long written file, a picture that was looked 
 });
 
 test('the same file under two names and in two rows is sent once and stands once, and in another area it stands too', async () => {
-  const { minutes, said, files, takers } = await open(['file', PLAN, PICTURE], ['file', '/work/returns/again.png', PICTURE], looksAt(), looksAt('/work/returns/again.png', 'more'), looksAt(PLAN, 'film', 'two'));
+  const { minutes, said, files, takers } = await open(...[PLAN, '/work/returns/again.png', '/work/studio/plan.png'].map((one) => ['file', one, PICTURE]), looksAt(), looksAt('/work/returns/again.png', 'more'), looksAt('/work/studio/plan.png', 'film', 'two'));
   await minutes();
   const its = [brought('viewedImagePath', PICTURE)];
   assert.deepEqual([said('looks'), said('more'), said('film', 'Studio'), files(), files('Studio')], [its, its, its, [sumOf(PICTURE)], [sumOf(PICTURE)]]);

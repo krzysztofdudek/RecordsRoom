@@ -1,8 +1,8 @@
-import { bringersOf, toldAs, type CardFiles, type Cards, type Found, type Repositories } from '../../both/areas/offers.ts';
+import { bringersOf, clientsOf, toldAs, withGone, type CardFiles, type Cards, type Found, type Repositories } from '../../both/areas/offers.ts';
 import type { Brought, Heard, Moved, NotTaken, Opens, StoreLine, TakersNote, Thing, Trouble, Untaken } from '../../both/line/offers.ts';
 import type { DiskRoom } from '../../both/room/offers.ts';
 import type { Clock } from '../../both/time/offers.ts';
-import { areaFor, bring, eitherOf, fetchAgain, filesAgain, findFolders, heldFile, look, lookAtT3, roomFor, sendFiles, stayOf, sumOf, tellFolder, triesFrom, turnTo, waitsOf, wantedOf, type Copy, type IsTaken, type Look, type LookAtT3, type Note, type Seen, type Shelf, type Waiting } from '../bringing/offers.ts';
+import { areaFor, bring, eitherOf, fetchAgain, filesAgain, findFolders, goesTo, heldFile, look, lookAtT3, mayGoAlong, roomFor, sendFiles, stayOf, sumOf, tellFolder, triesFrom, turnTo, waitsOf, wantedOf, type Copy, type IsTaken, type Look, type LookAtT3, type Note, type Seen, type Shelf, type Waiting } from '../bringing/offers.ts';
 import type { SourceSessions, SourceT3, Thread } from '../sources/offers.ts';
 
 const MINUTE = 60_000;
@@ -30,7 +30,7 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
   let noted: string | undefined = store;
   // A note that names no store is from a release that knew only the one of its own computer, or it was lost.
   if (last?.store !== store && (isJoined || last?.store !== undefined)) {
-    if (!await turnTo(waiting, shelf)) noted = last?.store;
+    if (!await turnTo(waiting, shelf, true)) noted = last?.store;
     last = last && { ...last, heard: '', since: '', upTo: {}, life: undefined };
   }
   let life = last?.life;
@@ -48,8 +48,12 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
   let refused: Heard | undefined;
   const isTaken: IsTaken = (area, source) => opens?.brings.some((one) => one.area === area && one.kinds.includes(source)) ?? false;
 
+  /** What the cards of clients name, also of those that were taken away. */
+  let clients = last?.clients ?? [];
+
   const seen = async (): Promise<Seen> => {
-    const all = await cards.read();
+    const now = await cards.read();
+    const all = withGone(now, clients);
     const names = new Map<string, Promise<string[]>>();
     const namesOf = (folder: string) => {
       const known = names.get(folder) ?? cards.namesOf(folder);
@@ -57,13 +61,13 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
       return known;
     };
     const roots = new Map<string, Promise<Found>>();
-    const isAsked = all.cards.some(({ shows }) => shows?.repositories.length);
+    const isAsked = all.cards.length > 1 || all.cards.some(({ shows }) => shows?.repositories.length);
     const repositoryOf = (folder: string) => {
       const known = roots.get(folder) ?? (isAsked ? repositories.of(folder) : Promise.resolve('unknown' as const));
       roots.set(folder, known);
       return known;
     };
-    return { cards: all, stand: sumOfCards(all) === settled, namesOf, repositoryOf };
+    return { cards: all, stand: sumOfCards(now) === settled, isTaken, namesOf, repositoryOf };
   };
 
   const newestRest = ({ rest }: LookAtT3) => rest && !(last?.rest && last.rest.at > rest.at) ? rest : last?.rest;
@@ -77,25 +81,26 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
   };
   type SeenWhole = Awaited<ReturnType<typeof seenWhole>>;
 
-  /** What is wrong, as the note says it, and what of it the store hears. */
+  /** What is wrong, as the note says it, and what of it the store hears: of what stays here only the number, for the name of a folder may be a client's. */
   const troubleOf = async (now: SeenWhole, { behind, unread, lost, missing }: Look, ofT3: LookAtT3, deletes: boolean): Promise<{ own: Trouble; told: Trouble; notTaken: NotTaken[] }> => {
     const [nobodys, claimed, unsure, notTaken] = [new Map<string, number>(), new Map<string, number>(), new Map<string, number>(), new Map<string, number>()];
     const count = (all: Map<string, number>, one: string) => { all.set(one, (all.get(one) ?? 0) + 1); };
     let [noFolder, stays] = [0, 0];
-    const [moved, movedHere]: Moved[][] = [[], []];
+    const moved: Moved[] = [];
     const folderOf = (id: string) => toldAs(shelf.conversations.get(id)?.folder ?? '', homes);
     for (const copy of new Map([...shelf.copies.values()].filter(waitsOf).map((one) => [one.conversation, one])).values()) {
       const whose = now.whose.get(copy);
       if (whose === 'no folder') noFolder += 1;
-      else if (whose === 'nobody') count(nobodys, folderOf(copy.conversation));
+      else if (whose === 'nobody') {
+        count(nobodys, folderOf(copy.conversation));
+        stays += 1;
+      }
       else if (whose === 'moved' && copy.between) {
-        const either = await eitherOf(now, here, shelf, copy, opens ? isTaken : () => true);
+        const either = await eitherOf(now, here, shelf, copy, opens ? undefined : () => true);
         if (either.length && !copy.left.some(({ why }) => why === 'unsure')) continue;
         const { from, to, since, until } = copy.between;
-        const told = { conversation: copy.place, from: folderOf(from), to: folderOf(to), since, until };
-        moved.push(told);
-        if (opens && either.length) movedHere.push(told);
-        else stays += 1;
+        moved.push({ conversation: copy.place, from: folderOf(from), to: folderOf(to), since, until });
+        stays += 1;
       } else if (whose === 'two cards' || whose === 'not here' || whose === 'unsure') {
         count(whose === 'unsure' ? unsure : claimed, folderOf(copy.conversation));
         stays += 1;
@@ -110,7 +115,7 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
     const tooLong = [...shelf.copies.values()].reduce((so, { left, long = [] }) => so + long.length + left.filter(({ why }) => why === 'too-long').length, 0);
     const { not } = ofT3;
     const areas = [...notTaken].map(([area, conversations]) => ({ area, conversations }));
-    const [free, taken, doubted, threads, threadsHere] = [untaken(nobodys), untaken(claimed), untaken(unsure), fitting(moved), movedHere];
+    const [free, taken, doubted, threads] = [untaken(nobodys), untaken(claimed), untaken(unsure), fitting(moved)];
     const common: Omit<Trouble, 'ofNoArea' | 'unsure' | 'moved' | 'stays'> = {
       noFolder, missing: [...not === 'missing' ? ['t3'] : [], ...missing ? ['claude-code'] : []], tooLong, unread: unread + lost + ofT3.lost + aside,
       ...not === 'changed' || not === 'unreadable' || not === 'busy' && held >= HOUR || not === 'missing' && last?.t3 ? { t3: { why: not, ...last?.t3 ? { since: last.t3 } : {} } } : {},
@@ -119,7 +124,7 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
     };
     const both = (more: Pick<Trouble, 'lostFrom'> = {}) => ({
       own: { ofNoArea: [...free, ...taken], unsure: doubted, ...common, ...more, ...threads.length ? { moved: threads } : {} },
-      told: { ofNoArea: free, unsure: [], ...common, ...more, ...threadsHere.length ? { moved: threadsHere.filter((one) => threads.includes(one)) } : {}, ...stays ? { stays } : {} },
+      told: { ofNoArea: [], unsure: [], ...common, ...more, ...stays ? { stays } : {} },
       notTaken: areas,
     });
     if (!behind.length && !ofT3.behind) return both();
@@ -133,9 +138,9 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
   const broughtBy = (now: SeenWhole, at: string | undefined): Brought[] => {
     const [open, stuck] = [new Set<string>(), new Map<string, number>()];
     let isKnown = at !== undefined;
-    const inDoubt = [...now.whose.values()].some((whose) => whose === 'moved' || whose === 'unsure');
+    const inDoubt = [...now.whose.values()].some((whose) => whose === 'moved' || whose === 'unsure' || whose === 'two cards');
     for (const [copy, whose] of now.whose) {
-      const [unsent, held] = [copy.next.byte < copy.read && !copy.damaged, copy.left.filter(({ why }) => why !== 'held').length + (copy.long?.length ?? 0)];
+      const [unsent, held] = [copy.next.byte < copy.read && !copy.damaged, copy.left.filter(({ why }) => why !== 'held' && why !== 'given').length + (copy.long?.length ?? 0)];
       if (!unsent && !held) continue;
       isKnown &&= whose !== 'not yet';
       if (typeof whose === 'string') continue;
@@ -170,8 +175,10 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
   const round = async (): Promise<boolean> => {
     tries.look += 1;
     tries.now = clock.now();
-    const sum = sumOfCards(await cards.read());
+    const standing = await cards.read();
+    const sum = sumOfCards(standing);
     settled = sum === (before ?? settled) ? sum : undefined;
+    if (settled !== undefined) clients = clientsOf(standing, clients);
     before = sum;
     let late = false;
     const enough = clock.later(MINUTE, () => { late = true; });
@@ -204,7 +211,7 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
         // The archive went back to a copy, and nobody here knows what it still has.
         life = heard.life;
         upTo = {};
-        if (await turnTo(waiting, shelf)) notedLife = life;
+        if (await turnTo(waiting, shelf, false)) notedLife = life;
       }
       const said = heard.said === 'heard' && !opens ? { said: 'store-too-old' } as const : heard;
       refused = opens ? undefined : said;
@@ -229,7 +236,7 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
     const bringAll = async (number: number) => {
       const copy = shelf.copies.get(number)!;
       let how: string = copy.again ? await filesAgain({ t3, waiting, room: space, isOver: () => over }, shelf, copy) : 'on';
-      while (how === 'on' && !over) how = await bring({ seen, here, waiting, isTaken, send }, shelf, tries, shelf.copies.get(number)!);
+      while (how === 'on' && !over) how = await bring({ seen, here, waiting, send }, shelf, tries, shelf.copies.get(number)!);
       takes = how !== 'stop';
     };
     for (const number of takes ? await inOrder(ofT3.threads) : []) {
@@ -238,10 +245,24 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
     }
     // Words first, for a file may take many minutes.
     const again = (file: { of: string; sum: string }) => fetchAgain({ t3, waiting, room: space }, shelf, file);
-    for (const [key, { number, area }] of takes ? [...tries.files] : []) {
+    const mayGo = async (number: number, area: string, chosen: string[]): Promise<'yes' | 'not now' | 'without them'> => {
+      const [now, copy] = [await seen(), shelf.copies.get(number)];
+      if (!now.stand || !copy || (await goesTo(now, here, shelf, copy)).area !== area) return 'not now';
+      for (const path of chosen) if (!await mayGoAlong(now, here, path, area)) return 'without them';
+      return 'yes';
+    };
+    for (const [key, { number, area, chosen }] of takes ? [...tries.files] : []) {
       if (over) break;
-      if (!isTaken(area, 't3')) continue;
-      const how = await sendFiles({ waiting, say: (part) => afterABeat(() => line.file(part)), isOver: () => over, again }, shelf, tries, key);
+      const may = await mayGo(number, area, chosen);
+      if (may === 'not now') continue;
+      if (may === 'without them') {
+        tries.files.delete(key);
+        tries.since.delete(key);
+        await bringAll(number);
+        if (!takes) break;
+        continue;
+      }
+      const how = await sendFiles({ waiting, mayGo: async () => await mayGo(number, area, chosen) === 'yes', say: (part) => afterABeat(() => line.file(part)), isOver: () => over, again }, shelf, tries, key);
       takes = how !== 'stop';
       if (how === 'sent') await bringAll(number);
       if (!takes) break;
@@ -252,9 +273,9 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
 
     const now = clock.now();
     const rest = newestRest(ofT3);
-    last = { heard: said, since: last?.heard === said ? last.since : now, cards: settled ?? '', ...noted === undefined ? {} : { store: noted }, ...notedLife === undefined ? {} : { life: notedLife }, upTo, ...seenAt === undefined ? {} : { t3: seenAt }, ...rest ? { rest } : {} };
+    last = { heard: said, since: last?.heard === said ? last.since : now, cards: settled ?? '', ...noted === undefined ? {} : { store: noted }, ...notedLife === undefined ? {} : { life: notedLife }, upTo, ...seenAt === undefined ? {} : { t3: seenAt }, ...rest ? { rest } : {}, ...clients.length ? { clients } : {} };
     const isAlone = ({ source, over, place, path }: Copy) => source === 't3' ? ofT3.threads !== undefined && ofT3.threads.get(place)?.gone !== false : over || found.there?.has(path) === false;
-    const waits = (some: Copy[]) => some.reduce((so, one) => so + waitsOf(one), 0);
+    const waits = (some: Copy[]) => some.reduce((so, one) => so + waitsOf(one) - one.left.reduce((all, { why, length }) => why === 'given' ? all + length : all, 0), 0);
     const all = [...shelf.copies.values()];
     let [inFiles, aloneInFiles] = [0, 0];
     for (const held of [...wantedOf(shelf)].map((sum) => heldFile(shelf, sum))) {
@@ -277,7 +298,8 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
     const whose = !names.length ? await areaFor(now, here, shelf, { conversation: '', source: 't3' })
       : stay && !shelf.conversations.has(stay) ? await areaFor(now, here, { ...shelf, conversations: new Map([[stay, { folder: thread.folder }]]) }, { conversation: stay, source: 't3' })
       : stay ? await areaFor(now, here, shelf, { conversation: stay, source: 't3' })
-      : copy && await areaFor(now, here, shelf, copy);
+      // While T3 cannot be read, its thread may have gone to another project since. That is the same only where there is one card.
+      : copy && await areaFor(now, here, shelf, copy.source === 't3' ? { conversation: '', source: 't3' } : copy);
     // Cards that stood before this start tell whose a conversation is at once.
     const isNew = typeof whose !== 'object' && !now.stand && tries.look < 2;
     const isAway = refused?.said === 'away';

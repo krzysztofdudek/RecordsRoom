@@ -244,7 +244,8 @@ export function judge(on: On, truth: Truth) {
     const present = takers.stands();
     const isAway = (id: string, thread: string) => named.has(thread) && isInDoubt(looks, truth, id);
     const isMissing = (id: string, thread: string, text: string) => {
-      if (texts.has(text) || isApart(text, thread)) return false;
+      // What a thread was given stays in the area where that was, and there is no other title in these days.
+      if (texts.has(text) || isApart(text, thread) || id.startsWith('threads/') && truth.moves[thread]) return false;
       if (isAway(id, thread)) waiting.add(thread);
       return !isAway(id, thread);
     };

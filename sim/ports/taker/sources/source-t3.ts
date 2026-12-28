@@ -26,13 +26,14 @@ export function t3Program(t3: T3, clock: () => string) {
   };
   const carriedOut = (thread: string, type: string, id = `command-${t3.commands.length}`) => { t3.commands.push({ thread, type, id, at: now() }); };
   const thread = (id: string, project: string, title = 'Returns', more: Fields = {}) => {
-    const at = String(tables.threads.get(id)?.created_at ?? now());
+    const before = tables.threads.get(id);
+    const at = String(before?.created_at ?? now());
     if (!t3.began.has(id)) {
       t3.began.set(id, project);
       carriedOut(id, 'thread.create');
     }
     tables.threads.set(id, { project_id: project, title, default_provider: 'claudeAgent', runtime_mode: 'full-access', interaction_mode: 'default', created_at: at, archived_at: null, deleted_at: null });
-    put('threads', id, id, {}, { projectId: project, title, createdAt: at, updatedAt: now(), createdBy: 'user', creationSource: 'web', ...more });
+    put('threads', id, id, {}, { ...before ? JSON.parse(String(before.payload_json)) as Fields : {}, projectId: project, title, createdAt: at, updatedAt: now(), createdBy: 'user', creationSource: 'web', ...more });
   };
   return {
     project: (id: string, folder: string, title = id) => { projects.set(id, { title, folder }); },
@@ -45,6 +46,8 @@ export function t3Program(t3: T3, clock: () => string) {
       thread(id, project, String(tables.threads.get(id)!.title));
       carriedOut(id, how);
     },
+    /** The thread gets another title where it is, and whatever else is given. */
+    titles: (id: string, title: string, more: Fields = {}) => thread(id, String(tables.threads.get(id)!.project_id), title, more),
     /** Somebody gives the lost folder of a project a new place, and T3 notes that for each of its threads. */
     repairs: (id: string) => {
       touch(id);

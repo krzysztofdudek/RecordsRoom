@@ -1,24 +1,26 @@
+import { dirname, basename, join } from 'node:path';
 import { mayBring, whose, type Cards, type Found } from '../../../both/areas/offers.ts';
-import { tellsOf } from '../../../both/conversations/offers.ts';
+import { filesOf, tellsOf } from '../../../both/conversations/offers.ts';
 import type { Copy } from '../domain/copy.ts';
 import type { Waiting } from '../ports/waiting.ts';
 import { giveUp, type Shelf } from './make-room.ts';
 import { linesOf } from './read-lines.ts';
 
-/** The cards of this moment. `stand`: they were the same at two looks in a row, a minute apart, and nothing else stood so since. `namesOf` gives the names of a folder on this computer, and `repositoryOf` what Git says of the last of them. */
-export type Seen = { cards: Cards; stand: boolean; namesOf(folder: string): Promise<string[]>; repositoryOf(folder: string): Promise<Found> };
+/** The cards of this moment, and those of clients that were taken away. `stand`: they were the same at two looks in a row, a minute apart, and nothing else stood so since. `namesOf` gives the names of a folder on this computer, and `repositoryOf` what Git says of the last of them. */
+export type Seen = { cards: Cards; stand: boolean; isTaken: IsTaken; namesOf(folder: string): Promise<string[]>; repositoryOf(folder: string): Promise<Found> };
 /** Whether the store lets this computer bring a thing of this kind into this area. */
 export type IsTaken = (area: string, source: string) => boolean;
 
 /** Whose a thing of this kind is that was said in this folder. `not here`: its card does not have this computer bring it. */
 async function byFolder({ cards, namesOf, repositoryOf }: Seen, here: string, source: string, folder: string | undefined) {
   const names = folder === undefined ? undefined : await namesOf(folder);
-  const said = whose(cards, here, names, names && await repositoryOf(names.at(-1)!));
+  const said = whose(cards, here, names, names ? await repositoryOf(names.at(-1)!) : 'unknown');
   return typeof said === 'string' || mayBring(cards.cards, here, said.area, source) ? said : 'not here';
 }
 
 /**
  * Whose a conversation is: the area that the store named, else the one that its folder tells. Else why it goes nowhere.
+ * What an earlier store named counts only when the area that its folder tells comes to this one too.
  * `nobody`: no card names it. `two cards`: more than one does. `not here`: its card does not have this computer bring it.
  * `not yet`: the cards have not stood for a minute. A card that somebody replaces is gone for a moment, and by the others
  * alone what is its own would be another area's. `moved`: nobody can tell in which project it was said, and these are not
@@ -36,11 +38,14 @@ export async function areaFor(seen: Seen, here: string, shelf: Shelf, { conversa
     }
     return to;
   }
-  const { folder, area } = shelf.conversations.get(conversation) ?? {};
-  if (area !== undefined && mayBring(cards.cards, here, area, source)) return { area };
+  const { folder, area, earlier } = shelf.conversations.get(conversation) ?? {};
+  if (area !== undefined && !earlier && mayBring(cards.cards, here, area, source)) return { area };
   if (!stand) return 'not yet';
-  if (area !== undefined) return 'not here';
+  if (area !== undefined && !earlier) return 'not here';
+  // What names no folder may have been said at a client's whose card is gone. A terminal has no name.
+  if (folder === undefined && conversation && cards.cards.some(({ isGone }) => isGone)) return 'no folder';
   const said = await byFolder(seen, here, source, folder);
+  if (area !== undefined && typeof said === 'object' && seen.isTaken(said.area, source)) return mayBring(cards.cards, here, area, source) ? { area } : 'not here';
   return typeof said === 'string' && folder === undefined ? 'no folder' : said;
 }
 
@@ -48,13 +53,32 @@ export async function areaFor(seen: Seen, here: string, shelf: Shelf, { conversa
  * The areas between which the words of this copy may have been said, the one in which the thread goes on first. The store takes
  * them in one of these when it has them already. None when they may belong to one that it does not let this computer bring into.
  */
-export async function eitherOf(seen: Seen, here: string, shelf: Shelf, { source, between }: Pick<Copy, 'source' | 'between'>, isTaken: IsTaken) {
+export async function eitherOf(seen: Seen, here: string, shelf: Shelf, { source, between }: Pick<Copy, 'source' | 'between'>, isTaken = seen.isTaken) {
   if (!between) return [];
   const all = [];
   for (const conversation of [between.to, between.from]) all.push(await areaFor(seen, here, shelf, { conversation, source }));
   for (const folder of between.among ?? []) all.push(await byFolder(seen, here, source, folder || undefined));
   const areas = all.flatMap((one) => typeof one === 'string' || !isTaken(one.area, source) ? [] : [one.area]);
   return areas.length === all.length ? areas : [];
+}
+
+/** The area into which what waits in this copy may go now, if there is one. `unsure`: the store takes only what it has there already. */
+export async function goesTo(seen: Seen, here: string, shelf: Shelf, copy: Copy): Promise<{ area?: string; unsure: boolean }> {
+  const whose = await areaFor(seen, here, shelf, copy);
+  const unsure = whose === 'moved';
+  const area = unsure ? (await eitherOf(seen, here, shelf, copy))[0] : typeof whose === 'string' || !seen.isTaken(whose.area, copy.source) ? undefined : whose.area;
+  return { ...area === undefined ? {} : { area }, unsure };
+}
+
+/** The files that a row names by a place which an agent chose, by the field that names each. All others lie where their program puts them. */
+export const chosenIn = (text: string) => new Map(filesOf(text).flatMap(({ of, is, path }) => is === 'picture' || is === 'written' ? [[of, path]] : []));
+/** Whether a file at this place may go along with a row of this area. A row is no leave for a file that lies at another one's. */
+export async function mayGoAlong({ cards, namesOf, repositoryOf }: Seen, here: string, path: string, area: string) {
+  const names = await namesOf(path);
+  const real = names.at(-1)!;
+  const found = await repositoryOf(dirname(real));
+  const said = whose(cards, here, names, typeof found === 'string' || !found.also ? found : { ...found, also: found.also.map((one) => join(one, basename(real))) });
+  return said === 'nobody' || typeof said === 'object' && said.area === area;
 }
 
 /**

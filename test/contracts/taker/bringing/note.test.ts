@@ -22,7 +22,12 @@ function contract(side: string, make: () => Side) {
     const { note, text } = make();
     await note.write({ ...SAYS, heard: 'a much longer word than the one that comes after it' });
     await note.write(SAYS);
-    assert.deepEqual([JSON.parse(text()), await note.read()], [SAYS, { heard: SAYS.heard, since: SAYS.since, cards: SAYS.cards, store: SAYS.store, upTo: SAYS.upTo }]);
+    const before = { heard: SAYS.heard, since: SAYS.since, cards: SAYS.cards, store: SAYS.store, upTo: SAYS.upTo };
+    assert.deepEqual([JSON.parse(text()), await note.read()], [SAYS, before]);
+    // What a client's card named outlives the card.
+    const clients = [{ name: 'Studio', shows: { workspace: [], folders: ['/work/easels'], repositories: ['git.studio.example/*'], words: ['oak'], computers: [] } }];
+    await note.write({ ...SAYS, clients });
+    assert.deepEqual(await note.read(), { ...before, clients });
   });
   test(`${side} note: one that somebody else wrote over is as good as none, and gives way to the next`, async () => {
     const { note, text, put } = make();

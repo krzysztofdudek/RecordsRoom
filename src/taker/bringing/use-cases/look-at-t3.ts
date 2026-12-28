@@ -1,4 +1,4 @@
-import { filesOf, restOf } from '../../../both/conversations/offers.ts';
+import { filesOf, givenIn, restOf } from '../../../both/conversations/offers.ts';
 import { LONGEST_MESSAGE, type FileOf, type Rest } from '../../../both/line/offers.ts';
 import type { NotRead, SourceT3, Stamp, Thread } from '../../sources/offers.ts';
 import { begunThread, isSpoiled, lostOf, markOf, settled, stayOf, type Copy, type Noted } from '../domain/copy.ts';
@@ -129,9 +129,12 @@ export async function lookAtT3({ t3, waiting, room, now, before, isOver }: Ports
           awaits ||= whole.length < got.length;
           if (!whole.length) continue;
           const files: Copy['files'] = [];
+          let given: string[] | undefined;
           let from = 0;
           for (const { id, text } of whole) {
             const its: FileOf[] = [];
+            // Of a thread that came before anybody noted this, what stands there now counts.
+            if (id.startsWith('threads/') && told.at.length && (isElsewhere || !liveOf(present)?.given)) given = givenIn(text).map(markOf);
             for (const file of filesOf(text)) {
               if (isOver()) return 'over';
               if (file.is === 'result' && !sessions) {
@@ -151,7 +154,7 @@ export async function lookAtT3({ t3, waiting, room, now, before, isOver }: Ports
           const bytes = Buffer.concat(whole.flatMap(({ text }) => [Buffer.from(text), END]));
           const copy = copyOf(conversation);
           const still = copy.long?.filter((id) => !whole.some((one) => one.id === id));
-          if (!await put({ ...copy, read: copy.read + bytes.length, lines: copy.lines + whole.length, ...files.length ? { files: [...copy.files ?? [], ...files.map(({ from, all }) => ({ from: copy.read + from, all }))] } : {}, ...still ? { long: still } : {} }, bytes, new Map(whole.map((one) => [markOf(one.id), { stay, says: markOf(one.stamp) }])))) return 'behind';
+          if (!await put({ ...copy, read: copy.read + bytes.length, lines: copy.lines + whole.length, ...files.length ? { files: [...copy.files ?? [], ...files.map(({ from, all }) => ({ from: copy.read + from, all }))] } : {}, ...still ? { long: still } : {}, ...given ? { given: [...new Set([...copy.given ?? [], ...given])] } : {} }, bytes, new Map(whole.map((one) => [markOf(one.id), { stay, says: markOf(one.stamp) }])))) return 'behind';
           shelf.fresh.clear();
         }
       }

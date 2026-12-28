@@ -62,3 +62,16 @@ export function restOf(text: string): { at: string; named: boolean } | undefined
   const isCut = id.startsWith('turn_items/') && type === 'command_execution' && (path !== undefined || isText(output) && output.length >= LONG_RESULT);
   return isCut ? { at: String(updated_at), named: isText(path) } : undefined;
 }
+
+/** What a thread is given in the project where it is: its title, where its work stands, and what it is tied to. */
+const GIVEN = ['title', 'branch', 'worktreePath', 'branchPullRequest', 'linkedPullRequest', 'pullRequests', 'issues', 'group', 'tags'];
+/** All of these in the row of a thread, each behind its name. What is empty tells nothing, and neither does the branch that nearly every repository has. */
+export function givenIn(text: string) {
+  const { row } = fieldsOf(fromJson(text));
+  const { title } = fieldsOf(row);
+  const all: Record<string, unknown> = { ...keptIn(text).kept, title };
+  return GIVEN.flatMap((name) => {
+    const said = JSON.stringify(all[name] ?? null);
+    return ['null', '""', '[]', '{}'].includes(said) || name === 'branch' && /^"(main|master)"$/.test(said) ? [] : [`${name} ${said}`];
+  });
+}

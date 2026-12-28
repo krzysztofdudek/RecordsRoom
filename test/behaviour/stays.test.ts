@@ -21,20 +21,21 @@ const withPicture = (thread: string) => ({ attachments: [{ type: 'image', id: pi
 type Cards = Record<string, unknown>;
 type Taker = (does: string, ...given: unknown[]) => Promise<void>;
 
-/** harbor keeps the archive with these cards, and kestrel, which has those, has joined. Its taker has not run yet. */
-async function open(cards: Cards = { 'Halden.json': HALDEN, 'Studio.json': STUDIO }, onHarbor: Cards = { 'Halden.json': HALDEN }) {
+/** harbor keeps the archive with these cards, and kestrel, which has those, has joined, or does so later. Its taker has not run yet. */
+async function open(cards: Cards = { 'Halden.json': HALDEN, 'Studio.json': STUDIO }, onHarbor: Cards = { 'Halden.json': HALDEN }, isLater = false) {
   const world = await openWorld({ ...THREADS, computers: { harbor: { keys: ['harbor'], cards: onHarbor, at: AT }, kestrel: { keys: ['kestrel'], cards } } });
   const [harbor, kestrel] = [world.on('harbor'), world.on('kestrel')];
   const { takers } = kestrel;
   const does = kestrel.taker as unknown as Taker;
   await harbor.types("nobody's", 'computers', 'add', 'kestrel', shownBy('kestrel'));
-  await kestrel.types("nobody's", 'join', 'harbor', AT, shownBy('harbor'));
+  const joins = () => kestrel.types("nobody's", 'join', 'harbor', AT, shownBy('harbor'));
+  if (!isLater) await joins();
   const left = await harbor.listens('kestrel');
   await does('repository', '/work/plans', PLANS);
   const t3 = (...given: unknown[]) => does('t3', ...given);
   const asks = async (thread: string) => (await kestrel.types({ conversations: [{ source: 't3', place: thread }] }, 'find', 'ramps')).said as { code: number; text: string };
   const held = (area = 'Halden') => harbor.held(area).map(({ id }) => id).filter((id) => !/^(threads|projects|runs)\//.test(id)).toSorted();
-  return { world, harbor, kestrel, takers, does, t3, left, asks, held, note: () => takers.note(), minutes: (n: number) => world.pass(n * MINUTE) };
+  return { world, harbor, kestrel, joins, takers, does, t3, left, asks, held, note: () => takers.note(), minutes: (n: number) => world.pass(n * MINUTE) };
 }
 /** Whatever names Studio or what was said there, in any message that left. */
 const ofStudio = (left: string[]) => left.filter((one) => /studio|easels|oak|secret/i.test(one)).map((one) => one.slice(0, 300));
@@ -65,7 +66,70 @@ test('of an area that the store does not know nothing leaves the computer: no wo
   assert.match((await asks('one')).text, /Count the ramps/);
 });
 
-test('what several cards claim, what one may claim and what its card keeps stays as a number, and a folder that no card names is told by its name', async () => {
+/** What the taker gathered under the only card there was, before the computer joined: at the end that card names less, and the client has one. */
+for (const [who, hadStore] of [['no store yet', false], ['a store of its own, which took all of it in', true]] as const) {
+  test(`what was gathered under a single card, with ${who}, goes to another store only as the cards of today say`, async () => {
+    const { t3, does, joins, kestrel, left, held, note, minutes } = await open({ 'Halden.json': { ...HALDEN, recognise: { folders: ['/work'] } } }, undefined, true);
+    await t3('project', 'plans', '/work/plans', 'Plans');
+    await t3('project', 'easels', '/work/plans/easels', 'Easels');
+    await t3('thread', 'one', 'plans', 'The ramps');
+    await t3('says', 'one', 'ours', 'Count the ramps.');
+    await t3('thread', 'two', 'easels', 'The oak');
+    await t3('file', `${ATTACHED}/${pictureOf('two')}.png`, PICTURE);
+    await t3('says', 'two', 'theirs', 'The oak is secret.', withPicture('two'));
+    await t3('thread', 'four', 'plans', 'The hall');
+    await t3('says', 'four', 'hall', 'Measure the hall.');
+    await does('writes', 'easels/five.jsonl', line('oak', '/work/plans/easels/oak'));
+    await does('unplugs', !hadStore);
+    await does('start');
+    await minutes(3);
+    await t3('moves', 'four', 'easels');
+    await t3('says', 'four', 'easel', 'The easel is secret.');
+    await minutes(2);
+    assert.deepEqual([kestrel.held('Halden').length > 0, left], [hadStore, []]);
+    await does('kill');
+    await kestrel.card('Halden.json', HALDEN);
+    await kestrel.card('Studio.json', STUDIO);
+    await joins();
+    await does('unplugs', false);
+    await does('start');
+    await minutes(5);
+    assert.deepEqual([held(), held('Studio'), ofStudio(left), note().notTaken], [['messages/hall', 'messages/ours'], [], [], [{ area: 'Studio', conversations: 3 }]]);
+    await does('kill');
+    await does('start');
+    await t3('says', 'two', 'later', 'The oak is still secret.');
+    await minutes(3);
+    assert.deepEqual([held(), ofStudio(left)], [['messages/hall', 'messages/ours'], []]);
+  });
+}
+
+test('what an earlier store took into one area goes on there at the new one, when the area of its folder comes there too', async () => {
+  const onHarbor = { 'Halden.json': HALDEN, 'Studio.json': STUDIO };
+  const { t3, does, joins, kestrel, held, note, minutes } = await open({ 'Halden.json': { ...HALDEN, recognise: { folders: ['/work'] } } }, onHarbor, true);
+  await t3('project', 'easels', '/work/plans/easels', 'Easels');
+  await t3('thread', 'one', 'easels', 'The oak');
+  await t3('says', 'one', 'early', 'Saw the oak.');
+  await does('start');
+  await minutes(3);
+  await does('kill');
+  await kestrel.card('Halden.json', HALDEN);
+  await kestrel.card('Studio.json', STUDIO);
+  await joins();
+  await does('start');
+  await minutes(3);
+  await t3('says', 'one', 'late', 'Plane the oak.');
+  await t3('thread', 'two', 'easels', 'The beech');
+  await t3('says', 'two', 'fresh', 'Saw the beech.');
+  await minutes(2);
+  assert.deepEqual([held(), held('Studio'), note().notTaken], [['messages/early', 'messages/late'], ['messages/fresh'], undefined]);
+  // What this store named itself holds, also when it takes nothing of the folder's area any more.
+  await kestrel.card('Studio.json', { ...STUDIO, agents_on: ['mill'] });
+  await t3('says', 'one', 'last', 'Oil the oak.');
+  await minutes(3);
+  assert.deepEqual(held(), ['messages/early', 'messages/last', 'messages/late']);
+});
+
+test('what several cards claim, what one may claim and what its card keeps stays as a number, and so does a folder that no card names', async () => {
   const GARDEN = { area: 1, name: 'Garden', kind: 'client', agents_on: ['mill'], recognise: { folders: ['/work/garden'] } };
   const both = { ...STUDIO, recognise: { folders: ['/work/plans/easels', '/work/garden/roses'] } };
   const { t3, does, left, held, note, minutes } = await open({ 'Halden.json': HALDEN, 'Studio.json': both, 'Garden.json': GARDEN });
@@ -77,9 +141,9 @@ test('what several cards claim, what one may claim and what its card keeps stays
   }
   await does('start');
   await minutes(3);
-  assert.deepEqual([held(), left.filter((one) => !one.startsWith('/1/beat')), left.filter((one) => /garden|roses|closed|studio/i.test(one))], [[], [], []]);
+  assert.deepEqual([held(), left.filter((one) => !one.startsWith('/1/beat')), left.filter((one) => /garden|roses|closed|studio|sketches/i.test(one))], [[], [], []]);
   const { trouble } = JSON.parse(left.at(-1)!.slice(8)) as { trouble: { ofNoArea: object[]; unsure: object[]; stays: number } };
-  assert.deepEqual([trouble.ofNoArea, trouble.unsure, trouble.stays], [[{ folder: '/work/sketches', conversations: 1 }], [], 3]);
+  assert.deepEqual([trouble.ofNoArea, trouble.unsure, trouble.stays], [[], [], 4]);
   const own = note().trouble as { ofNoArea: { folder: string }[]; unsure: { folder: string }[] };
   assert.deepEqual([own.ofNoArea.map(({ folder }) => folder).toSorted(), own.unsure.map(({ folder }) => folder)], [['/work/garden/beds', '/work/garden/roses', '/work/sketches'], ['/work/closed']]);
 });
@@ -121,6 +185,198 @@ test('a question goes only to a store that lets this computer read the area, als
   await minutes(2);
   assert.match((await asks('one')).text, /this computer may not read the archive of Halden/);
   assert.deepEqual([held(), left.some((one) => one.includes('ramps'))], [['messages/ours'], false]);
+});
+
+/** The cards as they stand on a laptop of the person's own that also has a client's work. The store knows nothing of that one. */
+const OWN = { ...HALDEN, recognise: { folders: ['/work/plans'], repositories: ['git.halden.example/lena/*'], computers: ['this computer'] } };
+const CLIENT = { area: 1, name: 'Studio', kind: 'client', agents_on: ['mill'], recognise: { folders: ['/ada/.studio', '/ada/.easel-tools', '/clones/studio', '/work/plans/easels', '/work/easels'] } };
+const LAPTOP: Cards = { 'Halden.json': OWN, 'Studio.json': CLIENT };
+/** A picture as an agent looks at one: else it is none and goes nowhere. */
+const DRAWN = `\x89PNG\r\n\x1a\n ${PICTURE}`;
+const secret = (id: string, cwd: string) => line(`secret-${id}`, cwd);
+type Opened = Awaited<ReturnType<typeof open>>;
+/** Two projects, one of the person's own and one of the client's, and the repositories of both. */
+async function laptop(cards = LAPTOP, isLater = false) {
+  const all = await open(cards, undefined, isLater);
+  const { does, t3 } = all;
+  await does('repository', '/clones/studio/oak', ['https://git.studio.example/oak']);
+  for (const [id, folder] of [['plans', '/work/plans'], ['hall', '/work/hall'], ['easels', '/work/plans/easels']] as const) await t3('project', id, folder, id === 'easels' ? 'Secret easels' : id);
+  const looksAt = (path: string, id: string, thread = 'one') => t3('entry', thread, id, 'dynamic_tool', { toolName: 'view', input: {}, viewedImagePath: path });
+  return { ...all, looksAt };
+}
+const isQuiet = ({ left, held, takers }: Pick<Opened, 'left' | 'held' | 'takers'>, ids: string[], what?: string) => assert.deepEqual([held().toSorted(), held('Studio'), ofStudio(left), takers.faults], [ids.toSorted(), [], [], []], what);
+
+test('of a worktree the place in its repository counts, and what is gone and on no card stays beside a client\'s card', async () => {
+  const all = await laptop();
+  const { does, minutes, note } = all;
+  await does('worktree', '/copies/one', '/clones/studio/oak');
+  await does('worktree', '/copies/two', '/work/plans');
+  await does('goes', '/copies/three');
+  const theirs = ['/copies/one/shelves', '/copies/two/easels/oak', '/copies/three', '/clones/studio/oak', '/ada/.studio/notes'];
+  for (const [n, folder] of theirs.entries()) await does('writes', `theirs-${n}/${n}.jsonl`, secret(`${n}`, folder));
+  for (const [id, folder] of [['worktree', '/copies/two/hall'], ['card', '/work/plans'], ['computer', '/anywhere']] as const) await does('writes', `ours-${id}/${id}.jsonl`, line(id, folder));
+  await does('start');
+  await minutes(4);
+  isQuiet(all, ['worktree', 'card', 'computer']);
+  assert.deepEqual((note().trouble as { unsure: unknown[] }).unsure, [{ folder: '/copies/three', conversations: 1 }]);
+});
+
+test('a file that an agent chose goes only when it lies at the place of the row\'s own area, by whatever way it is named', async () => {
+  const all = await laptop();
+  const { does, t3, looksAt, minutes, harbor, takers } = all;
+  await does('links', '/work/plans/linked', '/clones/studio/oak');
+  await does('worktree', '/copies/two', '/work/plans');
+  await t3('thread', 'one', 'plans', 'The ramps');
+  const theirs = ['/work/plans/easels/oak.png', '/work/plans/linked/oak.png', '/copies/two/easels/oak.png', '/ada/.studio/oak.png'];
+  for (const [n, path] of theirs.entries()) {
+    await t3('file', path, `${DRAWN} ${n}`);
+    await looksAt(path, `theirs-${n}`);
+  }
+  await t3('file', '/work/plans/ramps.png', DRAWN.replace(PICTURE, 'the ramps'));
+  await looksAt('/work/plans/ramps.png', 'ours');
+  await does('start');
+  await minutes(3);
+  const saidOf = (id: string) => harbor.held('Halden').find((one) => one.id.endsWith(`/${id}`))?.files;
+  assert.deepEqual(theirs.map((_, n) => saidOf(`theirs-${n}`)), theirs.map(() => [{ of: 'viewedImagePath', not: 'elsewhere' }]));
+  assert.deepEqual([harbor.files('Halden').length, takers.faults], [1, []]);
+  assert.ok((saidOf('ours') as { sum?: string }[])[0]!.sum);
+  assert.deepEqual(takers.parts.filter(({ bytes }) => Buffer.from(bytes, 'base64').toString().includes(PICTURE)), []);
+});
+
+test('a file that was on its way when the client\'s card came does not go on, and its row goes without it', async () => {
+  for (const isAmid of [false, true]) {
+    const { does, t3, looksAt, minutes, harbor, kestrel, takers, note } = await laptop({ 'Halden.json': OWN });
+    await t3('thread', 'one', 'plans', 'The ramps');
+    await t3('file', '/work/plans/easels/oak.png', DRAWN.padEnd(1_000_000, '.'));
+    await looksAt('/work/plans/easels/oak.png', 'theirs');
+    if (isAmid) await does('cardAmid', 2, 'Studio.json', CLIENT);
+    else await does('hears', 'file', { said: 'later' }, Infinity);
+    await does('start');
+    await minutes(3);
+    if (!isAmid) await kestrel.card('Studio.json', CLIENT);
+    const { length } = takers.parts;
+    assert.ok(isAmid ? length === 2 : length > 0);
+    await does('hears', 'file', { said: 'later' }, 0);
+    await minutes(4);
+    assert.deepEqual([takers.parts.length, harbor.files('Halden')], [length, []]);
+    assert.deepEqual(harbor.held('Halden').filter(({ id }) => id.endsWith('/theirs')).map(({ files }) => files), [[{ of: 'viewedImagePath', not: 'elsewhere' }]]);
+    assert.deepEqual(note().notTaken ?? [], []);
+  }
+});
+
+test('once a client\'s card is taken away what waited stays, and so does what is said there later, until a card of that name says otherwise', async () => {
+  const all = await laptop();
+  const { world, does, t3, minutes, kestrel } = all;
+  await t3('thread', 'one', 'plans', 'The ramps');
+  await t3('says', 'one', 'ours', 'Count the ramps.');
+  await t3('thread', 'two', 'easels', 'The oak');
+  await t3('says', 'two', 'theirs', 'The oak is secret.');
+  await does('goes', '/copies/three');
+  await does('writes', 'three/three.jsonl', secret('three', '/copies/three'));
+  await does('writes', 'four/four.jsonl', `${JSON.stringify({ type: 'user', uuid: 'secret-four', timestamp: at, message: { role: 'user', content: 'Without a folder.' } })}\n`);
+  await does('start');
+  await minutes(3);
+  for (const wait of [1, 2, 3 * 60]) {
+    await kestrel.uncard('Studio.json');
+    await minutes(wait);
+    isQuiet(all, ['messages/ours'], `${wait} minutes`);
+    await kestrel.card('Studio.json', CLIENT);
+    await minutes(3);
+  }
+  await kestrel.uncard('Studio.json');
+  await minutes(3);
+  await does('kill');
+  await does('start');
+  await t3('says', 'two', 'late', 'The oak is still secret.');
+  await t3('thread', 'five', 'easels', 'The next oak');
+  await t3('says', 'five', 'new', 'Another secret oak.');
+  await world.pass(3 * HOUR);
+  isQuiet(all, ['messages/ours'], 'after a start');
+  assert.match((await all.asks('one')).text, /Count the ramps/);
+  assert.equal((await all.asks('two')).code === 0 && ofStudio(all.left).length > 0, false);
+  await kestrel.card('Studio.json', { ...CLIENT, recognise: { folders: ['/clones/studio'] } });
+  await minutes(3);
+  assert.deepEqual(all.held().toSorted(), ['messages/late', 'messages/new', 'messages/ours', 'messages/theirs']);
+});
+
+test('the title that a thread was given at a client\'s stays there, and another one goes', async () => {
+  for (const isKept of [false, true]) {
+    const all = await laptop();
+    const { does, t3, minutes, harbor, note, takers } = all;
+    const titles = () => harbor.held('Halden').filter(({ id }) => id.startsWith('threads/')).map(({ text }) => (JSON.parse(text) as { row: { title: string } }).row.title);
+    await t3('thread', 'one', 'easels', 'The secret oak', { worktreePath: '/copies/studio' });
+    await t3('says', 'one', 'theirs', 'The oak is secret.');
+    if (!isKept) await does('start');
+    await minutes(2);
+    await t3('moves', 'one', 'plans');
+    if (isKept) await does('start');
+    await minutes(2);
+    await t3('says', 'one', 'ours', 'Count the ramps.');
+    await minutes(2);
+    isQuiet(all, ['messages/ours']);
+    assert.deepEqual([titles(), note().waits > 0], [[], true]);
+    await does('kill');
+    await does('start');
+    await t3('titles', 'one', 'The ramps', { worktreePath: '/copies/studio' });
+    await minutes(3);
+    assert.deepEqual([titles(), ofStudio(all.left)], [[], []]);
+    await t3('titles', 'one', 'The ramps of the hall', { worktreePath: null });
+    await minutes(3);
+    assert.deepEqual([titles(), ofStudio(all.left), takers.faults], [['The ramps of the hall'], [], []]);
+  }
+});
+
+test('while T3 cannot be read no question of its threads leaves, for one may have gone to a client\'s project', async () => {
+  for (const not of ['busy', 'changed', 'unreadable', 'missing']) {
+    const all = await laptop();
+    const { does, t3, minutes, asks, left } = all;
+    await t3('thread', 'one', 'plans', 'The ramps');
+    await t3('says', 'one', 'ours', 'Count the ramps.');
+    await does('start');
+    await minutes(3);
+    assert.match((await asks('one')).text, /Count the ramps/);
+    const { length } = left.filter((one) => one.startsWith('/1/ask'));
+    assert.equal(length, 1);
+    await t3('not', not);
+    await t3('moves', 'one', 'easels');
+    for (const wait of [0, 1, 120]) {
+      await minutes(wait);
+      assert.doesNotMatch((await asks('one')).text, /Count the ramps/, not);
+    }
+    assert.equal(left.filter((one) => one.startsWith('/1/ask')).length, length, not);
+    await t3('not');
+    await minutes(3);
+    assert.doesNotMatch((await asks('one')).text, /Count the ramps/, not);
+  }
+});
+
+test('before there is any card the store hears how many conversations stay, and not where', async () => {
+  const all = await laptop({});
+  const { does, t3, left, minutes, note } = all;
+  await t3('thread', 'one', 'easels', 'The oak');
+  await t3('says', 'one', 'theirs', 'The oak is secret.');
+  await t3('thread', 'two', 'plans', 'The ramps');
+  await t3('says', 'two', 'ours', 'Count the ramps.');
+  await does('start');
+  await minutes(4);
+  isQuiet(all, []);
+  assert.deepEqual([left.filter((one) => /plans|ramps/.test(one)), left.filter((one) => !one.startsWith('/1/beat'))], [[], []]);
+  assert.equal((JSON.parse(left.at(-1)!.slice(8)) as { trouble: { stays: number } }).trouble.stays, 2);
+  assert.deepEqual((note().trouble.ofNoArea as { folder: string }[]).map(({ folder }) => folder).toSorted(), ['/work/plans', '/work/plans/easels']);
+});
+
+test('while a repository of the person\'s own waits in a client\'s folder, no beat says that nothing is in doubt', async () => {
+  const { does, t3, left, minutes, held } = await laptop();
+  const doubt = () => (JSON.parse(left.findLast((one) => one.startsWith('/1/beat'))!.slice(8)) as { areas: { inDoubt?: true }[] }).areas.map(({ inDoubt }) => inDoubt);
+  await does('start');
+  await minutes(3);
+  assert.deepEqual(doubt(), [undefined]);
+  await does('repository', '/clones/studio/mine', PLANS);
+  await t3('project', 'mine', '/clones/studio/mine', 'Mine');
+  await t3('thread', 'one', 'mine', 'The ramps');
+  await t3('says', 'one', 'ours', 'Count the ramps.');
+  await minutes(3);
+  assert.deepEqual([doubt(), held(), left.some((one) => /mine|ramps/i.test(one))], [[true], [], false]);
 });
 
 /** What the taker knows of the conversation that asks, and what the agent reads when the question stays at home. */

@@ -9,6 +9,8 @@ export type Card = {
   readonly shows?: Shows;
   /** The person's own. Every other card is a client's, also one that does not say. */
   readonly isOwn?: true;
+  /** It stood here once and was taken away. */
+  readonly isGone?: true;
 };
 /** By what a thing is known as the area's: `workspace` and `folders` are folders, and `folders` and `repositories` may hold a `*`. */
 export type Shows = { readonly workspace: readonly string[]; readonly folders: readonly string[]; readonly repositories: readonly string[]; readonly words: readonly string[]; readonly computers: readonly string[] };

@@ -71,6 +71,8 @@ export function openTaker({ name, home, saved, clock, cards, line, store = () =>
   const sent: (string[] | 'beat')[] = [];
   /** The parts of files that left. */
   const parts: FilePart[] = [];
+  /** A card that somebody writes once so many more parts have left. */
+  let amid: { parts: number; file: string; card: unknown } | undefined;
   /** What leaves this computer, unless it is unplugged, and what somebody has it hear instead of the store's answer. */
   const outside: Pick<StoreLine, 'beat' | 'bring' | 'file'> = {
     beat: async (...given) => {
@@ -87,6 +89,7 @@ export function openTaker({ name, home, saved, clock, cards, line, store = () =>
     },
     file: async (part) => {
       parts.push(part);
+      if (amid && !--amid.parts) cards[amid.file] = amid.card;
       return unplugged ? { said: 'away' } : answered('file', [`${part.from}`]) ?? line.file(part);
     },
   };
@@ -191,6 +194,8 @@ export function openTaker({ name, home, saved, clock, cards, line, store = () =>
       links: (from: string, to: string) => { links[from] = to; },
       /** A repository begins in this folder, with these addresses, or nobody can read it. */
       repository: (root: string, addresses: string[] | 'closed') => { folders.repositories.set(root, addresses); },
+      /** This folder is a worktree of the repository that begins in that one. */
+      worktree: (root: string, main: string) => { folders.worktrees.set(root, main); },
       /** Nothing stands at this folder any more. */
       goes: (folder: string) => { folders.gone.add(folder); },
       /** Its folder is copied, and later put back as it was then. It has to be started again. */
@@ -210,6 +215,8 @@ export function openTaker({ name, home, saved, clock, cards, line, store = () =>
       unplugs: (is: boolean) => { unplugged = is; },
       /** The next messages of this kind, or those of them that hold the line with this id or the part of a file from this byte on, are answered so, and the store hears nothing of them. */
       hears: (to: keyof StoreLine, heard: Heard, times = 1, about?: string) => { instead = { to, heard, times, ...about === undefined ? {} : { about } }; },
+      /** This card stands there once so many more parts of files have left. */
+      cardAmid: (parts: number, file: string, card: unknown) => { amid = { parts, file, card }; },
       /** The answer to a delivery is on its way until it is let through. */
       holds: () => { hold = Promise.withResolvers(); },
       releases: () => {

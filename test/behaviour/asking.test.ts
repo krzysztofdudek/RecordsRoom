@@ -295,11 +295,13 @@ test('words that wait because nobody knows whose they are stand in the answers o
 });
 
 test('a T3 that is gone from where it was is told with the time of the last look, and the first line stays there', async () => {
-  const { does, world, records } = await withT3();
+  const { does, world, records, kestrel } = await withT3();
   const before = await records('one', { words: ['pilot'] });
   await does('t3', 'not', 'missing');
   await world.pass(2 * HOUR);
-  const { looked, gaps, upTo } = await records('one', { words: ['pilot'] });
+  // Where that thread is by now nobody can tell.
+  assert.equal((await records('one', { words: ['pilot'] })).reason, 'area-unknown');
+  const { looked, gaps, upTo } = (await kestrel.ask('Halden', { words: ['pilot'] })).said as Record<string, unknown>;
   const [gap] = gaps as [{ reason: string; computer: string; since: string }];
   assert.deepEqual([before.looked, looked, gap.reason, gap.computer], ['through', 'part', 't3-unread', 'kestrel']);
   assert.deepEqual([gap.since, upTo], ['2026-12-15T08:33:00.000Z', '2026-12-15T08:33:00.000Z']);

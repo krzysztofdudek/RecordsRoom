@@ -1,5 +1,5 @@
 import type { Card, Cards, Shows } from './card.ts';
-import { comparedBy, names, type Found } from './repository.ts';
+import { comparedBy, names as isNamed, type Found, type Repository } from './repository.ts';
 
 /** Capitals and marks make no difference: a disk may keep a name in another spelling than the one on the card. */
 const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -35,32 +35,59 @@ function narrower(all: Named[]): Card | undefined {
   return all.length === 2 && client && own && own.places.every((one) => client.places.some((its) => isInside(its, one))) ? client.card : undefined;
 }
 
-/**
- * Whose a conversation is that began in a folder with these names, the last of them the one where it really stands. The first
- * line that fits decides, as House Rules sets it: the area's own Workspace, a folder or a repository on a card, a word in the
- * name of a folder, and last the only card or the one that names this computer. `two cards` on one line are
- * nobody's, but for what `narrower` says. `unsure`: beside a card that cannot be read, or that names something nobody can look at here, only
- * what lies in a Workspace is beyond doubt, for all else may be that card's too.
- */
-export function whose({ cards, unread }: Cards, here: string, folders: readonly string[] | undefined, found: Found = 'unknown'): { area: string } | 'nobody' | 'two cards' | 'unsure' {
-  const only = cards.length === 1 && !unread.length;
-  // Before a folder is known, a card may still claim it.
-  if (!folders) return only ? { area: cards[0]!.name } : 'nobody';
-  const at = folders.map(plain);
-  const { repository, isKnown } = comparedBy(found, folders.at(-1) ?? '', cards.flatMap(({ shows }) => shows ?? []));
+/** What one place says: the line that fits first, as House Rules sets them, and whose it is by that. */
+type Says = { line: number; said: { area: string } | 'nobody' | 'two cards' | 'unsure' };
+const NOTHING = 4;
+/** `names`: the names of one place, and `repository` the one in which it lies. */
+function byPlace({ cards, unread }: Cards, here: string, names: readonly string[], repository: Repository | undefined, isKnown: boolean, isSeen: boolean): Says {
+  const only = cards.filter(({ isGone }) => !isGone).length === 1;
+  const at = names.map(plain);
   const placesIn = ({ shows = NONE }: Card) => [
     ...shows.folders.filter((one) => at.some((name) => lies(name, one))),
-    ...repository?.addresses.some((one) => names(shows, one)) ? [repository.root] : [],
+    ...repository?.addresses.some((one) => isNamed(shows, one)) ? [repository.root] : [],
   ];
   const lines: ((card: Card) => boolean)[] = [
     ({ shows = NONE }) => shows.workspace.some((one) => at.some((name) => lies(name, one))),
     (card) => placesIn(card).length > 0,
     ({ shows = NONE }) => shows.words.some((word) => at.some((name) => name.split('/').some((part) => part.includes(plain(word))))),
-    ({ shows = NONE }) => only || shows.computers.includes(here),
+    ({ shows = NONE, isGone }) => only && !isGone || shows.computers.includes(here),
   ];
   const line = lines.findIndex((fits) => cards.some(fits));
   const fitting = cards.filter((one) => lines[line]?.(one));
   const card = fitting.length === 1 ? fitting[0] : line === 1 ? narrower(fitting.map((one) => ({ card: one, places: placesIn(one) }))) : undefined;
-  if (line !== 0 && (unread.length || cards.some((one) => one !== card && mayClaim(one, isKnown)))) return 'unsure';
-  return card ? { area: card.name } : fitting.length ? 'two cards' : 'nobody';
+  const others = cards.filter((one) => one !== card);
+  // Nobody can look at the place, and no card names it, so it may have been a client's.
+  const isLost = !isSeen && (line < 0 || line === 3) && others.some(({ isOwn }) => !isOwn);
+  const isUnsure = line !== 0 && (unread.length > 0 || isLost || others.some((one) => mayClaim(one, isKnown)));
+  return { line: line < 0 ? NOTHING : line, said: isUnsure ? 'unsure' : card ? { area: card.name } : fitting.length ? 'two cards' : 'nobody' };
+}
+
+/**
+ * Whose a conversation is that began in a folder with these names, the last of them the one where it really stands. The first
+ * line that fits decides, as House Rules sets it: the area's own Workspace, a folder or a repository on a card, a word in the
+ * name of a folder, and last the only card or the one that names this computer. `two cards` on one line are
+ * nobody's, but for what `narrower` says. `unsure`: beside a card that cannot be read, or that names something nobody can look at here, only
+ * what lies in a Workspace is beyond doubt, for all else may be that card's too. So is what nobody can look at and no card
+ * names, beside a client's card.
+ *
+ * A name that only leads there says nothing, once it is known where the folder really stands. Else each name counts for
+ * itself, and of a worktree also its place in the repository that it was made from. When two of them are named by different cards, it is nobody's.
+ */
+export function whose(all: Cards, here: string, folders: readonly string[] | undefined, found: Found): { area: string } | 'nobody' | 'two cards' | 'unsure' {
+  const { cards, unread } = all;
+  // Before a folder is known, a card may still claim it.
+  if (!folders) return cards.filter(({ isGone }) => !isGone).length === 1 && !unread.length ? { area: cards.find(({ isGone }) => !isGone)!.name } : 'nobody';
+  const real = folders.at(-1) ?? '';
+  const isSeen = found !== 'gone' && found !== 'unknown';
+  const { repository, isKnown } = comparedBy(found, real, cards.flatMap(({ shows }) => shows ?? []));
+  const also = isSeen && found !== 'none' ? found.also ?? [] : [];
+  const below = repository ? real.slice(repository.root.length) : '';
+  const [first, ...rest] = [
+    ...(isSeen ? [real] : [...new Set(folders)]).map((one) => byPlace(all, here, [one], repository, isKnown, isSeen)),
+    ...also.map((one) => byPlace(all, here, [one], repository && { ...repository, root: one.endsWith(below) ? one.slice(0, one.length - below.length) : one }, isKnown, isSeen)),
+  ].toSorted((a, b) => a.line - b.line);
+  if (!first) return 'nobody';
+  const isSame = ({ said }: Says) => JSON.stringify(said) === JSON.stringify(first.said);
+  const differs = rest.filter((one) => (one.line <= 1 || one.line === first.line) && !isSame(one));
+  return differs.length ? [first, ...differs].some(({ said }) => said === 'unsure') ? 'unsure' : 'two cards' : first.said;
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, promises, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, promises, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -13,8 +13,10 @@ const PLANS = 'https://git.halden.example/lena/plans';
 const EASELS = 'git@git.studio.example:easels.git';
 /** Where repositories begin on this disk, below its home or beside it, and the folders that are there besides. */
 const REPOSITORIES: Record<string, string[] | 'closed'> = { 'ada': [EASELS], 'ada/plans': [PLANS, EASELS], 'ada/plans/easels': [EASELS], 'ada/closed': 'closed', 'ada/new': [], 'beside': [PLANS] };
-const THERE = ['ada/plans/shelves/left', 'ada/plans/easels/oak', 'ada/closed/shelves', 'ada/roses', 'beside/shelves'];
-const FOUND: [string, string, { root: string; addresses: string[] } | string][] = [
+const THERE = ['ada/plans/shelves/left', 'ada/plans/easels/oak', 'ada/closed/shelves', 'ada/roses', 'beside/shelves', 'copies/plans/easels'];
+/** Worktrees, each with the repository that it was made from. */
+const WORKTREES: Record<string, string> = { 'copies/plans': 'ada/plans', 'copies/closed': 'ada/closed' };
+const FOUND: [string, string, { root: string; addresses: string[]; also?: string[] } | string][] = [
   ['the root of a repository', 'ada/plans', { root: 'ada/plans', addresses: [PLANS, EASELS] }],
   ['a folder in a repository', 'ada/plans/shelves/left', { root: 'ada/plans', addresses: [PLANS, EASELS] }],
   ['a folder in a repository that lies in another', 'ada/plans/easels/oak', { root: 'ada/plans/easels', addresses: [EASELS] }],
@@ -23,6 +25,8 @@ const FOUND: [string, string, { root: string; addresses: string[] } | string][] 
   ['a folder in no repository, though the home is one', 'ada/roses', 'none'],
   ['the home, which is a repository', 'ada', 'none'],
   ['a repository that nobody can read', 'ada/closed/shelves', 'unknown'],
+  ['a folder in a worktree, which stands in its repository too', 'copies/plans/easels', { root: 'copies/plans', addresses: [PLANS, EASELS], also: ['ada/plans/easels'] }],
+  ['a worktree of a repository that nobody can read', 'copies/closed', 'unknown'],
   ['a folder that is gone', 'ada/copies/plans', 'gone'],
   ['a folder that is gone in a repository that is there', 'ada/plans/old/shelves', 'gone'],
 ];
@@ -32,7 +36,7 @@ function contract(side: string, make: () => { at: string; repositories: Reposito
   const { at, repositories } = make();
   for (const [what, folder, found] of FOUND) {
     test(`${side} repositories: ${what}`, async () => {
-      assert.deepEqual(await repositories.of(join(at, folder)), typeof found === 'string' ? found : { ...found, root: join(at, found.root) });
+      assert.deepEqual(await repositories.of(join(at, folder)), typeof found === 'string' ? found : { ...found, root: join(at, found.root), ...found.also ? { also: found.also.map((one) => join(at, one)) } : {} });
     });
   }
   test(`${side} repositories: a folder without its whole way is one of which nobody can tell`, async () => {
@@ -42,6 +46,7 @@ function contract(side: string, make: () => { at: string; repositories: Reposito
 contract('simulated', () => {
   const folders = newFolders();
   for (const [root, addresses] of Object.entries(REPOSITORIES)) folders.repositories.set(`/${root}`, addresses);
+  for (const [root, main] of Object.entries(WORKTREES)) folders.worktrees.set(`/${root}`, `/${main}`);
   for (const one of GONE) folders.gone.add(`/${one}`);
   return { at: '/', repositories: repositoriesOn(folders, '/ada') };
 });
@@ -58,6 +63,11 @@ contract('real', () => {
   const at = newDisk();
   for (const [root, addresses] of Object.entries(REPOSITORIES)) written(join(at, root, '.git/config'), addresses === 'closed' ? '[core\n' : settings(addresses));
   for (const one of THERE) mkdirSync(join(at, one), { recursive: true });
+  for (const [root, main] of Object.entries(WORKTREES)) {
+    const its = join(at, main, '.git/worktrees/copy');
+    written(join(its, 'commondir'), '../..\n');
+    written(join(at, root, '.git'), `gitdir: ${its}\n`);
+  }
   return { at, repositories: repositoriesIn([join(at, 'ada')], false) };
 });
 
@@ -77,15 +87,24 @@ test('real repositories: what Git made is read as Git made it, in a worktree and
   const addresses = [PLANS, 'ssh://git@mill.example:2222/plans; "all" #1', EASELS].toSorted();
   const found = async (folder: string) => {
     const said = await of(join(at, folder));
-    return typeof said === 'string' ? said : { root: said.root, addresses: said.addresses.toSorted() };
+    return typeof said === 'string' ? said : { ...said, addresses: said.addresses.toSorted() };
   };
   assert.match(readFileSync(join(at, 'copy/.git'), 'utf8'), /^gitdir: /);
   assert.match(readFileSync(join(at, 'plans/parts/.git'), 'utf8'), /^gitdir: \.\./);
-  assert.deepEqual([await found('plans'), await found('copy'), await found('plans/parts')], [{ root: join(at, 'plans'), addresses }, { root: join(at, 'copy'), addresses }, { root: join(at, 'plans/parts'), addresses: [join(at, 'plans')] }]);
+  assert.deepEqual([await found('plans'), await found('copy'), await found('plans/parts')], [{ root: join(at, 'plans'), addresses }, { root: join(at, 'copy'), addresses, also: [join(at, 'plans')] }, { root: join(at, 'plans/parts'), addresses: [join(at, 'plans')] }]);
   // Settings that hold for one worktree alone.
   inPlans('config', 'extensions.worktreeConfig', 'true');
   git('-C', 'copy', 'config', '--worktree', 'remote.mine.url', 'https://git.halden.example/ada/plans');
-  assert.deepEqual([await found('plans'), await found('copy')], [{ root: join(at, 'plans'), addresses }, { root: join(at, 'copy'), addresses: [...addresses, 'https://git.halden.example/ada/plans'].toSorted() }]);
+  assert.deepEqual([await found('plans'), await found('copy')], [{ root: join(at, 'plans'), addresses }, { root: join(at, 'copy'), addresses: [...addresses, 'https://git.halden.example/ada/plans'].toSorted(), also: [join(at, 'plans')] }]);
+  // A folder that is in the worktree alone, one that stands in a repository inside it, and a worktree of a repository without files of its own.
+  mkdirSync(join(at, 'copy/easels/oak'), { recursive: true });
+  git('init', '-q', 'copy/roses');
+  git('clone', '-q', '--bare', 'plans', 'bare/plans.git');
+  git('-C', 'bare/plans.git', 'worktree', 'add', '-q', '--detach', '../../bare-copy', first);
+  assert.deepEqual([(await found('copy/easels/oak')), (await found('copy/roses')), (await found('bare-copy'))].map((one) => typeof one === 'string' ? one : [one.root, one.also]), [[join(at, 'copy'), [join(at, 'plans/easels/oak')]], [join(at, 'copy/roses'), [join(at, 'plans/roses')]], [join(at, 'bare-copy'), [join(at, 'bare/plans.git')]]]);
+  // Whoever moves the repository without Git leaves a worktree of which nobody can tell.
+  renameSync(join(at, 'plans'), join(at, 'moved'));
+  assert.deepEqual([await found('copy/easels'), await found('copy/roses')], ['unknown', 'unknown']);
 });
 
 /** The settings of a repository, and the addresses in them. */

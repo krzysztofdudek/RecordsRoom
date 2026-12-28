@@ -7,9 +7,15 @@ import { fetchFile, nameOfFile } from './fetch.ts';
 import { giveUp, keep, type Room, type Shelf } from './make-room.ts';
 import { linesOf } from './read-lines.ts';
 
-/** This computer brings to another store from now on, which has nothing of what the one before got. False when the disk had no room to note that of each copy. Then it holds for this run, and has to be done once more at the next start. */
-export async function turnTo(waiting: Waiting, shelf: Shelf) {
+/** This computer brings to a store that has nothing of what was brought before: to `another` one, or to the same after it went back. False when the disk had no room to note that of each copy. Then it holds for this run, and has to be done once more at the next start. */
+export async function turnTo(waiting: Waiting, shelf: Shelf, another: boolean) {
   let isNoted = true;
+  for (const [id, about] of another ? shelf.conversations : []) {
+    if (about.area === undefined || about.earlier) continue;
+    const next = { ...about, earlier: true as const };
+    shelf.conversations.set(id, next);
+    if (await waiting.knows(id, next) === 'full') isNoted = false;
+  }
   for (const copy of [...shelf.copies.values()]) {
     let lacks = 0;
     if (copy.kept && !copy.damaged) {
