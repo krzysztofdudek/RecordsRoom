@@ -342,12 +342,16 @@ test('a thread between two projects neither of which this computer may bring is 
 /** A thread that was seen in Studio with nothing in it, and since went back to Halden unseen. The taker has lost its folder. */
 async function returned() {
   const all = await open();
-  const { world, taker, t3, goes, unseen } = all;
+  const { world, taker, t3, goes, held, unseen } = all;
   await unseen(async () => {
     await t3('thread', 'one', 'returns');
     await goes('studio');
   });
   await world.pass(MINUTE);
+  // With the title that it had before, its row would not go into the other area at all.
+  await t3('titles', 'one', 'Crates');
+  await world.pass(MINUTE);
+  assert.deepEqual([all.rows('threads')[1], held()], [['one/studio'], [[], []]]);
   await t3('not', 'busy');
   await goes('returns');
   await taker('kill');

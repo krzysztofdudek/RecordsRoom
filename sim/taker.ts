@@ -120,7 +120,7 @@ export function openTaker({ name, home, saved, clock, cards, line, store = () =>
   };
 
   /** Every call of a port of this run. `isSeen`: the port only reads, or all that it changes stands on the disk or in the note. A call of any other counts as one that changes something. A killed program does nothing any more: what it called reached the disk or did not, and nobody hears of it. */
-  const watched = <P extends object>(port: P, mine: number, isSeen = false): P => Object.fromEntries(Object.entries(port).map(([call, does]) => [call, async (...given: unknown[]) => {
+  const watched = <P extends object>(port: P, mine: number, isSeen = false): P => Object.fromEntries(Object.entries(port).map(([call, does]) => [call, (...given: unknown[]) => {
     const never = () => new Promise<never>(() => {});
     if (run !== mine) return never();
     steps += 1;
@@ -131,12 +131,15 @@ export function openTaker({ name, home, saved, clock, cards, line, store = () =>
     }
     if (dies === 'before') return never();
     const [at, was] = [steps, changed && onDisk()];
-    try {
-      const answer = await does(...given);
-      return run === mine ? answer : await never();
-    } finally {
-      if (changed && (!isSeen || onDisk() !== was)) changed.push(at);
-    }
+    // The test runner looks at every promise, and this makes most of them. So it makes one for each call, and no more.
+    const ends = () => { if (changed && (!isSeen || onDisk() !== was)) changed.push(at); };
+    return (does as (...all: unknown[]) => Promise<unknown>)(...given).then((said) => {
+      ends();
+      return run === mine ? said : never();
+    }, (fault) => {
+      ends();
+      throw fault;
+    });
   }])) as P;
 
   let whoseIs: Awaited<ReturnType<typeof makeTaker>>['whoseIs'] | undefined;

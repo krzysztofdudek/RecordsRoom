@@ -369,19 +369,25 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
     await note.write(says);
     return takes && over || ofT3.more;
   };
+  /** Whose a thread is while T3 cannot be read, for it may have gone to another project since. That is the same only where there is one card, no client's was taken away, and the store has none of it in another area. */
+  const unread = async (now: Seen, its: Copy[]) => {
+    const whose = now.cards.cards.length === 1 ? await areaFor(now, here, shelf, { conversation: '', source: 't3' }) : undefined;
+    return typeof whose === 'object' && its.some(({ conversation }) => (shelf.conversations.get(conversation)?.area ?? whose.area) !== whose.area) ? undefined : whose;
+  };
+
   /** In which area the conversation with these names goes on, if anybody can tell, whether the store lets this computer read it or what it said in place of that, whether the taker is so new that it cannot, since when the store is away, and whether nobody can tell only because T3 cannot be read. A thread that has just begun, or went to another project, stands so in T3 alone. */
   const whoseIs = async (names: string[]): Promise<{ area?: string; mayRead?: boolean; refused?: Heard; isNew?: true; isUnread?: true; away?: string }> => {
     const now = await seen();
     const threads = await t3.threads();
     const thread = typeof threads === 'string' ? undefined : threads.find(({ id }) => names.includes(id));
-    const copy = [...shelf.copies.values()].findLast(({ between, place, conversation }) => !between && (names.includes(place) || names.includes(conversation)));
+    const its = [...shelf.copies.values()].filter(({ place, conversation }) => names.includes(place) || names.includes(conversation));
+    const copy = its.findLast(({ between }) => !between);
     const stay = thread && stayOf(thread);
     // A terminal names no conversation, and has an area when there is only one here.
     const whose = !names.length ? await areaFor(now, here, shelf, { conversation: '', source: 't3' })
       : stay && !shelf.conversations.has(stay) ? await areaFor(now, here, { ...shelf, conversations: new Map([[stay, { folder: thread.folder }]]) }, { conversation: stay, source: 't3' })
       : stay ? await areaFor(now, here, shelf, { conversation: stay, source: 't3' })
-      // While T3 cannot be read, its thread may have gone to another project since. That is the same only where there is one card, and no client's was taken away.
-      : copy && (copy.source !== 't3' || now.cards.cards.length === 1) ? await areaFor(now, here, shelf, copy.source === 't3' ? { conversation: '', source: 't3' } : copy) : undefined;
+      : copy?.source === 't3' ? await unread(now, its) : copy && await areaFor(now, here, shelf, copy);
     // Cards that stood before this start tell whose a conversation is at once.
     const isNew = typeof whose !== 'object' && !now.stand && tries.look < 2;
     const isUnread = typeof whose !== 'object' && typeof threads === 'string' && (threads !== 'missing' || last?.t3 !== undefined) && names.length > 0 && (!copy || copy.source === 't3');

@@ -133,6 +133,17 @@ export async function openWorld({ firstDay, seed, computers }: World, first: Mov
       await time.pass(seconds * 1000, rest);
       await rest();
     },
+    /** All computers sleep for so many seconds, and no program does anything. */
+    skip: async (seconds: number) => {
+      move('', 'skip', seconds);
+      time.skip(seconds * 1000);
+      await rest();
+    },
+    /** So many days go by. All sleep but for the last two hours, for before them each minute would be like the one after it. */
+    days: async (many: number) => {
+      await world.skip((many * 24 - 2) * 60 * 60);
+      await world.pass(2 * 60 * 60);
+    },
     play: async (what: Move[]) => {
       for (const [name, does, ...given] of what) await (((name ? on(name) : world) as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>)[does]!)(...given);
     },

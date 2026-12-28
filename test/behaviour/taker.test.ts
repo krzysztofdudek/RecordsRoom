@@ -7,7 +7,6 @@ import { LAPTOP } from '../../sim/worlds/laptop.ts';
 
 const MINUTE = 60;
 const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
 const RETURNS = 'returns/one.jsonl';
 const HALDEN = { area: 1, name: 'Halden', agents_on: ['this computer'], recognise: { folders: ['/work/returns'] } };
 const STUDIO = { area: 1, name: 'Studio', agents_on: ['this computer'], recognise: { folders: ['/work/studio'] } };
@@ -107,7 +106,7 @@ test('a day without the store loses nothing, also of a conversation that the pro
   await does('start');
   await world.pass(HOUR);
   await does('removes', RETURNS);
-  await world.pass(DAY);
+  await world.days(1);
   const { heard, since, waits, alone } = takers.note();
   assert.deepEqual([ids(), heard, since > at.timestamp, waits, alone], [[], 'away', true, Buffer.byteLength(lines(words('a'), words('b'), MODE, words('c'))), Buffer.byteLength(lines(words('a'), words('b'), MODE))]);
   await does('unplugs', false);
@@ -298,7 +297,7 @@ test('at the floor the taker stops, says from which day on something will be los
   await world.pass(MINUTE);
   assert.equal((await kestrel.troubleOf('kestrel'))?.lostFrom, '2026-12-16');
   // The day has passed, and the file still stands: it may go at any moment.
-  await world.pass(2 * DAY);
+  await world.days(2);
   assert.equal(takers.note().trouble.lostFrom, '2026-12-17');
   await does('room', 10_000);
   await world.pass(MINUTE);
@@ -357,7 +356,7 @@ test('a conversation of no area stays where it is, and the store hears neither i
   assert.deepEqual([await kestrel.troubleOf('kestrel'), takers.note().trouble], [{ ...CALM, stays: [{ why: 'no-area', conversations: 2 }] }, { ...CALM, ofNoArea: [{ folder: '/work/garden', conversations: 2 }], stays: [{ why: 'no-area', conversations: 2 }] }]);
   // The program deletes it, and then a card claims it.
   await does('removes', RETURNS);
-  await world.pass(DAY);
+  await world.days(1);
   await kestrel.card('Studio.json', { ...STUDIO, recognise: { folders: ['/work/garden'] } });
   await world.pass(2 * MINUTE);
   assert.deepEqual([ids('Studio').toSorted(), takers.note().trouble.ofNoArea], [['a', 'b'], []]);
@@ -552,7 +551,8 @@ test('one thing over which the store fails is found and held, and all others are
   assert.deepEqual([ids(), takers.note().waits], [['a', 'c'], lines(words('b')).length - 1]);
   await kestrel.mend();
   // The store tries again each day what it put aside, and the taker each hour.
-  await world.pass(DAY + HOUR);
+  await world.days(1);
+  await world.pass(HOUR);
   assert.deepEqual([ids(), takers.note().waits], [['a', 'c', 'b'], 0]);
 });
 

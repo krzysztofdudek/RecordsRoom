@@ -189,9 +189,9 @@ export async function bring({ seen, here, waiting, send }: Ports, shelf: Shelf, 
     if (isSettled(said[n])) return [];
     const its = heard.said === 'taken' ? heard.things[n]?.area : undefined;
     if (said[n] === 'no-file' && its !== undefined) files.set(keyOf(copy, one), { number: copy.number, from: one.from, area: its, chosen: [...chosenIn(place, one.id, one.thing.text).values()] });
-    const before = copy.left.find(({ from, why }) => from === one.from && why === 'refused')?.at ?? copy.refused;
+    const before = copy.left.find(({ from, why }) => from === one.from && why === 'refused')?.at;
     // Its files are on their way, and that may take long.
-    const at = said[n] === 'no-file' ? before : before ?? now;
+    const at = said[n] === 'no-file' ? before : before ?? copy.refused ?? now;
     // The row before the writer was full. That is over in a moment.
     since.set(keyOf(copy, one), said[n] === 'later' ? look + 1 - HOUR : look);
     return [{ from: one.from, length: one.length, id: one.id, why: said[n] === 'too-long' || said[n] === 'unsure' ? said[n] : 'refused', ...at === undefined ? {} : { at } }];

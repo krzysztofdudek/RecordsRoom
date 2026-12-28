@@ -9,7 +9,6 @@ import type { Left } from '../../src/both/line/offers.ts';
 
 const MINUTE = 60;
 const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
 const AT = 'harbor.example:7400';
 const HALDEN = { area: 1, name: 'Halden', kind: 'own', agents_on: ['kestrel'], read_by: ['kestrel'], recognise: { folders: ['/ada/plans', '/work/plans'] } };
 const STUDIO = { area: 1, name: 'Studio', kind: 'client', agents_on: ['kestrel'], read_by: ['kestrel'], recognise: { folders: ['/ada/studio'] } };
@@ -33,13 +32,13 @@ async function open(cards: Cards = { 'Halden.json': HALDEN, 'Studio.json': STUDI
     const { code, shown } = (await on.opens('check', [])).said as { code: number; shown: string[] };
     return { code, text: shown.join('\n') };
   };
-  return { world, harbor, kestrel, does, joins, checks, minutes: (n: number) => world.pass(n * MINUTE) };
+  return { world, harbor, kestrel, does, joins, checks, days: world.days, minutes: (n: number) => world.pass(n * MINUTE) };
 }
 /** The lines and the exit code. */
 const read = ({ code, text }: Printed) => [code, ...text.split('\n')];
 
 test('records check says of a computer that it belongs to no archive, has just begun, works, and when it brought last', async () => {
-  const { does, joins, checks, minutes, world } = await open();
+  const { does, joins, checks, days, minutes } = await open();
   assert.deepEqual(read(await checks()), [5, `Not joined yet. On the computer that keeps the archive type: records computers add kestrel ${shownBy('kestrel')}`]);
   await joins();
   // Its taker does not run yet.
@@ -56,9 +55,9 @@ test('records check says of a computer that it belongs to no archive, has just b
   await does('unplugs', true);
   await minutes(59);
   assert.deepEqual(read(await checks()), [0, 'Works. Brought to harbor last: today, 09:53.']);
-  await world.pass(2 * DAY);
+  await days(2);
   assert.deepEqual(read(await checks()), [0, 'Works. Brought to harbor last: 15 December, 09:53.', 'harbor has not answered since 15 December, 09:54. What is said here waits.']);
-  await world.pass(2 * DAY);
+  await days(2);
   assert.deepEqual(read(await checks()), [4, 'Waits for a person. The archive on harbor has not answered since 15 December, 09:54.', 'Nothing waits here. Switch harbor on.']);
   await does('kill');
   assert.deepEqual(read(await checks()).slice(0, 2), [1, 'Broken. Records Room on kestrel does not answer. It was last at work today, 10:52.']);
@@ -351,9 +350,24 @@ test('a message whose file is still on its way is no fault, and one whose file h
   assert.equal(read(await checks())[0], 1);
 });
 
+test('a message that harbor put off once is no fault while its file is on its way, however long that takes', async () => {
+  for (const heard of [{ said: 'later' }, { said: 'taken', things: [{ said: 'later' }] }]) {
+    const { does, checks, minutes, kestrel } = await atWork();
+    await does('t3', 'file', '/work/plans/ramps.png', '\x89PNG\r\n\x1a\n the ramps');
+    await does('t3', 'entry', 'one', 'looks', 'dynamic_tool', { toolName: 'view', input: {}, viewedImagePath: '/work/plans/ramps.png' });
+    await does('hears', 'bring', heard, 1, 'turn_items/looks');
+    await minutes(1);
+    const { sent, parts } = kestrel.takers;
+    assert.deepEqual([sent.filter((one) => one.includes('turn_items/looks')).length, parts.length], [1, 0]);
+    await does('hears', 'file', { said: 'away' }, 1000);
+    await minutes(150);
+    assert.deepEqual([parts.length > 0, read(await checks())[0]], [true, 0], JSON.stringify(heard));
+  }
+});
+
 test('what harbor does not let this computer bring waits for the person when it is their own, without the name of the area', async () => {
   const mills = { ...HALDEN, agents_on: ['mill'], read_by: ['mill'] };
-  const { world, harbor, checks } = await atWork(undefined, { 'Halden.json': mills });
+  const { harbor, checks, days } = await atWork(undefined, { 'Halden.json': mills });
   const MISSING = [
     'Waits for a person. 1 conversation stays on kestrel, because harbor does not let kestrel bring it.', "A card here says that kestrel brings for its area, and the area is the person's own.",
     'The yes may be missing. The person gives it on harbor: records open', 'If it asks for none, the card there is missing or does not name kestrel. Name kestrel there too, under agents_on.',
@@ -361,7 +375,7 @@ test('what harbor does not let this computer bring waits for the person when it 
   assert.deepEqual(read(await checks()), [4, ...MISSING]);
   // The card names it now, and the yes is missing.
   await harbor.card('Halden.json', HALDEN);
-  await world.pass(3 * DAY);
+  await days(3);
   assert.deepEqual(read(await checks()), [4, ...MISSING]);
   assert.deepEqual(linesOf([{ is: 'person', why: 'not let', conversations: 5 }]).slice(0, 2), ['Waits for a person. 5 conversations stay on kestrel, because harbor does not let kestrel bring them.', "A card here says that kestrel brings for their area, and the area is the person's own."]);
   // Of a client nobody is asked: that it does not come here is meant so.
@@ -369,7 +383,7 @@ test('what harbor does not let this computer bring waits for the person when it 
   await other.does('t3', 'project', 'easels', '/ada/studio', 'Easels');
   await other.does('t3', 'thread', 'two', 'easels', 'The easels');
   await other.does('t3', 'says', 'two', 'easel', 'The easel is wet.');
-  await other.world.pass(DAY);
+  await other.days(1);
   assert.deepEqual(read(await other.checks()), [0, 'Works. Brought to harbor last: today, 09:33.']);
 });
 

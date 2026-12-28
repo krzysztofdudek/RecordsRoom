@@ -19,6 +19,8 @@ export function movedTime() {
         },
       };
     },
+    /** Every computer sleeps so long. Its clock goes on, and what came due meanwhile comes once it is awake, as on a Mac. */
+    skip: (ms: number) => { passed += ms; },
     /** Each wait comes due at its own time, and `rest` lets what it started end before the next. */
     pass: async (ms: number, rest: () => Promise<void> = async () => {}) => {
       const until = passed + ms;
@@ -26,7 +28,7 @@ export function movedTime() {
         const [next] = [...waits].filter(({ due }) => due <= until).toSorted((a, b) => a.due - b.due);
         if (!next) break;
         waits.delete(next);
-        passed = next.due;
+        passed = Math.max(passed, next.due);
         next.run();
         await rest();
       }

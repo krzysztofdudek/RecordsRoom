@@ -13,17 +13,18 @@ export const cardsOf = (files: Record<string, unknown>, here: string, home?: str
     return all.length === 1 ? [folder, folder] : all;
   };
   // A look finds the same files nearly each time, and what stands in one never changes: another card is another object.
-  let last: { of: [string, unknown][]; all: Cards } | undefined;
+  let last: { of: [string, unknown][]; led: string; all: Cards } | undefined;
   const read = () => {
     const of = Object.entries(files);
-    if (last?.of.length !== of.length || of.some(([file, said], n) => last?.of[n]![0] !== file || last.of[n]![1] !== said)) last = { of, all: cardsFrom(files, here) };
-    return last!.all;
+    const led = JSON.stringify(links);
+    if (last?.led !== led || last.of.length !== of.length || of.some(([file, said], n) => last?.of[n]![0] !== file || last.of[n]![1] !== said)) {
+      const all = cardsFrom(files, here);
+      last = { of, led, all: home === undefined ? all : withFolders(all, home, namesOf) };
+    }
+    return last.all;
   };
   return {
-    read: async () => {
-      const all = read();
-      return home === undefined ? all : withFolders(all, home, namesOf);
-    },
+    read: async () => read(),
     namesOf: async (folder) => namesOf(folder),
   };
 };

@@ -36,7 +36,13 @@ async function open(cards: Cards = { 'Halden.json': HALDEN, 'Studio.json': STUDI
   const t3 = (...given: unknown[]) => does('t3', ...given);
   const asks = async (thread: string) => (await kestrel.types({ conversations: [{ source: 't3', place: thread }] }, 'find', 'ramps')).said as { code: number; text: string };
   const held = (area = 'Halden') => harbor.held(area).map(({ id }) => id).filter((id) => !/^(threads|projects|runs)\//.test(id)).toSorted();
-  return { world, harbor, kestrel, joins, takers, does, t3, left, asks, held, note: () => takers.note(), minutes: (n: number) => world.pass(n * MINUTE) };
+  const minutes = (n: number) => world.pass(n * MINUTE);
+  /** So many minutes later. All sleep but for the last five. */
+  const later = async (n: number) => {
+    if (n > 5) await world.skip((n - 5) * MINUTE);
+    await minutes(Math.min(n, 5));
+  };
+  return { world, harbor, kestrel, joins, takers, does, t3, left, asks, held, note: () => takers.note(), minutes, later };
 }
 /** Whatever names Studio or what was said there, in any message that left. */
 const ofStudio = (left: string[]) => left.filter((one) => /studio|easels|oak|secret/i.test(one)).map((one) => one.slice(0, 300));
@@ -210,8 +216,8 @@ const DRAWN = `\x89PNG\r\n\x1a\n ${PICTURE}`;
 const secret = (id: string, cwd: string) => line(`secret-${id}`, cwd);
 type Opened = Awaited<ReturnType<typeof open>>;
 /** Two projects, one of the person's own and one of the client's, and the repositories of both. */
-async function laptop(cards = LAPTOP, isLater = false) {
-  const all = await open(cards, undefined, isLater);
+async function laptop(cards = LAPTOP, isLater = false, onHarbor?: Cards) {
+  const all = await open(cards, onHarbor, isLater);
   const { does, t3 } = all;
   await does('repository', '/clones/studio/oak', ['https://git.studio.example/oak']);
   for (const [id, folder] of [['plans', '/work/plans'], ['hall', '/work/hall'], ['easels', '/work/plans/easels']] as const) await t3('project', id, folder, id === 'easels' ? 'Secret easels' : id);
@@ -512,7 +518,7 @@ test('threads of T3 are judged by their project, whatever became of the worktree
 test('while T3 cannot be read no question of its threads leaves, for one may have gone to a client\'s project', async () => {
   for (const not of ['busy', 'changed', 'unreadable', 'missing']) {
     const all = await laptop();
-    const { does, t3, minutes, asks, left } = all;
+    const { does, t3, minutes, later, asks, left } = all;
     await t3('thread', 'one', 'plans', 'The ramps');
     await t3('says', 'one', 'ours', 'Count the ramps.');
     await does('start');
@@ -523,7 +529,7 @@ test('while T3 cannot be read no question of its threads leaves, for one may hav
     await t3('not', not);
     await t3('moves', 'one', 'easels');
     for (const wait of [0, 1, 120]) {
-      await minutes(wait);
+      await later(wait);
       assert.doesNotMatch((await asks('one')).text, /Count the ramps/, not);
     }
     assert.equal(left.filter((one) => one.startsWith('/1/ask')).length, length, not);
@@ -535,10 +541,58 @@ test('while T3 cannot be read no question of its threads leaves, for one may hav
     await minutes(3);
     await t3('not', not);
     for (const wait of [0, 1, 120]) {
-      await minutes(wait);
+      await later(wait);
       assert.doesNotMatch((await asks('one')).text, /Count the ramps/, not);
     }
     assert.equal(left.filter((one) => one.startsWith('/1/ask')).length, length, not);
+  }
+});
+
+test('while T3 cannot be read and a client\'s card is torn no question leaves, for the thread may have gone to that client\'s project', async () => {
+  const all = await laptop({ 'Halden.json': OWN });
+  const { does, t3, minutes, later, asks, left } = all;
+  await t3('thread', 'one', 'plans', 'The ramps');
+  await t3('says', 'one', 'ours', 'Count the ramps.');
+  await does('start');
+  await minutes(3);
+  await t3('not', 'busy');
+  // One card that was the only one all along: all of this computer is its.
+  assert.match((await asks('one')).text, /Count the ramps/);
+  const { length } = left.filter((one) => one.startsWith('/1/ask'));
+  await t3('moves', 'one', 'easels');
+  await all.kestrel.tear('Studio.json');
+  for (const wait of [0, 1, 120]) {
+    await later(wait);
+    assert.doesNotMatch((await asks('one')).text, /Count the ramps/);
+  }
+  assert.equal(left.filter((one) => one.startsWith('/1/ask')).length, length);
+});
+
+test('while T3 cannot be read a thread that harbor has in another area asks nothing under the only card that is left', async () => {
+  const BELL = { ...HALDEN, name: 'Bell', recognise: { folders: ['/work/hall'] } };
+  // The last one goes back there while nobody can read T3, so its newest copy is not the one of the area where it is.
+  for (const way of [['hall'], ['plans', 'hall'], ['hall', 'plans']]) {
+    const all = await laptop({ 'Halden.json': OWN, 'Bell.json': BELL }, false, { 'Halden.json': HALDEN, 'Bell.json': BELL });
+    const { does, t3, minutes, asks, left } = all;
+    await does('start');
+    await t3('thread', 'one', way[0], 'The bell');
+    await t3('thread', 'two', 'plans', 'The ramps');
+    await t3('says', 'two', 'ours', 'Count the ramps.');
+    for (const [n, project] of way.entries()) {
+      if (n) await t3('moves', 'one', project);
+      await minutes(1);
+      await t3('says', 'one', `word-${n}`, 'Hang the bell.');
+      await minutes(3);
+    }
+    await all.kestrel.uncard('Bell.json');
+    await t3('not', 'busy');
+    await t3('moves', 'one', 'hall');
+    await minutes(3);
+    const { length } = left.filter((one) => one.startsWith('/1/ask'));
+    assert.match((await asks('one')).text, /T3 on this computer cannot be read/, way.join());
+    assert.equal(left.filter((one) => one.startsWith('/1/ask')).length, length, way.join());
+    // One that harbor has in the area of that card, or does not have, asks on.
+    assert.match((await asks('two')).text, /Count the ramps/, way.join());
   }
 });
 

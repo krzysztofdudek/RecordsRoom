@@ -31,6 +31,18 @@ contract('real', (t) => {
   return { clock: systemClock, pass: () => t.mock.timers.tick(3) };
 });
 
+test('simulated clock: what came due while all slept comes once they are awake, and no clock goes back for it', async () => {
+  const time = movedTime();
+  const clock = time.clock('2026-12-15T08:30:00.000Z');
+  const called: string[] = [];
+  clock.later(2, () => called.push(`second ${clock.now()}`));
+  clock.later(1, () => called.push(`first ${clock.now()}`));
+  time.skip(5);
+  assert.deepEqual([called, clock.now()], [[], '2026-12-15T08:30:00.005Z']);
+  await time.pass(1);
+  assert.deepEqual([called, clock.now()], [['first 2026-12-15T08:30:00.005Z', 'second 2026-12-15T08:30:00.005Z'], '2026-12-15T08:30:00.006Z']);
+});
+
 /** The later call is also set later, so no stall can turn the two around. */
 test('real clock: calls by itself, when nobody moves the time', async () => {
   const called: string[] = [];

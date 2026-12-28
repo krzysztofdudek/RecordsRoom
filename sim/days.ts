@@ -478,7 +478,8 @@ export async function openDay({ world: description, on: name, other, projects, a
     await does('mend');
     for (const id of shut) await t3('spoils', id, false);
     // The store puts a thing aside for a day.
-    await pass(choked.length ? 26 * HOUR : 2 * HOUR);
+    if (choked.length) await world.skip(24 * HOUR);
+    await pass(2 * HOUR);
     const end = await atRest(14);
     wrong.push(...end.wrong, ...takers.faults.map((one) => `the taker fell over ${one}`));
     count('a word that the first line answers for', judged.answeredFor());

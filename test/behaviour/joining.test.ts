@@ -6,7 +6,6 @@ import { openWorld, type World } from '../../sim/world.ts';
 import { LONG_AGO, PROJECTS, THREADS } from '../../sim/worlds/threads.ts';
 
 const MINUTE = 60;
-const DAY = 24 * 60 * MINUTE;
 const AT = 'harbor.example:7400';
 type Printed = { code: number; text: string };
 type Opened = { code: number; shown: string[] };
@@ -173,7 +172,7 @@ test('while one laptop is away for a day the other goes on, and what was said on
   await mill.on.taker('kill');
   await mill.t3('says', 'two', 'late', 'The scanners arrived at night.');
   await kestrel.t3('says', 'one', 'goes on', 'The pilot goes on.');
-  await world.pass(DAY);
+  await world.days(1);
   assert.deepEqual(ids(harbor.held('Halden')), ['messages/asks', 'messages/counts', 'messages/goes on']);
   const away = (await kestrel.types('one', 'find', 'scanners')).text;
   assert.match(away, /mill/);
