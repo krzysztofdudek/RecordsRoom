@@ -18,6 +18,8 @@ export type IndexWriting = {
   note(area: string, files: Record<string, { last: number; passed?: Passed }>): Promise<'full' | void>;
   /** The file is read up to that number. `left`: pieces of it that are kept and not searched, and why. It ends the attempt, and the next one may take `most`. */
   add(area: string, file: string, upTo: number, entries: Entry[], left: { number: number; why: 'damaged' | 'failed' }[], most: number): Promise<'full' | void>;
+  /** The numbers behind this one, the lowest first, of pieces that were read and in which something could not be. `add` puts them in anew. */
+  unread(area: string, file: string, after: number, most: number): Promise<number[]>;
   /** The file is read again from behind this number. */
   rewind(area: string, file: string, upTo: number): Promise<'full' | void>;
   /** Each file has its own, or a piece over which the writer ends would be forgotten over another file that is tried between. */

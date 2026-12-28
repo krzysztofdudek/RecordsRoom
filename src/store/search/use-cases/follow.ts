@@ -1,15 +1,17 @@
 import type { Records, Register } from '../../records/offers.ts';
-import { entryOf } from '../domain/entry.ts';
+import { entryOf, type Entry } from '../domain/entry.ts';
 import type { Attempt, IndexWriting, Known, Passed } from '../ports/index-writing.ts';
 
 /** In one step, so that it stays well under a second. */
 const PIECES = 512;
 const BYTES = 4 * 1024 * 1024;
+/** Each of them is looked for in its file by itself. */
+const ANEW = 64;
 const TIMES = 3;
 const FEWER = 8;
 
-/** Since the start: how far each file went then, which files are passed over, which are no longer there, and whether the disk is full. */
-type State = { held: Record<string, number>; passed: Map<string, Passed>; gone: string[]; full: boolean };
+/** Since the start: how far each file went then, which files are passed over, which are no longer there, whether the disk is full, and between which numbers what could not be read then is still to be tried. */
+type State = { held: Record<string, number>; passed: Map<string, Passed>; gone: string[]; full: boolean; anew: Map<string, { after: number; upTo: number }> };
 
 /** The latest week first, and in it the last part. */
 const latestFirst = (a: string, b: string) => {
@@ -26,7 +28,8 @@ function next(before: Attempt | undefined, after: number): Attempt {
 /**
  * Brings what the records hold into the index of each area, a step at a time. It goes by the numbers of each file, so
  * whatever comes back is read, and nothing waits behind a file or a piece that cannot be read. A step says whether more
- * is left to do, or that the disk is full. What was passed over is tried again when the program starts.
+ * is left to do, or that the disk is full. What was passed over is tried again when the program starts, and so is a piece in
+ * which something could not be read, because this release may know its form.
  */
 export function follower({ records, register, index }: { records: Records; register: Register; index: IndexWriting }) {
   const areas = new Map<string, State>();
@@ -34,7 +37,7 @@ export function follower({ records, register, index }: { records: Records; regis
   /** The records are the truth: what a file no longer holds goes from the index too. */
   const compared = async (area: string): Promise<State> => {
     const files = await records.files(area);
-    const state: State = { held: Object.fromEntries(Object.entries(files).filter(([, highest]) => highest < Infinity)), passed: new Map(), gone: [], full: false };
+    const state: State = { held: Object.fromEntries(Object.entries(files).filter(([, highest]) => highest < Infinity)), passed: new Map(), gone: [], full: false, anew: new Map() };
     for (const [file, { last, highest, damaged }] of Object.entries(await index.files(area))) {
       const now = state.held[file];
       // A file that was lost may have been begun again under its name, and holds higher numbers by now.
@@ -43,7 +46,10 @@ export function follower({ records, register, index }: { records: Records; regis
       else if (typeof next === 'string') {
         state.passed.set(file, next);
         state.held[file] = last;
-      } else if (damaged !== undefined) await index.rewind(area, file, damaged - 1);
+      } else {
+        state.anew.set(file, { after: 0, upTo: highest });
+        if (damaged !== undefined) await index.rewind(area, file, damaged - 1);
+      }
     }
     return state;
   };
@@ -66,6 +72,35 @@ export function follower({ records, register, index }: { records: Records; regis
     return index.add(area, file, numbers.length ? Math.max(...numbers) : last, found.pieces.map(entryOf), found.unread.map((number) => ({ number, why: 'damaged' as const })), most);
   };
 
+  /** Only what can be read now is put in anew, so the others cost nothing but the look. */
+  const tryAnew = async (area: string, state: State) => {
+    for (const [file, its] of state.anew) {
+      const before = await index.attempt(area, file);
+      const [first = Infinity, ...others] = await index.unread(area, file, its.after, ANEW);
+      if (first > its.upTo || state.passed.has(file)) {
+        state.anew.delete(file);
+        continue;
+      }
+      const attempt = state.full && before?.after === first - 1 ? before : next(before, first - 1);
+      const numbers = [first, ...others].slice(0, attempt.most).filter((number) => number <= its.upTo);
+      const isTooMuch = attempt.times > TIMES;
+      if (attempt !== before && !isTooMuch && await index.begin(area, file, attempt) === 'full') return 'full';
+      const entries: Entry[] = [];
+      let [last, size] = [first, 0];
+      if (!isTooMuch) for (const number of numbers) {
+        const found = await records.after(area, file, number - 1, 1);
+        const piece = typeof found === 'string' ? undefined : found.pieces.find((one) => one.number === number);
+        if (piece) entries.push(entryOf(piece));
+        [last, size] = [number, size + (piece?.text.length ?? 0)];
+        if (size >= BYTES) break;
+      }
+      state.full = await index.add(area, file, last, entries.filter(({ unread }) => !unread), isTooMuch ? [{ number: first, why: 'failed' }] : [], Math.min(PIECES, attempt.most * FEWER)) === 'full';
+      if (state.full) return 'full';
+      its.after = last;
+      return 'more';
+    }
+  };
+
   const step = async (area: string) => {
     const state = areas.get(area) ?? await compared(area);
     areas.set(area, state);
@@ -84,7 +119,7 @@ export function follower({ records, register, index }: { records: Records; regis
     const file = Object.keys(last).filter((one) => !state.passed.has(one) && (known[one]?.upTo ?? 0) < last[one]!).toSorted(latestFirst)[0];
     if (file === undefined) {
       // Last, so that nothing new waits for the room that writing the file anew needs.
-      return await index.finish(area) ?? await index.anew(area) ?? 'done';
+      return await index.finish(area) ?? await tryAnew(area, state) ?? await index.anew(area) ?? 'done';
     }
     state.full = await read(area, file, last[file]!, known[file], state) === 'full';
     return state.full ? 'full' : 'more';

@@ -105,6 +105,29 @@ test('an entry that repeats a message says nothing, and one of a tool has its co
   assert.deepEqual(saidIn(entry('proposed_plan', { markdown: 'First the audit.' })), [['an agent', 'First the audit.']]);
 });
 
+/** A thread and a turn as T3 0.1.18 keeps them, with what no word can stand in. */
+const thread = (more: Fields = {}) => row('threads', { title: 'The pilot', branchPullRequest: { number: 7, title: 'Move the shelves' }, historyOrigin: 'native', ...more }, { title: 'The pilot' });
+const NEW: [string, unknown, true | undefined][] = [
+  ['a sign', true, undefined], ['nothing', null, undefined], ['a number', 7, undefined], ['a word of T3', 'v1_import', undefined],
+  ['a time and an address', { at: AT, from: ['https://example.com/a?b=1'] }, undefined],
+  ['a sentence', 'After the audit.', true], ['a sentence deep inside', { notes: [{ said: 'After the audit.' }] }, true], ['a word in other letters', '\u5bc6\u7801', true],
+];
+test('a thread and a turn of T3 0.1.18 are known, with all their fields', () => {
+  for (const text of [thread(), thread({ branchPullRequest: null, historyOrigin: 'v1_import' }), row('runs', { status: 'completed', freshContext: true })]) {
+    assert.deepEqual([lineOf('t3', text)!.unread, holdsOf('t3', text)], [undefined, { parts: [] }]);
+  }
+});
+for (const [what, value, unread] of NEW) {
+  test(`a new field of a row in which nobody speaks makes it strange, and ${unread ? 'counts as not read' : 'hides no word'}: ${what}`, () => {
+    for (const text of [thread({ dreams: value }), row('runs', { status: 'completed', dreams: value })]) {
+      assert.deepEqual([lineOf('t3', text)!.unread, holdsOf('t3', text)], [unread, { parts: [], strange: true }]);
+    }
+  });
+}
+test('a known field that is missing or of another type counts as not read, whatever stands in it', () => {
+  for (const text of [thread({ title: 7 }), row('runs', { ordinal: 1 }), row('dreams', { ordinal: 1 }), entry('hologram')]) assert.equal(lineOf('t3', text)!.unread, true);
+});
+
 const STRANGE: [string, string][] = [
   ['an entry of an unknown type', entry('hologram', { shape: 'a pallet' })],
   ['a field that nobody knows', message({ mood: 'good' })],

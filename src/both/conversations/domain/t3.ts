@@ -1,5 +1,5 @@
 import { fieldsOf, fromJson } from '../../json.ts';
-import { fits } from './claude-forms.ts';
+import { apartFrom, fits } from './claude-forms.ts';
 import { LOOKED_THROUGH } from './claude.ts';
 import type { Line, Part, Tells } from './holds.ts';
 import { ITEMS, NAMED, OWN, ROWS } from './t3-forms.ts';
@@ -128,6 +128,9 @@ function entryIn(turn: unknown, answered: unknown, entry: Fields): Found {
 /** By what T3 calls each of them. */
 const PROGRAMS: Record<string, string> = { claudeAgent: 'Claude Code', codex: 'Codex', copilot: 'Copilot' };
 
+/** Whether somebody's words may stand in it. A sign, a number, a time, a path or an address has no blank in it, and no letter beyond ASCII. */
+const mayHoldWords = (said: unknown): boolean => isText(said) ? /[^\x21-\x7e]/.test(said) : said !== null && typeof said === 'object' && Object.values(said).some(mayHoldWords);
+
 const tableOf = (id: unknown) => isText(id) ? id.slice(0, id.indexOf('/')) : '';
 
 /** What a row of T3 holds and says, or nothing when it is too long to look through. */
@@ -141,11 +144,15 @@ export function rowLine(text: string): Line | undefined {
   const program = table === 'provider_threads' && isText(kept.driver) && Object.hasOwn(PROGRAMS, kept.driver) ? PROGRAMS[kept.driver] : undefined;
   const found = isEntry ? entryIn(turn, answered, kept) : table === 'messages' ? messageIn(turn, kept) : { said: [], parts: [], known: true };
   // What nobody knows has no form that it could fit.
-  const strange = !found.known || !fits(kept, isEntry ? ITEMS.get(kept.type) : ROWS.get(table));
+  const form = isEntry ? ITEMS.get(kept.type) : ROWS.get(table);
+  const strange = !found.known || !fits(kept, form);
+  const { mine, news } = apartFrom(kept, form);
+  // Each release of T3 brings new fields. One in which no word can stand makes the row strange, and hides nothing from anybody who searches.
+  const hides = strange && !(found.known && fits(mine, form) && !news.some(mayHoldWords));
   return {
     holds: { parts: found.parts, ...strange ? { strange } : {}, ...program === undefined ? {} : { program } },
     said: found.said,
-    ...found.unread || strange && !found.parts.length ? { unread: true } : {},
+    ...found.unread || hides && !found.parts.length ? { unread: true } : {},
     ...table === 'threads' && isText(title) ? { title: { text: title, given: kept.titleRenamed === true } } : {},
     ...back === true ? { back } : {},
     ...table === 'messages' && isText(at) && kept.text ? { same: JSON.stringify([at, kept.text]), ...isCopied(turn, kept) ? { copied: true } : {} } : {},

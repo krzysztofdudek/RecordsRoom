@@ -159,6 +159,42 @@ test('one damaged line is counted, hides nothing beside it, and is found once it
   assert.deepEqual([ids(again), leftOut(again)], [['last', 'late'], 0]);
 });
 
+test('what an earlier release could not read is read once a newer one starts, stands there once, and is counted no more', async () => {
+  const { world, kestrel, find, restart } = await open();
+  const torn = user('torn', '', { text: '{"type":"user","uuid":"torn' });
+  const both = user('both', '', { text: JSON.stringify({ type: 'user', uuid: 'both', message: { role: 'user', content: [{ type: 'text', text: 'The audit of the quay.' }] } }) });
+  await kestrel.readsLess(true);
+  await kestrel.bring([EARLY, both, torn, LATE, { ...user('title', ''), text: JSON.stringify({ type: 'custom-title', uuid: 'title', sessionId: 'returns', customTitle: 'Returns weekly' }) }]);
+  await world.pass(20);
+  const before = await find('audit');
+  assert.deepEqual([ids(before), leftOut(before), ids(await find('cut')).length, ids(await find('quay'))], [['both'], 5, 3, []]);
+  await kestrel.readsLess(false);
+  // The same program tries nothing again before it starts anew.
+  await world.pass(3600);
+  assert.equal(leftOut(await find('audit')), 5);
+  await restart();
+  const found = await find('audit');
+  assert.deepEqual([ids(found), found.looked, leftOut(found)], [['late', 'early', 'both'], 'through', 1]);
+  assert.deepEqual([ids(await find('quay')), ids(await find('cut')), ids(await find('weekly')).length > 0], [['both'], [], true]);
+  await restart();
+  assert.deepEqual([ids(await find('audit')), leftOut(await find('audit'))], [['late', 'early', 'both'], 1]);
+});
+
+test('a piece that an earlier release read and over which this one ends is left out after some tries, and the others are read', async () => {
+  const { world, kestrel, find, restart } = await open();
+  await kestrel.readsLess(true);
+  await kestrel.bring([EARLY, user('older', 'The older audit.', { said: '2026-12-10T07:00:00.000Z' }), LATE]);
+  await world.pass(20);
+  await kestrel.readsLess(false);
+  await kestrel.spoil('Halden', 'chokes');
+  await restart();
+  await world.pass(120);
+  assert.equal(leftOut(await find('audit')), 1);
+  const starts = kestrel.life.filter((one) => one === 'writer started').length;
+  await world.pass(3600);
+  assert.equal(kestrel.life.filter((one) => one === 'writer started').length, starts);
+});
+
 for (const how of ['gone', 'older'] as const) {
   test(`what the records lost is not found any more, also when more came before anybody looked: ${how}`, async () => {
     const { world, kestrel, find, end } = await open();

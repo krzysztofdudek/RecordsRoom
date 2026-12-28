@@ -15,6 +15,11 @@ export const isObject = (said: unknown) => typeOf(said) === 'o';
 export const fits = (said: unknown, known: Form | undefined) => known !== undefined && isObject(said)
   && Object.entries(said as object).every(([name, value]) => known.get(name)?.types.includes(typeOf(value)))
   && [...known].every(([name, { needed }]) => !needed || Object.hasOwn(said as object, name));
+/** Without those of its fields that are not known here, and these alone. */
+export function apartFrom(said: object, known: Form | undefined) {
+  const { mine = [], news = [] } = Object.groupBy(Object.entries(said), ([name]) => known?.has(name) ? 'mine' : 'news');
+  return { mine: Object.fromEntries(mine), news: news.map(([, value]) => value) };
+}
 
 const EACH = 'cwd:s dataFlowOn:b entrypoint:s gitBranch:s isSidechain:b sessionId:s slug:s timestamp:s type:s userType:s version:s';
 const SYSTEM = `${EACH} content:s isMeta:b level:s parentUuid:s0 subtype!:s uuid:s`;

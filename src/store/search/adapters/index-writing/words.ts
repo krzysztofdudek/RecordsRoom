@@ -135,9 +135,14 @@ export function wordsInto(filesOf: (area: string) => IndexFiles, chance: Chance,
       const says = file.prepare('insert into units (unit, who, name, text) values (?, ?, ?, ?) on conflict (unit) do nothing');
       const alike = file.prepare(ALIKE);
       const miss = file.prepare('insert into things (number, file, missing) values (?, ?, ?) on conflict (number) do update set missing = excluded.missing where missing is not null');
-      const again = file.prepare("delete from things where number = ? and missing in ('damaged', 'failed')");
+      const again = file.prepare('delete from things where number = ? and missing is not null');
+      const silent = file.prepare(`delete from units where unit between ? * ${UNITS} and ? * ${UNITS} + ${UNITS - 1}`);
       const touched = new Map<string, Place>();
       const known = new Map<string, number>();
+      const before = file.prepare("select 1 from things where number = ? and missing = 'unread'");
+      const anew = new Set(entries.flatMap(({ number }) => before.get(number) ? [number] : []));
+      change(file, [...anew].map((number) => ({ number, put: false })), chance);
+      for (const number of anew) silent.run(number, number);
       for (const one of entries) {
         again.run(one.number);
         const key = JSON.stringify([one.source, one.place]);
@@ -148,13 +153,15 @@ export function wordsInto(filesOf: (area: string) => IndexFiles, chance: Chance,
         // The name of a conversation has no writer that anybody can prove.
         const said = one.said.length || one.given === undefined ? one.said : [{ who: 'nobody knows who' as const, text: '' }];
         for (const [n, { who, name, text }] of said.entries()) says.run(one.number * UNITS + n, who, name ?? null, text);
-        touch(touched, { id: its, source: one.source, thing: one.given === undefined ? one.id : null });
+        // One that was read otherwise before may have stood there as a thing, and is a title now.
+        for (const thing of anew.has(one.number) ? [one.id, null] : [one.given === undefined ? one.id : null]) touch(touched, { id: its, source: one.source, thing });
         if (same) for (const other of alike.all(same) as Place[]) touch(touched, other);
       }
       for (const { number, why } of left) miss.run(number, id, why);
       listAgain(file, touched, chance);
       file.prepare('update files set upto = max(upto, ?), last = max(last, ?), attempt = ? where id = ?').run(upTo, upTo, JSON.stringify({ after: upTo, most, times: 0 } satisfies Attempt), id);
     }),
+    unread: async (area, name, after, most) => on(area, (file) => file.prepare("select number from things where missing = 'unread' and file = (select id from files where name = ?) and number > ? order by number limit ?").all(name, after, most).map((row) => row.number as number)),
     rewind: async (area, name, upTo) => put(area, (file) => { file.prepare('update files set upto = min(upto, ?) where name = ?').run(upTo, name); }),
     numbersIn: async (area, name, most) => on(area, (file) => file.prepare('select number from things where file = (select id from files where name = ?) limit ?').all(name, most).map((row) => row.number as number)),
     remove: async (area, numbers, signs) => {
