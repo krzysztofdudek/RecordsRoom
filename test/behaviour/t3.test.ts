@@ -337,29 +337,36 @@ test('a thread that goes to a project of another area stands in both, each word 
   assert.deepEqual([held().toSorted(), held('Studio')], [['a', 'a', 'c', 'half'], ['b']]);
 });
 
-test('what was said while T3 could not be read and the thread went to another area stands in neither, and the beat names the thread', async () => {
+test('what was said while T3 could not be read stands where it was said, and in neither area when the thread went in a way that nobody knows', async () => {
   const { kestrel, does, minute, held, trouble, takers, taker } = await open();
   await does('says', 'one', 'a', 'The ramps are steep.');
   await minute();
-  const { t3 } = takers.note();
   await does('not', 'busy');
   await does('says', 'one', 'b', 'The lamps are dim.');
   await minute();
   await does('moves', 'one', 'studio');
+  await minute();
   await does('says', 'one', 'c', 'The poster is blue.');
   await minute();
-  assert.deepEqual(trouble(), CALM);
+  await does('not');
+  await minute();
+  assert.deepEqual([held(), held('Studio'), trouble()], [['a', 'b'], ['c'], CALM]);
+  const { t3: since } = takers.note();
+  await does('not', 'busy');
+  await does('moves', 'one', 'returns', 'thread.carried');
+  await does('says', 'one', 'e', 'The floor is wet.');
+  await minute();
   await does('not');
   await minute();
   const until = takers.note().t3;
   await does('says', 'one', 'd', 'The brush is wet.');
   await minute();
-  const told = { ...CALM, moved: [{ conversation: 'one', from: '/work/returns', to: '/work/studio', since: t3, until }] };
-  assert.deepEqual([held(), held('Studio'), trouble(), await kestrel.troubleOf('kestrel')], [['a'], ['d'], told, told]);
+  const told = { ...CALM, moved: [{ conversation: 'one', from: '/work/studio', to: '/work/returns', since, until }] };
+  assert.deepEqual([held(), held('Studio'), trouble(), await kestrel.troubleOf('kestrel')], [['a', 'b', 'd'], ['c'], told, told]);
   // It is the same after a new start, and once both belong to one area they go there.
   await taker('kill');
   await taker('start');
-  assert.deepEqual([held(), held('Studio'), trouble()], [['a'], ['d'], told]);
+  assert.deepEqual([held(), held('Studio'), trouble()], [['a', 'b', 'd'], ['c'], told]);
 });
 
 test('the store hears of a T3 that somebody holds for an hour, and not before', async () => {
@@ -412,13 +419,13 @@ test('set up anew after a card gave the folder to another area, the taker learns
   assert.deepEqual([held(), held('Studio'), trouble()], [['a', 'b'], [], CALM]);
 });
 
-test('of a thread that went to another area before, and whose folder a card gave to a third since, a taker set up anew brings nothing new to the first', async () => {
+test('of a thread that went to another area before, and whose folder a card gave to a third since, a taker set up anew brings what is new to the third, and nothing twice', async () => {
   const { kestrel, does, minute, taker, held } = await open();
   await does('says', 'one', 'a', 'The ramps are steep.');
   await minute();
   await does('moves', 'one', 'studio');
-  await does('says', 'one', 'b', 'The poster is blue.');
   await minute();
+  await does('says', 'one', 'b', 'The poster is blue.');
   await does('says', 'one', 'c', 'The brush is wet.');
   await minute();
   await taker('kill');
@@ -431,7 +438,7 @@ test('of a thread that went to another area before, and whose folder a card gave
   await minute();
   await does('says', 'one', 'd', 'The easel is old.');
   await minute();
-  assert.deepEqual([held(), held('Studio'), held('Garden'), kestrel.takers.areaOf('one studio')], [['a'], ['c', 'b', 'd'], [], 'Studio']);
+  assert.deepEqual([held(), held('Studio'), held('Garden'), kestrel.takers.areaOf('one studio')], [['a'], ['b', 'c'], ['d'], 'Garden']);
 });
 
 // T3 keeps the words of a message twice in its row, so 6 MB of them are too long already.
@@ -495,6 +502,32 @@ test('a thread that the disk does not give back is told, and the others come', a
   await does('spoils', 'one', false);
   await minute();
   assert.deepEqual([held(), trouble()], [['x', 'a'], CALM]);
+});
+
+test('a row with which T3 goes on while it is read is not taken, and comes as it is when nobody finishes it', async () => {
+  const { world, kestrel, does, minute, held, taker, trouble } = await open();
+  await does('says', 'one', 'a', 'The ramps are steep.', { role: 'assistant' });
+  await does('says', 'one', 'b', 'Which ones?');
+  await taker('slow', true);
+  await minute();
+  await does('says', 'one', 'a', 'The ramps are steep, and', { role: 'assistant', streaming: true });
+  await taker('slow', false);
+  await taker('goesOn');
+  await minute();
+  assert.deepEqual(held(), ['b']);
+  await world.pass(HOUR);
+  await minute();
+  assert.deepEqual([held(), textsOf(kestrel, 'a')], [['b', 'a'], ['The ramps are steep, and']]);
+  await taker('unplugs', true);
+  await does('says', 'one', 'c', 'The one at the gate.');
+  await minute();
+  await does('deletes', 'one');
+  await taker('spoils');
+  await taker('unplugs', false);
+  await minute();
+  await minute();
+  // Only the last message is lost, and the row that says that the thread is deleted.
+  assert.equal(trouble().unread, 2);
 });
 
 test('a look whose time was over before it saw each thread is no look at all of T3', async () => {

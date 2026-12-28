@@ -4,9 +4,9 @@ import type { NotRead, SourceT3, Stamp } from '../../../../src/taker/sources/por
 type Value = string | number | null;
 export type Columns = Record<string, Value>;
 type Table = 'threads' | 'messages' | 'turn_items' | 'runs' | 'provider_threads' | 'subagents' | 'runtime_requests';
-/** T3 as its database shows it. `not`: why nobody can read it just now. `spoiled`: threads of which the disk does not give back the rows. In a table that nobody reads anything may change. */
-export type T3 = { not?: NotRead; spoiled: Set<string>; projects: Map<string, { title: string; folder: string }>; tables: Record<Table, Map<string, Columns>>; unread: string; rowid: number };
-export const newT3 = (): T3 => ({ spoiled: new Set(), projects: new Map(), tables: { threads: new Map(), messages: new Map(), turn_items: new Map(), runs: new Map(), provider_threads: new Map(), subagents: new Map(), runtime_requests: new Map() }, unread: '', rowid: 0 });
+/** T3 as its database shows it. `not`: why nobody can read it just now. `spoiled`: threads of which the disk does not give back the rows. `began`: in which project each thread did. `commands`: what T3 carried out, in its order, whatever the clock said. `nodes`: the turn to which the node of each question box belongs. In a table that nobody reads anything may change. */
+export type T3 = { not?: NotRead; spoiled: Set<string>; began: Map<string, string>; commands: { thread: string; type: string; id: string; at: string }[]; projects: Map<string, { title: string; folder: string; gone?: string }>; tables: Record<Table, Map<string, Columns>>; nodes: Map<string, string | null>; unread: string; rowid: number };
+export const newT3 = (): T3 => ({ spoiled: new Set(), began: new Map(), commands: [], projects: new Map(), tables: { threads: new Map(), messages: new Map(), turn_items: new Map(), runs: new Map(), provider_threads: new Map(), subagents: new Map(), runtime_requests: new Map() }, nodes: new Map(), unread: '', rowid: 0 });
 
 type Fields = Record<string, unknown>;
 /** `run` is the turn, and `at` when it was said. Everything else stands in what the row keeps as JSON. */
@@ -20,16 +20,32 @@ export function t3Program(t3: T3, now: () => string) {
     tables[table].set(id, { ...tables[table].get(id), ...columns, thread_id: thread, payload_json: JSON.stringify({ id, threadId: thread, ...kept }) });
     touch(thread);
   };
+  const carriedOut = (thread: string, type: string, id = `command-${t3.commands.length}`) => { t3.commands.push({ thread, type, id, at: now() }); };
   const thread = (id: string, project: string, title = 'Returns', more: Fields = {}) => {
     const at = String(tables.threads.get(id)?.created_at ?? now());
+    if (!t3.began.has(id)) {
+      t3.began.set(id, project);
+      carriedOut(id, 'thread.create');
+    }
     tables.threads.set(id, { project_id: project, title, default_provider: 'claudeAgent', runtime_mode: 'full-access', interaction_mode: 'default', created_at: at, archived_at: null, deleted_at: null });
     put('threads', id, id, {}, { projectId: project, title, createdAt: at, updatedAt: now(), createdBy: 'user', creationSource: 'web', ...more });
   };
   return {
     project: (id: string, folder: string, title = id) => { projects.set(id, { title, folder }); },
+    /** The project is deleted. T3 keeps its row. */
+    drops: (id: string) => { projects.set(id, { ...projects.get(id)!, gone: now() }); },
     thread,
-    /** The thread goes to another project. */
-    moves: (id: string, project: string) => thread(id, project, String(tables.threads.get(id)!.title)),
+    /** The thread goes to another project, or in the same one to another folder, unless a turn of it runs. */
+    moves: (id: string, project: string, how = 'thread.workspace.move') => {
+      if ([...tables.runs.values()].some((row) => row.thread_id === id && row.completed_at === null)) return;
+      thread(id, project, String(tables.threads.get(id)!.title));
+      carriedOut(id, how);
+    },
+    /** Somebody gives the lost folder of a project a new place, and T3 notes that for each of its threads. */
+    repairs: (id: string) => {
+      touch(id);
+      carriedOut(id, 'thread.workspace.move', `repair-project-directory-session:${id}:${t3.commands.length}`);
+    },
     /** The thread is deleted, and T3 drops all that stood in it. */
     deletes: (id: string) => {
       for (const [name, rows] of Object.entries(tables)) if (name !== 'threads') for (const [key, row] of rows) if (row.thread_id === id) rows.delete(key);
@@ -40,6 +56,7 @@ export function t3Program(t3: T3, now: () => string) {
     says: (thread: string, id: string, text: string, { run = 'run-1', at, ...more }: Given = {}) => {
       const { role = 'user', streaming = false } = more;
       const created = at ?? String(tables.messages.get(id)?.created_at ?? now());
+      if (role === 'user' && !tables.messages.has(id)) carriedOut(thread, 'message.dispatch');
       put('messages', id, thread, { run_id: run, node_id: null, role: String(role), streaming: Number(streaming), created_at: created, updated_at: at ?? now(), search_text: text }, { createdBy: 'user', creationSource: 'web', runId: run, nodeId: null, role, text, attachments: [], streaming, createdAt: created, updatedAt: at ?? now(), ...more });
     },
     /** An entry: a call with its result, a question box, thinking and so on. */
@@ -48,9 +65,18 @@ export function t3Program(t3: T3, now: () => string) {
       put('turn_items', id, thread, { run_id: run, node_id: null, ordinal, type, status: String(status), updated_at: at ?? now(), inline_work_output: 0 }, { runId: run, nodeId: null, ordinal, type, status, startedAt: at ?? now(), completedAt: null, updatedAt: at ?? now(), ...more });
     },
     turn: (thread: string, id: string, status: string, more: Fields = {}) => {
+      if (!tables.runs.has(id)) carriedOut(thread, 'message.dispatch');
       const [done, asked] = [['queued', 'running'].includes(status) ? null : now(), String(tables.runs.get(id)?.requested_at ?? now())];
       put('runs', id, thread, { ordinal: Number(tables.runs.get(id)?.ordinal ?? ++t3.rowid), provider: 'claudeAgent', status, requested_at: asked, completed_at: done, model_anchor: 0 }, { status, requestedAt: asked, completedAt: done, ...more });
     },
+    /** The row of a question box. It names its turn only through a node. */
+    box: (thread: string, id: string, { run = 'run-1', ...more }: Given = {}) => {
+      const [node, at] = [`node-${id}`, now()];
+      t3.nodes.set(node, run);
+      put('runtime_requests', id, thread, { node_id: node, kind: 'user_input', status: 'resolved', created_at: at, resolved_at: at }, { nodeId: node, kind: 'user_input', status: 'resolved', createdAt: at, resolvedAt: at, ...more });
+    },
+    /** The row of a helper that a turn sent out. */
+    helper: (thread: string, id: string, { run = 'run-1', ...more }: Given = {}) => put('subagents', id, thread, { run_id: run, status: 'completed', started_at: now(), completed_at: now(), updated_at: now() }, { runId: run, status: 'completed', startedAt: now(), completedAt: now(), updatedAt: now(), ...more }),
     /** The conversation that this program, by its driver, keeps for the thread, under this name. */
     session: (thread: string, id: string, native: string, driver = 'claudeAgent') => put('provider_threads', id, thread, { provider: driver, driver, status: 'idle', updated_at: now() }, { driver, status: 'idle', updatedAt: now(), nativeThreadRef: { driver, nativeId: native, strength: 'strong' } }),
     /** Something happens in a table that no taker reads. */
@@ -89,12 +115,24 @@ export const t3Of = (t3: T3): SourceT3 => {
     const { createdBy, creationSource } = JSON.parse(String(answer?.payload_json ?? '{}')) as Fields;
     const answered = answer && { createdBy, creationSource };
     const one = stampOf(table, id, row);
-    return { row, back, answered, ...one, stamp: `${one.stamp}${back ? ' back' : ''}${answered ? JSON.stringify(answered) : ''}` };
+    const asked = t3.tables.runs.get(String(table === 'runtime_requests' ? t3.nodes.get(String(row.node_id)) : row.run_id))?.requested_at;
+    const { startedAt } = JSON.parse(String(row.payload_json)) as Fields;
+    const said = { threads: null, provider_threads: null, messages: asked ?? row.created_at, turn_items: asked ?? startedAt, subagents: asked ?? row.started_at, runs: row.requested_at, runtime_requests: asked }[table];
+    return { row, back, answered, ...typeof said === 'string' ? { said } : {}, ...one, stamp: `${one.stamp}${back ? ' back' : ''}${answered ? JSON.stringify(answered) : ''}` };
   }));
   const orRefused = <T>(does: () => T): T | NotRead => t3.not ?? does();
   return {
     threads: async () => orRefused(() => [...t3.tables.threads].map(([id, row]) => ({ id, time: String(row.updated_at), project: String(row.project_id), folder: t3.projects.get(String(row.project_id))?.folder ?? '', title: t3.projects.get(String(row.project_id))?.title ?? '', gone: text(row.deleted_at) !== null }))),
     conversations: async () => orRefused(() => new Set([...t3.tables.provider_threads.values()].map((row) => (JSON.parse(String(row.payload_json)) as { nativeThreadRef: { nativeId: string } }).nativeThreadRef.nativeId))),
+    changes: async (thread, project) => orRefused(() => {
+      if (t3.tables.threads.get(thread)?.project_id !== project) return 'busy';
+      const its = t3.commands.filter((one) => one.thread === thread);
+      const at = its.flatMap(({ type, id }, n) => ['thread.workspace.move', 'thread.project.adopt-folder'].includes(type) && !id.startsWith('repair-project-directory-session:')
+        ? [{ earliest: its.slice(n).map((one) => one.at).toSorted()[0]!, latest: its.slice(0, n + 1).map((one) => one.at).toSorted().at(-1)! }] : []);
+      const first = t3.began.get(thread)!;
+      const { folder = '', title = '' } = t3.projects.get(first) ?? {};
+      return at.length ? { at, first: { project: first, folder, title }, folders: [...new Set([...t3.projects.values()].map((one) => one.folder))] } : { at };
+    }),
     stamps: async (thread, after) => orRefused(() => {
       const from = Number(after ?? 0);
       const all = rowsOf(thread).map(({ row: _, back: __, answered: ___, ...one }) => one);

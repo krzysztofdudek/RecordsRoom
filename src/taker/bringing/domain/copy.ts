@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { BEGINNING, type At, type SessionFile, type Thread } from '../../sources/offers.ts';
 
-/** A line that was passed on the way and is not settled yet: a command without its result, or what the store said to it. `at`: since when a command is held. */
-export type Left = { from: number; length: number; id: string; why: 'held' | 'too-long' | 'refused'; calls?: string[]; at?: string };
+/** A line that was passed on the way and is not settled yet: a command without its result, or what the store said to it. `unsure`: nobody knows in which area it was said. `at`: since when a command is held. */
+export type Left = { from: number; length: number; id: string; why: 'held' | 'too-long' | 'refused' | 'unsure'; calls?: string[]; at?: string };
 /**
  * What was read of one file or one thread. Of a file nothing comes to this copy any more once it was cut, written anew or
  * removed, and then the file begins another one, or once it was read to its end, which makes it `whole`. `head` and `tail` are
@@ -19,12 +19,14 @@ export type Copy = {
   /** The folder of the project in which the thread was, and how that is called. */
   folder?: string;
   project?: string;
-  /** It holds what was said between two looks that found the thread in two projects: in which conversations, and when these looks were. */
-  between?: { from: string; to: string; since: string; until: string };
+  /** T3 named a move of the thread before this copy got anything, so each thing in it says itself where it was said. */
+  moved?: true;
+  /** It holds words of which T3 does not say in which project they were said: the conversations before and behind them, and the time between. `among`: the folders of all projects, when the thread may have been in any of them. */
+  between?: { from: string; to: string; since: string; until: string; among?: string[] };
 };
 export type Source = 'claude-code' | 't3';
-/** `folder` is the one in which it began, and `area` the one that the store named last. Of a thread that moved, `project` is the one in which the last look found it. */
-export type Conversation = { folder?: string; area?: string; project?: string };
+/** `folder` is the one in which it began, and `area` the one that the store named last. Of a thread that moved, `project` is the one in which the last look found it, and `changes` how many of its changes were seen. */
+export type Conversation = { folder?: string; area?: string; project?: string; changes?: number };
 /** A row of a thread that was seen: in which stay of it first, and by a mark what it said when it was taken into the copy. Before that, `says` is empty. */
 export type Noted = { stay: string; says: string };
 

@@ -12,15 +12,20 @@ export async function makeWriter(ports: Ports) {
   await catchUp(ports);
   const follow = follower(ports);
 
-  /** In which of its areas a conversation has this thing already, for a word stays where it was said. */
-  const knownIn = async (stands: Stands[], thing: Thing) => {
-    if (stands.length > 1 || thing.moved) for (const { area } of isChanging(thing.source) ? stands : []) if (await ports.register.numberOf(area, thingSum(thing)) !== undefined) return area;
+  /** In which of its areas a conversation has this thing already, for a word stays where it was said. The one that the thing names comes first: another computer may have brought the same id for the others. */
+  const knownIn = async (brought: Stands[], thing: Thing) => {
+    const said = signOf(thing.area);
+    const inOrder = [...brought.filter(({ area }) => area === said), ...brought.filter(({ area }) => area !== said)];
+    if (brought.length > 1 || thing.moved || thing.unsure) for (const { area } of isChanging(thing.source) ? inOrder : []) if (await ports.register.numberOf(area, thingSum(thing)) !== undefined) return area;
     return undefined;
   };
 
   /** A known place decides, whatever the thing says, unless its computer saw it go to another area. One that another computer brought first takes nothing for another area. */
   const take = async ({ cards }: Cards, computer: string, thing: Thing): Promise<Answered> => {
-    const stands = await ports.places.of(placeSum(thing));
+    const all = await ports.places.of(placeSum(thing));
+    // Whether a thing is here, a computer hears only of what it brought itself. Else an id would tell what lies in another area.
+    const brought = all.filter((one) => one.computer === computer);
+    const stands = thing.unsure ? brought : all;
     const said = signOf(thing.area);
     const isNew = !stands.some(({ area }) => area === said);
     if (isNew && stands.some((one) => one.computer !== computer)) return { said: 'not-allowed' };
@@ -30,7 +35,9 @@ export async function makeWriter(ports: Ports) {
     };
     /** Of a thread that went from area to area the last one, for what is new was not said in an earlier one. */
     const goesOn = (isNew && !thing.moved ? stands.at(-1)?.area : undefined) ?? said;
-    const leave = leaveFor(await knownIn(stands, thing) ?? goesOn);
+    const known = await knownIn(brought, thing);
+    if (thing.unsure && known === undefined) return { said: 'unsure' };
+    const leave = leaveFor(known ?? goesOn);
     if (!leave) return { said: 'not-allowed' };
     const answer = await takeIn(ports, leave, computer, thing);
     const next = leaveFor(goesOn);

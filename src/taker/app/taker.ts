@@ -2,7 +2,7 @@ import { toldAs, type CardFiles, type Cards } from '../../both/areas/offers.ts';
 import type { Moved, StoreLine, TakersNote, Thing, Trouble, Untaken } from '../../both/line/offers.ts';
 import type { DiskRoom } from '../../both/room/offers.ts';
 import type { Clock } from '../../both/time/offers.ts';
-import { areaFor, bring, findFolders, look, lookAtT3, roomFor, sumOf, tellFolder, triesFrom, waitsOf, type Copy, type Look, type LookAtT3, type Note, type Seen, type Shelf, type Waiting } from '../bringing/offers.ts';
+import { areaFor, bring, eitherOf, findFolders, look, lookAtT3, roomFor, sumOf, tellFolder, triesFrom, waitsOf, type Copy, type Look, type LookAtT3, type Note, type Seen, type Shelf, type Waiting } from '../bringing/offers.ts';
 import type { SourceSessions, SourceT3 } from '../sources/offers.ts';
 
 const MINUTE = 60_000;
@@ -53,7 +53,10 @@ export async function makeTaker({ clock, here, homes, cards, sessions, t3, waiti
     for (const copy of new Map([...shelf.copies.values()].filter(waitsOf).map((one) => [one.conversation, one])).values()) {
       const whose = await areaFor(now, here, shelf, copy);
       if (whose === 'no folder') noFolder += 1;
-      if (whose === 'moved' && copy.between) moved.push({ ...copy.between, conversation: copy.place, from: folderOf(copy.between.from), to: folderOf(copy.between.to) });
+      if (whose === 'moved' && copy.between && (copy.left.some(({ why }) => why === 'unsure') || !(await eitherOf(now, here, shelf, copy)).length)) {
+        const { from, to, since, until } = copy.between;
+        moved.push({ conversation: copy.place, from: folderOf(from), to: folderOf(to), since, until });
+      }
       if (whose !== 'nobody' && whose !== 'unsure') continue;
       const folder = folderOf(copy.conversation);
       const told = whose === 'nobody' ? nobodys : unsure;
@@ -81,7 +84,11 @@ export async function makeTaker({ clock, here, homes, cards, sessions, t3, waiti
   const inOrder = async () => {
     const now = await seen();
     const open: Copy[] = [];
-    for (const one of shelf.copies.values()) if (!one.damaged && waitsOf(one) && typeof await areaFor(now, here, shelf, one) !== 'string') open.push(one);
+    for (const one of shelf.copies.values()) {
+      if (one.damaged || !waitsOf(one)) continue;
+      const whose = await areaFor(now, here, shelf, one);
+      if (typeof whose !== 'string' || whose === 'moved') open.push(one);
+    }
     const ofFile = Map.groupBy(open.toSorted((a, b) => a.number - b.number), ({ path }) => path);
     return new Set(open.toReversed().flatMap(({ path }) => ofFile.get(path)!.map(({ number }) => number)));
   };

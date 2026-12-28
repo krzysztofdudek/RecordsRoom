@@ -2,8 +2,8 @@ import type { Cards } from '../../areas/offers.ts';
 import { LOG_LINES, type LogLine } from '../../faults/offers.ts';
 import { fieldsOf, fromJson } from '../../json.ts';
 
-/** A thing on its way into the archive, as far as the store's programs look at it. `moved`: its computer saw the conversation go to this area, and what it brings of it from then on was said here. `project`: how the one is called in which it was said. */
-export type Thing = { area: string; source: string; place: string; id: string; version: string; said?: string; names?: string[]; moved?: true; project?: string; text: string };
+/** A thing on its way into the archive, as far as the store's programs look at it. `moved`: its computer saw the conversation go to this area, and what it brings of it from then on was said here. `unsure`: its computer cannot tell in which area it was said, so only a store that has it already from the same computer takes it. `project`: how the one is called in which it was said. */
+export type Thing = { area: string; source: string; place: string; id: string; version: string; said?: string; names?: string[]; moved?: true; unsure?: true; project?: string; text: string };
 /** What the store asks of the writer. `look`: the cards may have changed. `tidy`: pack what takes nothing in any more. `index`: read on for the search. */
 export type WriterLine = { do: 'look' } | { do: 'tidy' } | { do: 'index' } | { do: 'take'; computer: string; thing: Thing };
 

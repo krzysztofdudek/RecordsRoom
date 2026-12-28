@@ -192,6 +192,51 @@ function contract(side: string, make: () => Side) {
     assert.deepEqual([rows.length, id, row.run_id, row.created_at, (JSON.parse(String(row.payload_json)) as { text: string }).text], [2, 'messages/a', 'run-1', AT, 'When does the pilot start?']);
     assert.equal(thread.stamp, (await stampsOf(one.source, 'one')).get('threads/one/returns')!.stamp);
   });
+  test(`${side} source-t3: a thread that was moved tells where it began and each change in its order, what the clock said before and after it, and the folders of all projects, also of a deleted one`, async () => {
+    const one = make();
+    const { does, source } = one;
+    begin(one);
+    does.repairs('one');
+    assert.deepEqual(await source.changes('one', 'returns'), { at: [] });
+    one.at(LATER);
+    does.turn('one', 'run-1', 'running');
+    does.moves('one', 'studio');
+    assert.deepEqual(await source.changes('one', 'returns'), { at: [] });
+    does.turn('one', 'run-1', 'completed');
+    does.moves('one', 'studio');
+    one.at('2026-12-15T07:30:00.000Z');
+    does.moves('one', 'returns', 'thread.project.adopt-folder');
+    one.at('2026-12-15T07:31:00.000Z');
+    does.says('one', 'a', 'When?');
+    does.project('mill', '/work/mill', 'Mill');
+    does.drops('mill');
+    const { at, first, folders } = read(await source.changes('one', 'returns'));
+    assert.deepEqual([at.map((one) => ({ ...one })), first, folders!.toSorted()], [
+      [{ earliest: '2026-12-15T07:30:00.000Z', latest: LATER }, { earliest: '2026-12-15T07:30:00.000Z', latest: LATER }],
+      { project: 'returns', folder: '/work/returns', title: 'Returns' }, ['/work/mill', '/work/returns', '/work/studio'],
+    ]);
+    assert.equal(await source.changes('one', 'studio'), 'busy');
+    assert.deepEqual(await source.changes('two', 'studio'), { at: [] });
+  });
+  test(`${side} source-t3: a row was said when its turn was asked for, and one without a turn when it says so itself, but a question box never says so`, async () => {
+    const one = make();
+    const { does, source } = one;
+    begin(one);
+    does.turn('one', 'run-1', 'completed');
+    one.at(LATER);
+    does.says('one', 'a', 'When?');
+    does.says('one', 'b', 'And then?', { run: null });
+    does.entry('one', 'c', 'command_execution', { input: 'ls', startedAt: LATER });
+    does.entry('one', 'd', 'command_execution', { run: null, input: 'ls', startedAt: LATER });
+    does.entry('one', 'e', 'command_execution', { run: null, input: 'ls', startedAt: null });
+    does.session('one', 'f', 'native-1');
+    does.box('one', 'g');
+    does.box('one', 'h', { run: null });
+    does.helper('one', 'i');
+    does.helper('one', 'j', { run: null });
+    const said = [...(await stampsOf(source, 'one')).values()].map((row) => [row.id, row.said]).toSorted();
+    assert.deepEqual(said, [['messages/a', AT], ['messages/b', LATER], ['provider_threads/f', undefined], ['runs/run-1', AT], ['runtime_requests/g', AT], ['runtime_requests/h', undefined], ['subagents/i', AT], ['subagents/j', LATER], ['threads/one/returns', undefined], ['turn_items/c', AT], ['turn_items/d', LATER], ['turn_items/e', undefined]]);
+  });
   test(`${side} source-t3: rows of a thread that is in another project by now are not given`, async () => {
     const one = make();
     begin(one);
@@ -241,6 +286,7 @@ function real() {
   const source: SourceT3 = {
     threads: () => { settled(); return from.threads(); },
     conversations: () => { settled(); return from.conversations(); },
+    changes: (...given) => { settled(); return from.changes(...given); },
     stamps: (...given) => { settled(); return from.stamps(...given); },
     rows: (...given) => { settled(); return from.rows(...given); },
   };
@@ -259,10 +305,10 @@ function real() {
 }
 contract('real', real);
 
-const all = async (source: SourceT3) => [await source.threads(), await source.conversations(), await source.stamps('one'), await source.rows('one', 'returns', ['messages/a'])];
+const all = async (source: SourceT3) => [await source.threads(), await source.conversations(), await source.changes('one', 'returns'), await source.stamps('one'), await source.rows('one', 'returns', ['messages/a'])];
 test('real source-t3: without a database T3 is missing, and none is made', async () => {
   const path = join(scratch, 'nothing', 'statev2.sqlite');
-  assert.deepEqual([...await all(t3At(path)), existsSync(path)], [...Array(4).fill('missing'), false]);
+  assert.deepEqual([...await all(t3At(path)), existsSync(path)], [...Array(5).fill('missing'), false]);
 });
 test('real source-t3: beside the database of a T3 that is closed no file is laid, and it is not changed', async () => {
   const one = real();
@@ -281,7 +327,7 @@ test('real source-t3: when T3 starts in the middle of a step, nothing that was r
   one.does.says('one', 'a', 'When?');
   one.closes();
   const source = t3At(one.path);
-  const steps = [() => source.threads(), () => source.conversations(), () => source.stamps('one'), () => source.rows('one', 'returns', ['messages/a'])];
+  const steps = [() => source.threads(), () => source.conversations(), () => source.changes('one', 'returns'), () => source.stamps('one'), () => source.rows('one', 'returns', ['messages/a'])];
   const { exec } = DatabaseSync.prototype;
   for (const step of steps) {
     let started: ReturnType<typeof openT3> | undefined;
@@ -342,6 +388,9 @@ test('real source-t3: a table or a column that is read is gone or of another typ
     [`alter table ${prefix}runs drop column completed_at`, 'changed'],
     [`alter table ${prefix}threads drop column updated_at; alter table ${prefix}threads add column updated_at integer`, 'changed'],
     ['alter table projection_projects drop column workspace_root', 'changed'],
+    [`alter table ${prefix}nodes drop column run_id`, 'changed'],
+    ['drop table orchestration_events', 'changed'],
+    ['alter table orchestration_command_receipts drop column result_sequence', 'changed'],
   ];
   for (const [change, says] of changes) {
     const one = real();
@@ -355,5 +404,5 @@ test('real source-t3: a table or a column that is read is gone or of another typ
 test('real source-t3: a file that is no database, or a damaged one, cannot be read, and nothing is taken from it', async () => {
   const path = join(mkdtempSync(join(scratch, 'broken-')), 'statev2.sqlite');
   writeFileSync(path, 'no database. '.repeat(1000));
-  assert.deepEqual(await all(t3At(path)), Array(4).fill('unreadable'));
+  assert.deepEqual(await all(t3At(path)), Array(5).fill('unreadable'));
 });

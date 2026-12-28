@@ -11,16 +11,21 @@ export type Seen = { cards: Cards; stand: boolean; namesOf(folder: string): Prom
 /**
  * Whose a conversation is: the area that the store named, else the one that its folder tells. Else why it goes nowhere.
  * `nobody`: no card has this computer bring it. `not yet`: the cards have not stood for a minute. A card that somebody
- * replaces is gone for a moment, and by the others alone what is its own would be another area's. `moved`: it holds what was
- * said while a thread went from one project to another, and these are not of the same area.
+ * replaces is gone for a moment, and by the others alone what is its own would be another area's. `moved`: nobody can
+ * tell in which project it was said, and these are not all of the same area.
  */
 export async function areaFor(seen: Seen, here: string, shelf: Shelf, { conversation, source, between }: Pick<Copy, 'conversation' | 'source' | 'between'>): Promise<{ area: string } | 'nobody' | 'unsure' | 'no folder' | 'not yet' | 'moved'> {
+  const { cards, stand, namesOf } = seen;
   if (between) {
     const [from, to] = [await areaFor(seen, here, shelf, { conversation: between.from, source }), await areaFor(seen, here, shelf, { conversation: between.to, source })];
     if (from === 'not yet' || to === 'not yet') return 'not yet';
-    return typeof from !== 'string' && typeof to !== 'string' && from.area === to.area ? to : 'moved';
+    if (typeof from === 'string' || typeof to === 'string' || from.area !== to.area) return 'moved';
+    for (const folder of between.among ?? []) {
+      const one = whose(cards, here, folder ? await namesOf(folder) : undefined);
+      if (typeof one === 'string' || one.area !== to.area) return stand ? 'moved' : 'not yet';
+    }
+    return to;
   }
-  const { cards, stand, namesOf } = seen;
   const { folder, area } = shelf.conversations.get(conversation) ?? {};
   const may = (one: string) => mayBring(cards.cards, here, one, source);
   if (area !== undefined && may(area)) return { area };
@@ -29,6 +34,13 @@ export async function areaFor(seen: Seen, here: string, shelf: Shelf, { conversa
   const said = whose(cards, here, folder === undefined ? undefined : await namesOf(folder));
   if (typeof said !== 'string') return may(said.area) ? said : 'nobody';
   return folder === undefined ? 'no folder' : said;
+}
+
+/** The areas between which the words of this copy may have been said, the one in which the thread goes on first. The store takes them in one of these when it has them already. */
+export async function eitherOf(seen: Seen, here: string, shelf: Shelf, { source, between }: Pick<Copy, 'source' | 'between'>) {
+  const all = [];
+  for (const conversation of between ? [between.to, between.from] : []) all.push(await areaFor(seen, here, shelf, { conversation, source }));
+  return all.flatMap((one) => typeof one === 'string' ? [] : [one.area]);
 }
 
 /**

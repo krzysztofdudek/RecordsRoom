@@ -22,7 +22,7 @@ type How = 'read' | 'behind' | 'over' | NotRead;
 /** Enough of a sum to tell the few stays of one thread apart. */
 const signOfStay = (conversation: string) => markOf(conversation).slice(0, 4);
 
-/** Copies the rows that are new since the last look, or another one than then. Each goes to the copy of the project in which it was seen first, so a word stays where it was said. */
+/** Copies the rows that are new since the last look, or another one than then. Each goes to the copy of the project in which it was seen first, or in which the thread was when it was said, so a word stays where it was said. */
 export async function lookAtT3({ t3, waiting, room, now, before, isOver }: Ports, shelf: Shelf, all: Thread[] | NotRead): Promise<LookAtT3> {
   if (typeof all === 'string') return { not: all, more: false, behind: false, lost: 0 };
   const threads = new Map(all.map((one) => [one.id, one]));
@@ -40,28 +40,40 @@ export async function lookAtT3({ t3, waiting, room, now, before, isOver }: Ports
     const mine = (copiesOf.get(thread.id) ?? []).map((number) => shelf.copies.get(number)!);
     const isSpoiled = mine.some((one) => one.damaged && waitsOf(one));
     const present = stayOf(thread);
-    const project = shelf.conversations.get(thread.id)?.project;
-    // Without a word of ours it is where its first copy says.
-    const from = project === undefined ? mine[0]?.conversation ?? present : stayOf({ id: thread.id, project });
-    const isHere = from === present;
-    /** Of a thread that went to another project since, nobody can tell in which one a new word was said. */
-    const newest = isHere ? present : `${from} ${thread.project}`;
+    const { project, changes = 0 } = shelf.conversations.get(thread.id) ?? {};
+    const seenIn = project === undefined ? undefined : stayOf({ id: thread.id, project });
     const live = new Map(mine.filter(({ damaged }) => !damaged).map(({ conversation, number }) => [conversation, number]));
     const liveOf = (conversation: string) => shelf.copies.get(live.get(conversation) ?? 0);
     const stamp = `${thread.time} ${thread.project}`;
     const young = `${stamp} once more`;
     const known = liveOf(present)?.stamp;
-    if (isHere && known === stamp && !isSpoiled) return 'read';
+    if ((seenIn ?? present) === present && known === stamp && !isSpoiled) return 'read';
     if (!await room.fits()) return 'behind';
+    const told = await t3.changes(thread.id, thread.project);
+    if (typeof told === 'string') return told;
+    // Until one look went through all of it, T3 says where it began, and where T3 names no change, its first copy.
+    const first = seenIn === undefined ? told.first : undefined;
+    const from = seenIn ?? (first ? stayOf({ id: thread.id, project: first.project }) : mine[0]?.conversation ?? present);
+    const unseen = told.at.slice(changes);
+    const [earliest, latest] = [unseen[0]?.earliest, unseen.at(-1)?.latest];
+    const isElsewhere = from !== present || unseen.length > 0;
+    const amid = `${from} ${thread.project}`;
+    const placeOf = ({ id, said }: Stamp) => {
+      if (!isElsewhere || /^(threads|provider_threads)\//.test(id)) return present;
+      if (said !== undefined && earliest !== undefined && said < earliest) return from;
+      return said !== undefined && latest !== undefined && said > latest ? present : amid;
+    };
     if (isSpoiled && await waiting.forget(thread.id) === 'full') return 'behind';
 
     const copyOf = (conversation: string): Copy => {
       const like = mine.findLast((one) => one.conversation === conversation);
-      const isPresent = conversation === present || conversation === newest;
-      const { folder = conversation === present && thread.folder ? thread.folder : undefined, project = undefined, between } = like ?? {};
+      const isPresent = conversation === present || conversation === amid;
+      const its = conversation === present ? thread : conversation === from ? first : undefined;
+      const { folder = its?.folder || undefined, project = its?.title || undefined, between } = like ?? {};
       const title = isPresent && thread.title ? thread.title : project;
-      const went = conversation === newest && !isHere ? { from, to: present, since: between?.since ?? before ?? now, until: now } : between;
-      return { ...liveOf(conversation) ?? begunThread(thread, conversation), ...folder === undefined ? {} : { folder }, ...title === undefined ? {} : { project: title }, ...went ? { between: went } : {} };
+      const among = unseen.length > 1 ? told.folders : between?.among;
+      const went = conversation === amid && isElsewhere ? { from, to: present, since: between?.since ?? earliest ?? before ?? now, until: latest ?? now, ...among ? { among } : {} } : between;
+      return { ...liveOf(conversation) ?? begunThread(thread, conversation), ...folder === undefined ? {} : { folder }, ...title === undefined ? {} : { project: title }, ...told.at.length ? { moved: true } : {}, ...went ? { between: went } : {} };
     };
     const put = async (copy: Copy, bytes?: Uint8Array, rows?: Map<string, Noted>) => {
       const kept = await keep(waiting, shelf, copy, bytes, rows);
@@ -74,14 +86,16 @@ export async function lookAtT3({ t3, waiting, room, now, before, isOver }: Ports
       return true;
     };
 
-    const stays = new Map([...mine.map(({ conversation }) => conversation), present, newest].map((one) => [signOfStay(one), one]));
+    // The first one is begun first, so the store hears of the areas in their order, and a taker that is killed here knows it.
+    if (first && !await put(copyOf(from))) return 'behind';
+    const stays = new Map([...mine.map(({ conversation }) => conversation), present, from, amid].map((one) => [signOfStay(one), one]));
     let awaits = false;
     for (let after: string | undefined, isLast = false; !isLast;) {
       const page = await t3.stamps(thread.id, after);
       if (typeof page === 'string') return page;
       const noted = await waiting.noted(thread.id, page.rows.map(({ id }) => markOf(id)));
       const fresh = page.rows.filter(({ id, stamp: says }) => noted.get(markOf(id))?.says !== markOf(says));
-      const conversationOf = ({ id }: Stamp) => stays.get(noted.get(markOf(id))?.stay ?? '') ?? (id.startsWith('threads/') ? present : newest);
+      const conversationOf = (one: Stamp) => stays.get(noted.get(markOf(one.id))?.stay ?? '') ?? placeOf(one);
       for (const [conversation, rows] of Map.groupBy(fresh, conversationOf)) {
         const stay = signOfStay(conversation);
         const awaited = new Set(rows.filter(isAwaited));
@@ -120,9 +134,10 @@ export async function lookAtT3({ t3, waiting, room, now, before, isOver }: Ports
       isLast = after === undefined;
     }
 
-    if (!isHere) {
-      if (await waiting.knows(thread.id, { project: thread.project }) === 'full') return 'behind';
-      shelf.conversations.set(thread.id, { project: thread.project });
+    if (isElsewhere) {
+      const about = { project: thread.project, changes: Math.max(changes, told.at.length) };
+      if (await waiting.knows(thread.id, about) === 'full') return 'behind';
+      shelf.conversations.set(thread.id, about);
     }
     const isYoung = !(Date.parse(now) - Date.parse(thread.time) >= MOMENT) && known !== young;
     if (!await put({ ...copyOf(present), stamp: awaits ? '' : isYoung ? young : stamp })) return 'behind';

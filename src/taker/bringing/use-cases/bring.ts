@@ -6,7 +6,7 @@ import { fits, itemOf, parted, type Item } from '../domain/delivery.ts';
 import type { Waiting } from '../ports/waiting.ts';
 import { giveUp, keep, type Shelf } from './make-room.ts';
 import { linesOf } from './read-lines.ts';
-import { areaFor, type Seen } from './whose-is-it.ts';
+import { areaFor, eitherOf, type Seen } from './whose-is-it.ts';
 
 /** So many looks take an hour at least. They count the time that passes, and no clock. */
 const HOUR = 60;
@@ -40,18 +40,21 @@ export async function bring({ seen, here, waiting, send }: Ports, shelf: Shelf, 
   const rest = rests.get(copy.number);
   if (rest !== undefined && look < rest) return 'nothing';
   // The cards of this moment: a right that was taken away since the last delivery is gone.
-  const whose = await areaFor(await seen(), here, shelf, copy);
-  if (typeof whose === 'string') return 'nothing';
-  const { area } = whose;
+  const cards = await seen();
+  const whose = await areaFor(cards, here, shelf, copy);
+  // The store may have it from an earlier time, and then it knows where it stands.
+  const unsure = whose === 'moved';
+  const area = unsure ? (await eitherOf(cards, here, shelf, copy))[0] : typeof whose === 'string' ? undefined : whose.area;
+  if (area === undefined) return 'nothing';
   const { source, place, project } = copy;
   const isRows = source === 't3';
   // From the first project to the last each thing says itself where it was said.
-  const moved = isRows && [...shelf.copies.values()].some((one) => one.place === place && one.conversation !== copy.conversation);
+  const moved = isRows && [...shelf.copies.values()].some((one) => one.place === place && (one.moved || one.conversation !== copy.conversation));
 
   const noted = async (next: Copy): Promise<How> => await keep(waiting, shelf, next) === 'full' ? 'stop' : 'on';
   const damaged = async (): Promise<How> => await giveUp(waiting, shelf, copy) === 'full' ? 'stop' : 'nothing';
   /** A row of T3 has a command together with its result. */
-  const itemAt = (at: Left, text: string, { version = '1', said }: Tells, free = isRows) => itemOf(at, { area, source, place, id: at.id, version, ...said === undefined ? {} : { said }, ...moved ? { moved } : {}, ...project === undefined ? {} : { project }, text }, free);
+  const itemAt = (at: Left, text: string, { version = '1', said }: Tells, free = isRows) => itemOf(at, { area, source, place, id: at.id, version, ...said === undefined ? {} : { said }, ...moved ? { moved } : {}, ...unsure ? { unsure } : {}, ...project === undefined || unsure ? {} : { project }, text }, free);
   const again = async (one: Left): Promise<Item | 'damaged'> => {
     for await (const lines of linesOf(waiting, { ...copy, read: one.from + one.length, over: true }, one.from)) {
       if (lines === 'damaged') break;
@@ -62,6 +65,8 @@ export async function bring({ seen, here, waiting, send }: Ports, shelf: Shelf, 
   };
   const isDue = (one: Left) => {
     const at = since.get(keyOf(copy, one));
+    // Nobody will know more of it, but a card may put both areas together.
+    if (one.why === 'unsure' && at !== undefined) return !unsure;
     if (at !== undefined) return one.why !== 'too-long' && look - at >= HOUR;
     if (one.why === 'held') since.set(keyOf(copy, one), look);
     // After a start all else is tried once more: a newer release may take what an older one could not.
@@ -128,7 +133,7 @@ export async function bring({ seen, here, waiting, send }: Ports, shelf: Shelf, 
   const isSettled = (word: string | undefined) => word === 'here' || word === 'unreadable';
   // It will not be taken however often it is sent. Sent alone, it is known which of them it was.
   const never = isAll('too-long') || isAll('no-message');
-  const isPassed = said.some((word) => isSettled(word) || word === 'aside') || go.length === 1 && (never || rest !== undefined && isAll('failed'));
+  const isPassed = said.some((word) => isSettled(word) || word === 'aside' || word === 'unsure') || go.length === 1 && (never || rest !== undefined && isAll('failed'));
   if (!isPassed) {
     const isLong = go.length === 1 && go[0]!.size > FINDS_ROOM;
     if (never) rests.set(copy.number, look);
@@ -144,7 +149,7 @@ export async function bring({ seen, here, waiting, send }: Ports, shelf: Shelf, 
     if (isSettled(said[n])) return [];
     // The row before the writer was full. That is over in a moment.
     since.set(keyOf(copy, one), said[n] === 'later' ? look + 1 - HOUR : look);
-    return [{ from: one.from, length: one.length, id: one.id, why: said[n] === 'too-long' ? 'too-long' : 'refused' }];
+    return [{ from: one.from, length: one.length, id: one.id, why: said[n] === 'too-long' || said[n] === 'unsure' ? said[n] : 'refused' }];
   });
   const stands = heard.said === 'taken' ? heard.things.flatMap((one) => one.area ?? []).at(-1) : undefined;
   const about = shelf.conversations.get(copy.conversation);

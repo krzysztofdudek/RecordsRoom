@@ -37,8 +37,9 @@ const OF_T3 = ['changed', 'busy', 'unreadable'] as const;
  * What became of a thing. `here` is on the disk, and `area` is the one
  * in which its conversation goes on. An older word of it may stand in another. `unreadable` need not be brought again. Everything else stays
  * with the computer that brings it. `later`: there is no room now. `not-yet`: this store does not know its kind, and a newer one may.
+ * `unsure`: this store has it not from the computer that asks, which does not know in which area it was said, and nothing of it was kept.
  */
-const OF_A_THING = ['here', 'unreadable', 'later', 'not-yet', 'aside', 'failed', 'not-allowed'] as const;
+const OF_A_THING = ['here', 'unreadable', 'later', 'not-yet', 'aside', 'failed', 'not-allowed', 'unsure'] as const;
 export type Answered = { said: typeof OF_A_THING[number]; area?: string };
 
 /** `beat-first`: this line has not said yet what time it is there, or a newer one has. `too-long`: nothing of it was taken, and nothing will be. */
@@ -107,11 +108,11 @@ export function troubleFrom({ trouble }: Record<string, unknown>): Trouble | und
 
 /** Looked at field by field, and what nobody knows is left out. A kind of a later release may have other fields, so it is asked first. */
 function thingFrom(one: unknown): Thing | 'not-yet' | 'unreadable' {
-  const { area, source, place, id, version, said, names, moved, project, text } = fieldsOf(one);
+  const { area, source, place, id, version, said, names, moved, unsure, project, text } = fieldsOf(one);
   if (isField(source) && !KINDS.has(source)) return 'not-yet';
   if (!isField(area) || !isField(source) || !isField(place) || !isField(id) || !isField(version) || typeof text !== 'string') return 'unreadable';
   if (said !== undefined && !isField(said) || names !== undefined && !isNames(names) || project !== undefined && !isField(project)) return 'unreadable';
-  return { area, source, place, id, version, ...said === undefined ? {} : { said }, ...names === undefined ? {} : { names }, ...moved === true ? { moved } : {}, ...project === undefined ? {} : { project }, text };
+  return { area, source, place, id, version, ...said === undefined ? {} : { said }, ...names === undefined ? {} : { names }, ...moved === true ? { moved } : {}, ...unsure === true ? { unsure } : {}, ...project === undefined ? {} : { project }, text };
 }
 /** The things of a delivery, or null when it is none. One that is no thing holds nobody up: it stands as what is said to it. */
 export const thingsFrom = ({ things }: Record<string, unknown>) => Array.isArray(things) && things.length <= MOST_THINGS ? things.map(thingFrom) : null;
