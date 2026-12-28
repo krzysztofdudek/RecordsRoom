@@ -487,7 +487,7 @@ kestrel   conversations, Front Desk, Teams, mail, calendar, meetings  up to 14 D
 On each computer the taker reads T3's own database, once a minute and only to read. All agents' programs stand there in one form, and T3 says who wrote each message: you, another agent, or a program.
 
 - **A thread that moved to another computer stands once,** and the original on its first computer says who wrote. While the archive does not have the original, the copied messages read `nobody knows who`, never as yours. A thread that was carried into a project of another area stands in both, and there its old messages read `nobody knows who`. A deletion takes both, and the list before your yes names each area.
-- **A thread that you give to a project of another area** goes on there. What was said before stays in the first area, also when the computer was off meanwhile. When it cannot be told where something was said, it waits, and the state asks you. A deletion takes both parts.
+- **A thread that you give to a project of another area** goes on there. What was said before stays in the first area, also when the computer was off meanwhile. When it cannot be told where something was said, it waits on that computer. The thread has no title in the new area until its title, its branch and all else that it was given in the first one are changed. A deletion takes both parts.
 - **A folder that a card gives to another area** takes no conversation along. The old ones go on where they began, because their agents know what was said before, and new ones belong to the new area. You can give an old one away with `move` (section 9).
 - **What T3 does not keep whole is fetched beside it.** Of a long result, and of a very long file that an agent wrote, it may keep only about the first 30,000 characters. Its older way of running Copilot keeps only the last 8,000 characters of a result and names no file. Of a picture that an agent looked at it keeps only where the file lies, and what you attach lies in a folder beside its database. Since its version 0.1.18 T3 names the file with the rest, and the taker fetches all of these within the minute. When a file is gone by then, was changed since, or T3 names none, the place says so (section 4).
 - **What is not here,** because T3 does not have it: the notes that agents' programs keep for themselves, such as the summary of a conversation that got too long, about half of what a web search answered, the last seconds of a turn that T3 broke off, and now and then a step or an answer in a turn that a program began by itself. None of it is ever something you said.
@@ -503,7 +503,7 @@ The words wait in T3, unless you delete a thread there. Pictures and long result
 Type here: records update
 ```
 
-An agent may type that. Agents of Halden then read `Looked at part` (section 12, `t3-unread`), and what was said meanwhile comes in after the update. When no release knows the new form, the last line is: `No release reads it yet. records check says when one does.` A single entry of an unknown kind stops nothing. It comes in whole, is not searched, and the state counts it.
+An agent may type that. What was said meanwhile comes in after the update. Until then agents of Halden read `Looked at part` (section 12, `t3-unread`). On mill itself that holds only while one card stands there and no client's card was taken away. Else an agent in a thread of T3 there reads `Nobody could look` (`area-unknown`), because its thread may have gone to another area meanwhile. When no release knows the new form, the last line is: `No release reads it yet. records check says when one does.` A single entry of an unknown kind stops nothing. It comes in whole, is not searched, and the state counts it.
 
 **Two more things make `records check` say `Broken`,** though the reading goes on: T3 names no file for the rest of a long result, or T3 is set to delete old commands and their results. What the archive already has stays whole.
 
@@ -537,11 +537,6 @@ mill: T3 there cuts long results and names no file for the rest. Bring T3 there 
 mill: T3 there is set to delete old commands and their results. What is not here by then is lost.
   Switch it off in the settings of T3.
 mill: T3 there has shown nothing new since today, 08:40, and its conversations went on. Look at T3 there.
-A conversation of Halden on mill got another project or another folder twice today, at 08:52 and 11:07, while T3
-  there could not be read. Nobody knows whose it was in between. What was said in it then waits on mill.
-  Say whose that is: records open move --waiting ha-4wnb7sg2xk Halden
-The clock of mill was set back today while a conversation went from Halden to Studio. What was said in it between
-  09:30 and 10:00 waits on mill. Say whose that is: records open move --waiting ha-4wnb7sg2xk Halden
 3 conversations on mill began in Halden and go on there, and their folder is Studio's since 12 December.
   To give one to Studio: records open move ha-4wnb7sg2xk Studio
 There is no T3 on mill, so nothing that is said to agents there comes in.
@@ -559,7 +554,6 @@ A new key signs as Lena Brandt in Front Desk since today, 08:12. Your key of 3 S
 The card of Halden names kestrel for the mail, and none has come since 1 December. Look at the assistant there.
 Front Desk on mill gives nothing out: its settings do not name mill for that.
 
-3 conversations on kestrel belong to no area. They stay there. Say on a card whose folder it is: ~/sketches
 mill brought a conversation for Halden, and by its folder on kestrel it is Studio's. What kestrel has of it waits
   there. Say whose it is: records open move ha-4wnb7sg2xk Studio
 1 mail cannot be read. The others came in. Look at it in the assistant.
@@ -947,7 +941,7 @@ Each begins with `Nobody could look:` and ends with `This does not mean there is
 - `not-set-up`: `the person has not set the archive up yet. Tell them: records open.`
 - `broken` (section 7): `the archive stands still, because a file of its own cannot be read. Tell the person: records open.`
 - `no-index`: `the index is being made for the first time, 41% is done.`
-- `area-unknown`: `it is not known which area this conversation belongs to. The person names its folder on a card.` · `Records Room has just started here. Ask the same again in a minute.` · `this conversation was given to another area. Ask again in two minutes. If this line comes back, this computer may not ask there.`
+- `area-unknown`: `it is not known which area this conversation belongs to. The person names its folder on a card.` (also in a thread of T3 while T3 there cannot be read, unless one card stands there and no client's was taken away, section 7) · `Records Room has just started here. Ask the same again in a minute.` · `this conversation was given to another area. Ask again in two minutes. If this line comes back, this computer may not ask there.`
 - `no-archive`: `the card of Halden names no archive.`
 - `not-allowed`: `this computer may not read the archive of Halden. The card of Halden says which may, and a computer that is new on it waits until the person says yes: records open.`
 - `no-key`: `this computer has no key to the archive.`
@@ -962,7 +956,7 @@ The first line is `Looked at part of Halden, up to 15 December 2026, 09:28.` Eac
 
 - `not-brought` (a computer is refused, or silent for more than three days): `Nothing has come from mill since 15 December 2026, 07:05, and it should have.`
 - `source-missing`: `No mail has come since 1 December 2026, and the card of Halden asks for it.`
-- `t3-unread`: `Conversations on mill are not read since 15 December 2026, 08:40. T3 there changed its form.` · `Conversations on mill are not here since 15 December 2026, 08:40. T3 there shows nothing new.`
+- `t3-unread`: `Conversations on mill are not read since 15 December 2026, 08:40. T3 there changed its form.` (on that computer itself only where one card stands, else `area-unknown`) · `Conversations on mill are not here since 15 December 2026, 08:40. T3 there shows nothing new.`
 - `older-coming` (Cabinet is Lena's older archive, section 11): `What Cabinet has from before 2 June 2025 is still coming over. Look there too.`
 - `filling` (the first look at a computer, or a restore): `What was said on mill is still being read.` · `What came after 1 December 2026 is still coming back.`
 - `not-searched-yet` (after an hour): `What came since 15 December 2026, 07:10 is not searched yet.`
@@ -979,7 +973,7 @@ The first line is `Looked at part of Halden, up to 15 December 2026, 09:28.` Eac
 - `common-word`: `The word "order" stands in very many texts. Only the latest 25,000 were weighed.`
 - `little-word`: `Not looked for, because they stand in nearly every text: the, not.`
 - `resting` (when a card names that computer for a source): `kestrel has been at rest since 14 December 2026. Teams, mail, calendar and meetings end there.`
-- `left-out`: `2 things that came could not be read. They are not searched.` · `12 things wait on kestrel, because the archive cannot take them yet.` · `Something said on mill waits for the person, because nobody knows whose it is.` (after a move, section 7; in each area that mill works for)
+- `left-out`: `2 things that came could not be read. They are not searched.` · `12 things wait on kestrel, because the archive cannot take them yet.` · `Something said on mill waits for the person, because nobody knows whose it is.` (after a move, when two cards claim its folder, or when a card there may claim it, section 7; in each area that mill works for)
 - `outside-t3` (when nothing holds the words): in the line `Left out:` as `5 conversations on mill since 10 December that were held outside T3 (not taken)`
 - `collection-ended`: `"Shop floor handbooks" ends on 9 December 2026. Its folder on mill is gone.`
 - `lost` (when nothing holds the words or the dates touch it): `Lost: what arose on harbor from 1 to 15 December 2026.`
