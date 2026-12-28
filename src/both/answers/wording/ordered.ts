@@ -71,9 +71,9 @@ function brokenLines({ on, files, at }: Extract<Ordered, { ordered: 'broken' }>,
   const copy = at === undefined ? '' : recentIn(now, zone)(at);
   return [
     `Records Room on ${plain(on)} · ${timesIn(zone).full(now)}`, '',
-    `The archive stands still. ${NAMED[files.join(' ')]} cannot be read${isOrders ? ': your passphrase, the keys of your computers and what each may' : ''}.`,
+    `The archive stands still. ${files.length > 1 ? `${NAMED.state} cannot be read, and neither can what you ordered` : `${NAMED[files.join()]} cannot be read`}${isOrders ? ': your passphrase, the keys of your computers and what each may' : ''}.`,
     'What was said lies in other files. Until this is mended nothing comes in and nobody gets an answer, and the computers keep what they have.',
-    ...copy ? [`  Bring it back from the copy of ${copy}: records open restore "${copy}"`, ...isOrders ? ['  The passphrase is the one that you had then.'] : []] : [`  No copy on ${plain(on)} has it.`],
+    ...copy ? [`  Bring it back from the copy of ${copy}: records open restore "${copy}"`, ...isOrders ? ['  The passphrase is the one that you had then.'] : []] : [`  No copy on ${plain(on)} has it. If the copies lie on a disk that is away, connect it: the archive sees it within an hour.`],
   ];
 }
 
@@ -126,8 +126,8 @@ function linesOf(what: Ordered, now: string, zone: string): string[] {
     case 'accepted': return [`The copy of ${recentIn(now, zone)(what.at)}, counts now. The older one is gone.`];
     case 'not accepted': return [`Nothing was changed: ${WHY[what.why](plain(what.on))}.`];
     case 'broken': return brokenLines(what, now, zone);
-    case 'may go back': return what.only ? [`The copy on ${plain(what.on)} is of ${recentIn(now, zone)(what.at)}. Only what cannot be read goes back to that.`, '  Stays           everything that came in.', ...what.only.includes('orders') ? ['  Goes back       your passphrase, the keys of your computers and what each may.'] : [], 'What cannot be read stays beside it for a day.'] : [`The copy on ${plain(what.on)} is of ${recentIn(now, zone)(what.at)}. The archive goes back to that.`, ...what.brings.length ? [`  Comes again     what ${what.brings.map(plain).join(' and ')} brought later, as far as they still have it.`] : [], '  Stays           your passphrase, the keys of your computers and what each may, as they are now.', 'The archive that is replaced stays beside it for a day.'];
-    case 'goes back': return [`The archive goes back to the copy of ${recentIn(now, zone)(what.at)}. The state says when it is done: records open`];
+    case 'may go back': return what.only ? [`The copy on ${plain(what.on)} is of ${recentIn(now, zone)(what.at)}. Only what cannot be read goes back to that.`, '  Stays           everything that came in.', ...what.only.includes('orders') ? ['  Goes back       your passphrase, the keys of your computers and what each may.', '  Do once more    what you changed of these since then. A key that ended since then counts again.'] : [], 'What cannot be read stays beside it for a day.'] : [`The copy on ${plain(what.on)} is of ${recentIn(now, zone)(what.at)}. The archive goes back to that.`, ...what.brings.length ? [`  Comes again     what ${what.brings.map(plain).join(' and ')} brought later, as far as they still have it.`] : [], '  Stays           your passphrase, the keys of your computers and what each may, as they are now.', 'The archive that is replaced stays beside it for a day.'];
+    case 'goes back': return [`${what.only ? 'What cannot be read' : 'The archive'} goes back to the copy of ${recentIn(now, zone)(what.at)}. The state says when it is done: records open`];
     case 'no such copy': return [...what.at === undefined ? [`There is no copy on ${plain(what.on)} yet.`] : [`The copy on ${plain(what.on)} is of ${recentIn(now, zone)(what.at)}. To go back to it type: records open restore "${recentIn(now, zone)(what.at)}"`]];
     case 'no copy waits': return ['No copy waits for your yes.'];
     case 'no whole key': return ['That is no whole key. Copy the whole line once more.'];

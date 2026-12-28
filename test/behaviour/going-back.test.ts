@@ -96,7 +96,7 @@ test('a writer that ends while the archive goes back begins with that again', as
 });
 
 const [STATE, ORDERS, BOTH] = [['state'], ['orders'], ['state', 'orders']] as const;
-const WHAT = { state: 'What the archive notes for itself cannot be read.', orders: 'What you ordered cannot be read: your passphrase, the keys of your computers and what each may.', 'state orders': 'What the archive notes for itself, and what you ordered, cannot be read: your passphrase, the keys of your computers and what each may.' };
+const WHAT = { state: 'What the archive notes for itself cannot be read.', orders: 'What you ordered cannot be read: your passphrase, the keys of your computers and what each may.', 'state orders': 'What the archive notes for itself cannot be read, and neither can what you ordered: your passphrase, the keys of your computers and what each may.' };
 const STILL = 'What was said lies in other files. Until this is mended nothing comes in and nobody gets an answer, and the computers keep what they have.';
 /** One of the files is damaged that the writer cannot start without, and the writer ends over it. */
 async function broken(...files: readonly ('state' | 'orders')[]) {
@@ -115,17 +115,17 @@ for (const files of [STATE, ORDERS, BOTH]) {
     const { code, shown } = await opens('open');
     assert.deepEqual([code, shown.slice(2)], [1, [`The archive stands still. ${WHAT[name]}`, STILL, '  Bring it back from the copy of today, 10:30: records open restore "today, 10:30"', ...isOrders ? ['  The passphrase is the one that you had then.'] : []]]);
     const nobody = (await kestrel.records([{ source: 't3', place: 'one' }], { words: ['scanners'] })).said as Answer & { reason?: string };
-    assert.deepEqual([nobody.looked, nobody.reason, nobody.lines], ['nobody', 'broken', ['Nobody could look: a file that the archive cannot go on without cannot be read. Tell the person: records open. This does not mean there is nothing.']]);
+    assert.deepEqual([nobody.looked, nobody.reason, nobody.lines], ['nobody', 'broken', ['Nobody could look: the archive stands still, because a file of its own cannot be read. Tell the person: records open. This does not mean there is nothing.']]);
     // Nothing goes back by itself, however long nobody says a word, and what is said meanwhile waits.
     await does('t3', 'says', 'one', 'third', 'The crates stand on the quay.');
     await world.pass(26 * HOUR);
     assert.deepEqual([kestrel.held('Halden'), (await opens('open')).code], [before, 1]);
     const named = 'open restore yesterday, 10:30';
-    const asked = [ASKS, 'The copy on kestrel is of yesterday, 10:30. Only what cannot be read goes back to that.', '  Stays           everything that came in.', ...isOrders ? ['  Goes back       your passphrase, the keys of your computers and what each may.'] : [], 'What cannot be read stays beside it for a day.', ...QUESTION];
+    const asked = [ASKS, 'The copy on kestrel is of yesterday, 10:30. Only what cannot be read goes back to that.', '  Stays           everything that came in.', ...isOrders ? ['  Goes back       your passphrase, the keys of your computers and what each may.', '  Do once more    what you changed of these since then. A key that ended since then counts again.'] : [], 'What cannot be read stays beside it for a day.', ...QUESTION];
     assert.deepEqual(await opens(named, YES, ''), { code: 0, shown: asked });
     assert.equal((await opens(named, 'not the passphrase')).code, 1);
     assert.equal((await opens('open')).code, 1);
-    assert.deepEqual(await opens(named, YES, YES), { code: 0, shown: [...asked, 'The archive goes back to the copy of yesterday, 10:30. The state says when it is done: records open'] });
+    assert.deepEqual(await opens(named, YES, YES), { code: 0, shown: [...asked, 'What cannot be read goes back to the copy of yesterday, 10:30. The state says when it is done: records open'] });
     await world.pass(5 * MINUTE);
     // All that came in is there once, with what came since the copy and what waited.
     const ids = kestrel.held('Halden').map(({ id }) => id);
@@ -155,7 +155,7 @@ test('without a copy the person hears that, is asked for no passphrase, and noth
   await world.pass(2 * HOUR);
   for (const word of ['open', NAMED, 'passphrase', 'open copies accept']) {
     const { code, shown } = await opens(word, YES);
-    assert.deepEqual([code, shown.at(-1)], [1, '  No copy on kestrel has it.'], word);
+    assert.deepEqual([code, shown.at(-1)], [1, '  No copy on kestrel has it. If the copies lie on a disk that is away, connect it: the archive sees it within an hour.'], word);
   }
   // The folder is there again, and within the hour the archive says so.
   await kestrel.unplug(false);

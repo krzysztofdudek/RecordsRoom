@@ -92,7 +92,7 @@ export type Ordered =
   | { ordered: 'no copy waits' }
   | { ordered: 'broken'; on: string; files: Own[]; at?: string }
   | { ordered: 'may go back'; on: string; at: string; brings: string[]; only?: Own[] }
-  | { ordered: 'goes back'; at: string }
+  | { ordered: 'goes back'; at: string; only?: Own[] }
   | { ordered: 'no such copy'; on: string; at?: string }
   | { ordered: 'no whole key' }
   | { ordered: 'this computer' | 'add there'; on: string; name: string }

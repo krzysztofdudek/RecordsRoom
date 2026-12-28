@@ -18,7 +18,7 @@ export async function makeStandIn({ clock, here, key, way, broken, orders, proof
     if (!night) return says;
     if (at === night.at) {
       const not = await mend({ way, clock }, broken, night);
-      return not ? { ordered: 'not accepted', on: here, why: not } : { ordered: 'goes back', at };
+      return not ? { ordered: 'not accepted', on: here, why: not } : { ordered: 'goes back', at, only: files };
     }
     if (recentIn(clock.now(), zone)(night.at) !== copy.trim()) return { ordered: 'no such copy', on: here, at: night.at };
     return { ordered: 'may go back', on: here, at: night.at, brings: [], only: files };
