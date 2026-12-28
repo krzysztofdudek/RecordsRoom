@@ -149,7 +149,8 @@ const PROGRAMS: Record<string, string> = { claudeAgent: 'Claude Code', codex: 'C
 const tableOf = (id: unknown) => isText(id) ? id.slice(0, id.indexOf('/')) : '';
 
 /** What the rows of the other tables say. The rest of them is ids, times, states and paths. */
-function besideIn(table: string, id: unknown, kept: Fields, noted: Who): Found {
+function besideIn(table: string, kept: Fields, noted: Who): Found {
+  const id = kept.id ?? kept.project_id;
   const saying = (who: Who, text: unknown): Found => ({ said: isText(text) && text ? [{ who, text }] : [], parts: isText(text) && text ? [{ is: 'words', ...isText(id) ? { id } : {} }] : [], known: true });
   // The names and commands of scripts, and what an extension says of itself, have no form that was seen.
   if (table === 'projects') return { ...saying(noted, kept.title), unread: isText(kept.scripts_json) && kept.scripts_json !== '[]' };
@@ -168,7 +169,7 @@ export function rowLine(text: string, noted: Who = NOBODY): Line | undefined {
   const isEntry = table === 'turn_items';
   const native = table === 'provider_threads' ? fieldsOf(kept.nativeThreadRef).nativeId : undefined;
   const program = table === 'provider_threads' && isText(kept.driver) && Object.hasOwn(PROGRAMS, kept.driver) ? PROGRAMS[kept.driver] : undefined;
-  const found = isEntry ? entryIn(turn, answered, kept, noted) : table === 'messages' ? messageIn(turn, kept, noted) : besideIn(table, id, kept, noted);
+  const found = isEntry ? entryIn(turn, answered, kept, noted) : table === 'messages' ? messageIn(turn, kept, noted) : besideIn(table, kept, noted);
   // What nobody knows has no form that it could fit.
   const form = isEntry ? ITEMS.get(kept.type) : ROWS.get(table);
   const strange = !found.known || !fits(kept, form);

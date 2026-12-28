@@ -157,3 +157,53 @@ for (const [kind, line] of ALL) {
     for (const [name, other] of changed(line, (fields, one) => ({ ...fields, [one]: typeof fields[one] === 'number' ? 'seven' : 7 }))) assert.equal(holds(other).strange, true, `${name} has another type`);
   });
 }
+
+const system = (subtype: string, more: Fields) => ({ type: 'system', subtype, uuid: 'line-1', timestamp: AT, sessionId: 'returns', ...more });
+const read = (line: unknown) => readLine('claude-code', JSON.stringify(line))!;
+const SILENT: [string, unknown][] = [
+  ['the mode of permissions', { type: 'permission-mode', permissionMode: 'auto', sessionId: 'returns' }],
+  ['a link to a pull request', { type: 'pr-link', sessionId: 'returns', prNumber: 7, prUrl: 'https://example.com/pull/7', prRepository: 'shop/shelves', timestamp: AT }],
+  ['a bridge', { type: 'bridge-session', sessionId: 'returns', bridgeSessionId: '', lastSequenceNum: 7, noHistoryBackfill: true }],
+  ['the files that were kept', { type: 'file-history-snapshot', messageId: 'line-1', isSnapshotUpdate: false, snapshot: { trackedFileBackups: { 'shelf plan.md': { version: 1, realParentDir: 'the quay' } } } }],
+  ['one file that was kept', { type: 'file-history-delta', messageId: 'line-1', snapshotMessageId: 'line-2', timestamp: AT, trackingPath: 'shelf plan.md', backup: { version: 1 } }],
+  ['how long a turn took', system('turn_duration', { durationMs: 7, messageCount: 2, sessionKind: 'bg', isMeta: false })],
+  ['a note on what a command printed', attached({ type: 'bash_output_audience_note', toolUseID: 'call-1' })],
+  ['a skill that was named', attached({ type: 'skill_mention', skillName: 'audit' })],
+  ['a list of tasks with nothing in it', attached({ type: 'task_reminder', content: [], itemCount: 0 })],
+  ['a frame without a name', { type: 'frame-link', sessionId: 'returns', artifactCount: 1, timestamp: AT }],
+];
+for (const [what, line] of SILENT) {
+  test(`a line of an older Claude Code with no word in it is known: ${what}`, () => {
+    const { holds: held, said, unread } = read(line);
+    assert.deepEqual([held, said, unread], [{ parts: [] }, [], undefined]);
+  });
+}
+
+const task = { id: '1', subject: 'Count the shelves', description: 'All three of them.', activeForm: 'Counting the shelves', status: 'pending', blocks: [], blockedBy: [] };
+const SPOKEN: [string, unknown, string, string][] = [
+  ['the name of a frame', { type: 'frame-link', sessionId: 'returns', artifactCount: 1, timestamp: AT, title: 'The shelf plan' }, 'a program', 'The shelf plan'],
+  ['what happened while somebody was away', system('away_summary', { content: 'The audit is done.', sessionKind: 'bg' }), 'an agent', 'The audit is done.'],
+  ['the list of tasks', attached({ type: 'task_reminder', content: [task], itemCount: 1 }), 'an agent', 'Count the shelves\nAll three of them.\nCounting the shelves'],
+  ['a result of any shape', attached({ type: 'structured_output', toolUseID: 'call-1', data: { found: [{ name: 'The quay', ids: ['one'] }], count: 3, done: true } }), 'an agent', 'The quay\none'],
+];
+for (const [what, line, who, text] of SPOKEN) {
+  test(`words of a program or an agent in a line of Claude Code are searched as theirs: ${what}`, () => {
+    const { holds: held, said, unread } = read(line);
+    assert.deepEqual([held.strange, said, unread], [undefined, [{ who, text }], undefined]);
+  });
+}
+
+const usage = (more: Fields) => agent([], { usage: { input_tokens: 7 }, ...more });
+test('a new field of a known line makes it strange, and counts as not read only where words can stand in it', () => {
+  for (const [value, unread] of [['v2', undefined], [7, undefined], ['After the audit.', true], [{ deep: ['After the audit.'] }, true]] as const) {
+    for (const line of [{ ...usage({}), dreams: value }, usage({ dreams: value }), attached({ type: 'date', dreams: value })]) {
+      const found = read(line);
+      assert.deepEqual([found.holds.strange, found.unread], [true, unread], JSON.stringify(line));
+    }
+  }
+});
+
+test('a task that waits for another one is strange, for what stands there was never seen', () => {
+  const found = read(attached({ type: 'task_reminder', content: [{ ...task, blocks: ['2'] }], itemCount: 1 }));
+  assert.equal(found.holds.strange, true);
+});

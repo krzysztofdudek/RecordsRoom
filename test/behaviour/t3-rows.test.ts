@@ -206,3 +206,35 @@ test('a row tells its id, the time that T3 gave it and when it was said', () => 
   assert.deepEqual(tellsOf('t3', row('runs', {}, { created_at: undefined, updated_at: undefined, requested_at: AT, completed_at: later })), { id: 'runs/a', version: later, said: AT });
   assert.deepEqual(tellsOf('t3', entry('reasoning', { startedAt: AT, text: 'x' }, { created_at: undefined, updated_at: later })), { id: 'turn_items/a', version: later, said: AT });
 });
+
+/** The other tables, of which an older archive has rows too. */
+const BESIDE: [string, Fields][] = [
+  ['nodes', { kind: 'turn', countsForRun: true, rootNodeId: 'n', threadId: 'one', status: 'completed', runtimeRequestId: null }],
+  ['checkpoints', { ref: 'refs/a', scopeId: 's', threadId: 'one', status: 'ready', capturedAt: AT, ordinalWithinScope: 1, files: [{ path: 'shelf plan.md', kind: 'added' }] }],
+  ['checkpoint_scopes', { cwd: '/work/returns', kind: 'run', threadId: 'one' }],
+  ['run_attempts', { attemptOrdinal: 1, runId: 'run-1', status: 'completed', reason: 'initial', providerTurnId: null }],
+  ['provider_turns', { ordinal: 1, providerThreadId: 'p', status: 'completed', tokenUsage: { usedTokens: 7 } }],
+  ['provider_sessions', { cwd: '/work/returns', status: 'ready', driver: 'claudeAgent', extensionStatuses: [], lastError: null, capabilities: {} }],
+  ['context_transfers', { sourceThreadId: 'one', status: 'done', type: 'fork', error: null, sourcePoint: { runId: 'run-1' } }],
+  ['context_handoffs', { threadId: 'one', status: 'done', strategy: 'full', toProviderThreadId: 'p', history: { messages: [{ text: 'When does the pilot start?' }] }, summaryText: null }],
+];
+for (const [table, kept] of BESIDE) {
+  test(`a row in which nobody speaks is known: ${table}`, () => {
+    const text = row(table, kept);
+    assert.deepEqual([lineOf('t3', text)!.unread, holdsOf('t3', text), saidIn(text)], [undefined, { parts: [] }, []]);
+  });
+}
+
+test('the summary of a handover is a program\'s', () => {
+  const text = row('context_handoffs', { threadId: 'one', status: 'done', strategy: 'full', toProviderThreadId: 'p', summaryText: 'The pilot was planned.' });
+  assert.deepEqual(saidIn(text), [['a program', 'The pilot was planned.']]);
+});
+
+const project = (more: Fields = {}) => rowText({ id: 'projects/a', row: { project_id: 'a', title: 'The quay', workspace_root: '/work/returns', scripts_json: '[]', created_at: AT, updated_at: AT, deleted_at: null, has_custom_title: 1, ...more } });
+test('the name of a project is searched, and nobody knows whose it is', () => {
+  assert.deepEqual([saidIn(project()), holdsOf('t3', project()), lineOf('t3', project())!.unread], [[['nobody knows who', 'The quay']], { parts: [{ is: 'words', id: 'a' }] }, undefined]);
+});
+test('a script of a project, and what an extension says, are not read yet', () => {
+  const extension = row('provider_sessions', { cwd: '/work', extensionStatuses: [{ said: 'After the audit.' }] });
+  for (const text of [project({ scripts_json: '[{"name":"count the shelves"}]' }), extension]) assert.equal(lineOf('t3', text)!.unread, true, text);
+});
