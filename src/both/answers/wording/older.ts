@@ -36,6 +36,7 @@ const WHY: Record<NotProposed['why'], (what: string) => string> = {
   group: (what) => `there is no group ${what}`,
   id: (what) => `nothing with the id ${what} waits`,
   twice: (what) => `${what} was named before`,
+  shared: (what) => `two things of different kinds have the id ${what}, and the word for one of them would count for both`,
   area: (what) => `no card of ${what} here has this computer bring what an older archive has`,
 };
 export function proposedLines(said: Proposed): string[] {

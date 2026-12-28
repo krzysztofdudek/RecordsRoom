@@ -214,6 +214,15 @@ test('where nothing waits, no older archive stands or nobody has proposed anythi
   assert.deepEqual([(await agent()).text, (await person()).shown.at(-1)], ['No older archive stands on this computer.', 'No older archive stands on this computer.']);
 });
 
+test('no proposal is taken for two things of different kinds with one id, and the person hears of both', async () => {
+  const { propose, person } = await open([talk(4, 'one', 'Codex', '/ada/studio/till', 'Set up the till test.'), { ...talk(6, 'one', 'Codex', '/ada/studio/till', 'The plan'), kind: 'file' }, talk(8, 'two', 'Codex', '/ada/studio/till', 'Why is the receipt empty?')]);
+  for (const line of [{ id: 'one', area: 'Studio' }, { group: 1, area: 'Studio' }]) {
+    const { code, text } = await propose(line);
+    assert.deepEqual([code, text], [1, 'Line 1 cannot be taken: two things of different kinds have the id one, and the word for one of them would count for both. The proposal is as it was.']);
+  }
+  assert.equal((await person('open older whose')).shown[1], '2 conversations and 1 file of Cabinet are of no known area.');
+});
+
 test('a thing that was offered again counts once, as it is now', async () => {
   const { agent, propose, person } = await open([...ALL, talk(25, 'session/884', 'Codex', '/ada/studio/till', 'Why is the receipt blank?', { said: '2026-05-07T15:02:00.000Z' })]);
   assert.ok((await agent()).text.startsWith('4 conversations and 1 project of Cabinet are'));

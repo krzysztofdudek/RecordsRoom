@@ -24,10 +24,10 @@ export function nobodysFrom({ at, its, numbered, said, text }: Offered): Nobodys
 type State = { reached: Record<string, Reached>; whose?: Areas; proposed?: { at: string; areas: Areas } };
 type One = Nobodys & { group?: number; stays?: true };
 
-/** All that waits, and what stays behind, each thing once with its newest version. A group keeps its number as long as nothing before it goes. */
+/** All that waits, and what stays behind, each thing once with its newest version, and two of different kinds with one id both. A group keeps its number as long as nothing before it goes. */
 function standing({ reached, whose = {} }: State): One[] {
   const all = Object.values(reached).flatMap(({ nobodys = [] }) => nobodys).toSorted((a, b) => a.at - b.at);
-  const newest = new Map(all.map((one) => [one.id, one]));
+  const newest = new Map(all.map((one) => [JSON.stringify([one.id, one.kind]), one]));
   const groups = new Map<string, number>();
   return [...newest.values()].flatMap((one): One[] => {
     const said = Object.hasOwn(whose, one.id) ? whose[one.id] : undefined;
@@ -40,13 +40,15 @@ function standing({ reached, whose = {} }: State): One[] {
     return [{ ...one, group }];
   });
 }
+/** Whether more than one thing has the id of this one. The person's word goes by the id, and would count for each of them. */
+const isShared = (all: One[], { id }: One) => all.filter((one) => one.id === id).length > 1;
 const outside = (text: string) => ({ outside: text });
 
 /** What somebody hears of it: all, or without a folder, a title and a computer. */
 export function waitingIn(state: State, called: string[], homes: readonly string[], isWhole: boolean): WaitingThere {
   const things = standing(state).toSorted((a, b) => (a.group ?? Infinity) - (b.group ?? Infinity) || ((a.said ?? '') < (b.said ?? '') ? -1 : 1));
   const { proposed, whose = {} } = state;
-  const ids = new Set(things.map(({ id }) => id));
+  const ids = new Set(things.filter((one) => !isShared(things, one)).map(({ id }) => id));
   const open = new Map(Object.entries(proposed?.areas ?? {}).filter(([id, area]) => ids.has(id) && !(Object.hasOwn(whose, id) && whose[id] === area)));
   return {
     called, ...proposed && open.size ? { proposed: { at: proposed.at, areas: Object.fromEntries(open) } } : {},
@@ -68,6 +70,8 @@ export function proposalFrom(state: State, lines: readonly Proposing[], mayBring
     const name = 'id' in one ? one.id : `group ${one.group}`;
     const [mine, isKnown] = 'id' in one ? [ofIds, all.filter(({ id }) => id === one.id)] : [ofGroups, all.filter(({ group }) => group === one.group)];
     if (!isKnown.length) return 'id' in one ? not('id', one.id) : not('group', `${one.group}`);
+    const shared = isKnown.find((its) => isShared(all, its));
+    if (shared) return not('shared', shared.id);
     const sign = JSON.stringify('id' in one ? [one.id] : one.group);
     if (seen.has(sign)) return not('twice', name);
     seen.add(sign);

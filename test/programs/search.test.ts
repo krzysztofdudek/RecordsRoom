@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -61,6 +61,18 @@ test('the shipped writer makes the index, the shipped reader finds in it, and on
   assert.equal(statSync(area()).mode & 0o077, 0);
 });
 
+test('an index of the form before answers until the new one lacks nothing, and goes then', async () => {
+  for (const more of ['', '-wal', '-shm']) renameSync(join(area(), `index.2.sqlite${more}`), join(area(), `index.sqlite${more}`));
+  const writer = start('writer');
+  const names = () => readdirSync(area()).filter((name) => /^index.*sqlite$/.test(name));
+  // One week for each step.
+  assert.equal(await writer.ask({ do: 'index' }), 'more');
+  assert.deepEqual([names(), await find('forklifts')], [['index.2.sqlite', 'index.sqlite'], ['one', 'two']]);
+  assert.equal(await index(writer), 'done');
+  assert.deepEqual([names(), await find('forklifts')], [['index.2.sqlite'], ['one', 'two']]);
+  await writer.kill();
+});
+
 test('the shipped reader looks at the card itself, whoever let the question through', async () => {
   const reader = start('reader', area(), { AREA: 'Halden' });
   const { card, ...question } = asks('Halden', { words: ['forklift'] });
@@ -79,7 +91,7 @@ test('of a text that the records lost no letter and no sign is left in the index
     assert.equal(await index(before), 'done');
   }
   await before.kill();
-  const path = join(area(), 'index.sqlite');
+  const path = join(area(), 'index.2.sqlite');
   const file = new DatabaseSync(path, { readOnly: true });
   const { sign } = file.prepare("select units.sign from units join things on number = unit / 8 where id = 'one'").get() as { sign: string };
   file.close();
@@ -108,15 +120,15 @@ test('a reader that comes while the index is made says that there is none, and l
   assert.deepEqual(await writer.ask(take('one', '11-03', 'The forklift.')), [{ said: 'here', area: 'Halden' }]);
   await writer.kill();
   const its = join(other, 'areas', readdirSync(join(other, 'areas'))[0]!);
-  writeFileSync(join(its, 'index.sqlite'), '');
+  writeFileSync(join(its, 'index.2.sqlite'), '');
   const reader = start('reader', its, { AREA: 'Halden' });
   assert.equal((await reader.ask(asks('Halden', { words: ['forklift'] })) as { reason?: string }).reason, 'no-index');
   await reader.kill();
-  assert.equal(existsSync(join(its, 'index.sqlite.damaged')), false);
+  assert.equal(existsSync(join(its, 'index.2.sqlite.damaged')), false);
 });
 
 test('an index with damaged bytes, which only the reader sees, is told by it, and the writer makes it again', async () => {
-  const path = join(area(), 'index.sqlite');
+  const path = join(area(), 'index.2.sqlite');
   const at = readFileSync(path).indexOf('The forklift and the ledger.');
   const file = openSync(path, 'r+');
   writeSync(file, Buffer.alloc(512, 0xff), 0, 512, at - at % 4096);

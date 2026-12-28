@@ -12,7 +12,7 @@ import { holdsOf } from '../../src/both/conversations/offers.ts';
 import { recordsIn } from '../../src/store/records/adapters/records/weeks.ts';
 import { textSum } from '../../src/store/records/domain/piece.ts';
 import { registersIn } from '../../src/store/records/adapters/register/file.ts';
-import { filesIn, type IndexFiles } from '../../src/store/search/adapters/index/files.ts';
+import { filesIn, FORM, nameOf, type IndexFiles } from '../../src/store/search/adapters/index/files.ts';
 import { wordsIn } from '../../src/store/search/adapters/index/words.ts';
 import { wordsInto } from '../../src/store/search/adapters/index-writing/words.ts';
 import { find, follower, forget, proven } from '../../src/store/search/offers.ts';
@@ -77,7 +77,7 @@ async function growing() {
 }
 
 const narrow = { room: true };
-const opened = async (files = (folder: string): IndexFiles => { const its = filesIn(folder); return { ...its, hasRoom: (form) => narrow.room && its.hasRoom(form) }; }, form = 1) => {
+const opened = async (files = (folder: string): IndexFiles => { const its = filesIn(folder); return { ...its, hasRoom: (form) => narrow.room && its.hasRoom(form) }; }, form = FORM) => {
   const records = recordsIn(folder);
   const index = wordsInto((area) => files(join(folder, 'areas', area)), { bytes: randomBytes }, form);
   return { records, index, step: follower({ records, register: registersIn(folder), index }) };
@@ -106,7 +106,7 @@ const bytesOf = () => Buffer.concat(readdirSync(at()).filter((name) => name.star
 const standing = (all: string[]) => { const bytes = bytesOf(); return all.filter((text) => bytes.includes(text)); };
 
 async function takenOut(index: Awaited<ReturnType<typeof opened>>['index'], form: number) {
-  const file = new DatabaseSync(join(at(), form === 1 ? 'index.sqlite' : `index.${form}.sqlite`), { readOnly: true });
+  const file = new DatabaseSync(join(at(), nameOf(form)), { readOnly: true });
   const rows = file.prepare('select number, units.text as text, title, units.sign as sign from things join units on number = unit / 8 where units.text <> \'\' or title is not null').all() as { number: number; text: string; title: string | null; sign: string | null }[];
   file.close();
   const going = rows.filter(() => below(3) === 0);
@@ -133,9 +133,9 @@ try {
   await growing();
   const first = await opened();
   await through(first.step);
-  const grown = heldIn(join(at(), 'index.sqlite'));
+  const grown = heldIn(join(at(), nameOf(FORM)));
   first.records.close();
-  let pages = Math.max(20, Math.floor(statSync(join(at(), 'index.sqlite')).size / 4096 / 2));
+  let pages = Math.max(20, Math.floor(statSync(join(at(), nameOf(FORM))).size / 4096 / 2));
   for (const name of readdirSync(at())) if (name.startsWith('index')) rmSync(join(at(), name));
 
   const small: IndexFiles[] = [];
@@ -150,18 +150,18 @@ try {
   pages = 1_000_000;
   const third = await opened();
   assert.equal((await through(third.step)).said, 'done');
-  const now = heldIn(join(at(), 'index.sqlite'));
+  const now = heldIn(join(at(), nameOf(FORM)));
   assert.deepEqual(grown, now);
   assert.ok(now.things.length > KILLS && now.signs > 20);
   console.log(`grown under ${KILLS} kills as made now: ${now.things.length} things, ${now.words.length} words, ${now.signs} signs; a full disk left nothing out; ${past()}`);
 
-  const gone = await takenOut(third.index, 1);
-  heldIn(join(at(), 'index.sqlite'));
+  const gone = await takenOut(third.index, FORM);
+  heldIn(join(at(), nameOf(FORM)));
   console.log(`${gone} texts taken out, first without room and then with it: no word, no beginning of one and no sign is left; ${past()}`);
   third.records.close();
 
-  let further = await opened(undefined, 2);
-  const reader = wordsIn(filesIn(at()), 2);
+  let further = await opened(undefined, FORM + 1);
+  const reader = wordsIn(filesIn(at()), FORM + 1);
   /** Whether something is found, and the index knows all that lies there. */
   const looks = async () => {
     const found = await find(reader, { words: ['refund'], limit: 50 }, { zone: 'UTC', day: '2026-12-15' });
@@ -174,13 +174,13 @@ try {
   const text = `refund ${rare(things)}`;
   await further.records.add(area(), { source: 'workspace', place: 'returns', id: 'last', version: text, sum: textSum(text), computer: 'kestrel', said: '2026-12-15T08:00:00.000Z', came: '2026-12-15T08:00:00.000Z', holds: holdsOf('workspace', text), text });
   assert.deepEqual(await looks(), [true, false], 'and what comes in now is not in it');
-  assert.deepEqual([existsSync(join(at(), 'index.sqlite')), existsSync(join(at(), 'index.2.sqlite'))], [true, true]);
-  const half = await takenOut(further.index, 2);
-  assert.ok(!existsSync(join(at(), 'index.sqlite')));
+  assert.deepEqual([existsSync(join(at(), nameOf(FORM))), existsSync(join(at(), nameOf(FORM + 1)))], [true, true]);
+  const half = await takenOut(further.index, FORM + 1);
+  assert.ok(!existsSync(join(at(), nameOf(FORM))));
   await through(further.step);
   further.records.close();
   await caughtUp();
-  further = await opened(undefined, 2);
+  further = await opened(undefined, FORM + 1);
   await through(further.step);
   assert.deepEqual(await looks(), [true, true]);
   console.log(`${half} texts taken out of the half made one, and with it goes the one before; ${past()}`);

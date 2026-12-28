@@ -13,7 +13,7 @@ import { emptyDisk, recordsOn } from '../../../../sim/ports/store/records/record
 import { registerOn } from '../../../../sim/ports/store/records/register.ts';
 import { isDamaged, make } from '../../../../src/store/records/adapters/records/file.ts';
 import { recordsIn } from '../../../../src/store/records/adapters/records/weeks.ts';
-import { filesIn as indexFilesIn, openFile } from '../../../../src/store/search/adapters/index/files.ts';
+import { filesIn as indexFilesIn, FORM, openFile } from '../../../../src/store/search/adapters/index/files.ts';
 import { wordsIn } from '../../../../src/store/search/adapters/index/words.ts';
 import { wordsInto } from '../../../../src/store/search/adapters/index-writing/words.ts';
 import { UNITS, unitAt } from '../../../../src/store/search/domain/entry.ts';
@@ -565,9 +565,9 @@ test('a mistake of the program is no damage of an index, and does not cost it, b
   await index.finish('a1');
   const look = (message: string) => wordsIn(files).look(() => { throw Object.assign(new Error(message), { errcode: 1 }); });
   await assert.rejects(look('no such column: colour'), /no such column/);
-  assert.equal(files.isReported(1), false);
+  assert.equal(files.isReported(FORM), false);
   assert.equal(await look('unsupported file format'), 'failed');
-  assert.equal(files.isReported(1), true);
+  assert.equal(files.isReported(FORM), true);
 });
 
 test('a word in fewer than 25,000 texts is weighed in all of them, and in more only in the latest', async () => {

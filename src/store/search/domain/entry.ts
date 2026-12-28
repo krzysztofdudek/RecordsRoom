@@ -89,13 +89,10 @@ export function listed({ title, source, computer, project, who, name, text, sign
 /** What somebody said in a conversation with an agent. `native`: what the agent's program calls that conversation, as far as it is known. */
 export type Saying = { isT3: boolean; native: string[]; at: number; who: Said['who']; words: string };
 /** T3 notes when a message was sent, and the program when it took it up, which is later while the agent still works. */
-const [NEAR, WHILE_IT_WORKS] = [10 * 60_000, 6 * 60 * 60_000];
-/** Whether T3 and the agent's program each tell the same words of the same conversation. Where nobody noted that it is the same one, the time decides. */
-export function isSameSaying(one: Saying, other: Saying) {
-  if (one.isT3 === other.isT3 || one.words !== other.words || !one.words) return false;
-  const isKnown = one.native.length > 0 && other.native.length > 0;
-  return (!isKnown || one.native.some((name) => other.native.includes(name))) && Math.abs(one.at - other.at) <= (isKnown ? WHILE_IT_WORKS : NEAR);
-}
+const WHILE_IT_WORKS = 6 * 60 * 60_000;
+/** Whether T3 and the agent's program each tell the same words of the same conversation. Where nobody noted that it is the same one, both stand: the person may have said them in a terminal as well. */
+export const isSameSaying = (one: Saying, other: Saying) =>
+  one.isT3 !== other.isT3 && one.words !== '' && one.words === other.words && one.native.some((name) => other.native.includes(name)) && Math.abs(one.at - other.at) <= WHILE_IT_WORKS;
 /** Of two that say the same, whether the first one stands: T3's, unless the program's line alone tells who wrote it. */
 export const goesBefore = (one: Saying, other: Saying) => {
   const isNobodys = ({ who }: Saying) => who === 'nobody knows who';

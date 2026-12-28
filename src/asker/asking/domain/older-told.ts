@@ -26,7 +26,7 @@ export function proposedFrom(said: unknown): Proposed | { isNew: true } | undefi
   const { proposed, not, isNew } = fieldsOf(said);
   if (isNew === true) return { isNew };
   const [{ areas, stay, of }, { line, why, what }] = [fieldsOf(proposed), fieldsOf(not)];
-  if (isCount(line)) return why === 'group' || why === 'id' || why === 'twice' || why === 'area' ? { not: { line, why, ...isText(what) ? { what } : {} } } : undefined;
+  if (isCount(line)) return why === 'group' || why === 'id' || why === 'twice' || why === 'shared' || why === 'area' ? { not: { line, why, ...isText(what) ? { what } : {} } } : undefined;
   const each = Object.entries(fieldsOf(areas));
   return isCount(stay) && isCount(of) && each.every(([, n]) => isCount(n)) ? { proposed: { areas: Object.fromEntries(each) as Record<string, number>, stay, of } } : undefined;
 }

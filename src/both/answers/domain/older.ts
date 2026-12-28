@@ -8,7 +8,7 @@ export type Nobodys = { id: Outside; kind: string; program?: Outside; said?: str
 export type WaitingThere = { called: string[]; things: Nobodys[]; proposed?: { at: string; areas: Areas } };
 /** One line of a proposal, by its number in the file. */
 export type Proposing = { line: number; area: string | null } & ({ group: number } | { id: string });
-/** Why a line cannot be taken. `form`: it does not say one group or id with an area or `leave`. `area`: no card has this computer bring there what an older archive has. */
-export type NotProposed = { line: number; why: 'form' | 'group' | 'id' | 'twice' | 'area'; what?: string };
+/** Why a line cannot be taken. `form`: it does not say one group or id with an area or `leave`. `shared`: two things of different kinds have that id. `area`: no card has this computer bring there what an older archive has. */
+export type NotProposed = { line: number; why: 'form' | 'group' | 'id' | 'twice' | 'shared' | 'area'; what?: string };
 /** `proposed`: of so many of all things each area gets some, and some stay behind. */
 export type Proposed = { proposed: { areas: Record<string, number>; stay: number; of: number } } | { not: NotProposed };

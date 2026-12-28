@@ -3,12 +3,12 @@ import { openToWrite, writeAnew } from '../../../../both/database.ts';
 
 /**
  * Which words a text becomes and how they stand in the tables. Whoever changes that, or what a line is found by, raises it.
- * Then every index is made again under a new name, and the one before is still asked with the words of today, so the first
- * who raises it has to keep a way to ask it.
+ * Then every index is made again under a new name, and the one before is still asked with the words of today, so whoever
+ * changes the words has to keep a way to ask it. In form 1 nobody noted what an agent's program calls a conversation of T3.
  */
-export const FORM = 1;
+export const FORM = 2;
 const NAME = /^index(?:\.(\d+))?\.sqlite$/;
-const nameOf = (form: number) => form === 1 ? 'index.sqlite' : `index.${form}.sqlite`;
+export const nameOf = (form: number) => form === 1 ? 'index.sqlite' : `index.${form}.sqlite`;
 
 export const openFile = openToWrite;
 export type File = ReturnType<typeof openFile>;

@@ -93,10 +93,16 @@ test('what T3 and the program of an agent both have is found once, as T3 has it,
   }
 });
 
-test('where nobody noted which conversation it is, the time tells whether both have the same', async () => {
+test('the same words of one conversation on another day are said once more', async () => {
   const text = 'The scanners land in January.';
-  const { find } = await open([row(1, 'messages', 'm1', message('m1', text)), line(2, words('l1', text), { said: '2026-06-03T08:55:04.000Z' }), line(3, words('l2', text), { said: '2026-06-04T08:55:04.000Z' })]);
+  const { find } = await open([row(1, 'messages', 'm1', message('m1', text), { conversation: 'returns' }), line(2, words('l1', text), { said: '2026-06-03T08:55:04.000Z' }), line(3, words('l2', text), { said: '2026-06-04T08:55:04.000Z' })]);
   assert.deepEqual((await find('scanners')).map(({ id }) => id.outside).toSorted(), ['l2', 'messages/m1']);
+});
+
+test('where nobody noted which conversation it is, both stand, for the person may have said the same in a terminal', async () => {
+  const text = 'The scanners land in January.';
+  const { find } = await open([row(1, 'messages', 'm1', message('m1', text)), line(2, words('l1', text), { said: '2026-06-03T08:55:04.000Z' })]);
+  assert.deepEqual((await find('scanners')).map(({ id }) => id.outside).toSorted(), ['l1', 'messages/m1']);
 });
 
 test('who wrote it says the older archive only where the line and the row do not, and a guess stays one', async () => {
@@ -238,6 +244,30 @@ test('an index that is made anew has the own sources first, and says of the olde
   await world.pass(3);
   const { looked, gaps, results } = await ask({ words: ['scanners'] });
   assert.deepEqual([looked, gaps, results.map(({ id }) => id.outside).toSorted()], ['part', [{ reason: 'older-coming' }], ['one', 'two']]);
+});
+
+test('what an older archive has for one area holds up nothing new of another', async () => {
+  const both = ['Halden', 'Studio'];
+  const { world, kestrel, ask } = await open(both.map((area, n) => line(n + 1, words(`l${n}`, 'The scanners land in January.'), { area })));
+  // The writer ends whenever it reads something of the older archive.
+  for (const area of both) await kestrel.spoil(area, 'chokes', true);
+  await kestrel.lose('index');
+  await kestrel.kill('writer', 'before');
+  await kestrel.bring(both.map((area) => own(area, 'The first scanners.', { area, place: area })));
+  await world.pass(3);
+  for (const area of both) assert.deepEqual((await ask({ words: ['scanners'] }, area)).results.map(({ id }) => id.outside), [area]);
+});
+
+test('an area that waits for the room to write its index anew does not hold up what an older archive has for another', async () => {
+  const { world, kestrel, ask, bring } = await open([]);
+  await bring(own('one', 'The first scanners.'));
+  await kestrel.spoil('Halden', 'gone');
+  await kestrel.fill('anew', 1000);
+  await kestrel.kill('writer', 'before');
+  await bring(own('two', 'The second scanners.'));
+  await kestrel.taker('tool', 'cabinet', { items: [line(1, words('l1', 'The scanners land in January.'), { area: 'Studio' })] });
+  await world.pass(3 * MINUTE);
+  assert.deepEqual((await ask({ words: ['scanners'] }, 'Studio')).results.map(({ id }) => id.outside), ['l1']);
 });
 
 test('a week of an older archive that cannot be read is named by its Monday like any other', async () => {

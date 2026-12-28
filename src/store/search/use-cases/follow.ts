@@ -13,9 +13,10 @@ const FEWER = 8;
 /** Since the start: how far each file went then, which files are passed over, which are no longer there, whether the disk is full, and between which numbers what could not be read then is still to be tried. */
 type State = { held: Record<string, number>; passed: Map<string, Passed>; gone: string[]; full: boolean; anew: Map<string, { after: number; upTo: number }> };
 
+const isOlders = (file: string) => file.includes('/');
 /** What came from its own source first, of that the latest week, and in it the last part. */
 const latestFirst = (a: string, b: string) => {
-  const [isA, isB] = [a, b].map((one) => one.includes('/')) as [boolean, boolean];
+  const [isA, isB] = [a, b].map(isOlders) as [boolean, boolean];
   if (isA !== isB) return Number(isA) - Number(isB);
   const [[a1 = '', a2], [b1 = '', b2]] = [a.split('.'), b.split('.')];
   return b1.localeCompare(a1) || Number(b2) - Number(a2);
@@ -114,7 +115,8 @@ export function follower({ records: all, register, index }: { records: Records; 
     }
   };
 
-  const step = async (area: string) => {
+  /** Brings an area one step on. What waits until no area lacks anything of its own sources is given back as `goesOn`, and `isOlder` when it reads what an older archive handed over. */
+  const step = async (area: string): Promise<'more' | 'full' | { isOlder: boolean; goesOn(): Promise<'more' | 'full' | 'done'> }> => {
     const state = areas.get(area) ?? await compared(area);
     areas.set(area, state);
     const [gone] = state.gone;
@@ -132,18 +134,28 @@ export function follower({ records: all, register, index }: { records: Records; 
     const file = Object.keys(last).filter((one) => !state.passed.has(one) && (known[one]?.upTo ?? 0) < last[one]!).toSorted(latestFirst)[0];
     if (file === undefined) {
       // Last, so that nothing new waits for the room that writing the file anew needs.
-      return await index.finish(area) ?? await tryAnew(area, state) ?? await index.anew(area) ?? 'done';
+      return { isOlder: false, goesOn: async () => await index.finish(area) ?? await tryAnew(area, state) ?? await index.anew(area) ?? 'done' };
     }
-    state.full = await read(area, file, last[file]!, known[file], state) === 'full';
-    return state.full ? 'full' : 'more';
+    const goesOn = async () => {
+      state.full = await read(area, file, last[file]!, known[file], state) === 'full';
+      return state.full ? 'full' : 'more';
+    };
+    return isOlders(file) ? { isOlder: true, goesOn } : goesOn();
   };
 
   return async () => {
     let full = false;
+    const waits = [];
     for (const area of new Set((await all.areas()).map((folder) => searchedIn(folder, '').area))) {
       const said = await step(area);
       if (said === 'more') return said;
+      if (said !== 'full') waits.push(said);
       // An area that waits for room holds up no other.
+      full ||= said === 'full';
+    }
+    for (const { goesOn } of waits.toSorted((a, b) => Number(a.isOlder) - Number(b.isOlder))) {
+      const said = await goesOn();
+      if (said === 'more') return said;
       full ||= said === 'full';
     }
     return full ? 'full' : 'done';
