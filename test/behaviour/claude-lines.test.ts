@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ATTACHMENTS, LINES, type Form } from '../../src/both/conversations/domain/claude-forms.ts';
-import { holdsOf } from '../../src/both/conversations/offers.ts';
+import { holdsOf, lineOf as readLine } from '../../src/both/conversations/offers.ts';
 
 type Fields = Record<string, unknown>;
 const holds = (line: unknown) => holdsOf('claude-code', typeof line === 'string' ? line : JSON.stringify(line))!;
@@ -50,6 +50,12 @@ for (const [what, line, ...parts] of KNOWN) {
     assert.deepEqual(holds(line), { parts: parts.map(([is, id]) => id === undefined ? { is } : { is, id }) });
   });
 }
+
+test('a prompt that begins with the line of a program is a program\'s, an answer never, and one that speaks of it later is still nobody\'s', () => {
+  const BY = '[from a program: nightly check]\nAre all shelves counted?';
+  const whoIn = (line: unknown) => readLine('claude-code', JSON.stringify(line))!.said.map(({ who }) => who);
+  assert.deepEqual([whoIn(user(BY)), whoIn(user([{ type: 'text', text: BY }, words])), whoIn(agent([{ type: 'text', text: BY }])), whoIn(user(`What is this?\n${BY}`))], [['a program'], ['a program', 'a program'], ['an agent'], ['nobody knows who']]);
+});
 
 const STRANGE: [string, unknown, ...[string, string?][]][] = [
   ['half a line', JSON.stringify(user('When does the pilot start?')).slice(0, 60)],

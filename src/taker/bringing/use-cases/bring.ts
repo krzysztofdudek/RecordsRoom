@@ -1,12 +1,12 @@
-import { tellsOf } from '../../../both/conversations/offers.ts';
+import { tellsOf, type Tells } from '../../../both/conversations/offers.ts';
 import { FINDS_ROOM, LONGEST_MESSAGE, type Heard, type Thing } from '../../../both/line/offers.ts';
 import { named } from '../../sources/offers.ts';
 import type { Copy, Left } from '../domain/copy.ts';
 import { fits, itemOf, parted, type Item } from '../domain/delivery.ts';
 import type { Waiting } from '../ports/waiting.ts';
-import { giveUp, keep, type Shelf } from './look.ts';
+import { giveUp, keep, type Shelf } from './make-room.ts';
 import { linesOf } from './read-lines.ts';
-import { areaFor, SOURCE, type Seen } from './whose-is-it.ts';
+import { areaFor, type Seen } from './whose-is-it.ts';
 
 /** So many looks take an hour at least. They count the time that passes, and no clock. */
 const HOUR = 60;
@@ -40,18 +40,23 @@ export async function bring({ seen, here, waiting, send }: Ports, shelf: Shelf, 
   const rest = rests.get(copy.number);
   if (rest !== undefined && look < rest) return 'nothing';
   // The cards of this moment: a right that was taken away since the last delivery is gone.
-  const whose = await areaFor(await seen(), here, shelf, copy.conversation);
+  const whose = await areaFor(await seen(), here, shelf, copy);
   if (typeof whose === 'string') return 'nothing';
   const { area } = whose;
+  const { source, place, project } = copy;
+  const isRows = source === 't3';
+  // From the first project to the last each thing says itself where it was said.
+  const moved = isRows && [...shelf.copies.values()].some((one) => one.place === place && one.conversation !== copy.conversation);
 
   const noted = async (next: Copy): Promise<How> => await keep(waiting, shelf, next) === 'full' ? 'stop' : 'on';
   const damaged = async (): Promise<How> => await giveUp(waiting, shelf, copy) === 'full' ? 'stop' : 'nothing';
-  const itemAt = (at: Left, text: string, said: string | undefined, free: boolean) => itemOf(at, { area, source: SOURCE, place: copy.place, id: at.id, version: '1', ...said === undefined ? {} : { said }, text }, free);
+  /** A row of T3 has a command together with its result. */
+  const itemAt = (at: Left, text: string, { version = '1', said }: Tells, free = isRows) => itemOf(at, { area, source, place, id: at.id, version, ...said === undefined ? {} : { said }, ...moved ? { moved } : {}, ...project === undefined ? {} : { project }, text }, free);
   const again = async (one: Left): Promise<Item | 'damaged'> => {
     for await (const lines of linesOf(waiting, { ...copy, read: one.from + one.length, over: true }, one.from)) {
       if (lines === 'damaged') break;
       const text = lines[0]?.text;
-      if (text !== undefined) return itemAt(one, text, tellsOf(text).said, true);
+      if (text !== undefined) return itemAt(one, text, tellsOf(source, text), true);
     }
     return 'damaged';
   };
@@ -64,7 +69,7 @@ export async function bring({ seen, here, waiting, send }: Ports, shelf: Shelf, 
   };
 
   const all: Item[] = [];
-  const left = [...copy.left];
+  let left = [...copy.left];
   let next = copy.next;
   const isFull = () => rest !== undefined && all.length > 0;
   for (const one of copy.left.filter(isDue)) {
@@ -82,14 +87,16 @@ export async function bring({ seen, here, waiting, send }: Ports, shelf: Shelf, 
         next = { ...next, byte: line.next, lines: next.lines + 1 };
         continue;
       }
-      const tells = tellsOf(line.text ?? '');
+      const tells = tellsOf(source, line.text ?? '');
       const { id, next: behind } = named(next, tells.id, line.next);
+      // Else a delivery that goes again would bring the older text back as the newest.
+      if (isRows && all.some((one) => one.id === id)) break reading;
       const at: Left = { from: line.from, length: line.length, id, why: 'refused' };
       if (line.text === undefined) {
         left.push({ ...at, why: 'too-long' });
         since.set(keyOf(copy, at), look);
       } else {
-        const item = itemAt(at, line.text, tells.said, false);
+        const item = itemAt(at, line.text, tells);
         const commands: Item[] = [];
         for (const one of left) {
           if (!one.calls?.some((call) => item.results.includes(call)) || all.some(({ from }) => from === one.from)) continue;
@@ -103,6 +110,8 @@ export async function bring({ seen, here, waiting, send }: Ports, shelf: Shelf, 
         }
         if (!fits(all, [...commands, item])) break reading;
         all.push(...commands, item);
+        // Only the newest text of a row counts.
+        if (isRows) left = left.filter((one) => one.id !== id);
       }
       next = behind;
     }
@@ -137,9 +146,9 @@ export async function bring({ seen, here, waiting, send }: Ports, shelf: Shelf, 
     since.set(keyOf(copy, one), said[n] === 'later' ? look + 1 - HOUR : look);
     return [{ from: one.from, length: one.length, id: one.id, why: said[n] === 'too-long' ? 'too-long' : 'refused' }];
   });
-  const stands = heard.said === 'taken' ? heard.things.findLast((one) => one.area !== undefined)?.area : undefined;
+  const stands = heard.said === 'taken' ? heard.things.flatMap((one) => one.area ?? []).at(-1) : undefined;
   const about = shelf.conversations.get(copy.conversation);
-  if (stands !== undefined && stands !== about?.area) {
+  if (stands !== undefined && stands !== about?.area && !copy.between) {
     if (await waiting.knows(copy.conversation, { ...about, area: stands }) === 'full') return 'stop';
     shelf.conversations.set(copy.conversation, { ...about, area: stands });
   }

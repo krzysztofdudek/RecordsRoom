@@ -12,20 +12,21 @@ import type { Places } from '../../../../src/store/records/offers.ts';
 type Side = { open(): Places; spoil(): void };
 
 function contract(side: string, make: () => Side) {
-  test(`${side} places: a place stays in its area with the computer that brought it first, also after a start`, async () => {
+  test(`${side} places: a place stands in each of its areas with the computer that brought it there first, in their order, also after a start`, async () => {
     const at = make();
     const first = at.open();
-    assert.deepEqual([await first.of('one'), await first.upTo('a1')], [undefined, 0]);
+    assert.deepEqual([await first.of('one'), await first.upTo('a1')], [[], 0]);
     await first.add('a1', [{ sum: 'one', computer: 'kestrel', number: 5 }, { sum: 'two', computer: 'mill', number: 4 }]);
-    await first.add('a2', [{ sum: 'one', computer: 'mill', number: 3 }]);
+    await first.add('a0', [{ sum: 'one', computer: 'mill', number: 7 }]);
+    await first.add('a1', [{ sum: 'one', computer: 'finch', number: 8 }]);
     const again = at.open();
-    assert.deepEqual([await again.of('one'), await again.of('two'), await again.upTo('a1'), await again.upTo('a3')], [{ area: 'a1', computer: 'kestrel' }, { area: 'a1', computer: 'mill' }, 5, 0]);
+    assert.deepEqual([await again.of('one'), await again.of('two'), await again.upTo('a1'), await again.upTo('a3')], [[{ area: 'a1', computer: 'kestrel' }, { area: 'a0', computer: 'mill' }], [{ area: 'a1', computer: 'mill' }], 8, 0]);
   });
   test(`${side} places: a damaged one starts empty, to be made again from the records`, async () => {
     const at = make();
     await at.open().add('a1', [{ sum: 'one', computer: 'kestrel', number: 5 }]);
     at.spoil();
-    assert.deepEqual([await at.open().of('one'), await at.open().upTo('a1')], [undefined, 0]);
+    assert.deepEqual([await at.open().of('one'), await at.open().upTo('a1')], [[], 0]);
   });
 }
 

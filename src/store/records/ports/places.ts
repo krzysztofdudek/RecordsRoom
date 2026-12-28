@@ -1,7 +1,10 @@
-/** In which area each place stands, and which computer brought it first. Without words. */
+/** An area in which a place stands, and which computer brought it there first. */
+export type Stands = { area: string; computer: string };
+/** In which areas each place stands. Without words. A conversation that went to another area stands in both. */
 export type Places = {
-  of(sum: string): Promise<{ area: string; computer: string } | undefined>;
-  /** All of them or none. A place that is known stays as it was. */
+  /** In the order in which it came to them. */
+  of(sum: string): Promise<Stands[]>;
+  /** All of them or none. In an area where it is known a place stays as it was. */
   add(area: string, places: { sum: string; computer: string; number: number }[]): Promise<void>;
   upTo(area: string): Promise<number>;
 };

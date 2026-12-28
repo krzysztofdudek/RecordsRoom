@@ -1,3 +1,4 @@
+import { isWhom } from '../../../both/conversations/offers.ts';
 import { fieldsOf } from '../../../both/json.ts';
 import { aboutWord } from './entry.ts';
 import { endingsOf } from './endings.ts';
@@ -90,6 +91,9 @@ export function holdsAll(words: string[], query: Query) {
 const FILTERS: Record<string, (said: string) => Sieve | undefined> = {
   source: (said) => ({ about: [aboutWord('source', said)] }),
   computer: (said) => ({ about: [aboutWord('computer', said)] }),
+  project: (said) => ({ about: [aboutWord('project', said)] }),
+  name: (said) => ({ about: [aboutWord('name', said)] }),
+  who: (said) => isWhom(said) ? { about: [aboutWord('who', said)] } : undefined,
   day: (said) => { const its = said.includes('T') ? undefined : momentsOf(said); return its && { about: [], ...its }; },
   from: (said) => { const its = momentsOf(said); return its && { about: [], from: its.from }; },
   to: (said) => { const its = momentsOf(said); return its && { about: [], to: its.to }; },

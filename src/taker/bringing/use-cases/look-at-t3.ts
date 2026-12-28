@@ -1,0 +1,151 @@
+import { LONGEST_MESSAGE } from '../../../both/line/offers.ts';
+import type { NotRead, SourceT3, Stamp, Thread } from '../../sources/offers.ts';
+import { begunThread, linesLeft, markOf, settled, stayOf, waitsOf, type Copy, type Noted } from '../domain/copy.ts';
+import type { Waiting } from '../ports/waiting.ts';
+import { keep, type Room, type Shelf } from './make-room.ts';
+
+/** So many bytes of rows are read at once, and so many rows. */
+const STEP = 128 * 1024;
+const MOST = 100;
+/** A row that nobody finishes in this time comes as it is. */
+const HOUR = 60 * 60_000;
+const END = Buffer.from('\n');
+/** T3 may write once more in the moment that a time names. */
+const MOMENT = 1000;
+
+/** `not`: why something of T3 was not read. `threads`: all of them by their ids. `more`: the time was over before all were looked at. `behind`: there was no room. `lost`: so many lines stood in a damaged copy and stand nowhere else. */
+export type LookAtT3 = { not?: NotRead; threads?: Map<string, Thread>; more: boolean; behind: boolean; lost: number };
+/** `before`: when all of T3 was looked through last. */
+type Ports = { t3: SourceT3; waiting: Waiting; room: Room; now: string; before: string | undefined; isOver(): boolean };
+type How = 'read' | 'behind' | 'over' | NotRead;
+
+/** Enough of a sum to tell the few stays of one thread apart. */
+const signOfStay = (conversation: string) => markOf(conversation).slice(0, 4);
+
+/** Copies the rows that are new since the last look, or another one than then. Each goes to the copy of the project in which it was seen first, so a word stays where it was said. */
+export async function lookAtT3({ t3, waiting, room, now, before, isOver }: Ports, shelf: Shelf, all: Thread[] | NotRead): Promise<LookAtT3> {
+  if (typeof all === 'string') return { not: all, more: false, behind: false, lost: 0 };
+  const threads = new Map(all.map((one) => [one.id, one]));
+  /** The numbers of the copies of each thread, in the order in which they were begun. */
+  const copiesOf = new Map<string, number[]>();
+  for (const number of [...shelf.copies.keys()].toSorted((a, b) => a - b)) {
+    const { source, place } = shelf.copies.get(number)!;
+    if (source === 't3') copiesOf.set(place, [...copiesOf.get(place) ?? [], number]);
+  }
+
+  /** Whether an unfinished row is waited for: until it was the same for an hour, by the time that T3 gave it. One whose time is far ahead, for the clock was set back, is not. */
+  const isAwaited = ({ writing }: Stamp) => writing !== undefined && Math.abs(Date.parse(now) - Date.parse(writing)) < HOUR;
+
+  const take = async (thread: Thread): Promise<How> => {
+    const mine = (copiesOf.get(thread.id) ?? []).map((number) => shelf.copies.get(number)!);
+    const isSpoiled = mine.some((one) => one.damaged && waitsOf(one));
+    const present = stayOf(thread);
+    const project = shelf.conversations.get(thread.id)?.project;
+    // Without a word of ours it is where its first copy says.
+    const from = project === undefined ? mine[0]?.conversation ?? present : stayOf({ id: thread.id, project });
+    const isHere = from === present;
+    /** Of a thread that went to another project since, nobody can tell in which one a new word was said. */
+    const newest = isHere ? present : `${from} ${thread.project}`;
+    const live = new Map(mine.filter(({ damaged }) => !damaged).map(({ conversation, number }) => [conversation, number]));
+    const liveOf = (conversation: string) => shelf.copies.get(live.get(conversation) ?? 0);
+    const stamp = `${thread.time} ${thread.project}`;
+    const young = `${stamp} once more`;
+    const known = liveOf(present)?.stamp;
+    if (isHere && known === stamp && !isSpoiled) return 'read';
+    if (!await room.fits()) return 'behind';
+    if (isSpoiled && await waiting.forget(thread.id) === 'full') return 'behind';
+
+    const copyOf = (conversation: string): Copy => {
+      const like = mine.findLast((one) => one.conversation === conversation);
+      const isPresent = conversation === present || conversation === newest;
+      const { folder = conversation === present && thread.folder ? thread.folder : undefined, project = undefined, between } = like ?? {};
+      const title = isPresent && thread.title ? thread.title : project;
+      const went = conversation === newest && !isHere ? { from, to: present, since: between?.since ?? before ?? now, until: now } : between;
+      return { ...liveOf(conversation) ?? begunThread(thread, conversation), ...folder === undefined ? {} : { folder }, ...title === undefined ? {} : { project: title }, ...went ? { between: went } : {} };
+    };
+    const put = async (copy: Copy, bytes?: Uint8Array, rows?: Map<string, Noted>) => {
+      const kept = await keep(waiting, shelf, copy, bytes, rows);
+      if (kept === 'full') {
+        room.isShort();
+        return false;
+      }
+      live.set(kept.conversation, kept.number);
+      tellFolder(shelf, kept);
+      return true;
+    };
+
+    const stays = new Map([...mine.map(({ conversation }) => conversation), present, newest].map((one) => [signOfStay(one), one]));
+    let awaits = false;
+    for (let after: string | undefined, isLast = false; !isLast;) {
+      const page = await t3.stamps(thread.id, after);
+      if (typeof page === 'string') return page;
+      const noted = await waiting.noted(thread.id, page.rows.map(({ id }) => markOf(id)));
+      const fresh = page.rows.filter(({ id, stamp: says }) => noted.get(markOf(id))?.says !== markOf(says));
+      const conversationOf = ({ id }: Stamp) => stays.get(noted.get(markOf(id))?.stay ?? '') ?? (id.startsWith('threads/') ? present : newest);
+      for (const [conversation, rows] of Map.groupBy(fresh, conversationOf)) {
+        const stay = signOfStay(conversation);
+        const awaited = new Set(rows.filter(isAwaited));
+        awaits ||= awaited.size > 0;
+        const begun = [...awaited].filter(({ id }) => !noted.has(markOf(id)));
+        // Where it was begun is known from now on, also when it is finished in another project.
+        if (begun.length && !await put(copyOf(conversation), undefined, new Map(begun.map(({ id }) => [markOf(id), { stay, says: '' }])))) return 'behind';
+        // Reading one that no delivery could take would end the taker, and the next one, for want of memory.
+        const long = rows.filter((one) => !awaited.has(one) && one.size > LONGEST_MESSAGE);
+        if (long.length) {
+          const copy = copyOf(conversation);
+          if (!await put({ ...copy, long: [...new Set([...copy.long ?? [], ...long.map(({ id }) => id)])] }, undefined, new Map(long.map(({ id, stamp }) => [markOf(id), { stay, says: markOf(stamp) }])))) return 'behind';
+        }
+        const ready = rows.filter((one) => !awaited.has(one) && !long.includes(one));
+        for (let at = 0; at < ready.length;) {
+          if (isOver()) return 'over';
+          if (!await room.fits()) return 'behind';
+          const some: Stamp[] = [];
+          for (let size = 0; at < ready.length && some.length < MOST && (!some.length || size + ready[at]!.size <= STEP); at++) {
+            some.push(ready[at]!);
+            size += ready[at]!.size;
+          }
+          const got = await t3.rows(thread.id, thread.project, some.map(({ id }) => id));
+          if (typeof got === 'string') return got;
+          // Somebody may have gone on with one of them meanwhile.
+          const whole = got.filter(({ id, writing }) => !writing || some.some((one) => one.id === id && one.writing));
+          awaits ||= whole.length < got.length;
+          if (!whole.length) continue;
+          const bytes = Buffer.concat(whole.flatMap(({ text }) => [Buffer.from(text), END]));
+          const copy = copyOf(conversation);
+          const still = copy.long?.filter((id) => !whole.some((one) => one.id === id));
+          if (!await put({ ...copy, read: copy.read + bytes.length, lines: copy.lines + whole.length, ...still ? { long: still } : {} }, bytes, new Map(whole.map((one) => [markOf(one.id), { stay, says: markOf(one.stamp) }])))) return 'behind';
+        }
+      }
+      after = page.next;
+      isLast = after === undefined;
+    }
+
+    if (!isHere) {
+      if (await waiting.knows(thread.id, { project: thread.project }) === 'full') return 'behind';
+      shelf.conversations.set(thread.id, { project: thread.project });
+    }
+    const isYoung = !(Date.parse(now) - Date.parse(thread.time) >= MOMENT) && known !== young;
+    if (!await put({ ...copyOf(present), stamp: awaits ? '' : isYoung ? young : stamp })) return 'behind';
+    for (const copy of mine) if (copy.damaged && waitsOf(copy)) await keep(waiting, shelf, settled(copy));
+    return 'read';
+  };
+
+  let how: How = 'read';
+  let not: NotRead | undefined;
+  for (const thread of all.toSorted((a, b) => a.time < b.time ? 1 : -1)) {
+    if (thread.gone && copiesOf.get(thread.id)?.some((number) => shelf.copies.get(number)!.damaged)) continue;
+    how = isOver() ? 'over' : await take(thread);
+    // One thread that the disk does not give back keeps no other waiting.
+    if (how === 'unreadable') not = how;
+    else if (how !== 'read') break;
+  }
+  if (how === 'busy' || how === 'changed' || how === 'missing') not = how;
+  const lost = [...shelf.copies.values()].filter((one) => one.source === 't3' && one.damaged && threads.get(one.place)?.gone !== false);
+  return { ...not ? { not } : {}, threads, more: how === 'over', behind: how === 'behind', lost: lost.reduce((so, one) => so + (waitsOf(one) ? linesLeft(one) : 0), 0) };
+}
+
+/** Whose a thread is, its folder tells, and each copy of it names that one. */
+export function tellFolder({ conversations }: Shelf, { conversation, folder }: Copy) {
+  const about = conversations.get(conversation);
+  if (folder !== undefined && about?.folder === undefined) conversations.set(conversation, { ...about, folder });
+}

@@ -84,10 +84,11 @@ function heldIn(path: string) {
   const file = new DatabaseSync(path);
   file.exec("insert into words (words) values ('integrity-check')");
   file.exec('create virtual table temp.standing using fts5vocab(main, words, instance)');
-  const signs = new Set(file.prepare('select sign from things where sign is not null').all().map((row) => row.sign));
+  const signs = new Set(file.prepare('select sign from units where sign is not null').all().map((row) => row.sign));
   const held = {
     files: file.prepare('select name, upto, last, passed from files order by name').all(),
-    things: file.prepare('select number, name, source, place, things.id, version, hex(sum) as sum, names, computer, at, came, holds, given, title, text, missing, listed is not null as listed from things join files on files.id = file left join conversations on conversations.id = conversation order by number').all(),
+    things: file.prepare('select number, name, source, place, things.id, version, hex(sum) as sum, names, computer, at, came, holds, given, title, missing from things join files on files.id = file left join conversations on conversations.id = conversation order by number').all(),
+    units: file.prepare('select unit, who, name, text, listed is not null as listed from units order by unit').all(),
     conversations: file.prepare('select source, place from conversations order by source, place').all(),
     words: file.prepare('select term, doc, col, offset from temp.standing order by doc, col, offset').all().filter((row) => !signs.has(row.term as string)),
     signs: signs.size,
@@ -101,10 +102,10 @@ const standing = (all: string[]) => { const bytes = bytesOf(); return all.filter
 
 async function takenOut(index: Awaited<ReturnType<typeof opened>>['index'], form: number) {
   const file = new DatabaseSync(join(at(), form === 1 ? 'index.sqlite' : `index.${form}.sqlite`), { readOnly: true });
-  const rows = file.prepare('select number, text, title, sign from things where text is not null or title is not null').all() as { number: number; text: string | null; title: string | null; sign: string | null }[];
+  const rows = file.prepare('select number, units.text as text, title, units.sign as sign from things join units on number = unit / 8 where units.text <> \'\' or title is not null').all() as { number: number; text: string; title: string | null; sign: string | null }[];
   file.close();
   const going = rows.filter(() => below(3) === 0);
-  const letters = going.map((row) => (row.text ?? row.title)!.slice(-7));
+  const letters = going.map((row) => (row.text || row.title)!.slice(-7));
   assert.ok(going.length > 2 && standing(letters).length === letters.length, 'before, all of it is there');
   const numbers = going.map(({ number }) => number);
   narrow.room = false;
@@ -114,8 +115,8 @@ async function takenOut(index: Awaited<ReturnType<typeof opened>>['index'], form
   assert.ok(signs !== 'full');
   assert.ok(going.filter(({ sign }) => sign).every(({ sign }) => signs.includes(sign!.slice(-10))), 'it names each sign');
   // The words without what they begin with, that beginning, and the signs. Two of the words may begin alike.
-  const kept = new Set(rows.filter((row) => !going.includes(row)).map((row) => (row.text ?? row.title)!.slice(-9, -3)));
-  assert.deepEqual(standing([...letters, ...going.map((row) => (row.text ?? row.title)!.slice(-9, -3)).filter((one) => !kept.has(one)), ...signs]), []);
+  const kept = new Set(rows.filter((row) => !going.includes(row)).map((row) => (row.text || row.title)!.slice(-9, -3)));
+  assert.deepEqual(standing([...letters, ...going.map((row) => (row.text || row.title)!.slice(-9, -3)).filter((one) => !kept.has(one)), ...signs]), []);
   await proven(index, area(), numbers);
   assert.deepEqual(standing(signs.map((sign) => sign.toUpperCase())), []);
   return going.length;

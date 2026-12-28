@@ -60,12 +60,12 @@ test('a further name of a thing that stands here is kept beside it, and no name 
 
 test('an older version of a message that is brought again is not taken for a new one', async () => {
   const { kestrel } = await open();
-  const all = ['1', '2', '1'].map((version) => line('one', { source: 't3', version, text: `After the audit, ${version}.` }));
+  const all = ['1', '2', '1'].map((version) => line('one', { version, text: `After the audit, ${version}.` }));
   assert.deepEqual((await kestrel.bring(all)).said, ['here', 'here', 'here']);
   assert.deepEqual(kestrel.held('Halden').map((one) => one.version), ['1', '2']);
 });
 
-for (const source of ['documents', 'workspace']) {
+for (const source of ['documents', 'workspace', 't3']) {
   const note = (day: string) => line('Plan.md', { source, place: 'Returns', version: `sum of ${day}`, text: `The scanners land on ${day}.` });
   const [first, second] = [note('18 January'), note('11 January')];
   const three = texts([first, second, first]);

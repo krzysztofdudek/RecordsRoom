@@ -7,7 +7,7 @@ const form = (fields: string): Form => new Map(fields.split(' ').map((one) => {
   const [name = '', types = ''] = one.split(':');
   return [name.replace('!', ''), { types, needed: name.endsWith('!') }];
 }));
-const formsOf = (all: Record<string, string>): ReadonlyMap<unknown, Form> => new Map(Object.entries(all).map(([kind, fields]) => [kind, form(fields)]));
+export const formsOf = (all: Record<string, string>): ReadonlyMap<unknown, Form> => new Map(Object.entries(all).map(([kind, fields]) => [kind, form(fields)]));
 const typeOf = (said: unknown) => said === null ? '0' : Array.isArray(said) ? 'a' : (typeof said).charAt(0);
 
 export const isObject = (said: unknown) => typeOf(said) === 'o';

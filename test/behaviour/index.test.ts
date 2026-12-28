@@ -269,7 +269,7 @@ test('what the taker brings from a file of the agent is found, and what is added
   const kestrel = world.on('kestrel');
   const said = (uuid: string, content: string) => `${JSON.stringify({ type: 'user', uuid, timestamp: LAPTOP.firstDay, cwd: '/work/returns', message: { role: 'user', content } })}\n`;
   const found = async (word: string) => ids((await kestrel.ask('Halden', { words: [word] })).said as Found);
-  await kestrel.taker('writes', 'returns/one.jsonl', said('first', 'The refund of the harbor ledger.'));
+  await kestrel.taker('writes', 'returns/one.jsonl', `${said('first', 'The refund of the harbor ledger.')}{"type"`);
   await kestrel.taker('start');
   await world.pass(300);
   assert.deepEqual([await found('refunds'), await found('forklift')], [['first'], []]);

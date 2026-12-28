@@ -13,7 +13,7 @@ export type Disk = {
   noted: number;
   areas: Map<string, Part[]>;
   registers: Map<string, { sums: Map<string, number>; files: Record<string, number> }>;
-  places: { of: Map<string, { area: string; computer: string }>; upTo: Map<string, number> };
+  places: { of: Map<string, { area: string; computer: string; number: number }[]>; upTo: Map<string, number> };
   keys: Key[];
   /** A writer holds it. */
   held: boolean;

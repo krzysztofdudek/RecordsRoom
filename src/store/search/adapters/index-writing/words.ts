@@ -3,21 +3,31 @@ import { isDamage, isFull, settleJournal } from '../../../../both/database.ts';
 import { fault } from '../../../../both/faults/offers.ts';
 import { fromJson } from '../../../../both/json.ts';
 import type { Chance } from '../../../../both/time/offers.ts';
-import { SIGN_LETTERS, listed, numberAt, placeOf, shownOf, signFrom, tailOf, type Entry, type Twin } from '../../domain/entry.ts';
+import type { Who } from '../../../../both/conversations/offers.ts';
+import { SIGN_LETTERS, UNITS, listed, placeOf, shownOf, signFrom, tailOf, unitAt, type Entry, type Twin } from '../../domain/entry.ts';
 import { BESIDE } from '../../domain/words.ts';
 import type { Attempt, IndexWriting, Known } from '../../ports/index-writing.ts';
 import { FORM, type File, type IndexFiles } from '../index/files.ts';
 import { TABLES } from './tables.ts';
 
-type Listing = { number: number; at: number; source: string; computer: string; title: string | null; text: string | null; sign: string | null; listed: Uint8Array | null };
-type Place = { id: number; source: string };
+type Listing = { source: string; computer: string; title: string | null; project: string | null; who: Who; name: string | null; text: string; sign: string | null; listed: Uint8Array | null };
+type Place = { id: number; source: string; thing: string | null };
+/** The units of a thing. */
+const ITS = `unit between things.number * ${UNITS} and things.number * ${UNITS} + ${UNITS - 1}`;
+const IS_LISTED = `exists (select 1 from units where ${ITS} and listed is not null)`;
 
-const checksum = (words: readonly string[]) => createHash('sha256').update(words.join('\n')).digest().subarray(0, 8);
+/** Everything that says the same at the same time, with the things of which it is a text. */
+const ALIKE = 'select conversation as id, source, things.id as thing from things join conversations on conversations.id = conversation where same = ?';
+const touch = (touched: Map<string, Place>, { id, source, thing }: Place) => touched.set(JSON.stringify([id, thing]), { id, source, thing });
+
+const checksum = (words: readonly string[], bytes = 8) => createHash('sha256').update(words.join('\n')).digest().subarray(0, bytes);
 
 /** Which of the things of these conversations are shown now, by their ids, and what that changes in the list of words. */
-function listAgain(file: File, touched: Map<string, Place & { thing: string | null }>, chance: Chance) {
-  const twins = file.prepare('select number, version, hex(sum) as sum, text is not null as said, listed is not null as listed from things where conversation = ? and id = ? and given is null');
-  const called = file.prepare('select number, listed is not null as listed, title, given from things where conversation = ? and given is not null order by given desc, number desc');
+function listAgain(file: File, touched: Map<string, Place>, chance: Chance) {
+  const twins = file.prepare(`select number, version, hex(sum) as sum, same, copied, exists (select 1 from units where ${ITS}) as said, ${IS_LISTED} as listed from things where conversation = ? and id = ? and given is null`);
+  // Of copies alone the first one stands.
+  const elsewhere = file.prepare('select 1 from things where same = ? and (copied is null or number < ?) and (conversation, id) is not (?, ?)');
+  const called = file.prepare(`select number, ${IS_LISTED} as listed, title, given from things where conversation = ? and given is not null order by given desc, number desc`);
   const changes: { number: number; put: boolean }[] = [];
   const compare = (all: { number: number; listed: number }[], shown: number[]) => {
     for (const one of all) if (!!one.listed !== shown.includes(one.number)) changes.push({ number: one.number, put: !one.listed });
@@ -29,8 +39,9 @@ function listAgain(file: File, touched: Map<string, Place & { thing: string | nu
       const same = all.filter((one) => one.title === all[0]!.title && one.given === all[0]!.given);
       compare(all, same.slice(-1).map(({ number }) => number));
     } else {
-      const all = twins.all(id, thing) as (Twin & { said: number; listed: number })[];
-      compare(all, shownOf(source, all).filter((number) => all.find((one) => one.number === number)!.said));
+      const all = twins.all(id, thing) as (Twin & { said: number; listed: number; same: Uint8Array | null; copied: number | null })[];
+      const stands = ({ number, said, same, copied }: typeof all[number]) => said && !(copied && elsewhere.get(same, number, id, thing));
+      compare(all, shownOf(source, all).filter((number) => stands(all.find((one) => one.number === number)!)));
     }
   }
   return change(file, changes, chance);
@@ -38,27 +49,28 @@ function listAgain(file: File, touched: Map<string, Place & { thing: string | nu
 
 /** SQLite writes all it holds in its memory to the disk whenever a place comes that lies before the last one, so they go in their order. */
 function change(file: File, changes: { number: number; put: boolean }[], chance: Chance) {
-  const read = file.prepare('select number, at, source, computer, title, text, sign, listed from things join conversations on conversations.id = conversation where number = ?');
+  const read = file.prepare(`select source, computer, title, project, who, units.name as name, text, sign, listed from units join things on number = unit / ${UNITS} join conversations on conversations.id = conversation where unit = ?`);
   const put = file.prepare('insert into words (rowid, text, about) values (?, ?, ?)');
   const take = file.prepare("insert into words (words, rowid, text, about) values ('delete', ?, ?, ?)");
-  const mark = file.prepare('update things set sign = ?, listed = ? where number = ?');
-  const when = file.prepare('select at from things where number = ?');
-  const gone: { number: number; sign: string }[] = [];
-  const placed = changes.map((one) => ({ ...one, place: placeOf(when.get(one.number)!.at as number, one.number) }));
+  const mark = file.prepare('update units set sign = ?, listed = ? where unit = ?');
+  const its = file.prepare(`select unit, at, listed is not null as listed from units join things on number = unit / ${UNITS} where unit between ? * ${UNITS} and ? * ${UNITS} + ${UNITS - 1}`);
+  const gone: { unit: number; sign: string }[] = [];
+  const placed = changes.flatMap(({ number, put }) => (its.all(number, number) as { unit: number; at: number; listed: number }[]).filter((one) => !!one.listed !== put).map(({ unit, at }) => ({ put, place: placeOf(at, unit) })));
   for (const one of placed.toSorted((a, b) => a.place - b.place)) {
-    const row = read.get(one.number) as Listing;
+    const unit = unitAt(one.place);
+    const row = read.get(unit) as Listing;
     const sign = one.put ? signFrom(chance.bytes(SIGN_LETTERS)) : row.sign!;
-    const words = listed({ source: row.source, computer: row.computer, title: row.title ?? '', text: row.text ?? '', sign });
+    const words = listed({ ...row, sign });
     const sum = checksum(words);
     if (one.put) {
       put.run(one.place, ...words);
-      mark.run(sign, sum, one.number);
+      mark.run(sign, sum, unit);
     } else {
       // Other words than those that went in would leave some behind, and SQLite would not say so.
       if (!sum.equals(row.listed!)) throw fault('an index whose words were read in another way');
       take.run(one.place, ...words);
-      mark.run(null, null, one.number);
-      gone.push({ number: one.number, sign: tailOf(sign) });
+      mark.run(null, null, unit);
+      gone.push({ unit, sign: tailOf(sign) });
     }
   }
   return gone;
@@ -119,19 +131,25 @@ export function wordsInto(filesOf: (area: string) => IndexFiles, chance: Chance,
     add: async (area, name, upTo, entries, left, most) => put(area, (file) => {
       const id = fileOf(file, name);
       const conversation = file.prepare('insert into conversations (source, place) values (?, ?) on conflict (source, place) do update set place = place returning id');
-      const put = file.prepare('insert into things (number, file, conversation, id, version, sum, names, computer, at, came, holds, given, title, text, missing) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict (number) do nothing');
+      const put = file.prepare('insert into things (number, file, conversation, id, version, sum, names, computer, at, came, holds, given, title, project, back, same, copied, missing) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict (number) do nothing');
+      const says = file.prepare('insert into units (unit, who, name, text) values (?, ?, ?, ?) on conflict (unit) do nothing');
+      const alike = file.prepare(ALIKE);
       const miss = file.prepare('insert into things (number, file, missing) values (?, ?, ?) on conflict (number) do update set missing = excluded.missing where missing is not null');
       const again = file.prepare("delete from things where number = ? and missing in ('damaged', 'failed')");
-      const touched = new Map<string, Place & { thing: string | null }>();
+      const touched = new Map<string, Place>();
       const known = new Map<string, number>();
       for (const one of entries) {
         again.run(one.number);
         const key = JSON.stringify([one.source, one.place]);
         const its = known.get(key) ?? (conversation.get(one.source, one.place) as { id: number }).id;
         known.set(key, its);
-        put.run(one.number, id, its, one.id, one.version, Buffer.from(one.sum, 'hex'), one.names?.length ? JSON.stringify(one.names) : null, one.computer, one.at, one.came, one.holds ? JSON.stringify(one.holds) : null, one.given === undefined ? null : Number(one.given), one.title ?? null, one.text ?? null, one.unread ? 'unread' : null);
-        const thing = one.given === undefined ? one.id : null;
-        touched.set(JSON.stringify([its, thing]), { id: its, source: one.source, thing });
+        const same = one.same === undefined ? null : checksum([one.same], 16);
+        put.run(one.number, id, its, one.id, one.version, Buffer.from(one.sum, 'hex'), one.names?.length ? JSON.stringify(one.names) : null, one.computer, one.at, one.came, one.holds ? JSON.stringify(one.holds) : null, one.given === undefined ? null : Number(one.given), one.title ?? null, one.project ?? null, one.back ? 1 : null, same, one.copied ? 1 : null, one.unread ? 'unread' : null);
+        // The name of a conversation has no writer that anybody can prove.
+        const said = one.said.length || one.given === undefined ? one.said : [{ who: 'nobody knows who' as const, text: '' }];
+        for (const [n, { who, name, text }] of said.entries()) says.run(one.number * UNITS + n, who, name ?? null, text);
+        touch(touched, { id: its, source: one.source, thing: one.given === undefined ? one.id : null });
+        if (same) for (const other of alike.all(same) as Place[]) touch(touched, other);
       }
       for (const { number, why } of left) miss.run(number, id, why);
       listAgain(file, touched, chance);
@@ -142,32 +160,36 @@ export function wordsInto(filesOf: (area: string) => IndexFiles, chance: Chance,
     remove: async (area, numbers, signs) => {
       for (const other of filesOf(area).forms()) if (other !== form) filesOf(area).remove(other);
       return put(area, (file) => {
-        const of = file.prepare('select conversation as id, source, iif(given is null, things.id, null) as thing, listed is not null as listed from things join conversations on conversations.id = conversation where number = ?');
-        const touched = new Map<string, Place & { thing: string | null }>();
+        const of = file.prepare(`select conversation as id, source, iif(given is null, things.id, null) as thing, same, ${IS_LISTED} as listed from things join conversations on conversations.id = conversation where number = ?`);
+        const alike = file.prepare(ALIKE);
+        const touched = new Map<string, Place>();
         const out: number[] = [];
         for (const number of numbers) {
-          const its = of.get(number) as (Place & { thing: string | null; listed: number }) | undefined;
+          const its = of.get(number) as (Place & { same: Uint8Array | null; listed: number }) | undefined;
           if (!its) continue;
-          touched.set(JSON.stringify([its.id, its.thing]), its);
+          touch(touched, its);
+          if (its.same) for (const other of alike.all(its.same) as Place[]) touch(touched, other);
           if (its.listed) out.push(number);
         }
         const gone = change(file, out.map((number) => ({ number, put: false })), chance);
         const away = file.prepare('delete from things where number = ?');
+        const silent = file.prepare(`delete from units where unit between ? * ${UNITS} and ? * ${UNITS} + ${UNITS - 1}`);
+        for (const number of numbers) silent.run(number, number);
         if (numbers.filter((number) => away.run(number).changes).length) file.exec('update state set left = 1');
         listAgain(file, touched, chance);
         const left = file.prepare('delete from conversations where id = ? and not exists (select 1 from things where conversation = conversations.id)');
         for (const { id } of touched.values()) left.run(id);
-        const keep = file.prepare('insert into gone (number, sign) values (?, ?) on conflict (number) do nothing');
-        if (signs === 'kept') for (const { number, sign } of gone) keep.run(number, sign.toUpperCase());
+        const keep = file.prepare('insert into gone (unit, sign) values (?, ?) on conflict (unit) do nothing');
+        if (signs === 'kept') for (const { unit, sign } of gone) keep.run(unit, sign.toUpperCase());
       });
     },
     signsOf: async (area, numbers) => on(area, (file) => {
-      const of = file.prepare('select sign from gone where number = ?');
-      return numbers.flatMap((number) => (of.get(number) as { sign: string } | undefined)?.sign.toLowerCase() ?? []);
+      const of = file.prepare(`select sign from gone where unit between ? * ${UNITS} and ? * ${UNITS} + ${UNITS - 1}`);
+      return numbers.flatMap((number) => of.all(number, number).map(({ sign }) => (sign as string).toLowerCase()));
     }),
     letGo: async (area, numbers) => put(area, (file) => {
-      const away = file.prepare('delete from gone where number = ?');
-      for (const number of numbers) away.run(number);
+      const away = file.prepare(`delete from gone where unit between ? * ${UNITS} and ? * ${UNITS} + ${UNITS - 1}`);
+      for (const number of numbers) away.run(number, number);
     }) ?? fits(() => settleJournal(open.get(area)!)),
     anew: async (area) => {
       if (!on(area, (file) => file.prepare('select left from state').get()!.left)) return;

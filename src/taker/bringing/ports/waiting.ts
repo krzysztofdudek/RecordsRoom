@@ -1,11 +1,15 @@
-import type { Conversation, Copy } from '../domain/copy.ts';
+import type { Conversation, Copy, Noted } from '../domain/copy.ts';
 
 /** The taker's own copy of all it has read, and how far each of them was sent. One taker holds it. */
 export type Waiting = {
   /** The copies in the order in which they were begun. `aside`: so often the disk gave back nothing that could be read, and all of it was put beside for a person to look at. */
   all(): Promise<{ copies: Copy[]; conversations: Map<string, Conversation>; aside: number }>;
-  /** Notes how a copy stands, and puts these bytes at its end: all of it or nothing. A new one has the number 0 and gets its own. `full`: the disk has no room, and nothing changed. */
-  keep(copy: Copy, bytes?: Uint8Array): Promise<number | 'full'>;
+  /** Notes how a copy stands, puts these bytes at its end, and notes these rows of its place, each by its mark: all of it or nothing. A new one has the number 0 and gets its own. `full`: the disk has no room, and nothing changed. */
+  keep(copy: Copy, bytes?: Uint8Array, rows?: Map<string, Noted>): Promise<number | 'full'>;
+  /** Those of these rows that were noted for a place, by their marks. */
+  noted(place: string, rows: string[]): Promise<Map<string, Noted>>;
+  /** What they said is noted no more, so all of them are read again. Where each was seen first stays. */
+  forget(place: string): Promise<'forgotten' | 'full'>;
   knows(id: string, conversation: Conversation): Promise<'known' | 'full'>;
   /** The bytes of a copy from there on, as far as they were put there at once, and none at its end. `damaged`: the disk does not give back what was written. The bytes hold until the next call. */
   read(number: number, from: number): Promise<Uint8Array | 'damaged'>;

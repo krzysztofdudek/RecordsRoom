@@ -16,6 +16,9 @@ const lines = (...all: object[]) => all.map((one) => `${JSON.stringify(one)}\n`)
 const words = (uuid: string, more: object = {}) => ({ type: 'user', uuid, ...at, message: { role: 'user', content: `After the audit, ${uuid}.` }, ...more });
 const command = (uuid: string, id = `call-${uuid}`) => ({ type: 'assistant', uuid, ...at, message: { role: 'assistant', content: [{ type: 'tool_use', id, name: 'Bash', input: { command: 'ls shelves' } }] } });
 const result = (uuid: string, id: string) => ({ type: 'user', uuid, ...at, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: 'three shelves' }] } });
+/** These lines in two pieces. A file is read until its last line is whole, so with the first piece at its end more of it still comes. */
+const parts = (...all: object[]) => [lines(...all).slice(0, 10), lines(...all).slice(10)] as const;
+const HALF = '{"type":"mo';
 /** Many of these stand in a file, all the same, and without an id. */
 const MODE = { type: 'mode', mode: 'plan', sessionId: 'one' };
 
@@ -45,16 +48,49 @@ test('what the program wrote is here a moment later, each line with its id, its 
   assert.deepEqual([takers.note().heard, takers.note().waits, takers.note().alone, takers.faults], ['heard', 0, 0, []]);
 });
 
-test('what is written later comes in the next minute, and half a line waits for its other half', async () => {
-  const { world, does, ids } = await open([file(lines(words('a')))]);
+test('half a line waits for its other half, and once a file was read to the end of a line nothing of it comes any more', async () => {
+  const [begins, ends] = parts(MODE);
+  const { world, does, ids } = await open([file(lines(words('a'), words('b')) + begins)]);
   await does('start');
-  const more = lines(words('b'), MODE);
-  await does('grows', RETURNS, more.slice(0, -30));
-  await world.pass(MINUTE);
   assert.deepEqual(ids(), ['a', 'b']);
-  await does('grows', RETURNS, more.slice(-30));
+  await does('grows', RETURNS, ends);
   await world.pass(MINUTE);
   assert.deepEqual(ids(), ['a', 'b', 'b+1']);
+  await does('grows', RETURNS, lines(words('c')));
+  await does('writes', 'returns/two.jsonl', lines(words('d')));
+  await world.pass(MINUTE);
+  assert.deepEqual(ids(), ['a', 'b', 'b+1']);
+});
+
+test('of the files only those come that lay there on the first day and that T3 does not know, also those of their agents', async () => {
+  const { world, does, ids, takers } = await open([
+    ['t3', 'project', 'returns', '/work/returns'], ['t3', 'thread', 'thread', 'returns'], ['t3', 'session', 'thread', 'session', 'one'], ['t3', 'not', 'changed'],
+    file(lines(words('a'))), file(lines(words('b')), 'returns/one/subagents/agent-1.jsonl'), file(lines(words('c')), 'returns/two.jsonl'), file(lines(words('d')), 'returns/two/subagents/agent-2.jsonl'),
+  ]);
+  await does('start');
+  assert.deepEqual([ids(), takers.copies()], [[], []]);
+  // Not before T3 can say which of them it knows.
+  await does('t3', 'not');
+  await world.pass(MINUTE);
+  assert.deepEqual(ids().filter((id) => !id.includes('/')).toSorted(), ['c', 'd']);
+  await does('kill');
+  await does('start');
+  await does('writes', 'returns/three.jsonl', lines(words('e')));
+  await world.pass(2 * MINUTE);
+  assert.deepEqual(ids().filter((id) => !id.includes('/')).toSorted(), ['c', 'd']);
+});
+
+test('a first day on which a folder may not be opened, or the disk has no room, goes on until all is there', async () => {
+  const { world, does, ids, takers } = await open([file(lines(words('a'))), file(lines(words('b')), 'elsewhere/two.jsonl'), ['shuts', 'elsewhere/']]);
+  await does('start');
+  assert.deepEqual([ids(), takers.note().trouble.unread], [['a'], 1]);
+  await does('full', true);
+  await does('opens');
+  await world.pass(MINUTE);
+  assert.ok(takers.note().trouble.lostFrom);
+  await does('full', false);
+  await world.pass(MINUTE);
+  assert.deepEqual([ids(), takers.note().trouble], [['a', 'b'], CALM]);
 });
 
 test('half a line at the end of a file that is gone is brought as it is', async () => {
@@ -66,16 +102,13 @@ test('half a line at the end of a file that is gone is brought as it is', async 
 });
 
 test('a day without the store loses nothing, also of a conversation that the program deleted meanwhile', async () => {
-  const { world, does, ids, takers } = await open([file(lines(words('a')))]);
+  const { world, does, ids, takers } = await open([['unplugs', true], file(lines(words('a'), words('b'), MODE)), file(lines(words('c')), 'returns/two.jsonl')]);
   await does('start');
-  await does('unplugs', true);
-  await does('grows', RETURNS, lines(words('b'), MODE));
-  await does('writes', 'returns/two.jsonl', lines(words('c')));
   await world.pass(HOUR);
   await does('removes', RETURNS);
   await world.pass(DAY);
   const { heard, since, waits, alone } = takers.note();
-  assert.deepEqual([ids(), heard, since > at.timestamp, waits, alone], [['a'], 'away', true, Buffer.byteLength(lines(words('b'), MODE, words('c'))), Buffer.byteLength(lines(words('b'), MODE))]);
+  assert.deepEqual([ids(), heard, since > at.timestamp, waits, alone], [[], 'away', true, Buffer.byteLength(lines(words('a'), words('b'), MODE, words('c'))), Buffer.byteLength(lines(words('a'), words('b'), MODE))]);
   await does('unplugs', false);
   await world.pass(MINUTE);
   assert.deepEqual([ids().toSorted(), takers.note().waits], [['a', 'b', 'b+1', 'c'], 0]);
@@ -95,23 +128,24 @@ test('since when the store is away is told, also after the taker was started aga
 });
 
 test('what the taker had read is brought, although the store was away while a file was written anew and then deleted', async () => {
-  const { world, does, ids } = await open([['unplugs', true], file(lines(words('a'), words('b')))]);
+  const { world, does, ids } = await open([['unplugs', true], file(lines(words('a'), words('b')) + HALF)]);
   await does('start');
   for (const id of ['x', 'y']) {
-    await does('writes', RETURNS, lines(words(id), MODE));
+    await does('writes', RETURNS, lines(words(id), MODE) + HALF);
     await world.pass(MINUTE);
   }
   await does('removes', RETURNS);
   await world.pass(MINUTE);
   await does('unplugs', false);
   await world.pass(MINUTE);
-  assert.deepEqual(ids(), ['a', 'b', 'x', 'x+1', 'y', 'y+1']);
+  assert.deepEqual(ids(), ['a', 'b', 'b+1', 'x', 'x+1', 'x+2', 'y', 'y+1']);
 });
 
 test('a long run of lines without an id gets the same ids however it is cut into deliveries', async () => {
-  const { world, does, ids, takers } = await open([file(lines(words('a'), ...Array(130).fill(MODE)))]);
+  const [begins, ends] = parts(...Array(5).fill(MODE), words('b'), MODE);
+  const { world, does, ids, takers } = await open([file(lines(words('a'), ...Array(130).fill(MODE)) + begins)]);
   await does('start');
-  await does('grows', RETURNS, lines(...Array(5).fill(MODE), words('b'), MODE));
+  await does('grows', RETURNS, ends);
   await world.pass(MINUTE);
   assert.deepEqual(ids(), ['a', ...Array.from({ length: 135 }, (_, n) => `a+${n + 1}`), 'b', 'b+1']);
   assert.deepEqual(takers.sent.filter((one) => one !== 'beat').map((one) => one.length), [100, 31, 7]);
@@ -129,8 +163,10 @@ test('the text of a line comes as it stands in the file, over the seams of what 
 
 test('a minute in which nothing happens looks into no file, however many there are', async () => {
   const quiet = async (count: number) => {
-    const { world, does, takers } = await open(Array.from({ length: count }, (_, n) => file(lines(words(`a${n}`)), `returns/${n}.jsonl`)));
+    const { world, does, takers } = await open(Array.from({ length: count }, (_, n) => file(lines(words(`a${n}`)) + HALF, `returns/${n}.jsonl`)));
     await does('start');
+    // With the store there it looks each minute into its own copy, whether the line there is whole.
+    await does('unplugs', true);
     const steps = takers.steps();
     await world.pass(MINUTE);
     return takers.steps() - steps;
@@ -147,46 +183,49 @@ test('while the store is away, one beat goes out each minute and nothing else', 
 });
 
 test('a file that was cut is read from its beginning, and what it had before stays', async () => {
-  const { world, does, ids, takers } = await open([file(lines(words('a'), MODE, words('b')))]);
+  const { world, does, ids, takers } = await open([file(lines(words('a'), MODE, words('b')) + HALF)]);
+  const [begins, ends] = parts(MODE, words('c'));
   await does('start');
-  await does('writes', RETURNS, lines(words('a')));
+  await does('writes', RETURNS, lines(words('a')) + begins);
   await world.pass(MINUTE);
-  await does('grows', RETURNS, lines(MODE, words('c')));
+  await does('grows', RETURNS, ends);
   await world.pass(MINUTE);
-  assert.deepEqual([ids(), takers.copies().length], [['a', 'a+1', 'b', 'c'], 2]);
+  assert.deepEqual([ids(), takers.copies().length], [['a', 'a+1', 'b', 'b+1', 'c'], 2]);
 });
 
 test('a file that was written anew is read from its beginning, also when it is longer than before', async () => {
-  const { world, does, ids } = await open([file(lines(words('a'), words('b')))]);
+  const { world, does, ids } = await open([file(lines(words('a'), words('b')) + HALF)]);
   await does('start');
   await does('writes', RETURNS, lines(words('x'), words('y'), words('z')));
   await world.pass(MINUTE);
-  assert.deepEqual(ids(), ['a', 'b', 'x', 'y', 'z']);
+  assert.deepEqual(ids(), ['a', 'b', 'b+1', 'x', 'y', 'z']);
 });
 
 test('a long file whose beginning stands and whose end was written anew is read from its beginning', async () => {
   const long = Array.from({ length: 60 }, (_, n) => words(`l${n}`));
-  const { world, does, ids } = await open([file(lines(...long, words('old')))]);
+  const { world, does, ids } = await open([file(lines(...long, words('old')) + HALF)]);
   await does('start');
   await does('writes', RETURNS, lines(...long, words('new'), words('more')));
   await world.pass(MINUTE);
-  assert.deepEqual([ids().length, ids().slice(-3)], [63, ['old', 'new', 'more']]);
+  assert.deepEqual([ids().length, ids().slice(-3)], [64, ['old+1', 'new', 'more']]);
 });
 
 test('a long file whose beginning was written anew, with the same lines at the place where it was read last, is read from its beginning', async () => {
   const long = Array.from({ length: 60 }, (_, n) => words(`l${n}`));
-  const { world, does, ids } = await open([file(lines(words('old'), ...long))]);
+  const [begins, ends] = parts(words('more'));
+  const { world, does, ids } = await open([file(lines(words('old'), ...long) + begins)]);
   await does('start');
-  await does('writes', RETURNS, lines(words('new'), ...long, words('more')));
+  await does('writes', RETURNS, lines(words('new'), ...long) + begins + ends);
   await world.pass(MINUTE);
-  assert.deepEqual([ids().length, ids().slice(-3)], [63, ['l59', 'new', 'more']]);
+  assert.deepEqual([ids().length, ids().slice(-3)], [64, ['l59+1', 'new', 'more']]);
 });
 
 test('a file that grew while the clock stood an hour back is found', async () => {
-  const { world, kestrel, does, ids } = await open([file(lines(words('a')))]);
+  const [begins, ends] = parts(words('b'));
+  const { world, kestrel, does, ids } = await open([file(lines(words('a')) + begins)]);
   await does('start');
   await kestrel.set('2026-12-15T07:30:00.000Z');
-  await does('grows', RETURNS, lines(words('b')));
+  await does('grows', RETURNS, ends);
   await world.pass(MINUTE);
   assert.deepEqual(ids(), ['a', 'b']);
 });
@@ -202,18 +241,20 @@ test('a command without a result is held for an hour, what stands behind it goes
 });
 
 test('a command goes with its result, in front of it', async () => {
-  const { world, does, ids, takers } = await open([file(lines(command('b'), words('c')))]);
+  const [begins, ends] = parts(result('d', 'call-b'));
+  const { world, does, ids, takers } = await open([file(lines(command('b'), words('c')) + begins)]);
   await does('start');
-  await does('grows', RETURNS, lines(result('d', 'call-b')));
+  await does('grows', RETURNS, ends);
   await world.pass(MINUTE);
   assert.deepEqual([ids(), takers.sent.at(-1)], [['c', 'b', 'd'], ['b', 'd']]);
 });
 
 test('a command that was held comes also when the taker was killed, and when its folder went back', async () => {
-  const { world, does, ids } = await open([file(lines(words('a'), command('b')))]);
+  const [begins, ends] = parts(words('c'));
+  const { world, does, ids } = await open([file(lines(words('a'), command('b')) + begins)]);
   await does('start');
   await does('copiesFolder');
-  await does('grows', RETURNS, lines(words('c')));
+  await does('grows', RETURNS, ends);
   await world.pass(30 * MINUTE);
   await does('kill');
   await does('start');
@@ -251,7 +292,7 @@ test('at the floor the taker stops, says from which day on something will be los
   await does('room', -1);
   await does('writes', RETURNS, lines(words('a')));
   await world.pass(HOUR);
-  assert.deepEqual([takers.note().trouble.lostFrom, takers.note().waits, takers.copies().length], ['2026-12-16', 0, 0]);
+  assert.deepEqual([takers.note().trouble.lostFrom, takers.note().waits, takers.copies().filter(({ read }) => read).length], ['2026-12-16', 0, 0]);
   await does('unplugs', false);
   await world.pass(MINUTE);
   assert.equal((await kestrel.troubleOf('kestrel'))?.lostFrom, '2026-12-16');
@@ -263,37 +304,44 @@ test('at the floor the taker stops, says from which day on something will be los
   assert.deepEqual([ids(), takers.note().trouble.lostFrom], [['a'], undefined]);
 });
 
+/** A file that is whole, and still stands when there is no room. */
+const STANDS = file(lines(words('z')), 'returns/three.jsonl');
 test('at the floor it first lets go of what is here and stands in the file as well, and of nothing else', async () => {
-  const { world, does, ids, takers } = await open([file(lines(words('a'))), file(lines(words('b')), 'returns/two.jsonl')]);
+  const [[begins, ends], [goes, on]] = [parts(words('c')), parts(words('d'))];
+  const { world, does, ids, takers } = await open([file(lines(words('a')) + begins), file(lines(words('b')), 'returns/two.jsonl'), STANDS]);
   await does('start');
   await does('removes', 'returns/two.jsonl');
   await world.pass(MINUTE);
   await does('room', -10);
-  await does('grows', RETURNS, lines(words('c')));
+  await does('grows', RETURNS, ends + goes);
   await world.pass(MINUTE);
-  assert.deepEqual([ids(), takers.note().trouble.lostFrom], [['b', 'a', 'c'], undefined]);
-  assert.deepEqual(takers.copies().map(({ place, kept }) => [place, kept > 0]).toSorted(), [['one', true], ['two', false]]);
+  assert.deepEqual([ids(), takers.note().trouble.lostFrom], [['z', 'b', 'a', 'c'], undefined]);
+  assert.deepEqual(takers.copies().map(({ place, kept }) => [place, kept > 0]).toSorted(), [['one', true], ['three', true], ['two', false]]);
   // It is read on from its place, and not from the beginning.
-  await does('grows', RETURNS, lines(words('d')));
+  await does('grows', RETURNS, on);
   await does('room', 10_000);
   await world.pass(MINUTE);
-  assert.deepEqual([ids(), takers.copies().length], [['b', 'a', 'c', 'd'], 2]);
+  assert.deepEqual([ids(), takers.copies().length], [['z', 'b', 'a', 'c', 'd'], 3]);
 });
 
 test('at the floor the taker keeps a command that is held', async () => {
-  const { world, does, ids } = await open([file(lines(words('a'), command('b'), words('c'))), file(lines(words('x'), words('y')), 'returns/two.jsonl')]);
+  const [[begins, more], [goesOn, ends]] = [parts(words('c')), parts(words('d'))];
+  const { world, does, ids } = await open([file(lines(words('a'), command('b')) + begins), file(lines(words('x'), words('y')), 'returns/two.jsonl')]);
   await does('start');
+  await does('grows', RETURNS, more + goesOn);
+  await world.pass(MINUTE);
   await does('room', -10);
-  await does('grows', RETURNS, lines(words('d')));
+  await does('grows', RETURNS, ends);
   await world.pass(HOUR + MINUTE);
   assert.deepEqual(ids(), ['x', 'y', 'a', 'c', 'd', 'b']);
 });
 
 test('a full disk stops the taker and loses nothing, and the store hears of it', async () => {
-  const { world, kestrel, does, ids, takers } = await open([file(lines(words('a')))]);
+  const [begins, ends] = parts(words('b'), command('c'));
+  const { world, kestrel, does, ids, takers } = await open([file(lines(words('a')) + begins)]);
   await does('start');
   await does('full', true);
-  await does('grows', RETURNS, lines(words('b'), command('c')));
+  await does('grows', RETURNS, ends);
   await world.pass(HOUR);
   assert.deepEqual([ids(), takers.faults, (await kestrel.troubleOf('kestrel'))?.lostFrom], [['a'], [], '2027-01-14']);
   await does('full', false);
@@ -345,16 +393,17 @@ test('a right that is taken away between two deliveries of one minute holds for 
 });
 
 test('a conversation stays in the area that has it, also when a card gives its folder to another', async () => {
-  const { world, kestrel, does, ids } = await open([file(lines(words('a')))]);
+  const [[begins, ends], [goes, on]] = [parts(words('b')), parts(words('c'))];
+  const { world, kestrel, does, ids } = await open([file(lines(words('a')) + begins)]);
   await does('start');
   await kestrel.card('Halden.json', { ...HALDEN, recognise: { folders: ['/work/garden'] } });
   await kestrel.card('Studio.json', { ...STUDIO, recognise: { folders: ['/work/returns'] } });
-  await does('grows', RETURNS, lines(words('b')));
+  await does('grows', RETURNS, ends + goes);
   await world.pass(MINUTE);
   assert.deepEqual([ids(), ids('Studio')], [['a', 'b'], []]);
   // Now nobody claims the folder any more.
   await kestrel.card('Studio.json', STUDIO);
-  await does('grows', RETURNS, lines(words('c')));
+  await does('grows', RETURNS, on);
   await world.pass(MINUTE);
   assert.deepEqual([ids(), ids('Studio')], [['a', 'b', 'c'], []]);
 });
@@ -366,10 +415,11 @@ test('a conversation that goes on in another folder stays where it began, and an
 });
 
 test('while a conversation has not said its folder, an agent that it sent out waits with it', async () => {
-  const { world, does, ids } = await open([file(lines(MODE)), file(lines(words('c', { cwd: '/work/studio' })), 'returns/one/subagents/agent-1.jsonl')]);
+  const [begins, ends] = parts(words('a'));
+  const { world, does, ids } = await open([file(lines(MODE) + begins), file(lines(words('c', { cwd: '/work/studio' })), 'returns/one/subagents/agent-1.jsonl')]);
   await does('start');
   assert.deepEqual([ids(), ids('Studio')], [[], []]);
-  await does('grows', RETURNS, lines(words('a')));
+  await does('grows', RETURNS, ends);
   await world.pass(MINUTE);
   assert.deepEqual([ids().toSorted(), ids('Studio')], [['+1', 'a', 'c'], []]);
 });
@@ -561,13 +611,14 @@ test('when nothing of its copy can be read any more, all files are read again, a
 });
 
 test('a folder that may not be opened for a while makes no file a deleted one', async () => {
-  const { world, does, ids, takers } = await open([file(lines(words('a'))), file(lines(words('c')), 'elsewhere/two.jsonl')]);
+  const [begins, ends] = parts(words('b'));
+  const { world, does, ids, takers } = await open([file(lines(words('a')) + begins), file(lines(words('c')), 'elsewhere/two.jsonl')]);
   await does('start');
   await does('shuts', 'returns/');
   await world.pass(MINUTE);
   assert.equal(takers.note().trouble.unread, 1);
   await does('opens');
-  await does('grows', RETURNS, lines(words('b')));
+  await does('grows', RETURNS, ends);
   await world.pass(MINUTE);
   assert.deepEqual([ids().toSorted(), takers.copies().length, takers.note().trouble.unread], [['a', 'b', 'c'], 2, 0]);
 });
@@ -642,10 +693,11 @@ test('a taker that starts while a card is gone for a moment gives nothing away e
 });
 
 test('a conversation that an area has already goes on while the cards change', async () => {
-  const { world, kestrel, does, ids } = await open([file(lines(words('a')))]);
+  const [begins, ends] = parts(words('b'));
+  const { world, kestrel, does, ids } = await open([file(lines(words('a')) + begins)]);
   await does('start');
   await kestrel.uncard('Studio.json');
-  await does('grows', RETURNS, lines(words('b')));
+  await does('grows', RETURNS, ends);
   await world.pass(MINUTE);
   assert.deepEqual(ids(), ['a', 'b']);
 });
@@ -696,11 +748,12 @@ test('a program that keeps its conversations for more days than there are does n
 });
 
 test('on a full disk the taker says so at each start, and lets go of what it may as soon as that can be noted', async () => {
-  const { world, kestrel, does, ids, takers } = await open([file(lines(words('a')))]);
+  const [begins, ends] = parts(words('b'));
+  const { world, kestrel, does, ids, takers } = await open([file(lines(words('a')) + begins), STANDS]);
   await does('start');
   await does('room', -1);
   await does('full', true);
-  await does('grows', RETURNS, lines(words('b')));
+  await does('grows', RETURNS, ends);
   for (let n = 0; n < 2; n++) {
     await does('kill');
     await does('start');
@@ -708,27 +761,29 @@ test('on a full disk the taker says so at each start, and lets go of what it may
   }
   await does('full', false);
   await world.pass(MINUTE);
-  assert.deepEqual([ids(), takers.note().trouble], [['a', 'b'], CALM]);
+  assert.deepEqual([ids(), takers.note().trouble], [['z', 'a', 'b'], CALM]);
 });
 
 test('room that could not be given back to the disk is given back at a later look', async () => {
-  const { world, does, ids, takers } = await open([file(lines(words('a')))]);
+  const [begins, ends] = parts(words('b'));
+  const { world, does, ids, takers } = await open([file(lines(words('a')) + begins), STANDS]);
   await does('start');
   await does('room', -1);
   await does('full', 'to shrink');
-  await does('grows', RETURNS, lines(words('b')));
+  await does('grows', RETURNS, ends);
   await world.pass(HOUR);
-  assert.deepEqual([ids(), takers.faults, takers.note().trouble.lostFrom], [['a'], [], '2027-01-14']);
+  assert.deepEqual([ids(), takers.faults, takers.note().trouble.lostFrom], [['z', 'a'], [], '2027-01-14']);
   await does('full', false);
   await world.pass(MINUTE);
-  assert.deepEqual([ids(), takers.note().trouble], [['a', 'b'], CALM]);
+  assert.deepEqual([ids(), takers.note().trouble], [['z', 'a', 'b'], CALM]);
 });
 
 test('empty lines are no lines, change no id, and nothing of them waits', async () => {
-  const { world, does, ids, takers } = await open([file(`\n${lines(words('a'))}\n\n${lines(MODE)}\n`)]);
+  const [begins, ends] = parts(MODE);
+  const { world, does, ids, takers } = await open([file(`\n${lines(words('a'))}\n\n${lines(MODE)}\n\n${begins}`)]);
   await does('start');
-  assert.deepEqual([ids(), takers.note().waits], [['a', 'a+1'], 0]);
-  await does('grows', RETURNS, `\n${lines(MODE)}`);
+  assert.deepEqual([ids(), takers.note().waits], [['a', 'a+1'], begins.length]);
+  await does('grows', RETURNS, `${ends}\n\n`);
   await world.pass(MINUTE);
   assert.deepEqual([ids(), takers.note().waits], [['a', 'a+1', 'a+2'], 0]);
 });
@@ -745,23 +800,24 @@ test('half a line of a deleted file is brought while another folder may not be o
 });
 
 test('of a damaged copy the lines are counted that stand nowhere else, also when its file was written anew meanwhile', async () => {
-  const { world, does, ids, takers } = await open([file(lines(words('a')))]);
-  await does('start');
+  const [begins, ends] = parts(words('b'), MODE, words('c'));
+  const { world, does, ids, takers } = await open([file(lines(words('a')) + begins), file(lines(words('d'), words('e')), 'returns/two.jsonl')]);
   await does('unplugs', true);
-  await does('grows', RETURNS, lines(words('b'), MODE, words('c')));
-  await does('writes', 'returns/two.jsonl', lines(words('d'), words('e')));
+  await does('start');
+  await does('grows', RETURNS, ends);
   await world.pass(MINUTE);
   await does('spoils');
   await does('writes', RETURNS, lines(words('x')));
   await does('unplugs', false);
   await world.pass(3 * MINUTE);
   const { waits, trouble } = takers.note();
-  assert.deepEqual([ids().toSorted(), trouble, waits], [['a', 'd', 'e', 'x'], { ...CALM, unread: 3 }, lines(words('b'), MODE, words('c')).length]);
+  assert.deepEqual([ids().toSorted(), trouble, waits], [['d', 'e', 'x'], { ...CALM, unread: 4 }, lines(words('a'), words('b'), MODE, words('c')).length]);
 });
 
 /** One hour in which much happens, with a kill at each step of the taker, before the step reached the disk or the store and after it. */
+const LATER = parts(result('c', 'call-b'), MODE, command('d'));
 const HAPPENS: Does[] = [
-  file(lines(MODE, words('a'), MODE, command('b'), MODE)),
+  file(lines(MODE, words('a'), MODE, command('b'), MODE) + LATER[0]),
   file(lines(words('g', { cwd: '/work/garden' })), 'garden/three.jsonl'),
 ];
 async function hour(kill?: { at: number; how: 'before' | 'after' }) {
@@ -771,7 +827,7 @@ async function hour(kill?: { at: number; how: 'before' | 'after' }) {
   if (kill) await does('kill', kill.at, kill.how);
   await does('start');
   await revived();
-  await does('grows', RETURNS, lines(result('c', 'call-b'), MODE, command('d')));
+  await does('grows', RETURNS, LATER[1] + HALF);
   await world.pass(MINUTE);
   await revived();
   await does('writes', RETURNS, lines(words('e'), MODE));
@@ -804,7 +860,7 @@ test('a card that came a minute ago and is gone for a moment gives nothing of it
 // Last in the file: it takes the longest, and a planted fault is over at the first test that says its words.
 test('killed at any step, the taker loses nothing and nothing stands twice', async () => {
   const { steps, ...whole } = await hour();
-  assert.deepEqual([whole.ids, whole.studio, whole.faults], [['+1', 'a', 'a+1', 'b', 'b+1', 'c', 'c+1', 'd', 'e', 'e+1'], [], []]);
+  assert.deepEqual([whole.ids, whole.studio, whole.faults], [['+1', 'a', 'a+1', 'b', 'b+1', 'c', 'c+1', 'd', 'd+1', 'e', 'e+1'], [], []]);
   assert.ok(steps > 40);
   for (let at = 1; at <= steps; at++) {
     for (const how of ['before', 'after'] as const) {

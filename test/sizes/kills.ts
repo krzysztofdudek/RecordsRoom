@@ -73,7 +73,7 @@ function held(folder: string) {
   }));
   if (new Set(numbers).size !== numbers.length) throw new Error('a number was given twice');
   const registers = areas.map((area) => rows(join(area, 'register.sqlite'), 'select sum from things order by sum'));
-  return { files, registers, places: rows(join(folder, 'places.sqlite'), 'select sum, area, computer from places order by sum') };
+  return { files, registers, places: rows(join(folder, 'places.sqlite'), 'select sum, area, computer from stands order by sum, number') };
 }
 
 const traceOf = (folder: string) => readFileSync(`${folder}.trace`, 'utf8').trim().split('\n').map((line) => line.split(/ (.*)/) as [string, string]);

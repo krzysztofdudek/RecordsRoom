@@ -1,9 +1,9 @@
 import type { Outside } from '../../../both/answers/offers.ts';
-import type { Holds } from '../../../both/conversations/offers.ts';
+import type { Holds, Who } from '../../../both/conversations/offers.ts';
 import type { Query, Sieve } from '../domain/question.ts';
 
-/** `title`: that of the conversation, or the name of the file. `text`: the part of it that has the words asked for, and `before` and `after` say that more stands there. */
-export type Shown = { source: string; place: Outside; id: Outside; names: Outside[]; computer: string; at: string; title: Outside; text: Outside; before?: true; after?: true };
+/** `who` wrote it, and by which `name` and in which `project` when that is known. `back`: the person took that turn back. `title`: that of the conversation, or the name of the file. `text`: the part of it that has the words asked for, and `before` and `after` say that more stands there. */
+export type Shown = { source: string; place: Outside; id: Outside; names: Outside[]; computer: string; at: string; who: Who; name?: Outside; project?: Outside; back?: true; title: Outside; text: Outside; before?: true; after?: true };
 /**
  * What is not in the index. `since`: it is being made, and holds everything from that day on. `behind`: more has come in
  * than it has read, and this is when the last came that it has. `damaged`: weeks that cannot be read. `leftOut`: how many
@@ -20,8 +20,8 @@ export type Look = {
   holds(id: number, queries: Query[]): boolean[];
   conversationOf(id: number): number;
   show(id: number, query: Query): Shown;
-  /** The entries of one thing, also those that no search finds. */
-  entries(source: string, place: string, id: string): (Omit<Shown, 'text' | 'before' | 'after'> & { holds?: Holds; searched: boolean })[];
+  /** The entries of one thing, also those that no search finds. `who`: all that wrote in it, for a copy as its original says. */
+  entries(source: string, place: string, id: string): (Omit<Shown, 'who' | 'name' | 'text' | 'before' | 'after'> & { who: Who[]; holds?: Holds; searched: boolean })[];
   gaps(): Gaps;
 };
 export type Index = {

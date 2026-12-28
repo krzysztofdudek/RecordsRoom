@@ -1,5 +1,6 @@
 import { accessSync, closeSync, constants, existsSync, fsyncSync, openSync, renameSync, rmSync, statSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
+import { pathToFileURL } from 'node:url';
 
 /** Somebody who opens or closes the same file holds it for a moment. */
 const BUSY_MS = 5000;
@@ -15,6 +16,24 @@ export function openToWrite(path: string) {
     throw error;
   }
 }
+
+/** Whether the program that keeps this file has ended and took its journal in. */
+export const isClosed = (path: string) => !existsSync(`${path}-wal`);
+/** Only to read what another program keeps. Of a closed one the file is opened as one that nobody changes, or SQLite would lay a journal beside it. Whoever reads asks afterwards whether it is closed still, and waits for nobody who holds it, but comes back. */
+export function openToRead(path: string) {
+  const address = pathToFileURL(path);
+  if (isClosed(path)) address.search = 'immutable=1';
+  return new DatabaseSync(address, { readOnly: true });
+}
+/** Whether a table has each of these columns, of these types. */
+export function isFormed(file: DatabaseSync, table: string, columns: Record<string, string>) {
+  const there = new Map(file.prepare('select name, type from pragma_table_info(?)').all(table).map(({ name, type }) => [name, type]));
+  return Object.entries(columns).every(([name, type]) => there.get(name) === type);
+}
+/** Whether somebody else holds the file just now. */
+export const isHeld = (error: unknown) => [5, 6].includes(((error as { errcode?: number }).errcode ?? 0) & 0xff);
+/** Whether SQLite said it, and no mistake of ours in between. */
+export const isFromTheFile = (error: unknown) => (error as { errcode?: number }).errcode !== undefined;
 
 /** Gives back what was deleted, in steps, for each of them stands in the journal first and needs room there. */
 export function shrink(file: DatabaseSync) {

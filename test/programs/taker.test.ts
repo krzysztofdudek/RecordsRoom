@@ -8,6 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test, { after } from 'node:test';
 import { connect } from 'node:tls';
 import { startedStore } from '../driver/store.ts';
+import { openT3 } from '../driver/t3.ts';
 import { startedTaker } from '../driver/taker.ts';
 
 const scratch = mkdtempSync(join(tmpdir(), 'taker-'));
@@ -19,7 +20,7 @@ after(async () => {
 const card = JSON.stringify({ area: 1, name: 'Halden', agents_on: ['this computer'], recognise: { folders: ['~/work/returns'] } });
 const line = (home: string, uuid: string) => `${JSON.stringify({ type: 'user', uuid, timestamp: '2026-12-15T08:30:00.000Z', cwd: `${home}/work/returns`, message: { role: 'user', content: `After the audit, ${uuid}.` } })}\n`;
 
-/** The home of somebody who works with Claude Code on kestrel. */
+/** The home of somebody who works with T3 on kestrel, and before with Claude Code alone. T3 has one thread with a message. */
 function newHome(name: string) {
   const home = join(scratch, name);
   mkdirSync(join(home, '.config/areas'), { recursive: true });
@@ -28,10 +29,16 @@ function newHome(name: string) {
   mkdirSync(join(home, '.claude/projects/returns'), { recursive: true });
   const path = join(home, '.claude/projects/returns/one.jsonl');
   writeFileSync(path, `${line(home, 'a')}{"type":"mode","mode":"plan"}\n`);
+  const t3 = openT3(join(home, '.t3/userdata/statev2.sqlite'));
+  const at = '2026-12-15T08:30:00.000Z';
+  t3.project('returns', 'Returns', `${home}/work/returns`);
+  t3.put('threads', { thread_id: 'thread', project_id: 'returns', title: 'The pilot', created_at: at, updated_at: at, payload_json: '{}' });
+  t3.put('messages', { message_id: 'asks', thread_id: 'thread', run_id: 'run-1', role: 'user', streaming: 0, created_at: at, updated_at: at, payload_json: JSON.stringify({ id: 'asks', role: 'user', text: 'When does the pilot start?', createdBy: 'user', creationSource: 'web' }) });
+  t3.close();
   return { home, path, own: join(home, '.local/share/records-room') };
 }
-const takerOf = (home: string, port = 1, quick = false) => {
-  const taker = startedTaker(home, port, quick);
+const takerOf = (home: string, port = 1, minute?: number) => {
+  const taker = startedTaker(home, port, minute);
   running.push(taker);
   return taker;
 };
@@ -50,9 +57,10 @@ test('the shipped taker copies before its computer has a name and has joined, an
   rmSync(named);
   const early = takerOf(home);
   const { heard, waits } = await early.noted();
-  assert.deepEqual([heard, waits], ['away', statSync(path).size]);
+  assert.deepEqual([heard, Number(waits) > statSync(path).size], ['away', true]);
   await early.kill();
   rmSync(path);
+  rmSync(join(home, '.t3'), { recursive: true });
   writeFileSync(named, 'kestrel\n');
 
   const folder = join(scratch, 'archive');
@@ -70,9 +78,9 @@ test('the shipped taker copies before its computer has a name and has joined, an
   assert.equal((await stranger.noted()).heard, 'stranger');
   await stranger.kill();
   writeFileSync(join(own, 'store.pem'), await certificateAt(store.port));
-  const joined = takerOf(home, store.port, true);
+  const joined = takerOf(home, store.port, 20);
   const then = await joined.noted(undefined, ({ waits }) => waits === 0);
-  assert.deepEqual([then.heard, then.waits, then.trouble], ['heard', 0, { ofNoArea: [], unsure: [], noFolder: 0, missing: [], tooLong: 0, unread: 0 }]);
+  assert.deepEqual([then.heard, then.waits, then.trouble], ['heard', 0, { ofNoArea: [], unsure: [], noFolder: 0, missing: ['t3'], tooLong: 0, unread: 0 }]);
   await joined.kill();
   assert.equal(await joined.log(), 'started\n');
   await store.kill();
@@ -84,7 +92,7 @@ test('the shipped taker copies before its computer has a name and has joined, an
     file.close();
     return rows.map(({ about }) => (JSON.parse(about) as { id: string }).id);
   });
-  assert.deepEqual(ids.toSorted(), ['a', 'a+1']);
+  assert.deepEqual(ids.toSorted(), ['a', 'a+1', 'messages/asks', 'threads/thread/returns']);
 });
 
 test('a second taker of the same person ends and says no word of why, and only the owner opens what the first one has', async () => {

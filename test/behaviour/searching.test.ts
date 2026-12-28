@@ -34,7 +34,7 @@ test('a message is found by its words, and stands there with its conversation, i
   const { bring, find } = await open();
   await bring(user('one', 'The refunds wait for the audit.'), named('title', 'Returns weekly'));
   const { results, ...others } = await find(['refund', 'audit']);
-  assert.deepEqual(results, [{ source: 'claude-code', place: { outside: 'returns' }, id: { outside: 'one' }, names: [], computer: 'kestrel', at: AT, title: { outside: 'Returns weekly' }, text: { outside: 'The refunds wait for the audit.' }, without: [] }]);
+  assert.deepEqual(results, [{ source: 'claude-code', place: { outside: 'returns' }, id: { outside: 'one' }, names: [], computer: 'kestrel', at: AT, who: 'nobody knows who', title: { outside: 'Returns weekly' }, text: { outside: 'The refunds wait for the audit.' }, without: [] }]);
   assert.deepEqual(others, { area: 'Halden', looked: 'through', more: false, leftNothing: [], notLookedFor: [], common: [], gaps: { damaged: [], leftOut: 0 } });
 });
 

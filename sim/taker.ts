@@ -1,11 +1,13 @@
 import type { Clock } from '../src/both/time/offers.ts';
 import type { Heard, StoreLine, Thing } from '../src/both/line/offers.ts';
 import { keepLooking, makeTaker } from '../src/taker/app/taker.ts';
+import type { SourceT3 } from '../src/taker/sources/offers.ts';
 import { cardsOf } from './ports/both/areas/card-files.ts';
 import { roomOn } from './ports/both/room/disk-room.ts';
 import { noteOn, type NoteFile } from './ports/taker/bringing/note.ts';
 import { newDisk, usedOn, waitingOn } from './ports/taker/bringing/waiting.ts';
 import { newProgram, sessionsOf, writes } from './ports/taker/sources/source-sessions.ts';
+import { newT3, t3Of, t3Program } from './ports/taker/sources/source-t3.ts';
 
 /** The floor of free room. A disk is as big as this and what the taker may use. */
 const FLOOR = 1000;
@@ -14,6 +16,8 @@ type Given = { name: string; home: string; clock: Clock; cards: Record<string, u
 /** The taker of one computer, with the folder of the agent's program that it reads and a folder of its own. It runs from its first `start` on. */
 export function openTaker({ name, home, clock, cards, line, stir, hangUp }: Given) {
   const program = newProgram();
+  const t3 = newT3();
+  const t3Does = t3Program(t3, clock.now);
   const links: Record<string, string> = {};
   const note: NoteFile = {};
   const room = { size: Infinity, used: () => usedOn(disk) };
@@ -43,6 +47,15 @@ export function openTaker({ name, home, clock, cards, line, stir, hangUp }: Give
       return heard;
     },
   };
+  /** The rows of T3 that were read whole. */
+  const read: string[] = [];
+  let isSlow = false;
+  let gate: PromiseWithResolvers<void> | undefined;
+  const rows = (source: SourceT3): SourceT3 => ({ ...source, rows: async (thread, project, ids) => {
+    read.push(...ids);
+    if (isSlow) await (gate = Promise.withResolvers()).promise;
+    return source.rows(thread, project, ids);
+  } });
   const answered = (to: 'beat' | 'bring', ids: string[]) => {
     if (instead?.to !== to || !instead.times || instead.about !== undefined && !ids.includes(instead.about)) return undefined;
     instead.times -= 1;
@@ -77,6 +90,7 @@ export function openTaker({ name, home, clock, cards, line, stir, hangUp }: Give
       homes: [home],
       cards: watched(cardsOf(cards, name, home, links), mine),
       sessions: watched(sessionsOf(program), mine),
+      t3: watched(rows(t3Of(t3)), mine),
       waiting: watched(waitingOn(() => disk), mine),
       note: watched(noteOn(note), mine),
       room: watched(roomOn(room), mine),
@@ -98,6 +112,8 @@ export function openTaker({ name, home, clock, cards, line, stir, hangUp }: Give
       writes: (way: string, text: string) => writes(program, way, Buffer.from(text), clock.now()),
       grows: (way: string, text: string) => writes(program, way, Buffer.from(text), clock.now(), true),
       removes: (way: string) => { program.files.delete(way); },
+      /** What T3 does on this computer. */
+      t3: <K extends keyof typeof t3Does>(does: K, ...given: Parameters<typeof t3Does[K]>) => { (t3Does[does] as (...all: typeof given) => void)(...given); },
       /** It keeps its conversations for so many days. */
       keeps: (days: number) => { program.keeps = days; },
       /** A file, or a folder with its `/`, may not be opened. */
@@ -132,11 +148,17 @@ export function openTaker({ name, home, clock, cards, line, stir, hangUp }: Give
         hold?.resolve();
         hold = undefined;
       },
+      /** Each reading of rows from T3 takes until it is let through. */
+      slow: (is: boolean) => { isSlow = is; },
+      goesOn: () => { gate?.resolve(); },
       /** The disk does not give back what was written of any copy. */
       spoils: () => { for (const number of disk.copies.keys()) disk.spoiled.add(number); },
     },
     /** What its note says. */
     note: () => JSON.parse(note.text ?? '{}'),
+    /** The area that the store named for a conversation, as the taker has it. */
+    areaOf: (conversation: string) => (JSON.parse(disk.conversations.get(conversation) ?? '{}') as { area?: string }).area,
+    read,
     copies: () => [...disk.copies.values()].map(({ about }) => JSON.parse(about)),
     /** The files of the agent's program, as they are now. */
     files: () => Object.fromEntries([...program.files].map(([way, { bytes }]) => [way, bytes.toString()])),

@@ -24,12 +24,18 @@ export const PATIENCE = 2 * 60_000;
  * many conversations name no folder at all. `missing`: the kinds of source whose folder is not where it should be. `tooLong`:
  * things that no message holds. `unread`: files, folders and copies of its own that cannot be read, and lines that were lost
  * with one. `lostFrom`: there is no room for a copy, and from this day on something will be deleted that nobody else has.
+ * `t3`: it cannot be read since that moment, or never could. `moved`: threads of T3 that went from one project to another, and
+ * between these moments something was said in them of which nobody can tell where.
  */
-export type Trouble = { ofNoArea: Untaken[]; unsure: Untaken[]; noFolder: number; missing: string[]; tooLong: number; unread: number; lostFrom?: string };
+export type Trouble = { ofNoArea: Untaken[]; unsure: Untaken[]; noFolder: number; missing: string[]; tooLong: number; unread: number; lostFrom?: string; t3?: { why: typeof OF_T3[number]; since?: string }; moved?: Moved[] };
 export type Untaken = { folder: string; conversations: number };
+export type Moved = { conversation: string; from: string; to: string; since: string; until: string };
+/** `changed`: it has another form than this release reads. `busy`: somebody held it for an hour. */
+const OF_T3 = ['changed', 'busy', 'unreadable'] as const;
 
 /**
- * What became of a thing. `here` is on the disk, in this area. `unreadable` need not be brought again. Everything else stays
+ * What became of a thing. `here` is on the disk, and `area` is the one
+ * in which its conversation goes on. An older word of it may stand in another. `unreadable` need not be brought again. Everything else stays
  * with the computer that brings it. `later`: there is no room now. `not-yet`: this store does not know its kind, and a newer one may.
  */
 const OF_A_THING = ['here', 'unreadable', 'later', 'not-yet', 'aside', 'failed', 'not-allowed'] as const;
@@ -83,22 +89,29 @@ export function beatFrom({ now }: Record<string, unknown>) {
 const isCount = (one: unknown): one is number => typeof one === 'number' && Number.isSafeInteger(one) && one >= 0;
 /** What stands in a beat besides the time. Whatever is no trouble in our form is left out. */
 export function troubleFrom({ trouble }: Record<string, unknown>): Trouble | undefined {
-  const { ofNoArea, unsure, noFolder, missing, tooLong, unread, lostFrom } = fieldsOf(trouble);
+  const { ofNoArea, unsure, noFolder, missing, tooLong, unread, lostFrom, t3, moved } = fieldsOf(trouble);
+  const { why, since } = fieldsOf(t3);
   if (!Array.isArray(ofNoArea) || !Array.isArray(unsure) || !isCount(noFolder) || !isNames(missing) || !isCount(tooLong) || !isCount(unread)) return undefined;
   const untaken = (all: unknown[]) => all.flatMap((one): Untaken[] => {
     const { folder, conversations } = fieldsOf(one);
     return isField(folder) && isCount(conversations) ? [{ folder, conversations }] : [];
   });
-  return { ofNoArea: untaken(ofNoArea), unsure: untaken(unsure), noFolder, missing, tooLong, unread, ...isField(lostFrom) ? { lostFrom } : {} };
+  const threads = Array.isArray(moved) ? moved.map(fieldsOf).flatMap(({ conversation, from, to, since, until }): Moved[] => isField(conversation) && isField(from) && isField(to) && isField(since) && isField(until) ? [{ conversation, from, to, since, until }] : []) : [];
+  return {
+    ofNoArea: untaken(ofNoArea), unsure: untaken(unsure), noFolder, missing, tooLong, unread,
+    ...isField(lostFrom) ? { lostFrom } : {},
+    ...isOf(OF_T3, why) ? { t3: { why, ...isField(since) ? { since } : {} } } : {},
+    ...threads.length ? { moved: threads } : {},
+  };
 }
 
 /** Looked at field by field, and what nobody knows is left out. A kind of a later release may have other fields, so it is asked first. */
 function thingFrom(one: unknown): Thing | 'not-yet' | 'unreadable' {
-  const { area, source, place, id, version, said, names, text } = fieldsOf(one);
+  const { area, source, place, id, version, said, names, moved, project, text } = fieldsOf(one);
   if (isField(source) && !KINDS.has(source)) return 'not-yet';
   if (!isField(area) || !isField(source) || !isField(place) || !isField(id) || !isField(version) || typeof text !== 'string') return 'unreadable';
-  if (said !== undefined && !isField(said) || names !== undefined && !isNames(names)) return 'unreadable';
-  return { area, source, place, id, version, ...said === undefined ? {} : { said }, ...names === undefined ? {} : { names }, text };
+  if (said !== undefined && !isField(said) || names !== undefined && !isNames(names) || project !== undefined && !isField(project)) return 'unreadable';
+  return { area, source, place, id, version, ...said === undefined ? {} : { said }, ...names === undefined ? {} : { names }, ...moved === true ? { moved } : {}, ...project === undefined ? {} : { project }, text };
 }
 /** The things of a delivery, or null when it is none. One that is no thing holds nobody up: it stands as what is said to it. */
 export const thingsFrom = ({ things }: Record<string, unknown>) => Array.isArray(things) && things.length <= MOST_THINGS ? things.map(thingFrom) : null;

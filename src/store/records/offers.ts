@@ -1,6 +1,6 @@
-export { isChanging, placeSum, type Numbered, type Piece, type Read } from './domain/piece.ts';
+export { isChanging, isFile, placeSum, thingSum, type Numbered, type Piece, type Read } from './domain/piece.ts';
 export { momentOf } from './domain/week.ts';
-export type { Places } from './ports/places.ts';
+export type { Places, Stands } from './ports/places.ts';
 export type { Records } from './ports/records.ts';
 export type { Register } from './ports/register.ts';
 export { catchUp } from './use-cases/catch-up.ts';

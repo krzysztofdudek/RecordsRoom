@@ -2,13 +2,15 @@ import { chmodSync, mkdirSync, readdirSync } from 'node:fs';
 import { constants, zstdCompressSync, zstdDecompressSync } from 'node:zlib';
 import { holdAlone, isFull, openKept, shrink } from '../../../../both/database.ts';
 import { fieldsOf, fromJson } from '../../../../both/json.ts';
-import type { Conversation, Copy } from '../../domain/copy.ts';
+import type { Conversation, Copy, Noted } from '../../domain/copy.ts';
 import type { Waiting } from '../../ports/waiting.ts';
 
 const TABLES = `
   create table if not exists copies (number integer primary key autoincrement, about text not null) strict;
   create table if not exists stretches (copy integer not null, start integer not null, size integer not null, bytes blob not null, primary key (copy, start)) strict;
-  create table if not exists conversations (id text primary key, about text not null) strict, without rowid`;
+  create table if not exists conversations (id text primary key, about text not null) strict, without rowid;
+  create table if not exists places (id integer primary key, name text not null unique) strict;
+  create table if not exists noted (place integer not null, row text not null, stay text not null, says text not null, primary key (place, row)) strict, without rowid`;
 /** More than a stretch has, pressed or not, and more than Node cuts from a buffer that others share. */
 const CHUNK = 512 * 1024;
 const HOW = { params: { [constants.ZSTD_c_checksumFlag]: 1 }, chunkSize: CHUNK };
@@ -42,9 +44,14 @@ export function waitingIn(folder: string): Waiting & { close(): void } {
       conversations: new Map((file.prepare('select id, about from conversations').all() as { id: string; about: string }[]).map(({ id, about }) => [id, fieldsOf(fromJson(about)) as Conversation])),
       aside: readdirSync(folder).filter((name) => /^waiting\.sqlite\.damaged-\d+$/.test(name)).length,
     }),
-    keep: async ({ number: known, ...about }, bytes) => orFull(() => {
+    keep: async ({ number: known, ...about }, bytes, rows) => orFull(() => {
       const number = known || Number(file.prepare("insert into copies (about) values ('')").run().lastInsertRowid);
       file.prepare('update copies set about = ? where number = ?').run(JSON.stringify(about), number);
+      if (rows?.size) {
+        const { id } = file.prepare('insert into places (name) values (?) on conflict (name) do update set name = name returning id').get(about.place) as { id: number };
+        const note = file.prepare('insert into noted values (?, ?, ?, ?) on conflict (place, row) do update set says = excluded.says');
+        for (const [row, { stay, says }] of rows) note.run(id, row, stay, says);
+      }
       if (!bytes?.length) return number;
       const pressed = zstdCompressSync(bytes, HOW);
       try {
@@ -53,6 +60,17 @@ export function waitingIn(folder: string): Waiting & { close(): void } {
         free(pressed);
       }
       return number;
+    }),
+    noted: async (place, rows) => {
+      const note = file.prepare('select stay, says from noted where place = (select id from places where name = ?) and row = ?');
+      return new Map(rows.flatMap((row): [string, Noted][] => {
+        const one = note.get(place, row) as Noted | undefined;
+        return one ? [[row, { ...one }]] : [];
+      }));
+    },
+    forget: async (place) => orFull(() => {
+      file.prepare("update noted set says = '' where place = (select id from places where name = ?)").run(place);
+      return 'forgotten' as const;
     }),
     knows: async (id, about) => orFull(() => {
       file.prepare('insert into conversations values (?, ?) on conflict (id) do update set about = excluded.about').run(id, JSON.stringify(about));

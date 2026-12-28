@@ -1,0 +1,129 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { holdsOf, lineOf, rowText, tellsOf } from '../../src/both/conversations/offers.ts';
+
+type Fields = Record<string, unknown>;
+const AT = '2026-12-15T08:30:00.000Z';
+const row = (table: string, kept: Fields, columns: Fields = {}) => rowText({ id: `${table}/a`, row: { run_id: 'run-1', created_at: AT, updated_at: AT, payload_json: JSON.stringify({ id: 'a', ...kept }), ...columns } });
+const message = (more: Fields = {}, columns: Fields = {}) => row('messages', { role: 'user', text: 'When does the pilot start?', createdBy: 'user', creationSource: 'web', attachments: [], ...more }, columns);
+const entry = (type: string, more: Fields = {}, columns: Fields = {}) => row('turn_items', { type, status: 'completed', threadId: 'one', updatedAt: AT, ...more }, columns);
+const saidIn = (text: string) => lineOf('t3', text)!.said.map(({ who, name, text: words }) => name === undefined ? [who, words] : [who, words, name]);
+const whoIn = (text: string) => [...new Set(saidIn(text).map(([who]) => who))];
+
+const ONLY_ATTACHED = '[User attached one or more files without additional text. Respond using the conversation context and the attached files.]';
+/** Each way in which a message can come to stand under the person's role. */
+const WRITERS: [string, Fields, Fields, ...string[]][] = [
+  ['typed in the browser', {}, {}, 'the person, typed or pasted'],
+  ['typed on the telephone', { creationSource: 'mobile' }, {}, 'the person, typed or pasted'],
+  ['an agent through the tools of T3', { createdBy: 'agent', creationSource: 'mcp', senderThreadId: 'two' }, {}, 'an agent'],
+  ['the order of an agent to its helper', { createdBy: 'agent', creationSource: 'provider' }, {}, 'an agent'],
+  ['T3 itself', { createdBy: 'system', creationSource: 'server' }, {}, 'a program'],
+  ['a copy of a thread from another computer, whoever wrote it there', { creationSource: 'server' }, { run_id: null }, 'nobody knows who'],
+  ['no turn, though it says the browser', {}, { run_id: null }, 'nobody knows who'],
+  ['a schedule, in the name of the person', { scheduledTaskId: 'nightly' }, {}, 'a program'],
+  ['a conversation that T3 makes shorter while nobody is there', { idleCompaction: 'yes' }, {}, 'a program'],
+  ['a notice in the name of the person', { notification: { kind: 'done' } }, {}, 'a program'],
+  ['the end of work that was handed on', { delegatedCompletion: { taskId: 'x' } }, {}, 'a program'],
+  ['another thread, in the name of the person', { senderThreadId: 'two' }, {}, 'nobody knows who'],
+  ['a script of an agent', { workflowScript: true }, {}, 'nobody knows who'],
+  ['the agent\'s program', { creationSource: 'provider' }, {}, 'nobody knows who'],
+  ['the server of T3, inside a turn', { creationSource: 'server' }, {}, 'nobody knows who'],
+  ['a program that says so, through the browser', { text: '[from a program: nightly check]\nAre all shelves counted?' }, {}, 'a program'],
+  ['a program that says so, whatever T3 says', { text: '[from a program: nightly check]\nAre all shelves counted?', createdBy: 'agent', creationSource: 'mcp' }, {}, 'a program'],
+  ['the person, who speaks of such a line further on', { text: 'What is this?\n[from a program: nightly check]' }, {}, 'the person, typed or pasted'],
+  ['an unknown way', { creationSource: 'spoken' }, {}, 'nobody knows who'],
+  ['an unknown writer', { createdBy: 'robot' }, {}, 'nobody knows who'],
+  ['the text of a guest, sent on without a word of who it was', { text: 'Message from guest Tom, sent by the owner:\n\nWhen?' }, {}, 'nobody knows who'],
+  ['a file and no word, for which T3 writes a sentence', { text: ONLY_ATTACHED, attachments: [{ type: 'image' }] }, {}],
+  ['the same with more effort', { text: `Ultrathink:\n${ONLY_ATTACHED}`, attachments: [{ type: 'image' }] }, {}],
+  ['the person, who asks about that sentence', { text: `What is this? ${ONLY_ATTACHED}` }, {}, 'the person, typed or pasted'],
+  ['the button to continue', { text: 'Continue where you left off.' }, {}, 'a program'],
+  ['the button to continue, as T3 keeps it now', { text: '', notification: { source: { kind: 'system' } } }, {}],
+  ['T3, which goes on when a limit is over', { text: 'Continue where you left off.', createdBy: 'agent', creationSource: 'server' }, {}, 'a program'],
+  ['the person, who says it in other words', { text: 'Continue where you left off, but leave the lamps.' }, {}, 'the person, typed or pasted'],
+  ['the questions and answers of a box once more', { id: 'async-answer:ask', text: 'Which week?\nThe second.' }, {}],
+  ['the same of an agent', { id: 'async-answer:ask', text: 'Which week?\nThe second.', createdBy: 'agent', creationSource: 'mcp' }, {}],
+  ['a plan of an agent', { text: 'PLEASE IMPLEMENT THIS PLAN:\n# First the audit' }, {}, 'an agent'],
+  ['a plan of an agent in a copy', { text: 'PLEASE IMPLEMENT THIS PLAN:\n# First the audit', creationSource: 'server' }, { run_id: null }, 'nobody knows who'],
+  ['the person, beside a yes or a no', { id: 'approval-feedback:ask', creationSource: 'server' }, {}, 'the person, typed or pasted'],
+  ['the same without a turn', { id: 'approval-feedback:ask', creationSource: 'server' }, { run_id: null }, 'nobody knows who'],
+];
+for (const [what, more, columns, ...who] of WRITERS) {
+  test(`a message under the person's role, ${what}: ${who.join() || 'says nothing'}`, () => {
+    assert.deepEqual(whoIn(message(more, columns)), who);
+  });
+}
+
+test('what T3 wrote around the words is not in them, and a file without a word is still there', () => {
+  assert.deepEqual(saidIn(message({ text: 'PLEASE IMPLEMENT THIS PLAN:\n# First the audit' })), [['an agent', '# First the audit']]);
+  assert.deepEqual(holdsOf('t3', message({ text: ONLY_ATTACHED, attachments: [{ type: 'image' }] })), { parts: [{ is: 'picture given', id: 'a' }] });
+  const records = [{ kind: 'preview-annotation', id: 'x', comment: 'This lamp is dim.' }];
+  assert.deepEqual(saidIn(message({ text: 'PLEASE IMPLEMENT THIS PLAN:\n# First the audit', context: { version: 1, records } })).at(-1), ['the person, typed or pasted', 'This lamp is dim.']);
+});
+
+test('what a guest wrote is another person\'s, by name', () => {
+  assert.deepEqual(saidIn(message({ text: 'Message from guest Tom, sent by the owner:\n\nWhen?', context: { guest: { name: 'Tom', text: 'When?' } } })), [['another person', 'When?', 'Tom']]);
+});
+
+const LINK = (query: string) => `[the agent](t3-citation:one/answer?${query})`;
+test('of a quotation the passage is the agent\'s, and its comment and what stands beside it the person\'s, with each sign as it was written', () => {
+  const text = `${LINK('text=It+starts+on+Monday%2C+I+think.&comment=Too+early+%2B+cold')} So move it. ${LINK('text=Three+shelves')}`;
+  assert.deepEqual(saidIn(message({ text })), [['an agent', 'It starts on Monday, I think.'], ['an agent', 'Three shelves'], ['the person, typed or pasted', 'Too early + cold'], ['the person, typed or pasted', 'So move it.']]);
+});
+test('a quotation in a copy, or in the message of an agent, makes nothing in it the person\'s', () => {
+  const text = `${LINK('text=Monday&comment=Too+early')} Move it.`;
+  assert.deepEqual([whoIn(message({ text, creationSource: 'server' }, { run_id: null })), whoIn(message({ text, createdBy: 'agent' }))], [['nobody knows who'], ['an agent']]);
+});
+test('a quotation of a form that nobody knows makes the text nobody\'s, and the row strange', () => {
+  for (const query of ['said=Monday', 'text=a&text=b', 'text=a&comment=b&comment=c', '']) {
+    const text = message({ text: `${LINK(query)} Move it.` });
+    assert.deepEqual([whoIn(text), holdsOf('t3', text)!.strange], [['nobody knows who'], true], query);
+  }
+});
+test('what the person wrote beside a page or a piece of code is found, though it stands outside the text', () => {
+  const records = [{ kind: 'preview-annotation', id: 'x', comment: 'This lamp is dim.' }, { kind: 'review-comment', id: 'y', text: 'Name it shelf.' }, { kind: 'terminal', id: 'z', text: 'ls shelves' }];
+  assert.deepEqual(saidIn(message({ text: 'Mend both.', context: { version: 1, records } })), [['the person, typed or pasted', 'Mend both.'], ['the person, typed or pasted', 'This lamp is dim.'], ['the person, typed or pasted', 'Name it shelf.']]);
+});
+
+const box = (more: Fields = {}, columns: Fields = {}) => entry('user_input_request', { questions: [{ id: 'when', question: 'Which week?', options: [{ label: 'The last', description: 'before the holidays' }] }], questionAnswer: { answers: { 'Which week?': ['The second.'] } }, ...more }, columns);
+test('the questions of a box are the agent\'s and the answer the person\'s, unless T3 says that an agent gave it or it belongs to no turn', () => {
+  assert.deepEqual(saidIn(box()), [['an agent', 'Which week?\nThe last: before the holidays'], ['the person, answering', 'The second.']]);
+  assert.deepEqual(saidIn(box({ answeredBy: { threadId: 'two' } })).at(-1), ['an agent', 'The second.']);
+  assert.deepEqual(saidIn(box({}, { run_id: null })).at(-1), ['nobody knows who', 'The second.']);
+  // What the message that repeats the answer says of it.
+  for (const [createdBy, creationSource, who] of [['user', 'web', 'the person, answering'], ['user', 'mobile', 'the person, answering'], ['user', 'server', 'nobody knows who'], ['agent', 'mcp', 'an agent'], ['system', 'web', 'nobody knows who']]) {
+    const { id, row: its } = JSON.parse(box()) as { id: string; row: Fields };
+    assert.deepEqual(saidIn(rowText({ id, row: its, answered: { createdBy, creationSource } })).at(-1), [who, 'The second.'], `${createdBy} ${creationSource}`);
+  }
+  assert.deepEqual(saidIn(box({ questionAnswer: null })), [['an agent', 'Which week?\nThe last: before the holidays']]);
+});
+
+test('an entry that repeats a message says nothing, and one of a tool has its command and its result', () => {
+  assert.deepEqual([saidIn(entry('user_message', { messageId: 'a', text: 'When?', createdBy: 'user', creationSource: 'web' })), saidIn(entry('assistant_message', { messageId: 'a', text: 'Monday.' }))], [[], []]);
+  assert.deepEqual(holdsOf('t3', entry('command_execution', { input: 'ls', output: 'three shelves' })), { parts: [{ is: 'command', id: 'a' }, { is: 'result', id: 'a' }] });
+  assert.deepEqual(holdsOf('t3', entry('command_execution', { input: 'ls' })), { parts: [{ is: 'command', id: 'a' }] });
+  assert.deepEqual(saidIn(entry('proposed_plan', { markdown: 'First the audit.' })), [['an agent', 'First the audit.']]);
+});
+
+const STRANGE: [string, string][] = [
+  ['an entry of an unknown type', entry('hologram', { shape: 'a pallet' })],
+  ['a field that nobody knows', message({ mood: 'good' })],
+  ['a field of another type', message({ text: 7 })],
+  ['a table that nobody knows', row('dreams', {})],
+  ['no JSON inside', rowText({ id: 'messages/a', row: { payload_json: 'After the audit.' } })],
+  ['no JSON at all', 'After the audit.'],
+  ['a role that nobody knows', message({ role: 'narrator' })],
+];
+for (const [what, text] of STRANGE) {
+  test(`strange, and nothing in it is the person's by mistake: ${what}`, () => {
+    assert.equal(holdsOf('t3', text)!.strange, true);
+    if (what !== 'a field that nobody knows') assert.ok(!whoIn(text).some((who) => who!.startsWith('the person')));
+  });
+}
+
+test('a row tells its id, the time that T3 gave it and when it was said', () => {
+  const later = '2026-12-15T09:00:00.000Z';
+  assert.deepEqual(tellsOf('t3', message({}, { updated_at: later })), { id: 'messages/a', version: later, said: AT });
+  assert.deepEqual(tellsOf('t3', row('runs', {}, { created_at: undefined, updated_at: undefined, requested_at: AT, completed_at: later })), { id: 'runs/a', version: later, said: AT });
+  assert.deepEqual(tellsOf('t3', entry('reasoning', { startedAt: AT, text: 'x' }, { created_at: undefined, updated_at: later })), { id: 'turn_items/a', version: later, said: AT });
+});

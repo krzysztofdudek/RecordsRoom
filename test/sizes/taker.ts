@@ -11,6 +11,7 @@ import { certificateOf, publicHalf } from '../../src/both/line/domain/certificat
 import { ordersIn } from '../../src/store/person/adapters/orders/file.ts';
 import { sumOfCards } from '../../src/taker/app/taker.ts';
 import { startedStore } from '../driver/store.ts';
+import { openT3 } from '../driver/t3.ts';
 import { startedTaker } from '../driver/taker.ts';
 
 const MB = 1024 * 1024;
@@ -47,6 +48,9 @@ const measured = await Promise.all(KINDS.map(async ({ what, long, picture, most 
   writeFileSync(path, [1000, ...long].map(line).join(''));
   while (statSync(path).size < size) appendFileSync(path, Array.from({ length: 50 }, (_, n) => `${line(n ? 20_000 : picture)}${mode}`).join(''));
   const all = statSync(path).size;
+
+  // Without T3 nobody can say yet whether it has the conversation, and the file would wait.
+  openT3(join(home, '.t3/userdata/statev2.sqlite')).close();
 
   const store = await startedStore(archive);
   writeFileSync(join(own, 'store.pem'), certificateOf(readFileSync(join(archive, 'key.pem'), 'utf8')));

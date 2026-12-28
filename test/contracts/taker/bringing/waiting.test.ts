@@ -9,7 +9,7 @@ import { waitingIn } from '../../../../src/taker/bringing/adapters/waiting/sqlit
 import type { Copy } from '../../../../src/taker/bringing/domain/copy.ts';
 import type { Waiting } from '../../../../src/taker/bringing/ports/waiting.ts';
 
-const NEW: Copy = { number: 0, path: 'returns/one.jsonl', conversation: 'one', place: 'one', stamp: 'x', read: 0, head: '', tail: '', over: false, kept: 0, next: { byte: 0, after: '', count: 0, lines: 0 }, lines: 0, left: [] };
+const NEW: Copy = { number: 0, source: 'claude-code', path: 'returns/one.jsonl', conversation: 'one', place: 'one', stamp: 'x', read: 0, head: '', tail: '', over: false, kept: 0, next: { byte: 0, after: '', count: 0, lines: 0 }, lines: 0, left: [] };
 const bytes = (text: string) => Buffer.from(text);
 const said = (got: Uint8Array | 'damaged') => typeof got === 'string' ? got : Buffer.from(got).toString();
 /** Puts these texts at the end of a new copy, one after the other. */
@@ -57,6 +57,17 @@ function contract(side: string, make: () => Side) {
     assert.deepEqual((await waiting.all()).copies, [{ ...copy, kept: 5 }, other]);
     assert.deepEqual([said(await waiting.read(number, 3)), said(await waiting.read(number, 5)), said(await waiting.read(number, 1)), said(await waiting.read(other.number, 0))], ['def', 'f', 'damaged', 'xyz']);
     assert.equal(said(await again().read(number, 5)), 'f');
+  });
+  test(`${side} waiting: the rows of a place are noted with the bytes they stand in, the first stay of each holds, and forgotten is only what they said`, async () => {
+    const { waiting, again } = make();
+    const number = await waiting.keep({ ...NEW, read: 3 }, bytes('abc'), new Map([['a', { stay: 'one', says: 'x' }], ['b', { stay: 'one', says: '' }]])) as number;
+    await waiting.keep({ ...NEW, number, read: 6 }, bytes('def'), new Map([['b', { stay: 'two', says: 'y' }], ['c', { stay: 'two', says: 'z' }]]));
+    await waiting.keep({ ...NEW, place: 'elsewhere' }, undefined, new Map([['a', { stay: 'three', says: 'w' }]]));
+    const then = again();
+    assert.deepEqual(await then.noted('one', ['a', 'b', 'c', 'd']), new Map([['a', { stay: 'one', says: 'x' }], ['b', { stay: 'one', says: 'y' }], ['c', { stay: 'two', says: 'z' }]]));
+    await then.forget('one');
+    assert.deepEqual([await then.noted('one', ['a', 'b', 'c']), await then.noted('nowhere', ['a']), await then.noted('one', ['c'])], [new Map([['a', { stay: 'one', says: '' }], ['b', { stay: 'one', says: '' }], ['c', { stay: 'two', says: '' }]]), new Map(), new Map([['c', { stay: 'two', says: '' }]])]);
+    assert.deepEqual(await then.noted('elsewhere', ['a']), new Map([['a', { stay: 'three', says: 'w' }]]));
   });
 }
 contract('simulated', () => {

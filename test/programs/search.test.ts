@@ -68,7 +68,7 @@ test('of a text that the records lost no letter and no sign is left in the index
   await before.kill();
   const path = join(area(), 'index.sqlite');
   const file = new DatabaseSync(path, { readOnly: true });
-  const { sign } = file.prepare("select sign from things where id = 'one'").get() as { sign: string };
+  const { sign } = file.prepare("select units.sign from units join things on number = unit / 8 where id = 'one'").get() as { sign: string };
   file.close();
   const bytes = () => Buffer.concat(['', '-wal', '.new'].map((more) => existsSync(`${path}${more}`) && statSync(`${path}${more}`).isFile() ? readFileSync(`${path}${more}`) : Buffer.alloc(0)));
   const stands = () => ['Forklift quill', 'quillbarrow', 'quill', 'Quill', sign.slice(-10)].filter((one) => bytes().includes(one));

@@ -12,6 +12,7 @@ import { keepLooking, makeTaker } from '../app/taker.ts';
 import { noteIn } from '../bringing/adapters/note/file.ts';
 import { waitingIn } from '../bringing/adapters/waiting/sqlite.ts';
 import { sessionsIn } from '../sources/adapters/source-sessions/folder.ts';
+import { t3At } from '../sources/adapters/source-t3/sqlite.ts';
 
 const [, , home = '', host = '127.0.0.1', port = '7373'] = process.argv;
 const end = () => {
@@ -36,6 +37,7 @@ const taker = await makeTaker({
   homes: [home, realpathSync(home)],
   cards: cardsIn(cards, here, home),
   sessions: sessionsIn(`${home}/.claude/projects`, `${home}/.claude/settings.json`),
+  t3: t3At(`${home}/.t3/userdata/statev2.sqlite`),
   waiting,
   note: noteIn(folder),
   room: roomAt(folder),
