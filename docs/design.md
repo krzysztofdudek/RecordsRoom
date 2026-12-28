@@ -455,6 +455,9 @@ GATHERED                    brought by   up to
     Nobody brings Teams, mail, calendar, meetings or Front Desk.
   Kept apart from agents: 3 documents. See them: records open apart
 
+STAYS THERE
+  kestrel   12 conversations   of areas that do not come here, as the cards say
+
 SEARCH
   by words up to today, 09:28 · by meaning up to today, 09:20
 
@@ -475,6 +478,24 @@ DELETING
 - **The date of a copy** is read back from the disk. One that did not finish does not count.
 - **Safe** means that a copy on another disk has it. Until then the tool that gave it, or the taker on that computer, keeps its own. Without a second disk the nightly copy counts, once it was read back.
 
+**What stays there** is no fault, so it never stands under `WAITS FOR YOU`. Each reason has a line of its own, with the number of conversations:
+
+```
+STAYS THERE
+  kestrel   12 conversations   of areas that do not come here, as the cards say
+             2 conversations   two cards claim their folder
+             4 conversations   a card there may claim them, and nobody can tell
+             3 conversations   no card names their folder
+             1 conversation    went from one area to another, and nobody can tell what was said in which
+             1 conversation    without a folder, so nobody knows whose it is
+  Which folders these are, kestrel says itself, for all but the first line. Type there: records check
+```
+
+- **The first line asks nothing of you.** Such conversations are of a client who has an archive elsewhere, or none. If they should come after all, name kestrel under `agents_on` on the card of that area, on kestrel and on harbor.
+- **harbor hears these numbers and nothing more:** no word, and no name of a folder, an area or a conversation. The name of a folder may tell who a client is.
+- **Once a card is mended,** they come in by themselves.
+- **Agents hear only of the second, third and fifth line,** because such words may belong to their area (section 12, `left-out`).
+
 An agent asks with `records list state`. It gets its own area, without numbers:
 
 ```
@@ -487,7 +508,7 @@ kestrel   conversations, Front Desk, Teams, mail, calendar, meetings  up to 14 D
 On each computer the taker reads T3's own database, once a minute and only to read. All agents' programs stand there in one form, and T3 says who wrote each message: you, another agent, or a program.
 
 - **A thread that moved to another computer stands once,** and the original on its first computer says who wrote. While the archive does not have the original, the copied messages read `nobody knows who`, never as yours. A thread that was carried into a project of another area stands in both, and there its old messages read `nobody knows who`. A deletion takes both, and the list before your yes names each area.
-- **A thread that you give to a project of another area** goes on there. What was said before stays in the first area, also when the computer was off meanwhile. When it cannot be told where something was said, it waits on that computer. The thread has no title in the new area until its title, its branch and all else that it was given in the first one are changed. A deletion takes both parts.
+- **A thread that you give to a project of another area** goes on there. What was said before stays in the first area, also when the computer was off meanwhile. When it cannot be told where something was said, it waits on that computer. The state counts it, and `records check` there asks you whose it is. The thread has no title in the new area until its title, its branch and all else that it was given in the first one are changed. A deletion takes both parts.
 - **A folder that a card gives to another area** takes no conversation along. The old ones go on where they began, because their agents know what was said before, and new ones belong to the new area. You can give an old one away with `move` (section 9).
 - **What T3 does not keep whole is fetched beside it.** Of a long result, and of a very long file that an agent wrote, it may keep only about the first 30,000 characters. Its older way of running Copilot keeps only the last 8,000 characters of a result and names no file. Of a picture that an agent looked at it keeps only where the file lies, and what you attach lies in a folder beside its database. Since its version 0.1.18 T3 names the file with the rest, and the taker fetches all of these within the minute. When a file is gone by then, was changed since, or T3 names none, the place says so (section 4).
 - **What is not here,** because T3 does not have it: the notes that agents' programs keep for themselves, such as the summary of a conversation that got too long, about half of what a web search answered, the last seconds of a turn that T3 broke off, and now and then a step or an answer in a turn that a program began by itself. None of it is ever something you said.
@@ -594,7 +615,24 @@ Waits for a person. They see it with: records open state
 
 The third is `Broken.`, with what mends it. The fourth is `Not joined yet.`, on a computer that belongs to no archive, with what to type (section 11).
 
-Their exit codes are 0, 4, 1 and 5. A computer tells only of its own trouble, and never of something kept apart. When words wait there because nobody knows whose they are, it says `Waits for a person`, and names no area. A newer release adds a line: `Records Room 0.6.0 is out, and mill has 0.5.2: records update`
+Their exit codes are 0, 4, 1 and 5. A computer tells only of its own trouble, and never of something kept apart. A newer release adds a line: `Records Room 0.6.0 is out, and mill has 0.5.2: records update`
+
+**When words wait there because nobody knows whose they are,** it names the folders, because harbor does not know them:
+
+```
+$ records check          (on kestrel)
+Waits for a person. 11 conversations stay on kestrel, because nobody knows whose they are.
+The cards are in ~/.config/areas
+2 in ~/studio/tools: two cards claim it. Take it off one of them.
+4 in ~/plans and ~/trials: a card may claim them, and nobody can tell. A card cannot be read, a place on it cannot be
+  looked up, or the folder is gone.
+3 in ~/sketches: no card names it. Say on a card whose it is.
+1 went from ~/easels to ~/ramps, and nobody can tell what was said in which today, from 08:52 to 11:07.
+  Say whose that is: records open move --waiting ha-4wnb7sg2xk <area>
+1 without a folder.
+```
+
+Of more than three folders it names the three with the most conversations, and then `and 4 more`. It names no area. What belongs to an area that does not come to this archive waits for nobody, so it does not stand here.
 
 **When the store is away for long,** the taker keeps what was said, with the files that go with it. Suppose harbor has been off since 2 December:
 
