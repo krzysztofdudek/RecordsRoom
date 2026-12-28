@@ -25,7 +25,7 @@ export function waitingLines(all: WaitingThere, zone: string, mark: string): str
   const row = ({ kind, id, said }: Nobodys): Row => [`     ${plain(kind)} \u00b7 `, id, said === undefined ? '' : ` \u00b7 ${timesIn(zone).full(said)}`];
   const groups = [...Map.groupBy(waits, ({ group }) => group)].map(([group, its]): Row[] => [[`${group}`.padEnd(5), its[0]!.program ?? 'no program'], ...its.map(row)]);
   return [
-    countLine(all, `, in ${many(groups.length, 'group')}`), ...waits.length ? ['A group is one folder with one program.', quote(mark, groups.flat())] : [],
+    countLine(all, `, in ${many(groups.length, 'group')}`), ...waits.length ? ['A group is one kind of thing, of one folder and one program.', quote(mark, groups.flat())] : [],
     ...left.length ? [`${behind(left.length)} on the person's word:`, quote(mark, left.map(row))] : [],
     ...all.things.length ? [`Look at them in ${named(all.called)} under these ids. Only the person sees folders and titles here.`, 'Then propose: records older whose propose <file>'] : [],
   ];
@@ -55,10 +55,10 @@ export function wholeLines(all: WaitingThere, zone: string, mark: string): strin
   const { full, day } = timesIn(zone);
   const { waits, left } = partsOf(all);
   const [has, without] = [all.things.filter(({ to }) => to !== undefined), waits.filter(({ to }) => to === undefined)];
-  const heads = (some: Nobodys[]) => quote(mark, [...Map.groupBy(some, ({ folder, program, to }) => JSON.stringify([folder, program, to])).values()].flatMap((its): Row[] => {
-    const { folder, program, to } = its[0]!;
+  const heads = (some: Nobodys[]) => quote(mark, [...Map.groupBy(some, ({ folder, program, kind, to }) => JSON.stringify([folder, program ?? kind, to])).values()].flatMap((its): Row[] => {
+    const { folder, program, kind, to } = its[0]!;
     return [
-      [folder ?? 'no folder', ' \u00b7 ', program ?? 'no program', to === undefined ? '' : ` \u00b7 ${to === null ? `stays behind in ${named(all.called)}` : `to ${plain(to)}`}`],
+      [folder ?? 'no folder', ' \u00b7 ', program ?? `${plain(kind)}s`, to === undefined ? '' : ` \u00b7 ${to === null ? `stays behind in ${named(all.called)}` : `to ${plain(to)}`}`],
       ...its.map(({ said, computer, title }): Row => [`  ${said === undefined ? 'no time' : day(said)}`, ...computer ? [', ', computer] : [], ' \u00b7 ', title ?? 'no title']),
     ];
   }));

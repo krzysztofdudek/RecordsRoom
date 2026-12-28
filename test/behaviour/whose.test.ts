@@ -54,11 +54,11 @@ const linesOf = ({ code, shown }: Shown): Shown => ({ code, shown: shown.flatMap
 const PROPOSED = [{ group: 1, area: 'Studio' }, { group: 2, area: 'Halden' }, { id: 'session/903', leave: true }];
 const bare = (lines: string[]) => lines.map((one) => one.replace(/[0-9a-f]{8}/, 'MARK'));
 
-test('an agent reads which things wait, in groups by folder and program, and no folder, no title and no computer', async () => {
+test('an agent reads which things wait, in groups by kind, folder and program, and no folder, no title and no computer', async () => {
   const { agent, kestrel } = await open();
   const { code, text } = await agent();
   assert.deepEqual([code, bare(text.split('\n'))], [0, [
-    '4 conversations and 1 project of Cabinet are of no known area, in 3 groups.', 'A group is one folder with one program.', '<<outside MARK>>',
+    '4 conversations and 1 project of Cabinet are of no known area, in 3 groups.', 'A group is one kind of thing, of one folder and one program.', '<<outside MARK>>',
     '1    Codex', '     conversation \u00b7 session/881 \u00b7 4 May 2026, 17:02', '     conversation \u00b7 session/884 \u00b7 6 May 2026, 17:02',
     '2    Copilot', '     conversation \u00b7 session/902 \u00b7 11 May 2026, 17:02', '     conversation \u00b7 session/903 \u00b7 12 May 2026, 17:02',
     '3    T3 Code', '     project \u00b7 row/projects/p1 \u00b7 20 May 2026, 10:00', '<</outside MARK>>',
@@ -94,6 +94,29 @@ test('the person looks at the proposal with folders and titles, says yes to it, 
   assert.deepEqual([areas(), ids('Studio').toSorted(), ids('Halden')], [said, ['conversation/session/881', 'conversation/session/884', 'line/line/30'], ['conversation/session/902']]);
   const left = (await agent()).text;
   assert.ok(left.startsWith('1 project of Cabinet is of no known area, in 1 group.') && left.includes("1 stays behind on the person's word:") && left.includes('session/903') && !left.includes('session/881'), left);
+});
+
+test('a thing of any kind may wait and gets its area by its id, and the person knows a file by its path and a reason by its words', async () => {
+  const more = (at: number, kind: string, its: Item): Item => ({ at, from: 'cabinet', id: `${kind}/${at}`, version: 1, kind, said: `2026-05-${at}T15:02:00.000Z`, ...its });
+  const reason = (at: number, words: string) => more(at, 'reason', { decision: 'd-4', words });
+  const file = (at: number, folder: string, path: string) => more(at, 'file', { computer: 'finch', folder, path, files: [] });
+  const items = [talk(4, 'session/881', 'Codex', '/ada/studio/till', 'Set up the till test.'), talk(5, 'session/886', 'Codex', '/ada/studio/till', 'The receipt'),
+    file(11, '/ada/studio/till', 'memory/floor.md'), file(12, '/ada/studio/till', 'memory/till.md'), file(13, '/ada/plans', 'memory/doors.md'), reason(14, 'The ramp is too steep.'), reason(15, `Two floors.${'x'.repeat(300)}`), more(16, 'file', { path: 'memory/loose.md', files: [] })];
+  const { agent, propose, person, world, areas, heeds, ids } = await open(items);
+  const { text } = await agent();
+  assert.ok(text.startsWith('2 conversations, 4 files and 2 reasons of Cabinet are of no known area, in 5 groups.') && !/ramp|floor|memory|plans/.test(text), text);
+  // The file without a folder is no thing of the reasons' group.
+  await propose({ group: 1, area: 'Studio' }, { group: 2, area: 'Studio' }, { id: 'file/13', area: 'Halden' }, { group: 4, area: 'Halden' }, { id: 'reason/15', leave: true });
+  const { shown } = await person('open older whose yes');
+  assert.deepEqual(bare(shown).slice(2, 15), [
+    '<<outside MARK>>', '~/studio/till \u00b7 Codex \u00b7 to Studio', '  4 May 2026, finch \u00b7 Set up the till test.', '  5 May 2026, finch \u00b7 The receipt',
+    '~/studio/till \u00b7 files \u00b7 to Studio', '  11 May 2026, finch \u00b7 memory/floor.md', '  12 May 2026, finch \u00b7 memory/till.md', '~/plans \u00b7 files \u00b7 to Halden', '  13 May 2026, finch \u00b7 memory/doors.md',
+    'no folder \u00b7 reasons \u00b7 to Halden', '  14 May 2026 \u00b7 The ramp is too steep.', 'no folder \u00b7 reasons \u00b7 stays behind in Cabinet', `  15 May 2026 \u00b7 Two floors.${'x'.repeat(189)}`,
+  ]);
+  const said = { 'session/881': 'Studio', 'session/886': 'Studio', 'file/11': 'Studio', 'file/12': 'Studio', 'file/13': 'Halden', 'reason/14': 'Halden', 'reason/15': null };
+  await heeds(said);
+  await world.pass(3 * MINUTE);
+  assert.deepEqual([areas(), ids('Studio').length, ids('Halden').toSorted()], [said, 4, ['file/file/13', 'reason/reason/14']]);
 });
 
 test('the yes holds only for what was shown', async () => {

@@ -8,12 +8,12 @@ const isText = (one: unknown): one is string => typeof one === 'string' && one.t
 /** Enough of a title to know the thing by. */
 const LETTERS = 200;
 
-/** What the person reads of a thing of no known area. A project of T3 comes as its row, and has its folder in it. */
+/** What the person reads of a thing of no known area. A project of T3 comes as its row, and has its folder in it. A file has its path for a title, and a reason how its words begin. */
 export function nobodysFrom({ at, its, numbered, said, text }: Offered): Nobodys {
-  const { kind, program, folder, title, computer, table, words } = fieldsOf(fromJson(text));
+  const { kind, program, folder, title, computer, table, path, words } = fieldsOf(fromJson(text));
   const row = kind === 'row' && typeof words === 'string' ? fieldsOf(fieldsOf(fromJson(words)).row) : {};
   const isProject = kind === 'row' && isText(table) && /(^|_)projects$/.test(table);
-  const [where, called] = [[folder, row.workspace_root].find(isText), [title, row.title].find(isText)];
+  const [where, called] = [[folder, row.workspace_root].find(isText), [title, row.title, path, kind === 'reason' ? words : undefined].find(isText)];
   return {
     at, id: its, version: numbered, kind: isProject ? 'project' : String(kind), ...isText(program) ? { program } : isProject ? { program: 'T3 Code' } : {},
     ...where === undefined ? {} : { folder: where.toWellFormed() }, ...called === undefined ? {} : { title: called.slice(0, LETTERS).toWellFormed() }, ...isText(computer) ? { computer } : {}, ...said === undefined ? {} : { said },
@@ -34,7 +34,7 @@ function standing({ reached, whose = {} }: State): One[] {
     // It has its area, and comes in soon.
     if (typeof said === 'string') return [];
     if (said === null) return [{ ...one, stays: true }];
-    const its = JSON.stringify([one.folder, one.program]);
+    const its = JSON.stringify([one.kind, one.folder, one.program]);
     const group = groups.get(its) ?? groups.size + 1;
     groups.set(its, group);
     return [{ ...one, group }];
