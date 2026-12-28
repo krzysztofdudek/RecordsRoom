@@ -3,12 +3,12 @@ import { execFile, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { Agent, request } from 'node:https';
-import { connect, createServer, type AddressInfo } from 'node:net';
+import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import test, { after } from 'node:test';
 import { hasChosen } from '../driver/person.ts';
-import { aheadBy } from '../driver/program.ts';
+import { aheadBy, freePort } from '../driver/program.ts';
 import { startedStore } from '../driver/store.ts';
 import { openT3 } from '../driver/t3.ts';
 import { startedTaker } from '../driver/taker.ts';
@@ -50,14 +50,6 @@ const records = (home: string, port: number, thread: string | undefined, ...type
   const name = readFileSync(join(home, '.config/areas/This computer.txt'), 'utf8').trim();
   execFile(process.execPath, ['src/asker/programs/records.ts', home, '127.0.0.1', `${port}`, name, ...typed], { env: { ...env, HOME: home, ...thread === undefined ? {} : { T3CODE_THREAD_ID: thread } } }, (error, said) => done({ code: Number(error?.code ?? 0), said: said.trim() }));
 });
-async function freePort() {
-  const server = createServer().listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  const { port } = server.address() as AddressInfo;
-  server.close();
-  await once(server, 'close');
-  return port;
-}
 /** What the store answers to these messages on one line, with the key of this home behind a certificate that calls it kestrel. */
 async function sends(home: string, port: number, messages: [string, object][]) {
   const path = join(home, '.local/share/records-room/key.pem');

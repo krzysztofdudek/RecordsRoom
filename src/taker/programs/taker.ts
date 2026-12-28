@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { cardsIn } from '../../both/areas/adapters/card-files/folder.ts';
 import { stderrLog } from '../../both/faults/adapters/log/stderr.ts';
+import { withinLimits } from '../../both/limits.ts';
 import { keyIn } from '../../both/line/adapters/store-line/key.ts';
 import { tlsLine } from '../../both/line/adapters/store-line/tls.ts';
 import { certificateOf, joinedIn } from '../../both/line/offers.ts';
@@ -16,6 +17,7 @@ import { waitingIn } from '../bringing/adapters/waiting/sqlite.ts';
 import { sessionsIn } from '../sources/adapters/source-sessions/folder.ts';
 import { t3At } from '../sources/adapters/source-t3/sqlite.ts';
 
+withinLimits();
 const [, , home = '', host = '127.0.0.1', port = '7373'] = process.argv;
 const end = () => {
   stderrLog.say('a call failed');

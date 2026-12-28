@@ -3,11 +3,8 @@ Description=Records Room, what brings the conversations of this computer
 After=records-room.service
 StartLimitIntervalSec=0
 
-# Without the first of the two settings Node lets three times 16 MB of dead texts lie, without the second it lets its memory
-# grow fourfold before it tidies up, and without the one of the system each thread keeps what it gave back.
 [Service]
-Environment=MALLOC_ARENA_MAX=1
-ExecStart=%h/.local/lib/records-room/current/node --max-semi-space-size=1 --max-old-space-size=192 --disable-warning=ExperimentalWarning %h/.local/lib/records-room/current/src/taker/programs/taker.ts %h
+ExecStart=%h/.local/lib/records-room/current/node --disable-warning=ExperimentalWarning %h/.local/lib/records-room/current/src/taker/programs/taker.ts %h
 Restart=always
 RestartSec=5
 UMask=0077

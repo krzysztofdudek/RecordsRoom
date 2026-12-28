@@ -1,11 +1,13 @@
 // Puts a release on this computer, under the name of whoever types it. It asks nothing and needs no administrator.
-import { spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { homedir, hostname, networkInterfaces, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { connect } from 'node:tls';
+import { linux } from './linux/services.ts';
+import { macos } from './macos/services.ts';
+import { run, Stop } from './run.ts';
 
 const home = homedir();
 const OWN = join(home, '.local/share/records-room');
@@ -14,8 +16,12 @@ const LIB = join(home, '.local/lib/records-room');
 const STARTED = join(LIB, 'started.json');
 const COMMAND = join(home, '.local/bin/records');
 const CARDS = join(home, '.config/areas');
-const UNITS = join(home, '.config/systemd/user');
-const [STORE, TAKER] = ['records-room.service', 'records-room-taker.service'];
+const services = process.platform === 'darwin' ? macos : linux;
+const UNITS = join(home, services.folder);
+const STORE = services.store;
+const TAKER = services.taker;
+/** The files of the services that lie here. */
+const laid = () => [TAKER, STORE].filter((unit) => unit !== undefined).filter((unit) => existsSync(join(UNITS, unit)));
 const PORT = 7373;
 /** The address of this computer at which its store answers the others. */
 const ADDRESS = join(OWN, 'archive/address.txt');
@@ -28,7 +34,6 @@ const STEADY_MS = 2_000;
 const MARK = '# The command of Records Room, written by its installer.';
 
 const say = (...lines: string[]) => console.log(lines.join('\n'));
-class Stop extends Error {}
 const readIf = (path: string) => existsSync(path) ? readFileSync(path, 'utf8') : undefined;
 /** Whether it had to be written. Nobody sees half of it. */
 function put(path: string, text: string, mode = 0o600) {
@@ -42,31 +47,18 @@ const folder = (path: string) => {
   return path;
 };
 
-const env: NodeJS.ProcessEnv = { XDG_RUNTIME_DIR: `/run/user/${process.getuid?.()}`, ...process.env };
-const run = (program: string, ...args: string[]) => {
-  const { status, stdout, stderr } = spawnSync(program, args, { env, encoding: 'utf8' });
-  return { ok: status === 0, said: `${stdout ?? ''}`.trim(), wrong: `${stderr ?? ''}`.trim() };
-};
-const systemctl = (...args: string[]) => run('systemctl', '--user', ...args);
-const must = (...args: string[]) => {
-  const { ok, wrong } = systemctl(...args);
-  if (!ok) throw new Stop(`systemd did not do this: systemctl --user ${args.join(' ')}\n${wrong}`);
-};
 /** Whether this service runs, and out of this release. The link says nothing of that: an update that was cut has moved it already. */
 function runsFrom(name: string, unit: string) {
-  const pid = systemctl('show', '--property=MainPID', '--value', unit).said;
+  const pid = services.pidOf(unit);
   try {
-    return Number(pid) > 0 && readlinkSync(`/proc/${pid}/exe`) === join(realpathSync(LIB), name, 'node');
+    return pid > 0 && services.programOf(pid) === join(realpathSync(LIB), name, 'node');
   } catch {
     // It ended meanwhile.
     return false;
   }
 }
-const isActive = (unit: string) => systemctl('is-active', unit).said === 'active';
 /** The services belong to the account and not to the folder that HOME names, so with another HOME they would be somebody else's. */
 const isOwnHome = home === userInfo().homedir;
-
-const LEAVE = `Somebody with an administrator's rights types: loginctl enable-linger ${userInfo().username}`;
 
 const linkTo = (name: string) => {
   rmSync(join(LIB, 'current.new'), { force: true });
@@ -85,10 +77,10 @@ const answers = (host = '127.0.0.1') => new Promise<boolean>((done) => {
   };
   line.once('secureConnect', () => over(true)).once('error', () => over(false)).once('timeout', () => over(false)).once('close', () => done(false));
 });
-async function isReady() {
+async function isReady(unit: string) {
   for (const until = performance.now() + READY_MS; performance.now() < until; await sleep(250)) {
     if (await answers()) return true;
-    if (Number(systemctl('show', '--property=NRestarts', '--value', STORE).said) >= TRIES) return false;
+    if (services.againOf(unit) >= TRIES) return false;
   }
   return false;
 }
@@ -99,15 +91,6 @@ const isPortTaken = () => new Promise<boolean>((done, fail) => {
   line.once('error', (error: NodeJS.ErrnoException) => { if (error.code === 'EADDRINUSE') done(true); else fail(error); });
   line.listen(PORT, '127.0.0.1', () => line.close(() => done(false)));
 });
-
-const isLingering = () => run('loginctl', 'show-user', userInfo().username, '--property=Linger').said.endsWith('=yes');
-/** Whether the services start with the computer. */
-async function lingers() {
-  if (!isLingering()) run('loginctl', 'enable-linger', userInfo().username);
-  // The services of an account that has just been let do so need a moment until they can be spoken to.
-  for (let n = 0; n < 40 && !systemctl('show-environment').ok; n++) await sleep(250);
-  return isLingering();
-}
 
 /** Lays the release beside the others. Its name holds the checksum, so what lies there under this name is the same. */
 function lay(release: string, name: string) {
@@ -133,7 +116,7 @@ function layCommand() {
   }
   folder(join(home, '.local/bin'));
   put(COMMAND, `#!/bin/sh\n${MARK}\nexec "$HOME/.local/lib/records-room/current/node" --disable-warning=ExperimentalWarning "$HOME/.local/lib/records-room/current/${program}" "$HOME" 127.0.0.1 7373 "$(cat "$HOME/.config/areas/This computer.txt")" "$@"\n`, 0o755);
-  if (env.PATH?.split(':').includes(join(home, '.local/bin'))) return 'records';
+  if (process.env.PATH?.split(':').includes(join(home, '.local/bin'))) return 'records';
   say(`${join(home, '.local/bin')} is not on your PATH, so type the command with its folder: ${COMMAND}`);
   return COMMAND;
 }
@@ -148,19 +131,24 @@ function nameComputer() {
   return { here, isNew: true };
 }
 
+/** launchd puts no home folder in the place of `%h`, as systemd does. */
+function textOf(unit: string) {
+  const text = readFileSync(join(LIB, 'current', services.release, unit), 'utf8');
+  return services === macos ? text.replaceAll('%h', home.replaceAll('&', '&amp;').replaceAll('<', '&lt;')) : text;
+}
+
 /** The service that does not start, or nothing. */
 async function start(units: string[], name: string, isOther: boolean) {
   let changed = isOther;
   folder(UNITS);
-  for (const unit of units) changed = put(join(UNITS, unit), readFileSync(join(LIB, 'current/linux', unit), 'utf8'), 0o644) || changed;
-  must('daemon-reload');
-  must('--quiet', 'enable', ...units);
+  for (const unit of units) changed = put(join(UNITS, unit), textOf(unit), 0o644) || changed;
+  services.load(units);
   for (const unit of units) {
-    if (changed || !runsFrom(name, unit)) must('restart', unit);
+    if (changed || !runsFrom(name, unit)) await services.restart(unit);
     // The taker reads by which certificate it knows the store once, at its start.
-    if (unit === STORE && !await isReady()) return unit;
+    if (unit === STORE && !await isReady(unit)) return unit;
     if (unit !== STORE) await sleep(STEADY_MS);
-    if (!isActive(unit)) return unit;
+    if (!services.pidOf(unit)) return unit;
   }
   return undefined;
 }
@@ -176,11 +164,11 @@ async function install(asksStore: boolean, address?: string) {
   const release = import.meta.dirname;
   const { version, sum } = JSON.parse(readFileSync(join(release, 'release.json'), 'utf8')) as { version: string; sum: string };
   const name = `${version}-${sum.slice(0, 12)}`;
-  const [joined, had] = [isJoined(), existsSync(join(UNITS, STORE))];
+  const [joined, had] = [isJoined(), STORE !== undefined && existsSync(join(UNITS, STORE))];
   if (joined && (asksStore || address !== undefined)) throw new Stop('Nothing was changed: this computer brings to the archive of another one, so it keeps none itself. Which one: records join');
   const withStore = !joined && (asksStore || had);
   if (address !== undefined && !withStore) throw new Stop('Nothing was changed: only the computer that keeps the archive has an address for the others. This makes it that one: sh install --store --address <address>');
-  if (withStore && !isActive(STORE) && await isPortTaken()) throw new Stop(`Another program has port ${PORT}, on which the archive answers, so nothing was installed. Which one: ss -ltnp 'sport = :${PORT}'`);
+  if (withStore && STORE && !services.pidOf(STORE) && await isPortTaken()) throw new Stop(`Another program has port ${PORT}, on which the archive answers, so nothing was installed. Which one: ss -ltnp 'sport = :${PORT}'`);
   chmodSync(folder(OWN), 0o700);
   const started = JSON.parse(readIf(STARTED) || '{}') as { release?: string; on?: string };
   const before = started.release && started.release !== name && existsSync(join(LIB, started.release)) ? started.release : undefined;
@@ -189,24 +177,24 @@ async function install(asksStore: boolean, address?: string) {
   const { here, isNew } = nameComputer();
   if (isNew) say(`This computer is called ${here} from now on. If a card names it otherwise, write that name into ${join(CARDS, 'This computer.txt')} and type this again.`);
   const command = layCommand();
-  const stays = await lingers();
-  if (!systemctl('show-environment').ok) throw new Stop(`Records Room ${version} lies in ${LIB}. Nothing was started, because systemd here does not answer to this account while nobody is signed in.\n${LEAVE}`);
+  const { not, but } = await services.ready(OWN);
+  if (not) throw new Stop(`Records Room ${version} lies in ${LIB}. Nothing was started, because ${not}`);
 
-  if (joined && had) {
-    must('--quiet', 'disable', '--now', STORE);
+  if (joined && had && STORE) {
+    await services.drop([STORE]);
     rmSync(join(UNITS, STORE));
     say(`${here} kept an archive itself before it joined another one. That one is stopped and stays as it is, in ${join(OWN, 'archive')}`);
   }
   if (address !== undefined) folder(join(OWN, 'archive'));
   const isMoved = address !== undefined && put(ADDRESS, `${address.includes(':') ? `[${address}]` : address}\n`);
-  const units = [...withStore ? [STORE] : [], TAKER];
+  const units = [...withStore && STORE ? [STORE] : [], TAKER];
   const failed = await start(units, name, started.on !== here || isMoved);
   if (failed && before) {
     linkTo(before);
     const also = await start(units, before, true);
-    throw new Stop(`${version} did not start. ${here} ${also ? 'has none that starts' : 'goes on with the one before'}. What it said: journalctl --user --unit ${failed}`);
+    throw new Stop(`${version} did not start. ${here} ${also ? 'has none that starts' : 'goes on with the one before'}. What it said: ${services.log(failed)}`);
   }
-  if (failed) throw new Stop(`Records Room ${version} did not start on ${here}. What it said: journalctl --user --unit ${failed}`);
+  if (failed) throw new Stop(`Records Room ${version} did not start on ${here}. What it said: ${services.log(failed)}`);
   put(STARTED, `${JSON.stringify({ release: name, on: here })}\n`);
   // The one before stays, for a program that still runs from it.
   if (before) for (const old of readdirSync(LIB)) if (![name, before, 'current', 'started.json'].includes(old)) rmSync(join(LIB, old), { recursive: true });
@@ -214,35 +202,36 @@ async function install(asksStore: boolean, address?: string) {
   if (withStore) say(`Records Room ${version} runs on ${here}, under your name. Every program that runs under your name here, agents too,`, "can open the archive's files, with all areas. In a terminal of your own type:", `${command} open`);
   else say(`Records Room ${version} runs on ${here}.${joined ? '' : ' What is said here waits here until it has joined.'}`, run(join(LIB, 'current/node'), '--disable-warning=ExperimentalWarning', join(LIB, 'current', program), home, '127.0.0.1', `${PORT}`, here, 'join').said);
   if (address !== undefined) say(await answers(address) ? `The archive answers other computers at ${address}. Only one whose key you add is let in.` : `The archive does not answer at ${address}, where another program may have port ${PORT}: ss -ltnp 'sport = :${PORT}'`);
-  if (!stays) say('It starts when you sign in, and not with the computer, because this computer does not let you decide that.', LEAVE);
+  if (but) say(but);
 }
 
 /** Ends both, for good. */
-function stop() {
-  const there = [TAKER, STORE].filter((unit) => existsSync(join(UNITS, unit)));
-  if (there.length) must('--quiet', 'disable', '--now', ...there);
+async function stop() {
+  const there = laid();
+  if (there.length) await services.drop(there);
 }
 
-function remove() {
-  stop();
-  for (const unit of [TAKER, STORE]) rmSync(join(UNITS, unit), { force: true });
-  systemctl('daemon-reload');
+async function remove() {
+  await stop();
+  for (const unit of laid()) rmSync(join(UNITS, unit));
+  const left = services.forget();
   rmSync(LIB, { recursive: true, force: true });
   if (readIf(COMMAND)?.includes(MARK)) rmSync(COMMAND);
   say(`The programs of Records Room are gone from this computer. The archive, the key and what waits stay in ${OWN}`);
-  if (isLingering()) say(`Services of ${userInfo().username} still start with this computer when nobody is signed in. If no other program needs that: loginctl disable-linger ${userInfo().username}`);
+  if (left) say(left);
 }
 
 const asked = process.argv.slice(2);
 const [how = ''] = asked;
 try {
-  if (process.platform !== 'linux') throw new Stop('This release runs on Linux only.');
+  if (!['linux', 'darwin'].includes(process.platform)) throw new Stop('This release runs on Linux and macOS only.');
   const [, store, address] = /^(--store)?(?: ?--address (\S+))?$/.exec(asked.join(' ')) ?? [];
   if (asked.length && !store && !address && !(asked.length === 1 && ['--stop', '--remove'].includes(how))) throw new Stop('sh install [--store] [--address <address>], sh install --stop, or sh install --remove');
+  if (services === macos && (store || address)) throw new Stop('Nothing was changed: only a computer with Linux keeps the archive. A Mac brings to it, and asks it: sh install');
   if (!isOwnHome) throw new Stop(`Nothing was changed: ${home} is not the home of ${userInfo().username}. Type it as whoever it is for.`);
-  if (how === '--remove') remove();
+  if (how === '--remove') await remove();
   else if (how === '--stop') {
-    stop();
+    await stop();
     say('Records Room is stopped, also after a restart. This starts it again: sh install');
   } else await install(store !== undefined, address === undefined ? undefined : ownAddress(address));
 } catch (error) {

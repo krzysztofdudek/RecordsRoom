@@ -20,11 +20,11 @@ if (Object.entries(process.config.variables).some(([name, is]) => /^node_shared/
 
 mkdirSync(folder, { recursive: true });
 const { version, type } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-for (const [from, to] of [['src', 'src'], ['install/linux', 'linux'], ['install/install', 'install'], ['install/install.ts', 'install.ts'], ['LICENSE', 'LICENSE']]) cpSync(join(root, from), join(folder, to), { recursive: true });
+for (const [from, to] of [['src', 'src'], ['install/linux', 'linux'], ['install/macos', 'macos'], ['install/run.ts', 'run.ts'], ['install/install', 'install'], ['install/install.ts', 'install.ts'], ['LICENSE', 'LICENSE']]) cpSync(join(root, from), join(folder, to), { recursive: true });
 cpSync(process.execPath, join(folder, 'node'), { dereference: true });
 writeFileSync(join(folder, 'package.json'), `${JSON.stringify({ name: 'records-room', private: true, type })}\n`);
 
 const sum = createHash('sha256');
 for (const path of globSync('**', { cwd: folder }).sort()) if (statSync(join(folder, path)).isFile()) sum.update(`${path}\0`).update(createHash('sha256').update(readFileSync(join(folder, path))).digest());
 writeFileSync(join(folder, 'release.json'), `${JSON.stringify({ version, sum: sum.digest('hex') })}\n`);
-console.log(`Records Room ${version} lies in ${folder}. On the computer that keeps the archive: sh '${folder}/install' --store`);
+console.log(`Records Room ${version} lies in ${folder}. ${process.platform === 'darwin' ? `On a Mac: sh '${folder}/install'` : `On the computer that keeps the archive: sh '${folder}/install' --store`}`);

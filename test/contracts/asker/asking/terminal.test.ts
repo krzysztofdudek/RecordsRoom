@@ -40,13 +40,15 @@ const LEAVES = '\u0003';
 contract('real', terminalHere, async (typed) => {
   const line = [process.execPath, '--input-type=module', '-e', SITS];
   const quoted = line.map((one) => `'${one.replaceAll("'", "'\\''")}'`).join(' ');
-  const program = spawn('script', process.platform === 'linux' ? ['-qec', quoted, '/dev/null'] : ['-q', '/dev/null', ...line], { stdio: ['pipe', 'pipe', 'inherit'] });
+  // The one of macOS takes a pipe for its input, and Node gives a socket.
+  const program = process.platform === 'linux' ? spawn('script', ['-qec', quoted, '/dev/null'], { stdio: ['pipe', 'pipe', 'inherit'] }) : spawn('sh', ['-c', `cat | script -q /dev/null ${quoted}`], { stdio: ['pipe', 'pipe', 'inherit'] });
   const keys = [...typed.map((one) => `${one}\r`), LEAVES];
   let shown = '';
   let asked = 0;
   program.stdout.setEncoding('utf8').on('data', (part: string) => {
     shown += part;
     for (const all = shown.split('Passphrase:').length - 1; asked < all; asked++) program.stdin.write(keys[asked] ?? LEAVES);
+    if (shown.includes('ANSWERS')) program.stdin.end();
   });
   await once(program, 'close');
   const [, hex = '', isThere] = /ANSWERS ([0-9a-f]+) (\w+)/.exec(shown) ?? [];

@@ -8,6 +8,9 @@ export type Roots = { results: string; attached: string };
 /** Without `..`, and from the root on, so it says itself where it leads. */
 export const isPlain = (path: string) => path.startsWith('/') && !path.includes('\0') && path.split('/').slice(1).every((one) => !['', '.', '..'].includes(one));
 
+/** Whether macOS asks the person before a program may open what lies there: in three folders of a home, among the things of other programs and of iCloud, and on another disk. Until they answer, which may be never, the program waits, and nobody asked for that. */
+export const macAsks = (path: string) => /^(\/System\/Volumes\/Data)?(\/Users\/[^/]+\/(Desktop|Documents|Downloads|Library)|\/Volumes)(\/|$)/i.test(path);
+
 /** How T3 0.1.18 writes the id of a thread in the id of what was attached to it. */
 const formOf = (thread: string) => thread.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/-+/g, '-').replace(/^[-_]+|[-_]+$/g, '').slice(0, 80).replace(/[-_]+$/g, '');
 /** What it puts behind that: a number that no other has, and at times the ending of the name. */

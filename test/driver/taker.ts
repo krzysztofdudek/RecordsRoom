@@ -8,9 +8,6 @@ const HANGS_MS = 15_000;
 /** Its input ends with the program that started it, also when that one is killed. */
 const ENDS_WITH_US = "process.stdin.on('close', () => process.exit()).resume();";
 
-/** With these it holds the 160 MB that it may take. Without the first Node lets three times 16 MB of dead texts lie, without the second it lets its memory grow fourfold before it tidies up, and without the third the system keeps what each thread gave back. */
-const SMALL = { args: ['--max-semi-space-size=1', '--max-old-space-size=192'], env: { MALLOC_ARENA_MAX: '1' } };
-
 /** Its minute lasts no longer than so many milliseconds. It brings nothing new before the cards have stood for one. */
 const quickOf = (minute: number) => `const { setTimeout: later } = globalThis; globalThis.setTimeout = (does, ms, ...more) => later(does, ms === 60000 ? ${minute} : ms, ...more);`;
 
@@ -19,7 +16,7 @@ export function startedTaker(home: string, port: number, minute?: number, first 
   const path = join(home, '.local/share/records-room/note.json');
   const text = () => existsSync(path) ? readFileSync(path, 'utf8') : '';
   const before = text();
-  const program = spawn(process.execPath, [...SMALL.args, '--import', `data:text/javascript,${encodeURIComponent(`${minute === undefined ? '' : quickOf(minute)}${ENDS_WITH_US}${first}`)}`, 'src/taker/programs/taker.ts', home, '127.0.0.1', `${port}`], { env: { ...process.env, ...SMALL.env }, stdio: ['pipe', 'ignore', 'pipe'] });
+  const program = spawn(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(`${minute === undefined ? '' : quickOf(minute)}${ENDS_WITH_US}${first}`)}`, 'src/taker/programs/taker.ts', home, '127.0.0.1', `${port}`], { stdio: ['pipe', 'ignore', 'pipe'] });
   let log = '';
   program.stderr!.setEncoding('utf8').on('data', (part) => { log += part; });
   const gone = once(program, 'close');

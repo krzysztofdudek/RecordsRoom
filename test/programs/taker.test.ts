@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createPublicKey } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -65,6 +66,8 @@ test('the shipped taker copies before its computer has a name and has joined, an
   const { heard, waits, t3: since } = await early.noted();
   assert.deepEqual([heard, Number(waits) > statSync(path).size], ['away', true]);
   assert.ok(since);
+  // Whoever starts it says nothing of its limits, and it has the same number as before.
+  assert.match(execFileSync('ps', ['-o', 'args=', '-p', `${early.pid}`], { encoding: 'utf8' }), /--max-semi-space-size=1 --max-old-space-size=192 /);
   await early.kill();
   rmSync(path);
   rmSync(join(home, '.t3'), { recursive: true });

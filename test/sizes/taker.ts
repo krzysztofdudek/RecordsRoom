@@ -1,6 +1,7 @@
 // A conversation of 500 MB, and a file of 500 MB that a message of T3 names, through the shipped taker to the shipped store: what the taker holds at its peak while it copies all
 // of it and brings for a minute, and how fast it does both. It may take 160 MB, and more only while it brings one of the longest lines.
 //   node test/sizes/taker.ts [<MB of the conversation>]
+import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -23,7 +24,9 @@ const KINDS = [
   { what: 'the same with pictures of 2 MB and a line that only just fits a message, with a sign that makes all of it wide', long: [10 * MB - 1000, 3_900_000], picture: 2 * MB, most: 260 },
   { what: 'attached to a message of T3', long: [], picture: 1000, most: 160, file: true },
 ];
-const peakOf = (pid: number) => Number(/VmHWM:\s+(\d+)/.exec(readFileSync(`/proc/${pid}/status`, 'utf8'))![1]) / 1024;
+const isMac = process.platform === 'darwin';
+/** What the system counts as this program's own. The most that stood in memory for it says more on macOS: also what it has given back, and the pages of Node's file. */
+const peakOf = (pid: number) => isMac ? Number(/phys_footprint_peak: (\d+) MB/.exec(execFileSync('footprint', [`${pid}`], { encoding: 'utf8' }))![1]) : Number(/VmHWM:\s+(\d+)/.exec(readFileSync(`/proc/${pid}/status`, 'utf8'))![1]) / 1024;
 const scratch = mkdtempSync(join(tmpdir(), 'taker-size-'));
 
 const measured = await Promise.all(KINDS.map(async ({ what, long, picture, most, file = false }, at) => {

@@ -941,4 +941,8 @@ export const FAULTS = [
   { what: 'at the door: one address takes the place of all others', at: CALLS, swap: ['from === undefined ? STRANGERS : OF_AN_ADDRESS', 'STRANGERS'], by: 'FAILED strangers from one address' },
   { what: 'at the door: any number of addresses', at: CALLS, swap: ['size, 0) > STRANGERS)', 'size, 0) > Infinity)'], by: 'FAILED strangers from one address' },
   { what: 'at the door: the shipped one tells no address', at: DOOR, swap: ["gone && (socket.remoteAddress ?? 'gone already')", 'undefined'], by: 'FAILED of the strangers at the address for others' },
+  { what: 'the taker: it runs without the limits of its memory', at: 'src/taker/programs/taker.ts', swap: ['\nwithinLimits();\n', '\nvoid withinLimits;\n'], by: 'FAILED the shipped taker copies before its computer has a name' },
+  { what: 'files: the disk: on a Mac the taker waits until the person answers macOS', at: NAMED_FILES, swap: ['      if (isMac && macAsks(path)) return \'elsewhere\';\n', ''], by: 'on a Mac nothing is opened where macOS would first ask' },
+  { what: 'files: the disk: on a Mac a link leads where macOS asks', at: NAMED_FILES, swap: ['      if (isMac && macAsks(real)) return \'elsewhere\';\n', ''], by: 'on a Mac nothing is opened where macOS would first ask' },
+  { what: 'files: the disk: other disks count as no place where macOS asks', at: NAMED, swap: ['|\\/Volumes)(', ')('], by: 'on a Mac nothing is opened where macOS would first ask' },
 ];
