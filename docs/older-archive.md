@@ -84,7 +84,7 @@ Now let Cabinet write its own: things.tsv, writers.tsv, forgotten.tsv and places
 | `writers.tsv` | kind, name in Cabinet, who wrote it | both |
 | `otherwise.tsv` | each message whose writer is another one here than in Cabinet, with both and the reason. Each thing that did not fit the checksum Cabinet had noted for it | Records Room |
 | `forgotten.tsv` | each thing that was forgotten on your word: kind, name in Cabinet, checksum. Records Room leaves out a line when something of it is here, so one that came back shows as a difference | both |
-| `places.tsv` | each table and each folder on Cabinet's disk, how many rows or files it has, and what became of them: `offered`, `made anew`, `forgotten` or `left behind`, with why. It has a line for each of these, so that the numbers add up | Cabinet's program |
+| `places.tsv` | each table and each folder on Cabinet's disk, how many rows or files it has, and what became of them: `offered`, `made anew`, `moved`, `forgotten` or `left behind`, with why. `moved`: Cabinet has it no longer where its number says, but in another place, and offers it from there. It has a line for each of these, so that the numbers add up | Cabinet's program |
 
 - **No word of a thing stands in them,** so an agent may write and compare them too, with `records older lists`, for every area. That goes on the store's own computer alone. On any other, `records older` says only how far the asker's own area has come.
 - **An agent's list leaves out what is kept apart,** and says so: `What is kept apart, if there is any, only the person can compare: records open older lists`
