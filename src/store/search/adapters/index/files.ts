@@ -17,6 +17,8 @@ export type IndexFiles = {
   forms(): number[];
   open(form: number): File;
   close(file: File): void;
+  /** Its bytes on the disk, with its journal. */
+  sizeOf(form: number): number;
   /** Whether a second one fits beside it, with a journal that holds all of it again and what the parts of its word index take until they are one. */
   hasRoom(form: number): boolean;
   /** The same rows in a file that holds nothing else. */
@@ -36,6 +38,7 @@ export function filesIn(folder: string): IndexFiles {
       return openFile(pathOf(form));
     },
     close: (file) => file.close(),
+    sizeOf: (form) => ['', '-wal'].reduce((so, more) => so + (statSync(`${pathOf(form)}${more}`, { throwIfNoEntry: false })?.size ?? 0), 0),
     hasRoom: (form) => { const { bavail, bsize } = statfsSync(folder); return bavail * bsize > 3 * statSync(pathOf(form)).size; },
     anew: (form, file) => writeAnew(file, pathOf(form)),
     remove: (form) => { for (const more of ['', '-wal', '-shm', '.new', '.damaged']) rmSync(`${pathOf(form)}${more}`, { force: true }); },

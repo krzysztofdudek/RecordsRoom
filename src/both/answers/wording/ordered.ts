@@ -107,7 +107,7 @@ function stayLines(computers: State['computers']) {
   ] : [];
 }
 
-function stateLines({ on, computers, waits = [], setAnew, copies }: State, now: string, zone: string) {
+function stateLines({ on, computers, waits = [], setAnew, copies, noRoom }: State, now: string, zone: string) {
   const recent = recentIn(now, zone);
   const rows = [['COMPUTERS', 'works for', 'last word'], ...computers.map(({ name, areas, at }) => [`  ${plain(name)}`, areas.map(plain).join(', ') || 'no area', at === undefined ? 'none yet' : recent(at)])];
   const troubles = copies ? copyTroubles(copies, plain(on), now, zone) : [];
@@ -115,6 +115,7 @@ function stateLines({ on, computers, waits = [], setAnew, copies }: State, now: 
     `Records Room on ${plain(on)} · ${timesIn(zone).full(now)}`, '',
     ...setAnew === undefined ? [] : [`A new passphrase was set ${recent(setAnew)}.`, ''],
     ...waits.length ? ['WAITS FOR YOU', ...given(waits).flatMap(({ area, computer, does, why }, n) => [`  ${n + 1}  The card of ${area} on ${plain(on)} now lets ${computer} ${does('it')}. That waits for your yes.`, ...why ? [`     ${whyLine(why, now, zone)}`] : []]), ''] : [],
+    ...noRoom ? [`There is no room on ${plain(on)} for the index, so what comes in is not searched. Make room there, and it goes on by itself.`, ''] : [],
     ...troubles.length ? [...troubles, ''] : [],
     ...inColumns(rows),
     ...stayLines(computers),

@@ -113,7 +113,8 @@ export async function makeStore({ clock, helpers }: { clock: Clock; helpers: Hel
 
   /** One step at a time, and what waits for the writer goes between two of them. */
   let indexing = false;
-  const index = () => { void toWriter(() => writer({ do: 'index' })).then((said) => { if (said === 'more') index(); else if (said === 'done') indexing = false; else clock.later(PAUSE, index); }); };
+  let isFull = false;
+  const index = () => { void toWriter(() => writer({ do: 'index' })).then((said) => { isFull = said === 'full'; if (said === 'more') index(); else if (said === 'done') indexing = false; else clock.later(PAUSE, index); }); };
   const indexSoon = () => {
     if (indexing) return;
     indexing = true;
@@ -124,7 +125,7 @@ export async function makeStore({ clock, helpers }: { clock: Clock; helpers: Hel
   const since = clock.now();
   /** What each computer said last of how far it is, also before this start. */
   const beats = new Map<string, Reported>(Object.entries(known.heard));
-  const standingIn = (area: string): Standing => ({ since, bringers: bringersOf(known.cards, area).map((name) => bringerFrom(name, area, beats.get(name), known.computers.some((one) => one.name === name && one.takenBack === undefined), !known.computers.some((one) => one.name === name))) });
+  const standingIn = (area: string): Standing => ({ since, ...isFull ? { noRoom: true } : {}, bringers: bringersOf(known.cards, area).map((name) => bringerFrom(name, area, beats.get(name), known.computers.some((one) => one.name === name && one.takenBack === undefined), !known.computers.some((one) => one.name === name))) });
 
   /** Answers that came too late, or are still being looked for, by who asks and what. */
   const late = new Map<string, Promise<Answer | NoAnswer>>();

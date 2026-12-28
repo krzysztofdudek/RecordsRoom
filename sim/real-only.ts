@@ -3,7 +3,7 @@ import { wordsIn } from '../src/store/search/adapters/index/words.ts';
 import { wordsInto } from '../src/store/search/adapters/index-writing/words.ts';
 
 /** One index in memory for each form, as long as the program runs. */
-function filesInMemory(): IndexFiles {
+function filesInMemory(): IndexFiles & { age(): void } {
   const open = new Map<number, File>();
   const reported = new Set<number>();
   return {
@@ -14,6 +14,7 @@ function filesInMemory(): IndexFiles {
       return file;
     },
     close: () => {},
+    sizeOf: (form) => { const { n } = open.get(form)!.prepare('select page_count * page_size as n from pragma_page_count, pragma_page_size').get() as { n: number }; return n; },
     hasRoom: () => true,
     anew: (_, file) => file,
     remove: (form) => {
@@ -23,6 +24,8 @@ function filesInMemory(): IndexFiles {
     },
     report: (form) => { reported.add(form); },
     isReported: (form) => reported.has(form),
+    /** The release before made them. */
+    age: () => { for (const [form, file] of [...open]) { open.delete(form); open.set(form - 1, file); } },
   };
 }
 

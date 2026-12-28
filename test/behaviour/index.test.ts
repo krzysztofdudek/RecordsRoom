@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { FLOOR } from '../../src/both/room/offers.ts';
 import { openWorld } from '../../sim/world.ts';
 import { LAPTOP } from '../../sim/worlds/laptop.ts';
 
@@ -263,6 +264,26 @@ test('what is behind is named by the last thing before which nothing is missing,
   await world.pass(6);
   const found = await find('audit');
   assert.deepEqual([ids(found).toSorted(), found.looked, found.upTo], [['before', 'late'], 'part', LAPTOP.firstDay]);
+});
+
+test('an index of a new form is begun only when it fits beside the one before, which answers until then, and the state says why', async () => {
+  const { world, kestrel, find, end } = await open();
+  const said = async () => { const { shown } = (await kestrel.opens('open', ['the passphrase'])).said as { shown: string[] }; return shown.filter((one) => one.includes('index')); };
+  await kestrel.bring([EARLY]);
+  await world.pass(5);
+  await kestrel.ageIndex();
+  await end();
+  await kestrel.storeHas(FLOOR + 1000);
+  await kestrel.bring([LATE]);
+  await world.pass(20);
+  const short = await find('audit');
+  assert.deepEqual([ids(short), short.looked, short.gaps], [['early'], 'part', [{ reason: 'not-searched-yet', since: '2026-12-15T08:30:05.000Z', noRoom: true }]]);
+  assert.ok(short.lines!.some((one) => one.endsWith('is not searched yet, because the archive has no room for its index.')), short.lines!.join('\n'));
+  assert.deepEqual(await said(), ['There is no room on kestrel for the index, so what comes in is not searched. Make room there, and it goes on by itself.']);
+  await kestrel.storeHas();
+  await world.pass(20);
+  const whole = await find('audit');
+  assert.deepEqual([ids(whole), whole.looked, whole.gaps, await said()], [['late', 'early'], 'through', [], []]);
 });
 
 test('an area that waits for the room to write its index anew holds up nothing new, its own nor that of another', async () => {

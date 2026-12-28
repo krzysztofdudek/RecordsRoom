@@ -343,6 +343,8 @@ export function openComputer(name: string, { cards, keys, weighed, isNew, at, ke
     /** What a deletion does to the index. */
     forget: (area: string, numbers: number[]) => forget(indexWriting(), signOf(area), numbers),
     proven: (area: string, numbers: number[]) => proven(indexWriting(), signOf(area), numbers),
+    /** The indexes are those that the release before made, and the writer starts anew. */
+    ageIndex: () => { for (const files of indexes.values()) files.age(); },
     lose: (what: 'register' | 'register of the older' | 'places' | 'index' | 'files') => {
       if (what === 'index') for (const files of indexes.values()) files.forms().forEach(files.remove);
       else if (what === 'files') disk.files.clear();

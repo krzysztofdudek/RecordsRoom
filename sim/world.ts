@@ -90,6 +90,7 @@ export async function openWorld({ firstDay, seed, computers }: World, first: Mov
       /** What a deletion takes out of the index, and that nothing of it was found any more. */
       forget: (area: string, numbers: number[]) => { move(name, 'forget', area, numbers); return on.forget(area, numbers); },
       proven: (area: string, numbers: number[]) => { move(name, 'proven', area, numbers); return on.proven(area, numbers); },
+      ageIndex: () => made(['ageIndex'], () => on.ageIndex()),
       lose: (what: Parameters<typeof on.lose>[0]) => made(['lose', what], () => on.lose(what)),
       /** The area's last file is damaged in one line or as a whole, may not be opened, is gone, or lies there as it was one piece earlier. Or all of them are mended. */
       readsLess: (does: boolean) => made(['readsLess', does], () => on.readsLess(does)),

@@ -7,7 +7,7 @@ function gapLine(gap: Gap, { full }: Times) {
     case 'not-brought': return `Nothing has come from ${gap.computer} since ${full(gap.since)}, and it should have.`;
     case 't3-unread': return `Conversations on ${gap.computer} are not read${gap.since === undefined ? '' : ` since ${full(gap.since)}`}.${gap.changed ? ' T3 there changed its form.' : ''}`;
     case 'filling': return `What was said on ${gap.computer} is still being read.`;
-    case 'not-searched-yet': return `What came since ${full(gap.since)} is not searched yet.`;
+    case 'not-searched-yet': return `What came since ${full(gap.since)} is not searched yet${gap.noRoom ? ', because the archive has no room for its index' : ''}.`;
     case 'index-again': return `The index is being made again. It knows everything from ${dayOf(gap.from)} on.`;
     case 'damaged': return `Part of the week of ${dayOf(gap.week)} cannot be read.`;
     case 'older-coming': return `What ${gap.name === undefined ? 'an older archive' : plain(gap.name)} has is still coming over. Look there too.`;

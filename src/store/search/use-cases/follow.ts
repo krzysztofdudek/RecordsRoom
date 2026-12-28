@@ -1,3 +1,4 @@
+import type { DiskRoom } from '../../../both/room/offers.ts';
 import { besideOf, lyingIn, searchedIn, type Records, type Register } from '../../records/offers.ts';
 import { entryOf, type Entry } from '../domain/entry.ts';
 import type { Attempt, IndexWriting, Known, Passed } from '../ports/index-writing.ts';
@@ -32,9 +33,10 @@ function next(before: Attempt | undefined, after: number): Attempt {
  * Brings what the records hold into the index of each area, a step at a time. It goes by the numbers of each file, so
  * whatever comes back is read, and nothing waits behind a file or a piece that cannot be read. A step says whether more
  * is left to do, or that the disk is full. What was passed over is tried again when the program starts, and so is a piece in
- * which something could not be read, because this release may know its form.
+ * which something could not be read, because this release may know its form. `floor`: so many bytes stay free in the `room`
+ * when an index of a new form is begun beside the one before. Until it fits, that one answers.
  */
-export function follower({ records: all, register, index }: { records: Records; register: Register; index: IndexWriting }) {
+export function follower({ records: all, register, index, room, floor }: { records: Records; register: Register; index: IndexWriting; room: DiskRoom; floor: number }) {
   const areas = new Map<string, State>();
   /** The files of an area and those that an older archive handed over for it, each by the name that the search has for it. */
   const inBoth = async (area: string, filesOf: (folder: string) => Promise<Record<string, number>>) => {
@@ -117,6 +119,8 @@ export function follower({ records: all, register, index }: { records: Records; 
 
   /** Brings an area one step on. What waits until no area lacks anything of its own sources is given back as `goesOn`, and `isOlder` when it reads what an older archive handed over. */
   const step = async (area: string): Promise<'more' | 'full' | { isOlder: boolean; goesOn(): Promise<'more' | 'full' | 'done'> }> => {
+    const needs = areas.has(area) ? 0 : await index.needs(area);
+    if (needs && await room.free() < needs + floor) return 'full';
     const state = areas.get(area) ?? await compared(area);
     areas.set(area, state);
     const [gone] = state.gone;

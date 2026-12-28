@@ -81,7 +81,7 @@ async function making(folder: string) {
   const records = recordsIn(folder);
   const files = await records.files(AREA);
   const register: Register = { files: async () => files, numberOf: async () => undefined, keyOf: async () => undefined, lastOf: async () => undefined, isMade: async () => true, add: async () => {}, hold: async () => {}, settle: async () => {}, clear: async () => {}, withCalls: async () => [], highestIn: async () => 0, remove: async () => {} };
-  const step = follower({ records, register, index: wordsInto((area) => filesIn(`${folder}/areas/${area}`), { bytes: randomBytes }) });
+  const step = follower({ records, register, index: wordsInto((area) => filesIn(`${folder}/areas/${area}`), { bytes: randomBytes }), room: { free: async () => Infinity }, floor: 0 });
   const began = performance.now();
   let [steps, longest] = [0, 0];
   for (let more = 'more'; more === 'more'; steps++) {

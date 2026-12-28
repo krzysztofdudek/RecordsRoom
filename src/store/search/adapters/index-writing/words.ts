@@ -118,6 +118,11 @@ export function wordsInto(filesOf: (area: string) => IndexFiles, chance: Chance,
   const fileOf = (file: File, name: string) => (file.prepare('insert into files (name, upto, last) values (?, 0, 0) on conflict (name) do update set name = name returning id').get(name) as { id: number }).id;
 
   return {
+    needs: async (area) => {
+      const forms = filesOf(area).forms();
+      const before = forms.filter((one) => one < form).at(-1);
+      return before === undefined || forms.includes(form) ? 0 : filesOf(area).sizeOf(before);
+    },
     files: async (area) => on(area, (file) => Object.fromEntries((file.prepare("select name, upto, last, passed, max(upto, coalesce((select max(number) from things where file = files.id), 0)) as highest, (select min(number) from things where missing = 'damaged' and file = files.id) as damaged from files").all() as { name: string; upto: number; last: number; highest: number; passed: Known['passed'] | null; damaged: number | null }[])
       .map(({ name, upto, last, highest, passed, damaged }) => [name, { upTo: upto, last, highest, ...passed ? { passed } : {}, ...damaged === null ? {} : { damaged } }]))),
     note: async (area, files) => put(area, (file) => {

@@ -19,6 +19,7 @@ type Ports = { clock: Clock; chance: Chance; here: string; at?: string; shown: s
 export async function makeWriter(ports: Ports) {
   await catchUp(ports);
   const follow = follower(ports);
+  let isFull = false;
   const rights = rightsIn({ ...ports, now: ports.clock.now });
   const copies = nightly(ports);
   const gone = { ...ports, hide: (area: string, file: string, numbers: number[], upTo: number) => hide(ports.index, area, file, numbers, upTo) };
@@ -124,7 +125,7 @@ export async function makeWriter(ports: Ports) {
         await ports.orders.keepAreas(line.computer, areas);
         return { ordered: 'whose' };
       };
-      const state = async (setAnew?: string) => stateOf({ copies: await copiesOf(ports), on: ports.here, cards, waits, keys: await ports.orders.keys(), heard: await ports.computers.all(), setAnew });
+      const state = async (setAnew?: string) => stateOf({ copies: await copiesOf(ports), on: ports.here, cards, waits, keys: await ports.orders.keys(), heard: await ports.computers.all(), setAnew, noRoom: isFull });
       const rightsOf = (name: string) => ({
         brings: cards.map((card) => card.name).filter((area) => bringersOf(cards, area).includes(name)),
         reads: cards.map((card) => card.name).filter((area) => mayRead(cards, name, area)),
@@ -136,7 +137,11 @@ export async function makeWriter(ports: Ports) {
     }
     if (line.do === 'heard') return 'noted';
     if (line.do === 'look') return 'told';
-    if (line.do === 'index') return follow();
+    if (line.do === 'index') {
+      const said = await follow();
+      isFull = said === 'full';
+      return said;
+    }
     if (line.do === 'copy') return isSetUp ? copies() : HOUR;
     if (line.do === 'take') {
       if (!isSetUp) return line.things.map((): Answered => ({ said: 'later' }));

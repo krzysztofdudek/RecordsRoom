@@ -17,12 +17,12 @@ export type Reason =
   | { reason: 'too-old'; on?: string }
   | { reason: 'failed'; here?: true };
 
-/** Why an answer looked at a part only. `from`: the day from which on the index knows everything. `week`: its Monday. `filling`: its first look is not over. `older-coming`: what an older archive has is not all here, or not searched yet. */
+/** Why an answer looked at a part only. `from`: the day from which on the index knows everything. `week`: its Monday. `filling`: its first look is not over. `older-coming`: what an older archive has is not all here, or not searched yet. `noRoom`: the index has no room on its disk. */
 export type Gap =
   | { reason: 'not-brought'; computer: string; since: string }
   | { reason: 't3-unread'; computer: string; since?: string; changed?: true }
   | { reason: 'filling'; computer: string }
-  | { reason: 'not-searched-yet'; since: string }
+  | { reason: 'not-searched-yet'; since: string; noRoom?: true }
   | { reason: 'index-again'; from: string }
   | { reason: 'damaged'; week: string }
   | { reason: 'older-coming'; name?: string };
@@ -69,8 +69,8 @@ export type Missing = { area?: string; apart?: true; computer?: string; month?: 
 /** The copies on the store's own disk. `at`: the one that counts, by the moment it was begun. `lacks`: the last one has so many things less than it, and waits. `back`: the archive goes back to the copy of a moment, `at` which moment that was asked for, failed or was done, and `only` these files of its own. `unread`: the weeks, by their Mondays, of which only the copy is whole. `lost`: the weeks of which a part is whole in neither, and how many files of another kind. */
 export type Copies = { at?: string; failed?: { at: string; why: NoCopy }; lacks?: { at: string; before: string; things: number }; back?: { to: string; at: string; how: 'asked' | 'done' | 'damaged' | NoCopy; only?: Own[] }; unread: string[]; lost?: { weeks: string[]; others: number } };
 
-/** Each computer with a key, the areas that it brings for, and `at` which moment it spoke last. `stays`: so many conversations stay there, by the reason. `waits`: what the cards newly give, which counts once the person said yes. A store of an earlier release does not say it. `setAnew`: since then another passphrase holds than the first one. */
-export type State = { on: string; computers: { name: string; areas: string[]; at?: string; stays?: Staying[] }[]; waits?: Right[]; setAnew?: string; copies?: Copies };
+/** Each computer with a key, the areas that it brings for, and `at` which moment it spoke last. `stays`: so many conversations stay there, by the reason. `waits`: what the cards newly give, which counts once the person said yes. A store of an earlier release does not say it. `setAnew`: since then another passphrase holds than the first one. `noRoom`: the index has none on its disk. */
+export type State = { on: string; computers: { name: string; areas: string[]; at?: string; stays?: Staying[] }[]; waits?: Right[]; setAnew?: string; copies?: Copies; noRoom?: true };
 /**
  * What came of a word of the person. `on`: the store's own computer. `added`: the computer with this name may come, `key` is what the
  * store shows of its own one, and `at` where others reach it, if they do. The cards let it bring into some areas, and read some, and what `waits` counts not yet.

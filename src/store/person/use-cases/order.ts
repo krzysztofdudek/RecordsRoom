@@ -7,7 +7,7 @@ import type { Proof } from '../ports/proof.ts';
 type Ports = { proof: Proof; here: string; isEmpty(): Promise<boolean>; state(setAnew?: string): Promise<State>; allow(rights: Right[]): Promise<Right[]>; whose(areas: Areas): Promise<Ordered>; accept(at?: string): Promise<Ordered>; restore(copy: string, at?: string): Promise<Ordered> };
 
 /** Whether the person has something to do that the state tells. */
-const waitsIn = ({ waits = [], copies }: State) => waits.length > 0 || Boolean(copies && (copies.lacks || copies.failed || copies.unread.length));
+const waitsIn = ({ waits = [], copies, noRoom }: State) => Boolean(noRoom) || waits.length > 0 || Boolean(copies && (copies.lacks || copies.failed || copies.unread.length));
 
 /** What somebody hears who typed no passphrase, or a wrong one. Nothing when it is the person. */
 export async function refusal({ proof, here }: Pick<Ports, 'proof' | 'here'>, computer: string, shown?: string): Promise<Ordered | undefined> {

@@ -10,8 +10,8 @@ import type { State } from '../../search/offers.ts';
  * `older`: what these older archives there have for the area is still coming over.
  */
 export type Bringer = { computer: string; at?: string; upTo?: string; waits?: number; t3?: Reported['t3']; refused?: true; isUnfinished?: true; isStranger?: true; inDoubt?: true; older?: string[] };
-/** `since`: the store runs from then on. */
-export type Standing = { since: string; bringers: Bringer[] };
+/** `since`: the store runs from then on. `noRoom`: the index has none on its disk. */
+export type Standing = { since: string; bringers: Bringer[]; noRoom?: true };
 /** `came`: when the last thing of each computer came, by its name. `behind`: the first thing that is not in the index, and when the last one before it came. `open`: the files of the records that the index has not read to their end, and `unread` those that cannot be read, which it may not know. `older`: the same as `behind`, of what older archives handed over, or `unknown` where the register cannot tell. `count`: all things that came. */
 export type Facts = { now: string; standing: Standing; came: Record<string, string>; state: State; open: string[]; unread: string[]; behind?: Behind; older?: Behind | 'unknown'; count: number };
 type Behind = { came: string; before?: string };
@@ -60,7 +60,8 @@ export function howFar(area: string, facts: Facts): Reach | Reason {
     gaps.push({ reason: 'index-again', from: from.slice(0, 10) });
   } else if (behind) {
     limits.push(lastBefore(behind));
-    if (time(now) - time(behind.came) > HOUR) gaps.push({ reason: 'not-searched-yet', since: behind.came });
+    if (facts.standing.noRoom) gaps.push({ reason: 'not-searched-yet', since: behind.came, noRoom: true });
+    else if (time(now) - time(behind.came) > HOUR) gaps.push({ reason: 'not-searched-yet', since: behind.came });
   }
   // Whoever is sent to the older archive finds there what is not searched here.
   if (older && !gaps.some(({ reason }) => reason === 'older-coming')) {

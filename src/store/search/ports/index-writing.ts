@@ -13,6 +13,8 @@ export type Attempt = { after: number; most: number; times: number };
  * fault, and is begun again at the next start. `full`: the disk has no room, and nothing has changed.
  */
 export type IndexWriting = {
+  /** So many bytes a new one takes that stands beside the one of an earlier form, as long as it is not begun. Else none. */
+  needs(area: string): Promise<number>;
   files(area: string): Promise<Record<string, Known>>;
   /** What the records hold now, and which file is passed over. */
   note(area: string, files: Record<string, { last: number; passed?: Passed }>): Promise<'full' | void>;

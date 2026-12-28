@@ -166,8 +166,9 @@ test('the shipped programs let an older archive in only above what the person wr
   cpSync(home, beside, { recursive: true, filter: (from) => !from.endsWith('.sock') });
   writeFileSync(join(beside, '.local/share/records-room/older-floor.txt'), '0\n');
   taker = takerOf(beside, store.port, 200);
-  await taker.noted(undefined, isAsked);
-  const looked = await taker.noted(undefined, () => true);
+  let looked = await taker.noted(undefined, isAsked);
+  // A note from before the store answered says nothing. The second one after that is of a whole look.
+  for (const _ of ['first', 'second']) { const before = JSON.stringify(looked); looked = await taker.noted(undefined, (note) => JSON.stringify(note) !== before); }
   assert.equal(toolsIn(looked).cabinet, undefined);
   await taker.kill();
   // The store runs on, and what the person writes counts at once.
