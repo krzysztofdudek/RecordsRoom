@@ -85,6 +85,8 @@ export async function openWorld({ firstDay, seed, computers }: World, first: Mov
       records: (conversations: Parameters<typeof on.records>[0], question: object, zone?: string) => { move(name, 'records', conversations, question, ...zone ? [zone] : []); return answered(on.records(conversations, question, zone)); },
       /** The person types a word that is only theirs, and what it asks for. */
       opens: (...given: Parameters<typeof on.opens>) => { move(name, 'opens', ...given); return answered(on.opens(...given)); },
+      /** The person says yes to all that the cards newly give. */
+      allows: () => { move(name, 'allows'); return answered(on.opens('open', ['the passphrase', 'the passphrase'])); },
       /** Somebody types this line after `records`. */
       types: (...given: Parameters<typeof on.types>) => { move(name, 'types', ...given); return answered(on.types(...given)); },
       given: on.given,

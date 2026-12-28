@@ -1,6 +1,7 @@
+import type { Right } from '../../../../src/both/areas/offers.ts';
 import type { Key, Orders } from '../../../../src/store/person/ports/orders.ts';
 
-export function ordersOn(disk: { keys: Key[] }): Orders {
+export function ordersOn(disk: { keys: Key[]; rights?: Right[] }): Orders {
   return {
     keys: async () => structuredClone(disk.keys),
     give: async (name, key) => {
@@ -9,5 +10,7 @@ export function ordersOn(disk: { keys: Key[] }): Orders {
       else disk.keys.push({ name, key });
     },
     takeBack: async (name, at) => { for (const one of disk.keys) if (one.name === name) one.takenBack ??= at; },
+    rights: async () => structuredClone(disk.rights),
+    keepRights: async (rights) => { disk.rights = structuredClone(rights); },
   };
 }

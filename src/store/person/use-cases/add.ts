@@ -1,10 +1,11 @@
+import type { Right } from '../../../both/areas/offers.ts';
 import type { Ordered } from '../../../both/answers/offers.ts';
 import { shownIn, type Order } from '../../../both/line/offers.ts';
 import type { Orders } from '../ports/orders.ts';
 import type { Proof } from '../ports/proof.ts';
 
-/** `here` is the store's own computer, `at` where others reach the store, and `shown` what it shows of its key. `rights` tells from the cards what a computer may. */
-type Ports = { orders: Orders; proof: Proof; now(): string; here: string; at?: string; shown: string; rights(computer: string): { brings: string[]; reads: string[] } };
+/** `here` is the store's own computer, `at` where others reach the store, and `shown` what it shows of its key. `rights` tells from the cards what a computer may, and what `waits` for the person. */
+type Ports = { orders: Orders; proof: Proof; now(): string; here: string; at?: string; shown: string; rights(computer: string): { brings: string[]; reads: string[]; waits: Right[] } };
 
 /** Lets a computer in. It gets a key and no right, so whoever types on the store's own computer may do it. One name has one key, or a lost computer would go on under the name of the one that took its place. That a key ends or gets another name, and with it other areas, only the person says. */
 export async function add({ orders, proof, now, here, at, shown, rights }: Ports, computer: string, { name, key, anew, proof: typed }: Extract<Order, { order: 'add' }>): Promise<Ordered> {

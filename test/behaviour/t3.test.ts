@@ -464,6 +464,7 @@ test('of a thread that went to another area before, and whose folder a card gave
   await kestrel.card('Studio.json', { ...STUDIO, recognise: { folders: [] } });
   await kestrel.card('Halden.json', { ...HALDEN, recognise: { folders: ['/work/audit'] } });
   await kestrel.card('Garden.json', { ...STUDIO, name: 'Garden' });
+  await kestrel.allows();
   await taker('start');
   await minute();
   await minute();

@@ -31,7 +31,7 @@ function bringing({ now, standing, came }: Facts) {
     const isAway = time(now) - time(at ?? standing.since) > HOUR;
     if (refused || isAway && time(now) - time(last) > 3 * DAY) gaps.push({ reason: 'not-brought', computer, since: last });
     else if (isAway) notes.push({ note: 'away', computer, since: last });
-    if (isUnfinished && !t3 && !isAway && at !== undefined) gaps.push({ reason: 'filling', computer, before: at });
+    if (isUnfinished && !t3 && !isAway && at !== undefined) gaps.push({ reason: 'filling', computer });
     else if (t3 || isUnfinished) gaps.push({ reason: 't3-unread', computer, ...t3 });
     if (waits) waiting.push({ note: 'left-out', computer, wait: waits });
     if (inDoubt) waiting.push({ note: 'left-out', computer, inDoubt });

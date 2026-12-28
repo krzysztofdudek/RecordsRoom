@@ -1,22 +1,25 @@
+import type { Right } from '../../../both/areas/offers.ts';
 import type { Ordered, State } from '../../../both/answers/offers.ts';
 import type { Order } from '../../../both/line/offers.ts';
 import type { Proof } from '../ports/proof.ts';
 
-/** `here` is the store's own computer. `isEmpty`: nothing has come in yet. */
-type Ports = { proof: Proof; here: string; isEmpty(): Promise<boolean>; state(setAnew?: string): Promise<State> };
+/** `here` is the store's own computer. `isEmpty`: nothing has come in yet. `allow` lets these rights count, and gives back those that a card still gives. */
+type Ports = { proof: Proof; here: string; isEmpty(): Promise<boolean>; state(setAnew?: string): Promise<State>; allow(rights: Right[]): Promise<Right[]> };
 
 /** A word of the person, from the computer whose key it came with. Whoever types on the store's own computer could open the files anyway, so there a new passphrase needs no old one. */
-export async function order({ proof, here, isEmpty, state }: Ports, computer: string, { order: word, proof: shown }: Exclude<Order, { order: 'add' }>): Promise<Ordered> {
+export async function order({ proof, here, isEmpty, state, allow }: Ports, computer: string, order: Exclude<Order, { order: 'add' }>): Promise<Ordered> {
+  const { order: word, proof: shown } = order;
   const chosen = await proof.chosen();
-  if (word === 'open' && chosen) {
+  if ((word === 'open' || word === 'allow') && chosen) {
     if (shown === undefined) return { ordered: 'asks for the passphrase', on: here };
     const said = await proof.of(computer, shown);
     if (typeof said !== 'string') return { ordered: 'wait', computer, until: said.until };
-    return said === 'yes' ? { ordered: 'state', ...await state(chosen.isAnew ? chosen.at : undefined) } : { ordered: 'wrong' };
+    if (said === 'no') return { ordered: 'wrong' };
+    return word === 'allow' ? { ordered: 'allowed', on: here, rights: await allow(order.rights) } : { ordered: 'state', ...await state(chosen.isAnew ? chosen.at : undefined) };
   }
   if (computer !== here) return { ordered: 'not here', on: here, isFirst: !chosen };
   if (word === 'choose' && chosen) return { ordered: 'chosen already' };
-  if (word === 'open' || shown === undefined) return { ordered: 'asks for a first one', isEmpty: await isEmpty() };
+  if (word === 'open' || word === 'allow' || shown === undefined) return { ordered: 'asks for a first one', isEmpty: await isEmpty() };
   if (!shown.trim()) return { ordered: 'nothing typed' };
   await proof.choose(shown);
   return { ordered: chosen ? 'set anew' : 'begun' };

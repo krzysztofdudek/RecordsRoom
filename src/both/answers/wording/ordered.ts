@@ -1,14 +1,31 @@
+import type { Right } from '../../areas/offers.ts';
 import type { Ordered, State } from '../domain/answer.ts';
 import { plain } from './fence.ts';
 import { recentIn, timesIn } from './times.ts';
 
-function stateLines({ on, computers, setAnew }: State, now: string, zone: string) {
+/** What each computer may in each area, once for both. `does` names the area by `first`, and then as `it`. */
+function given(rights: Right[]) {
+  const each = Map.groupBy(rights, ({ area, computer }) => JSON.stringify([computer, area]));
+  return [...each.values()].map((all) => {
+    const { area, computer } = all[0]!;
+    const kinds = all.flatMap(({ kind }) => kind === undefined ? [] : [plain(kind)]);
+    const parts = [
+      ...all.some(({ may }) => may === 'read') ? [(where: string) => `read ${where}`] : [],
+      ...all.some(({ may, kind }) => may === 'bring' && kind === undefined) ? [(where: string) => `bring into ${where}`] : [],
+      ...kinds.length ? [(where: string) => `bring ${kinds.join(', ')} into ${where}`] : [],
+    ];
+    return { area: plain(area), computer: plain(computer), does: (first: string) => parts.map((part, n) => part(n ? 'it' : first)).join(' and ') };
+  });
+}
+
+function stateLines({ on, computers, waits = [], setAnew }: State, now: string, zone: string) {
   const recent = recentIn(now, zone);
   const rows = [['COMPUTERS', 'works for', 'last word'], ...computers.map(({ name, areas, at }) => [`  ${plain(name)}`, areas.map(plain).join(', ') || 'no area', at === undefined ? 'none yet' : recent(at)])];
   const [first, second] = [0, 1].map((n) => Math.max(...rows.map((row) => row[n]!.length)) + 3) as [number, number];
   return [
     `Records Room on ${plain(on)} · ${timesIn(zone).full(now)}`, '',
     ...setAnew === undefined ? [] : [`A new passphrase was set ${recent(setAnew)}.`, ''],
+    ...waits.length ? ['WAITS FOR YOU', ...given(waits).map(({ area, computer, does }, n) => `  ${n + 1}  The card of ${area} on ${plain(on)} now lets ${computer} ${does('it')}. That waits for your yes.`), ''] : [],
     ...rows.map(([a = '', b = '', c = '']) => `${a.padEnd(first)}${b.padEnd(second)}${c}`),
   ];
 }
@@ -19,11 +36,12 @@ export const typed = (name: string) => /^[\w.-]+$/.test(name) ? name : `'${plain
 const personTypes = ({ name, key }: { name: string; key: string }) => `Only the person can say so, in a terminal of their own: records computers add ${typed(name)} ${key} --anew`;
 const listed = (areas: string[]) => areas.map(plain).join(', ') || 'nothing';
 
-function addedLines({ name, on, at, key, brings, reads }: Extract<Ordered, { ordered: 'added' }>) {
-  const isNamed = brings.length > 0 || reads.length > 0;
+function addedLines({ name, on, at, key, brings, reads, waits }: Extract<Ordered, { ordered: 'added' }>) {
+  const hasRights = brings.length > 0 || reads.length > 0;
   return [
-    `${plain(name)} has a key to the archive on ${plain(on)} now, and no right with it. That comes from the cards here: it brings into ${listed(brings)}, and reads ${listed(reads)}.`,
-    ...isNamed ? [] : [`So name ${plain(name)} on the card of its area, under agents_on, here and on ${plain(name)}.`],
+    `${plain(name)} has a key to the archive on ${plain(on)} now, ${hasRights ? 'and with it the rights that the cards here give it' : 'and no right with it. That comes from the cards here'}: it brings into ${listed(brings)}, and reads ${listed(reads)}.`,
+    ...given(waits).map(({ area, computer, does }) => `The card of ${area} here now lets ${computer} ${does('it')}. The person says yes to that in a terminal of their own: records open`),
+    ...hasRights || waits.length ? [] : [`So name ${plain(name)} on the card of its area, under agents_on, here and on ${plain(name)}.`],
     ...at === undefined
       ? [`${plain(on)} listens to nobody but itself yet, so ${plain(name)} cannot come. Type here first, with an address of ${plain(on)} that ${plain(name)} reaches: sh ~/.local/lib/records-room/current/install --address <address>`, 'Then type this once more.']
       : [`On ${plain(name)} type: records join ${typed(on)} ${at} ${key}`],
@@ -42,6 +60,7 @@ function linesOf(what: Ordered, now: string, zone: string): string[] {
     case 'nothing typed': return ['A passphrase has at least one sign.'];
     case 'chosen already': return ['Somebody has chosen a passphrase already. A new one is set here with: records passphrase'];
     case 'added': return addedLines(what);
+    case 'allowed': return what.rights.length ? given(what.rights).map(({ area, computer, does }) => `${computer} may ${does(area)} now.`) : [`The cards on ${plain(what.on)} have changed meanwhile, and nothing was allowed. Look once more: records open`];
     case 'no whole key': return ['That is no whole key. Copy the whole line once more.'];
     case 'this computer': return [`${plain(what.on)} keeps the archive itself and has its key already. Give the name and the key of the other computer.`];
     case 'another key': return [`${plain(what.name)} has another key here, so nothing was changed. If ${plain(what.name)} was set up anew, that key has to end, and it never counts again. ${personTypes(what)}`];

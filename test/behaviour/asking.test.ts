@@ -61,6 +61,26 @@ test('a conversation in a folder of no area, and one that nobody knows, hears th
   for (const thread of ['roses', 'nobody']) assert.deepEqual(await records(thread, { words: ['pilot'] }), unknown);
 });
 
+test('a taker that has just started says so, until it knows whose a conversation is or that no card names it', async () => {
+  const { kestrel, world } = await open();
+  const does = kestrel.taker as (does: 't3', ...given: unknown[]) => Promise<void>;
+  for (const project of [...PROJECTS, ['garden', '/work/garden', 'Garden']]) await does('t3', 'project', ...project);
+  for (const [thread, project] of [['one', 'returns'], ['roses', 'garden']]) await does('t3', 'thread', thread, project, 'The pilot');
+  const asks = async (thread: string) => ((await kestrel.records([{ source: 't3', place: thread }], { words: ['pilot'] })).said as Answer).lines[0];
+  const [starts, unknown] = [`Nobody could look: Records Room has just started here. Ask the same again in a minute. ${LOOKED}`, `Nobody could look: it is not known which area this conversation belongs to. The person names its folder on a card. ${LOOKED}`];
+  await kestrel.taker('start');
+  assert.deepEqual([await asks('one'), await asks('roses')], [starts, starts]);
+  await world.pass(MINUTE + 1);
+  assert.deepEqual([/^Nobody could look/.test((await asks('one'))!), await asks('roses')], [false, unknown]);
+  // The cards stood before this start, so nothing has to be waited for. A card that is changed later is no start.
+  await kestrel.taker('kill');
+  await kestrel.taker('start');
+  assert.equal(await asks('roses'), unknown);
+  await world.pass(5 * MINUTE);
+  await kestrel.card('Garden.json', { area: 1, name: 'Garden', agents_on: ['this computer'], recognise: { folders: ['/work/garden'] } });
+  assert.equal(await asks('roses'), unknown);
+});
+
 test('a conversation that stands in another area than its taker thought hears so, and no name of an area', async () => {
   const { bring, find, kestrel } = await open();
   await bring(user('one', 'The audit.'), user('two', 'The poster.', { area: 'Studio', place: 'poster' }));
@@ -75,7 +95,9 @@ test('a conversation that stands in another area than its taker thought hears so
 test('a computer hears nothing of a conversation that another one brought, nor of what is none, wherever they stand', async () => {
   const { kestrel, bring, find } = await open();
   await kestrel.card('Halden.json', { area: 1, name: 'Halden', agents_on: ['this computer', 'mill'], read_by: ['kestrel', 'mill'] });
+  await kestrel.allows();
   await kestrel.card('Studio.json', { area: 1, name: 'Studio', agents_on: ['this computer'], sources: [{ kind: 'workspace', on: 'this computer' }] });
+  await kestrel.allows();
   await bring(user('one', 'The audit.'), user('two', 'The poster.', { area: 'Studio', place: 'poster' }), user('Plan.md', 'The merger.', { area: 'Studio', source: 'workspace', place: 'Merger with Eldmoor' }));
   const asks = async (from: string, source: string, place: string) => (await find('forklift', { from, conversations: [{ source, place }] })).lines;
   const none = await asks('mill', 'claude-code', 'never');
@@ -187,7 +209,7 @@ test('an area into which nothing came yet was looked through once each of its co
   assert.deepEqual(await unread(), [MILL]);
   // In its first minute a taker trusts no card yet, so it names no area.
   await kestrel.beat('mill', NOW, CALM, []);
-  assert.deepEqual(await unread(), ['What was said on mill before 15 December 2026 is still being read.']);
+  assert.deepEqual(await unread(), ['What was said on mill is still being read.']);
   await kestrel.beat('mill', NOW, CALM, brought);
   const { looked, results, lines } = await find('forklift');
   assert.deepEqual([looked, results, lines], ['through', [], ['Looked through Halden up to 15 December 2026, 09:30.', 'Nothing here holds this word: forklift.', 'Left out: what commands printed (kept, not searched).']]);
@@ -313,6 +335,7 @@ test('a key of another area, one that never was and one that is gone sound the s
 test('a file keeps its key when it gets another name, and a new file under the old name has its own', async () => {
   const { world, kestrel, ask } = await open();
   await kestrel.card('Halden.json', { area: 1, name: 'Halden', agents_on: ['this computer'], sources: [{ kind: 'workspace', on: 'this computer' }] });
+  await kestrel.allows();
   const file = async (id: string, text: string) => { assert.deepEqual((await kestrel.bring([{ area: 'Halden', source: 'workspace', place: 'Returns', id, version: text, said: NOW, text }])).said, ['here']); await world.pass(2); };
   const keysOf = async (word: string) => (await ask({ words: [word] })).results!.map(({ key, id }) => [id.outside, key]);
   await file('Plan.md', 'The forklift lands on Monday.');
@@ -360,6 +383,7 @@ test('yesterday is the asker\'s, wherever the store is', async () => {
 test('whoever hears late may ask the same again within two minutes, and gets what was found meanwhile', async () => {
   const { bring, find, world, kestrel } = await open();
   await kestrel.card('Halden.json', { area: 1, name: 'Halden', read_by: ['mill'], agents_on: ['this computer', 'mill'] });
+  await kestrel.allows();
   await bring(user('one', 'The audit.'));
   await kestrel.hold('reader Halden');
   const slow = await kestrel.ask('Halden', { words: ['audit'] });

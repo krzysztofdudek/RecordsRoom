@@ -46,6 +46,22 @@ function contract(side: string, make: () => (clock: Clock) => Proof) {
     await pass(MINUTE);
     assert.equal(await proof.of('kestrel', 'crate'), 'yes');
   });
+  test(`${side} proof: the wrong ones count over a start, a right one takes them away, and who has to wait does so after a start too`, async () => {
+    const open = make();
+    const wrong = async (proof: Proof, times: number) => { for (let n = 0; n < times; n++) assert.equal(await proof.of('kestrel', 'wrong'), 'no'); };
+    const first = open(movedTime().clock(AT));
+    await first.choose('crate');
+    await wrong(first, 1);
+    assert.equal(await first.of('kestrel', 'crate'), 'yes');
+    await wrong(first, 4);
+    await wrong(open(movedTime().clock(AT)), 1);
+    // A start tells nobody how much time has passed, so the wait begins anew.
+    const { clock, pass } = movedTime();
+    const last = open(clock('2026-12-15T08:40:00.000Z'));
+    assert.deepEqual([await last.of('kestrel', 'crate'), await last.of('harbor', 'crate')], [{ until: '2026-12-15T08:55:00.000Z' }, 'yes']);
+    await pass(15 * MINUTE);
+    assert.equal(await last.of('kestrel', 'crate'), 'yes');
+  });
 }
 
 contract('simulated', () => {

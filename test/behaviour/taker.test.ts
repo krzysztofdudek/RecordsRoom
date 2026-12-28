@@ -378,6 +378,7 @@ test('a right that is taken away while things wait holds before the next deliver
   await world.pass(MINUTE);
   assert.deepEqual([ids(), takers.sent.filter((one) => one !== 'beat')], [[], []]);
   await kestrel.card('Halden.json', HALDEN);
+  await kestrel.allows();
   await world.pass(2 * MINUTE);
   assert.deepEqual(ids(), ['a']);
 });
@@ -862,6 +863,7 @@ test('a card that came a minute ago and is gone for a moment gives nothing of it
     const { world, kestrel, does, ids } = await open([], { 'Halden.json': ALONE });
     await does('start');
     await kestrel.card('Studio.json', STUDIO);
+    await kestrel.allows();
     if (again) await does('kill');
     if (again) await does('start');
     await world.pass(MINUTE);

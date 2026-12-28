@@ -1,25 +1,27 @@
+import type { Right } from '../../areas/offers.ts';
+
 /** Whatever somebody else wrote, a title, a name and an id too. Only the fence takes it out. */
 export type Outside = { readonly outside: string };
 
 /**
- * Why nobody could look. `done`: so many percent of the index are made. `given`: the conversation went to another area.
+ * Why nobody could look. `done`: so many percent of the index are made. `given`: the conversation went to another area. `isNew`: the taker there has just started.
  * `on`: the store there is the older one. `here`: the asker's own computer does not answer.
  */
 export type Reason =
   | { reason: 'store-away'; since?: string }
   | { reason: 'late' | 'no-key' | 'not-noted' | 'not-set-up' }
   | { reason: 'no-index'; done: number }
-  | { reason: 'area-unknown'; given?: true }
+  | { reason: 'area-unknown'; given?: true; isNew?: true }
   | { reason: 'not-allowed'; area: string }
   | { reason: 'key-taken-back'; at: string }
   | { reason: 'too-old'; on?: string }
   | { reason: 'failed'; here?: true };
 
-/** Why an answer looked at a part only. `from`: the day from which on the index knows everything. `week`: its Monday. `filling`: its first look is not over, and what came `before` that moment is on its way. */
+/** Why an answer looked at a part only. `from`: the day from which on the index knows everything. `week`: its Monday. `filling`: its first look is not over. */
 export type Gap =
   | { reason: 'not-brought'; computer: string; since: string }
   | { reason: 't3-unread'; computer: string; since?: string; changed?: true }
-  | { reason: 'filling'; computer: string; before: string }
+  | { reason: 'filling'; computer: string }
   | { reason: 'not-searched-yet'; since: string }
   | { reason: 'index-again'; from: string }
   | { reason: 'damaged'; week: string };
@@ -57,11 +59,12 @@ export type Page = {
   from: string; to: string; first: number; last: number; of: number; asked: number; next?: string; keys: string[]; entries: Entry[];
 };
 
-/** Each computer with a key, the areas that it brings for, and `at` which moment it spoke last. `setAnew`: since then another passphrase holds than the first one. */
-export type State = { on: string; computers: { name: string; areas: string[]; at?: string }[]; setAnew?: string };
+/** Each computer with a key, the areas that it brings for, and `at` which moment it spoke last. `waits`: what the cards newly give, which counts once the person said yes. A store of an earlier release does not say it. `setAnew`: since then another passphrase holds than the first one. */
+export type State = { on: string; computers: { name: string; areas: string[]; at?: string }[]; waits?: Right[]; setAnew?: string };
 /**
  * What came of a word of the person. `on`: the store's own computer. `added`: the computer with this name may come, `key` is what the
- * store shows of its own one, and `at` where others reach it, if they do. The cards let it bring into some areas, and read some.
+ * store shows of its own one, and `at` where others reach it, if they do. The cards let it bring into some areas, and read some, and what `waits` counts not yet.
+ * `allowed`: these rights count now, of those that the person was shown.
  */
 export type Ordered =
   | { ordered: 'asks for a first one'; isEmpty: boolean }
@@ -69,7 +72,8 @@ export type Ordered =
   | { ordered: 'begun' | 'set anew' | 'wrong' | 'nothing typed' | 'chosen already' }
   | { ordered: 'wait'; computer: string; until: string }
   | { ordered: 'not here'; on: string; isFirst: boolean }
-  | { ordered: 'added'; name: string; on: string; at?: string; key: string; brings: string[]; reads: string[] }
+  | { ordered: 'added'; name: string; on: string; at?: string; key: string; brings: string[]; reads: string[]; waits: Right[] }
+  | { ordered: 'allowed'; on: string; rights: Right[] }
   | { ordered: 'no whole key' }
   | { ordered: 'this computer' | 'add there'; on: string; name: string }
   | { ordered: 'another key'; on: string; name: string; key: string }

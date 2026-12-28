@@ -220,8 +220,8 @@ export async function makeTaker({ clock, here, homes, cards, sessions, t3, waiti
     await note.write(says);
     return takes && over || ofT3.more;
   };
-  /** In which area the conversation with these names goes on, if anybody can tell, and since when the store is away. A thread that has just begun, or went to another project, stands so in T3 alone. */
-  const whoseIs = async (names: string[]): Promise<{ area?: string; away?: string }> => {
+  /** In which area the conversation with these names goes on, if anybody can tell, whether the taker is so new that it cannot, and since when the store is away. A thread that has just begun, or went to another project, stands so in T3 alone. */
+  const whoseIs = async (names: string[]): Promise<{ area?: string; isNew?: true; away?: string }> => {
     const now = await seen();
     const threads = await t3.threads();
     const thread = typeof threads === 'string' ? undefined : threads.find(({ id }) => names.includes(id));
@@ -232,7 +232,9 @@ export async function makeTaker({ clock, here, homes, cards, sessions, t3, waiti
       : stay && !shelf.conversations.has(stay) ? await areaFor(now, here, { ...shelf, conversations: new Map([[stay, { folder: thread.folder }]]) }, { conversation: stay, source: 't3' })
       : stay ? await areaFor(now, here, shelf, { conversation: stay, source: 't3' })
       : copy && await areaFor(now, here, shelf, copy);
-    return { ...typeof whose === 'object' ? { area: whose.area } : {}, ...last?.heard === 'away' ? { away: last.since } : {} };
+    // Cards that stood before this start tell whose a conversation is at once.
+    const isNew = typeof whose !== 'object' && !now.stand && tries.look < 2;
+    return { ...typeof whose === 'object' ? { area: whose.area } : {}, ...isNew ? { isNew } : {}, ...last?.heard === 'away' ? { away: last.since } : {} };
   };
   return { round, whoseIs };
 }

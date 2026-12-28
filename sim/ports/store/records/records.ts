@@ -1,3 +1,4 @@
+import type { Right } from '../../../../src/both/areas/offers.ts';
 import { fault } from '../../../../src/both/faults/offers.ts';
 import { signFor, type Seal } from '../../../../src/store/records/domain/key.ts';
 import { numbersAfter } from '../../../../src/store/records/domain/numbers.ts';
@@ -23,6 +24,9 @@ export type Disk = {
   /** By area and checksum. */
   files: Map<string, { bytes: Uint8Array; whole: boolean }>;
   passphrase?: Chosen;
+  /** The wrong passphrases of each computer. */
+  wrong?: Map<string, number>;
+  rights?: Right[];
   computers: Record<string, Reported>;
   /** Somebody reads the records just now, so no file of them is written anew. */
   isRead?: boolean;

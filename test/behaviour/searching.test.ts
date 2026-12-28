@@ -19,6 +19,7 @@ const open = async (weighed?: number) => {
   const world = await openWorld({ ...LAPTOP, computers: { kestrel: { ...laptop!, ...weighed ? { weighed } : {} } } });
   const kestrel = world.on('kestrel');
   await kestrel.card('Halden.json', { area: 1, name: 'Halden', agents_on: ['this computer'], sources: [{ kind: 'workspace', on: 'this computer' }] });
+  await kestrel.allows();
   await kestrel.beat();
   return {
     world, kestrel,
@@ -206,6 +207,7 @@ test('filters let through what they name, and one that leaves nothing over is na
   const { bring, kestrel, world, find } = await open();
   await bring(user('early', 'The audit.', { said: '2026-12-10T23:30:00.000Z' }), user('late', 'The audit.', { said: '2026-12-11T00:30:00.000Z' }), file('Plan.md', 'The audit.', { said: '2026-12-11T09:00:00.000Z' }));
   await kestrel.card('Halden.json', { area: 1, name: 'Halden', agents_on: ['this computer', 'mill'] });
+  await kestrel.allows();
   await kestrel.bring([user('from mill', 'The audit.', { place: 'audit', said: '2026-12-14T09:00:00.000Z' })], 'mill');
   await world.pass(2);
   const all = async (filters: object) => ids(await find('audit', filters)).toSorted();

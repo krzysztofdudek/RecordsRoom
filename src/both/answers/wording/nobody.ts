@@ -9,8 +9,8 @@ function because(why: Reason, zone: string) {
     case 'late': return 'the archive did not answer in time. Ask the same again, it goes on looking.';
     case 'not-set-up': return 'the person has not set the archive up yet. Tell them: records open.';
     case 'no-index': return `the index is being made for the first time, ${why.done}% is done.`;
-    case 'area-unknown': return why.given ? 'this conversation was given to another area. Ask again in two minutes. If this line comes back, this computer may not ask there.' : 'it is not known which area this conversation belongs to. The person names its folder on a card.';
-    case 'not-allowed': return `this computer may not read the archive of ${plain(why.area)}. The card of ${plain(why.area)} says which may.`;
+    case 'area-unknown': return why.isNew ? 'Records Room has just started here. Ask the same again in a minute.' : why.given ? 'this conversation was given to another area. Ask again in two minutes. If this line comes back, this computer may not ask there.' : 'it is not known which area this conversation belongs to. The person names its folder on a card.';
+    case 'not-allowed': return `this computer may not read the archive of ${plain(why.area)}. The card of ${plain(why.area)} says which may, and a computer that is new on it waits until the person says yes: records open.`;
     case 'no-key': return 'this computer has no key to the archive.';
     case 'key-taken-back': return `the key of this computer was taken back on ${full(why.at)}.`;
     case 'not-noted': return 'the archive could not write down what it gives to whom, and gives nothing without that.';
@@ -20,3 +20,8 @@ function because(why: Reason, zone: string) {
 }
 /** An answer that is none, as data and as its line. */
 export const nobody = (why: Reason, zone = 'UTC') => ({ looked: 'nobody' as const, ...why, lines: [`Nobody could look: ${because(why, zone)} This does not mean there is nothing.`] });
+/** The same for a word of the person, who looked for nothing. */
+export function unanswered(why: Reason, zone: string) {
+  const line = because(why, zone);
+  return { ...why, lines: [`${line[0]!.toUpperCase()}${line.slice(1)}`] };
+}

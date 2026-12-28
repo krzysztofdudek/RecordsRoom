@@ -116,6 +116,7 @@ test('a delivery that came in whole while a newer line spoke is not taken', asyn
 test('the line of one computer says nothing about that of another', async () => {
   const { kestrel } = await open();
   await kestrel.card('Halden.json', { area: 1, name: 'Halden', agents_on: ['this computer', 'mill'] });
+  await kestrel.allows();
   await kestrel.beat();
   await kestrel.beat('mill');
   assert.deepEqual([(await kestrel.send([note('one')])).said, (await kestrel.send([note('two')], 'mill')).said], [here('Halden'), here('Halden')]);
@@ -219,6 +220,7 @@ test('a text may hold very many signs that would mean something in a message', a
 test('names that mean something to the language are names like others', async () => {
   const { kestrel } = await open();
   await kestrel.card('__proto__.json', { area: 1, name: '__proto__', agents_on: ['this computer'] });
+  await kestrel.allows();
   const odd = ['__proto__', 'constructor', 'toString', '', '\0', '../../..'];
   const [, taken] = await saying(kestrel, [['/1/beat', BEAT], ['/1/bring', message({ things: odd.map((one) => note(one, { place: one, version: one, names: [one], area: '__proto__' })) })]]);
   assert.deepEqual(taken, here(...odd.map(() => '__proto__')));
@@ -247,6 +249,7 @@ test('whoever has no key hears the same to everything, and nothing of it is read
 test('a key that is taken back holds no longer on a line that is open, nor for a delivery that waits', async () => {
   const { kestrel } = await open();
   await kestrel.card('Halden.json', { area: 1, name: 'Halden', agents_on: ['this computer', 'mill'] });
+  await kestrel.allows();
   await kestrel.beat();
   await kestrel.beat('mill');
   await kestrel.hold('writer');
@@ -260,6 +263,7 @@ test('a key that is taken back holds no longer on a line that is open, nor for a
 test('a key that was taken back brings nothing for its computer, which has another one by now', async () => {
   const { kestrel } = await open();
   await kestrel.card('Halden.json', { area: 1, name: 'Halden', agents_on: ['this computer', 'mill'] });
+  await kestrel.allows();
   await kestrel.knock(2, 'mill');
   await kestrel.say(0, '/1/beat', BEAT);
   await kestrel.beat();
@@ -382,6 +386,7 @@ test('while one of the longest deliveries comes in, a second one is told later, 
 test('one computer keeps nobody else out, on however many lines and whatever it announces', async () => {
   const { kestrel } = await open();
   await kestrel.card('Halden.json', { area: 1, name: 'Halden', agents_on: ['this computer', 'mill'] });
+  await kestrel.allows();
   const longest = 10 * 1024 * 1024;
   await kestrel.knock(20, 'mill');
   for (let n = 0; n < 19; n++) await kestrel.say(n, '/1/bring', undefined, n ? 1024 * 1024 : longest);
@@ -394,6 +399,7 @@ test('one computer keeps nobody else out, on however many lines and whatever it 
 test('a computer has one delivery under way, also when it opens a line for each, so the row before the writer stays free', async () => {
   const { kestrel } = await open();
   await kestrel.card('Halden.json', { area: 1, name: 'Halden', agents_on: ['this computer', 'mill'] });
+  await kestrel.allows();
   await kestrel.hold('writer');
   const bring = (id: string): [string, string][] => [['/1/beat', BEAT], ['/1/bring', message({ things: [note(id)] })]];
   const heard = [];
@@ -521,7 +527,7 @@ test('a computer that may not read an area hears the same of one that holds some
   const heard = await saying(kestrel, ['Halden', 'Studio', 'Eldmoor'].map((area): [string, string] => ['/1/ask', asks(area)]), 'mill') as unknown as { answer: { area: string } }[];
   const alike = heard.map((one) => JSON.stringify(one).replaceAll(one.answer.area, 'AREA'));
   assert.deepEqual([heard.map(({ answer }) => answer.area), new Set(alike).size], [['Halden', 'Studio', 'Eldmoor'], 1]);
-  assert.match(alike[0]!, /"reason":"not-allowed".*Nobody could look: this computer may not read the archive of AREA\. The card of AREA says which may\. This does not mean there is nothing\./);
+  assert.match(alike[0]!, /"reason":"not-allowed".*Nobody could look: this computer may not read the archive of AREA\. The card of AREA says which may, and a computer that is new on it waits until the person says yes: records open\. This does not mean there is nothing\./);
 });
 
 test('what is no question is refused, whatever is wrong with it, and the next one is answered', async () => {

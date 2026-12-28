@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Chance } from '../src/both/time/ports/chance.ts';
 import type { Clock } from '../src/both/time/ports/clock.ts';
-import { signOf } from '../src/both/areas/offers.ts';
+import { signOf, type Right } from '../src/both/areas/offers.ts';
 import { addressAs, certificateOf, joinedIn, keyFrom, publicHalf, shownOf, written, type Address, type Brought, type Order, type Thing, type Trouble, type WriterLine } from '../src/both/line/offers.ts';
 import { apartOf } from '../src/store/records/domain/apart.ts';
 import { forget, proven } from '../src/store/search/offers.ts';
@@ -215,7 +215,7 @@ export function openComputer(name: string, { cards, keys, weighed, isNew, at, ke
     beat: async (from = name, now = clock.now(), trouble?: Trouble, areas: Brought[] = Object.values(files).flatMap((card) => { const { name: area } = (card ?? {}) as { name?: unknown }; return typeof area === 'string' ? [{ area, upTo: now, waits: 0 }] : []; })) => (await network(from)).beat(now, trouble, areas),
     send: async (things: Thing[], from = name) => (await network(from)).bring(things),
     /** The person types a word at this computer, or at the one of this name. */
-    order: async (order: Exclude<Order['order'], 'add'>, proof?: string, from = name) => (await network(from)).order({ order, zone: 'Europe/Berlin', ...proof === undefined ? {} : { proof } }),
+    order: async (order: Exclude<Order['order'], 'add'>, proof?: string, from = name, rights: Right[] = []) => (await network(from)).order({ ...order === 'allow' ? { order, rights } : { order }, zone: 'Europe/Berlin', ...proof === undefined ? {} : { proof } }),
     breaks: async (how: Break, from = name, later = 0) => (await network(from)).breaks(how, later),
     arrive: async (from = name) => (await network(from)).arrive(),
     hangUp: async (from = name) => (await network(from)).close(),

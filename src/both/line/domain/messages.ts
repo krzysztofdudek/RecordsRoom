@@ -1,4 +1,4 @@
-import { KINDS } from '../../areas/offers.ts';
+import { KINDS, type Right } from '../../areas/offers.ts';
 import { fieldsOf, fromJson } from '../../json.ts';
 import { MISSING, written, type FileOf, type FilePart, type Thing } from './lines.ts';
 
@@ -57,10 +57,10 @@ export type Brought = { area: string; upTo?: string; waits: number; inDoubt?: tr
 
 const ORDERS = ['open', 'choose', 'passphrase'] as const;
 /**
- * A word of the person, with what proves it. `open` shows the state, `choose` sets the first passphrase and `passphrase` a new one. `zone` is that of the asker.
+ * A word of the person, with what proves it. `open` shows the state, `choose` sets the first passphrase and `passphrase` a new one. `allow` says yes to these rights, as they were shown. `zone` is that of the asker.
  * `add` lets the computer of this name in, which shows this key. `anew`: another key of that computer counts no more, or this key gets another name, and that needs the proof.
  */
-export type Order = { zone: string } & ({ order: typeof ORDERS[number]; proof?: string } | { order: 'add'; name: string; key: string; anew?: true; proof?: string });
+export type Order = { zone: string } & ({ order: typeof ORDERS[number]; proof?: string } | { order: 'allow'; proof?: string; rights: Right[] } | { order: 'add'; name: string; key: string; anew?: true; proof?: string });
 
 /** What the store says to a message. `taken` has one answer for each thing, `parts` how many bytes of a file are there from its beginning, `clock-off` the milliseconds by which that computer's clock is ahead, `key-taken-back` the moment of it. */
 export type Said = { said: 'taken'; things: Answered[] } | { said: 'parts'; upTo: number } | { said: 'answered'; answer: Answer } | { said: 'clock-off'; ahead: number } | { said: 'key-taken-back'; at: string } | { said: typeof OF_A_MESSAGE[number] };
@@ -156,11 +156,16 @@ export function questionFrom({ area, conversations, zone, day, question }: Recor
   return names.length === conversations.length ? { area, conversations: names, zone, day, question } : null;
 }
 
-export function orderFrom({ order, proof, zone, name, key, anew }: Record<string, unknown>): Order | null {
+const isRight = (one: unknown): one is Right => {
+  const { area, computer, may, kind } = fieldsOf(one);
+  return isField(area) && isField(computer) && (may === 'read' || may === 'bring') && (kind === undefined || isField(kind));
+};
+export function orderFrom({ order, proof, zone, name, key, anew, rights }: Record<string, unknown>): Order | null {
   if (!isField(zone) || proof !== undefined && !isField(proof)) return null;
-  if (order === 'add') return isField(name) && name.trim() && isField(key) ? { order, zone, name: name.trim(), key, ...anew === true ? { anew } : {}, ...proof === undefined ? {} : { proof } } : null;
-  if (!isOf(ORDERS, order)) return null;
-  return { order, zone, ...proof === undefined ? {} : { proof } };
+  const said = { zone, ...proof === undefined ? {} : { proof } };
+  if (order === 'add') return isField(name) && name.trim() && isField(key) ? { order, name: name.trim(), key, ...anew === true ? { anew } : {}, ...said } : null;
+  if (order === 'allow') return Array.isArray(rights) && rights.every(isRight) ? { order, rights: rights.map(({ area, computer, may, kind }) => ({ area, computer, may, ...kind === undefined ? {} : { kind } })), ...said } : null;
+  return isOf(ORDERS, order) ? { order, ...said } : null;
 }
 
 /** Looked at field by field, and what nobody knows is left out. A kind of a later release may have other fields, so it is asked first. */

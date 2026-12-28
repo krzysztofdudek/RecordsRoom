@@ -145,7 +145,7 @@ async function changes() {
   const kept = `cd ${OWN} && cat key.pem archive/key.pem | cksum && ls archive`;
   const before = await lena(kept);
   const gone = await lena('sh ~/.local/lib/records-room/current/install --remove');
-  assert.match(gone.text, /stay in \/home\/lena\/\.local\/share\/records-room$/);
+  assert.match(gone.text, /stay in \/home\/lena\/\.local\/share\/records-room\n.*loginctl disable-linger lena$/);
   assert.equal((await lena(kept)).text.split('\n')[0], before.text.split('\n')[0]);
   assert.equal((await lena('ls ~/.local/lib ~/.config/systemd/user | grep -i records; pgrep -u lena node')).text, '');
   assert.equal((await lena('sh /releases/newer/install --store')).code, 0);

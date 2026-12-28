@@ -2,7 +2,7 @@ import { areaBroughtTo, bringersOf, mayBring, mayRead, signOf, type CardFiles, t
 import { ordered } from '../../both/answers/offers.ts';
 import type { Answered, FilePart, Said, Thing, Told, WriterLine } from '../../both/line/offers.ts';
 import type { Chance, Clock } from '../../both/time/offers.ts';
-import { add, order, type Orders, type Proof } from '../person/offers.ts';
+import { add, order, rightsIn, type Orders, type Proof } from '../person/offers.ts';
 import { stateOf, type Computers } from '../state/offers.ts';
 import { follower, hide } from '../search/offers.ts';
 import { callsApart, catchUp, isChanging, isKnown, letGo, placeSum, takeIn, takePart, thingSum, type Files, type Places, type Records, type Register, type Stands } from '../records/offers.ts';
@@ -10,10 +10,11 @@ import { callsApart, catchUp, isChanging, isKnown, letGo, placeSum, takeIn, take
 /** `at`: where other computers reach the store, and `shown` what it shows them of its key. */
 type Ports = { clock: Clock; chance: Chance; here: string; at?: string; shown: string; cards: CardFiles; records: Records; files: Files; register: Register; places: Places; orders: Orders; proof: Proof; computers: Computers; index: Parameters<typeof follower>[0]['index']; tell(said: Told): void };
 
-/** The writer reads the cards and the keys for each line, and tells the store what they say before it answers. */
+/** The writer reads the cards and the keys for each line, counts of the cards what the person has let count, and tells the store what they say before it answers. */
 export async function makeWriter(ports: Ports) {
   await catchUp(ports);
   const follow = follower(ports);
+  const rights = rightsIn({ ...ports, now: ports.clock.now });
   const gone = { ...ports, hide: (area: string, file: string, numbers: number[], upTo: number) => hide(ports.index, area, file, numbers, upTo) };
 
   /** In which of its areas a conversation has this thing already, for a word stays where it was said. The one that the thing names comes first: another computer may have brought the same id for the others. */
@@ -72,26 +73,31 @@ export async function makeWriter(ports: Ports) {
     const read = await ports.cards.read();
     const tell = async () => {
       const isSetUp = await ports.proof.chosen() !== undefined;
-      ports.tell({ ...read, computers: await ports.orders.keys(), heard: await ports.computers.all(), isSetUp });
-      return isSetUp;
+      // Until then nobody gets anything, and the cards of the first day are those that stand when the passphrase is chosen.
+      const { cards, waits } = isSetUp ? await rights.count(read) : { cards: read.cards, waits: [] };
+      const counts = { ...read, cards };
+      ports.tell({ ...counts, computers: await ports.orders.keys(), heard: await ports.computers.all(), isSetUp });
+      return { counts, waits, isSetUp };
     };
     if (line.do === 'heard') await ports.computers.note(line.computer, line.said);
+    const { counts, waits, isSetUp } = await tell();
     if (line.do === 'order') {
-      const state = async (setAnew?: string) => stateOf({ on: ports.here, cards: read.cards, keys: await ports.orders.keys(), heard: await ports.computers.all(), setAnew });
-      const rights = (name: string) => ({
-        brings: read.cards.map((card) => card.name).filter((area) => bringersOf(read.cards, area).includes(name)),
-        reads: read.cards.map((card) => card.name).filter((area) => mayRead(read.cards, name, area)),
+      const { cards } = counts;
+      const state = async (setAnew?: string) => stateOf({ on: ports.here, cards, waits, keys: await ports.orders.keys(), heard: await ports.computers.all(), setAnew });
+      const rightsOf = (name: string) => ({
+        brings: cards.map((card) => card.name).filter((area) => bringersOf(cards, area).includes(name)),
+        reads: cards.map((card) => card.name).filter((area) => mayRead(cards, name, area)),
+        waits: waits.filter(({ computer }) => computer === name),
       });
-      const what = line.order.order === 'add' ? await add({ ...ports, now: ports.clock.now, rights }, line.computer, line.order) : await order({ proof: ports.proof, here: ports.here, isEmpty: async () => !(await ports.records.areas()).length, state }, line.computer, line.order);
+      const what = line.order.order === 'add' ? await add({ ...ports, now: ports.clock.now, rights: rightsOf }, line.computer, line.order) : await order({ proof: ports.proof, here: ports.here, isEmpty: async () => !(await ports.records.areas()).length, state, allow: (shown) => rights.allow(read, shown) }, line.computer, line.order);
       await tell();
       return ordered(what, ports.clock.now(), line.order.zone);
     }
-    const isSetUp = await tell();
     if (line.do === 'heard') return 'noted';
     if (line.do === 'look') return 'told';
     if (line.do === 'index') return follow();
-    if (line.do === 'take') return isSetUp ? takeAll(read, line.computer, line.things) : line.things.map((): Answered => ({ said: 'later' }));
-    if (line.do === 'part') return isSetUp ? put(read, line.computer, line.part) : { said: 'later' };
+    if (line.do === 'take') return isSetUp ? takeAll(counts, line.computer, line.things) : line.things.map((): Answered => ({ said: 'later' }));
+    if (line.do === 'part') return isSetUp ? put(counts, line.computer, line.part) : { said: 'later' };
     return await ports.records.tidy(ports.clock.now()) ? 'packed' : 'tidied';
   };
 }

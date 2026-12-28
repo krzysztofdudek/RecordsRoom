@@ -17,8 +17,8 @@ export const takerAt = (path: string, clock: Clock): OwnTaker => ({
     };
     line.on('error', () => { /* `close` follows */ }).on('close', () => over('away'));
     createInterface({ input: line }).on('error', () => { /* the same */ }).once('line', (text) => {
-      const { area, away } = fieldsOf(fromJson(text));
-      over({ ...typeof area === 'string' ? { area } : {}, ...typeof away === 'string' ? { away } : {} });
+      const { area, isNew, away } = fieldsOf(fromJson(text));
+      over({ ...typeof area === 'string' ? { area } : {}, ...isNew === true ? { isNew } : {}, ...typeof away === 'string' ? { away } : {} });
     });
   }),
 });

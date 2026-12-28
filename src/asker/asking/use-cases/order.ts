@@ -1,5 +1,6 @@
-import { nobody, type Ordered } from '../../../both/answers/offers.ts';
-import type { StoreLine } from '../../../both/line/offers.ts';
+import type { Right } from '../../../both/areas/offers.ts';
+import { unanswered, type Ordered } from '../../../both/answers/offers.ts';
+import type { Order, StoreLine } from '../../../both/line/offers.ts';
 import { why } from '../domain/why.ts';
 import type { Caller } from '../ports/caller.ts';
 import type { Terminal } from '../ports/terminal.ts';
@@ -11,7 +12,7 @@ type Said = Ordered & { lines: string[] };
 export type Done = { came: 'done' | 'not-done' | 'person'; lines: string[] };
 
 const AGENTS: Record<string, string> = { t3: 'T3 Code', 'claude-code': 'Claude Code' };
-const DONE = new Set<Ordered['ordered']>(['begun', 'set anew', 'state']);
+const DONE = new Set<Ordered['ordered']>(['begun', 'set anew', 'state', 'allowed']);
 
 /** Why nobody types a passphrase here, or nothing when somebody can. `types` is what they type in a terminal of their own. */
 export async function notHere({ caller, terminal }: Pick<Ports, 'caller' | 'terminal'>, types: string): Promise<Done | undefined> {
@@ -27,13 +28,29 @@ export async function notHere({ caller, terminal }: Pick<Ports, 'caller' | 'term
 export async function order({ caller, terminal, store, on, zone }: Ports, word: 'open' | 'passphrase'): Promise<Done> {
   const not = await notHere({ caller, terminal }, word);
   if (not) return not;
-  const says = async (order: 'open' | 'choose' | 'passphrase', proof?: string) => {
-    const heard = await store.order({ order, zone, ...proof === undefined ? {} : { proof } });
-    return heard.said === 'answered' ? heard.answer as Said : nobody(why(heard, on), zone);
+  const tells = async (order: Order) => {
+    const heard = await store.order(order);
+    return heard.said === 'answered' ? heard.answer as Said : unanswered(why(heard, on), zone);
+  };
+  const says = (order: 'open' | 'choose' | 'passphrase', proof?: string) => tells({ order, zone, ...proof === undefined ? {} : { proof } });
+  /** The passphrase, typed again, is the yes to what was shown, and to nothing that came after it. */
+  const asksYes = async (rights: Right[], at: string): Promise<Done> => {
+    terminal.shows(['', 'If a card gives too much, change the card first.', 'Type the passphrase again to allow all that the cards newly give, or press Enter to leave it:']);
+    for (;;) {
+      const typed = await terminal.asksHidden(`Passphrase for ${at}:`);
+      if (!typed?.trim()) return { came: 'done', lines: [] };
+      const said = await tells({ order: 'allow', zone, proof: typed, rights });
+      if (!('ordered' in said) || said.ordered !== 'wrong') return { came: 'ordered' in said && DONE.has(said.ordered) ? 'done' : 'not-done', lines: said.lines };
+      terminal.shows(said.lines);
+    }
   };
   let said = await says(word);
   let isShown = false;
   while ('ordered' in said) {
+    if (said.ordered === 'state' && said.waits?.length) {
+      terminal.shows(said.lines);
+      return asksYes(said.waits, said.on);
+    }
     const isFirst = said.ordered === 'asks for a first one';
     if (!isFirst && said.ordered !== 'asks for the passphrase') return { came: DONE.has(said.ordered) ? 'done' : said.ordered === 'not here' ? 'person' : 'not-done', lines: said.lines };
     const isNew = isFirst && word === 'passphrase';

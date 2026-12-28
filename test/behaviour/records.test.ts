@@ -62,6 +62,7 @@ const texts = (all: { text: string }[]) => all.map((one) => one.text);
 test('a thing that two computers bring stands once', async () => {
   const { kestrel } = await open();
   await kestrel.card('Halden.json', { area: 1, name: 'Halden', agents_on: ['this computer', 'mill'] });
+  await kestrel.allows();
   assert.deepEqual([(await kestrel.bring([line('one')])).said, (await kestrel.bring([line('one')], 'mill')).said], [['here'], ['here']]);
   assert.deepEqual(kestrel.held('Halden').map((one) => [one.id, one.computer]), [['one', 'kestrel']]);
 });
@@ -107,6 +108,7 @@ for (const source of ['documents', 'workspace', 't3']) {
   const opened = async () => {
     const { kestrel } = await open();
     await kestrel.card('Halden.json', { area: 1, name: 'Halden', agents_on: ['this computer'], sources: [{ kind: 'workspace', on: 'this computer' }] });
+    await kestrel.allows();
     return kestrel;
   };
   test(`a text that was changed back stands three times, the newest last, and is known: ${source}`, async () => {
@@ -252,6 +254,7 @@ for (const where of ['places', 'register'] as const) {
 test('places that are lost are made again, as they grew, with the computer that brought each place first', async () => {
   const { kestrel } = await open();
   await kestrel.card('Halden.json', { area: 1, name: 'Halden', agents_on: ['this computer', 'mill'] });
+  await kestrel.allows();
   await kestrel.bring([line('one'), line('two', { place: 'harbor' })]);
   await kestrel.bring([line('three')], 'mill');
   await kestrel.bring([line('four', { area: 'Studio', place: 'mill' })]);
@@ -274,6 +277,7 @@ test('a place that another computer brought first is not taken from a computer t
   const { kestrel } = await open();
   await kestrel.card('Studio.json', { area: 1, name: 'Studio', agents_on: ['this computer', 'mill'] });
   await kestrel.card('Halden.json', { area: 1, name: 'Halden', agents_on: ['this computer', 'mill'] });
+  await kestrel.allows();
   await kestrel.bring([line('one')]);
   assert.deepEqual((await kestrel.bring([line('two', { area: 'Studio' })], 'mill')).said, ['not-allowed']);
   assert.deepEqual([ids(kestrel.held('Halden')), kestrel.held('Studio')], [['one'], []]);

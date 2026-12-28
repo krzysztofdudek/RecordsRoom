@@ -13,8 +13,8 @@ type Asks = { conversations: { source: string; place: string }[]; zone: string; 
 export async function ask({ clock, taker, store, on }: Ports, { conversations, zone, question }: Asks): Promise<Answer> {
   const whose = await taker.whoseIs(conversations.map(({ place }) => place));
   if (whose === 'away') return nobody({ reason: 'failed', here: true }, zone);
-  const { area, away } = whose;
-  if (area === undefined) return nobody({ reason: 'area-unknown' }, zone);
+  const { area, isNew, away } = whose;
+  if (area === undefined) return nobody({ reason: 'area-unknown', ...isNew ? { isNew } : {} }, zone);
   const heard = await store.ask({ area, conversations, zone, day: dayIn(clock.now(), zone), question });
   return heard.said === 'answered' ? heard.answer : nobody(why(heard, on, away), zone);
 }

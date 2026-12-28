@@ -1,16 +1,26 @@
 import { mkdirSync } from 'node:fs';
+import type { Right } from '../../../../both/areas/offers.ts';
+import { fromJson } from '../../../../both/json.ts';
 import { openToWrite } from '../../../../both/database.ts';
 import type { Key, Orders } from '../../ports/orders.ts';
 
 export function ordersIn(folder: string): Orders & { close(): void } {
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   const file = openToWrite(`${folder}/orders.sqlite`);
-  file.exec('create table if not exists keys (key text primary key, name text not null, takenback text) strict');
+  file.exec('create table if not exists keys (key text primary key, name text not null, takenback text) strict; create table if not exists rights (one integer primary key check (one = 1), rights text not null) strict');
   return {
     keys: async () => (file.prepare('select name, key, takenback from keys order by rowid').all() as { name: string; key: string; takenback: string | null }[])
       .map(({ name, key, takenback }): Key => takenback === null ? { name, key } : { name, key, takenBack: takenback }),
     give: async (name, key) => { file.prepare('insert into keys values (?, ?, null) on conflict (key) do update set name = excluded.name').run(key, name); },
     takeBack: async (name, at) => { file.prepare('update keys set takenback = ? where name = ? and takenback is null').run(at, name); },
+    rights: async () => {
+      const row = file.prepare('select rights from rights').get() as { rights: string } | undefined;
+      if (!row) return undefined;
+      const kept = fromJson(row.rights);
+      // Nothing would mean the first day, on which all counts.
+      return Array.isArray(kept) ? kept as Right[] : [];
+    },
+    keepRights: async (rights) => { file.prepare('insert into rights values (1, ?) on conflict (one) do update set rights = excluded.rights').run(JSON.stringify(rights)); },
     close: () => file.close(),
   };
 }

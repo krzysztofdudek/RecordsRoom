@@ -19,9 +19,13 @@ const sumOf = (shown: string, salt: Uint8Array, cost: typeof COST) => new Promis
 export function passphraseIn(folder: string, clock: Clock, chance: Chance): Proof & { close(): void } {
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   const file = openToWrite(`${folder}/orders.sqlite`);
-  file.exec('create table if not exists passphrase (one integer primary key check (one = 1), cost text not null, salt blob not null, sum blob not null, at text not null, anew integer not null) strict');
+  file.exec('create table if not exists passphrase (one integer primary key check (one = 1), cost text not null, salt blob not null, sum blob not null, at text not null, anew integer not null) strict; create table if not exists tries (computer text primary key, wrong integer not null) strict');
   const kept = () => file.prepare('select cost, salt, sum, at, anew from passphrase').get() as Row | undefined;
-  const tried = triesOf(clock);
+  const tried = triesOf(clock, {
+    all: () => (file.prepare('select computer, wrong from tries').all() as { computer: string; wrong: number }[]).map(({ computer, wrong }) => [computer, wrong]),
+    set: (computer, count) => file.prepare('insert into tries values (?, ?) on conflict (computer) do update set wrong = excluded.wrong').run(computer, count),
+    delete: (computer) => file.prepare('delete from tries where computer = ?').run(computer),
+  });
   return {
     chosen: async () => {
       const row = kept();

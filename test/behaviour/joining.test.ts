@@ -76,7 +76,7 @@ test('a computer shows its key, is let in on the computer that keeps the archive
   const join = ['join', 'harbor', AT, shownBy('harbor')];
   assert.deepEqual(await kestrel.types(undefined, ...join), { code: 1, text: `Nothing was changed. harbor does not know this computer yet. Type there: ${its}` });
   assert.equal((await kestrel.types(undefined, 'join')).code, 1);
-  assert.deepEqual(await adds('kestrel', shownBy('kestrel')), { code: 0, text: `kestrel has a key to the archive on harbor now, and no right with it. That comes from the cards here: it brings into Halden, Studio, and reads Halden, Studio.\nOn kestrel type: ${JOINS}` });
+  assert.deepEqual(await adds('kestrel', shownBy('kestrel')), { code: 0, text: `kestrel has a key to the archive on harbor now, and with it the rights that the cards here give it: it brings into Halden, Studio, and reads Halden, Studio.\nOn kestrel type: ${JOINS}` });
   // harbor was not started anew for it.
   assert.deepEqual(await kestrel.types('one', ...join), { code: 0, text: 'kestrel belongs to the archive on harbor now, and begins to bring within a minute.' });
   assert.deepEqual(await kestrel.types(undefined, 'join'), { code: 0, text: 'kestrel belongs to the archive on harbor.' });

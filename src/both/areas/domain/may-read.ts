@@ -42,10 +42,10 @@ export function mayReadBy(said: unknown, computer: string, area: string): MayRea
   const card = cardFrom({ ...fieldsOf(said), area: 1 }, '');
   return typeof card === 'string' ? null : mayRead([card], computer, area);
 }
-/** The computers from which something may come into an area, each once. */
+/** The computers from which something may come into an area, each once. `sources` only narrows what each computer brings for itself, and lets none in. */
 export function bringersOf(cards: readonly Card[], area: string): string[] {
   const card = cardOf(cards, area);
-  return card ? [...new Set([...card.agents_on, ...card.sources.map(({ on }) => on)])] : [];
+  return card ? [...new Set([...card.agents_on, ...card.sources.filter(({ kind }) => !ITS_OWN.has(kind)).map(({ on }) => on)])] : [];
 }
 
 /** Conversations and documents come from each computer in `agents_on`, or from the one among them that `sources` names. Anything else comes from the one that `sources` names, and from nobody when it names none or two, or when the kind is unknown. */

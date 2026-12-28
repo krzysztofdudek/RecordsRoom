@@ -11,6 +11,7 @@ const open = async (seed = LAPTOP.seed) => {
   const world = await openWorld({ ...LAPTOP, seed });
   const kestrel = world.on('kestrel');
   await kestrel.card('Halden.json', { area: 1, name: 'Halden', agents_on: ['this computer'], sources: [{ kind: 'workspace', on: 'this computer' }] });
+  await kestrel.allows();
   await kestrel.beat();
   const find = async (words: string, more: object = {}) => (await kestrel.ask('Halden', { words: [words], ...more })).said as Found;
   /** The writer ends over its next step, and starts again. */
@@ -215,6 +216,7 @@ test('what is behind is named by the last thing before which nothing is missing,
 test('an area that waits for the room to write its index anew holds up nothing new, its own nor that of another', async () => {
   const { world, kestrel, find, end } = await open();
   await kestrel.card('Eldmoor.json', { area: 1, name: 'Eldmoor', agents_on: ['this computer'] });
+  await kestrel.allows();
   await kestrel.bring([EARLY, LATE]);
   await world.pass(5);
   await kestrel.spoil('Halden', 'gone');

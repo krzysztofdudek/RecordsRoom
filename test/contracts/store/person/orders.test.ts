@@ -32,6 +32,15 @@ function contract(side: string, make: () => () => Orders) {
     await open().takeBack('kestrel', '2026-12-16T08:30:00.000Z');
     assert.deepEqual((await open().keys()).map((one) => one.takenBack), [AT, undefined, '2026-12-16T08:30:00.000Z']);
   });
+  test(`${side} orders: before the first day no rights are kept, then the last ones that were, also none at all, and also after a start`, async () => {
+    const open = make();
+    assert.equal(await open().rights(), undefined);
+    const rights = [{ area: 'Studio', computer: 'mill', may: 'read' as const }, { area: 'Studio', computer: 'mill', may: 'bring' as const, kind: 'teams' }];
+    await open().keepRights(rights);
+    assert.deepEqual(await open().rights(), rights);
+    await open().keepRights([]);
+    assert.deepEqual(await open().rights(), []);
+  });
 }
 
 contract('simulated', () => {

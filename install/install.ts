@@ -100,12 +100,13 @@ const isPortTaken = () => new Promise<boolean>((done, fail) => {
   line.listen(PORT, '127.0.0.1', () => line.close(() => done(false)));
 });
 
+const isLingering = () => run('loginctl', 'show-user', userInfo().username, '--property=Linger').said.endsWith('=yes');
 /** Whether the services start with the computer. */
 async function lingers() {
-  if (!run('loginctl', 'show-user', userInfo().username, '--property=Linger').said.endsWith('=yes')) run('loginctl', 'enable-linger', userInfo().username);
+  if (!isLingering()) run('loginctl', 'enable-linger', userInfo().username);
   // The services of an account that has just been let do so need a moment until they can be spoken to.
   for (let n = 0; n < 40 && !systemctl('show-environment').ok; n++) await sleep(250);
-  return run('loginctl', 'show-user', userInfo().username, '--property=Linger').said.endsWith('=yes');
+  return isLingering();
 }
 
 /** Lays the release beside the others. Its name holds the checksum, so what lies there under this name is the same. */
@@ -229,6 +230,7 @@ function remove() {
   rmSync(LIB, { recursive: true, force: true });
   if (readIf(COMMAND)?.includes(MARK)) rmSync(COMMAND);
   say(`The programs of Records Room are gone from this computer. The archive, the key and what waits stay in ${OWN}`);
+  if (isLingering()) say(`Services of ${userInfo().username} still start with this computer when nobody is signed in. If no other program needs that: loginctl disable-linger ${userInfo().username}`);
 }
 
 const asked = process.argv.slice(2);
