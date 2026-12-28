@@ -27,14 +27,14 @@ import { registerOn } from './ports/store/records/register.ts';
 import { ALWAYS_REAL } from './real-only.ts';
 import { openTaker, type TakersThings } from './taker.ts';
 
-/** `keys` names the computers that have joined. */
-export type Computer = { cards: Record<string, unknown>; keys: string[] };
+/** `keys` names the computers that have joined. `weighed`: of so many texts with a word a search finds the best, when it is not as many as in the program. */
+export type Computer = { cards: Record<string, unknown>; keys: string[]; weighed?: number };
 /** What of a computer outlives its programs. The index is made anew from the records. */
 export type Things = { disk: Disk; given: GivenFile; taker: TakersThings };
 type Fault = { name: string; about: string; times: number | 'always' };
 
 /** One computer: its disk, its programs, and what may go wrong with each of them. */
-export function openComputer(name: string, { cards, keys }: Computer, clock: Clock & { set(to: string): void }, chance: Chance, stir: () => void, saved?: Things) {
+export function openComputer(name: string, { cards, keys, weighed }: Computer, clock: Clock & { set(to: string): void }, chance: Chance, stir: () => void, saved?: Things) {
   const files = { ...cards };
   const [log, life]: string[][] = [[], []];
   const disk = { ...emptyDisk(), ...saved?.disk };
@@ -111,7 +111,7 @@ export function openComputer(name: string, { cards, keys }: Computer, clock: Clo
           if (fails('opened')) throw Object.assign(new Error('file is not a database'), { errcode: 26 });
           return files.open(form);
         },
-      }) }, area);
+      }, undefined, weighed) }, area);
     }),
   }, {
     fate: (program) => {

@@ -523,7 +523,7 @@ export const FAULTS = [
   { what: 'the names of the other text count too', at: ENTRY, swap: ['twins.filter((one) => !beside.includes(one))', 'twins.filter((one) => beside.length + 1 > 0 || one)'], by: 'each with its own names' },
   { what: 'a part of a day counts as the whole', at: ENTRY, swap: ['more: first % DAY !== 0 || last % DAY !== 0', 'more: first < 0'], by: 'filters let through what they name' },
   { what: 'the earliest stand first', at: INDEX, swap: ['order by bm25(words, 1.0, 0.0), rowid desc limit ?', 'order by bm25(words, 1.0, 0.0), rowid limit ?'], by: 'of texts alike the later stands first' },
-  { what: 'every text with a common word is weighed', at: INDEX, swap: ['const WEIGHED = 25_000;', 'const WEIGHED = 25_000_000;'], by: 'a word in very many texts' },
+  { what: 'every text with a common word is weighed', at: INDEX, swap: ['const WEIGHED = 25_000;', 'const WEIGHED = 25_000_000;'], by: 'a word in fewer than 25,000 texts' },
   { what: 'a word goes into the search as it is', at: INDEX, swap: ["`\"${words.join(' ')}\"${start ? '*' : ''}`", "`${words.join(' ')}${start ? '*' : ''}`"], by: 'where they stand side by side' },
   { what: 'an index that is not whole is not said to be so', at: INDEX, swap: ['isWhole: whole !== null', 'isWhole: whole !== undefined'], by: 'the answer says from which day it looked' },
   { what: 'what came and is not in the index is not said', at: HOW_FAR, swap: ['  } else if (behind) {', '  } else if (behind && count < 0) {'], by: 'by the last thing before which nothing is missing' },

@@ -19,7 +19,7 @@ const matching = (query: Query, about: string[]) => [
   ...about.map((word) => `"${word}"`),
 ].join(' AND ');
 
-function lookInto(file: File): Look {
+function lookInto(file: File, weighed: number): Look {
   const thing = file.prepare('select number, source, place, things.id as id, conversation, computer, at, title, given, project, back, same, copied, holds from things join conversations on conversations.id = conversation where number = ?');
   const twinsOf = (one: Thing) => (file.prepare('select number, version, hex(sum) as sum, names from things where conversation = ? and id = ? and given is null').all(one.conversation, one.id) as (Twin & { names: string | null })[])
     .map((twin) => ({ ...twin, names: fromJson(twin.names ?? '[]') as string[] }));
@@ -27,7 +27,7 @@ function lookInto(file: File): Look {
   const unitsOf = file.prepare(`select who, name, text from units where unit between ? * ${UNITS} and ? * ${UNITS} + ${UNITS - 1} order by unit`);
   const original = file.prepare('select number from things where same = ? and copied is null order by number limit 1');
   /** The number of the last text that is weighed, when more have it. */
-  const beyond = (what: string, first: number, last: number) => (file.prepare('select rowid as place from words where words match ? and rowid between ? and ? order by rowid desc limit 1 offset ?').get(what, first, last, WEIGHED - 1) as { place: number } | undefined)?.place;
+  const beyond = (what: string, first: number, last: number) => (file.prepare('select rowid as place from words where words match ? and rowid between ? and ? order by rowid desc limit 1 offset ?').get(what, first, last, weighed - 1) as { place: number } | undefined)?.place;
   // The program has a row of its own in T3's conversations, and its id begins with this.
   const ofProgram = file.prepare("select holds from things where conversation = ? and id >= 'provider_threads/' and id < 'provider_threads0' and holds is not null order by number desc limit 1");
   const programOf = (source: string, conversation: number) => {
@@ -98,8 +98,8 @@ function lookInto(file: File): Look {
   };
 }
 
-/** While the index is made in a new form, the one of the form before answers. */
-export function wordsIn(files: IndexFiles, form: number = FORM): Index {
+/** While the index is made in a new form, the one of the form before answers. `weighed`: of so many texts with what was asked for the best are found. */
+export function wordsIn(files: IndexFiles, form: number = FORM, weighed: number = WEIGHED): Index {
   /** Nothing when there is none, or when it is neither whole nor asked for as it is. */
   const asked = <T>(one: number, half: boolean, work: (look: Look) => T): T | undefined => {
     const file = files.open(one);
@@ -108,7 +108,7 @@ export function wordsIn(files: IndexFiles, form: number = FORM): Index {
       // The writer has made the file and not yet its tables.
       if (!file.prepare('select 1 from sqlite_master').get()) return undefined;
       const { whole, any } = file.prepare('select whole, exists (select 1 from things) as "any" from state').get() as { whole: number | null; any: number };
-      return whole !== null || half && any ? work(lookInto(file)) : undefined;
+      return whole !== null || half && any ? work(lookInto(file, weighed)) : undefined;
     } finally {
       if (file.isTransaction) file.exec('commit');
       files.close(file);

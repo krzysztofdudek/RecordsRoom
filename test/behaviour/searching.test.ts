@@ -14,8 +14,9 @@ const user = (id: string, content: unknown, more: object = {}) => line(id, { typ
 const named = (id: string, customTitle: string, more: object = {}) => line(id, { type: 'custom-title', customTitle }, more);
 const file = (id: string, text: string, more: object = {}) => thing(id, text, { source: 'workspace', place: 'Returns', version: text, ...more });
 
-const open = async () => {
-  const world = await openWorld(LAPTOP);
+const open = async (weighed?: number) => {
+  const { kestrel: laptop } = LAPTOP.computers;
+  const world = await openWorld({ ...LAPTOP, computers: { kestrel: { ...laptop!, ...weighed ? { weighed } : {} } } });
   const kestrel = world.on('kestrel');
   await kestrel.card('Halden.json', { area: 1, name: 'Halden', agents_on: ['this computer'], sources: [{ kind: 'workspace', on: 'this computer' }] });
   await kestrel.beat();
@@ -295,11 +296,11 @@ test('little words count when the wording has no others, or when each is asked f
 });
 
 test('a word in very many texts is weighed only in the latest of them, and is named', async () => {
-  const { bring, find } = await open();
-  const many = Array.from({ length: 25_001 }, (_, n) => user(`${n}`, n ? 'Order.' : 'Order of the forklift.', { place: `${n % 9000}`, said: new Date(Date.parse('2025-12-15T00:00:00Z') + n * 20 * 60_000).toISOString() }));
+  const { bring, find } = await open(40);
+  const many = Array.from({ length: 41 }, (_, n) => user(`${n}`, n ? 'Order.' : 'Order of the forklift.', { place: `${n}`, said: new Date(Date.parse('2025-12-15T00:00:00Z') + n * 9 * 24 * 60 * 60_000).toISOString() }));
   await bring(...many);
   const found = await find('order', { limit: 50 });
-  assert.deepEqual([common(found), found.results.length, found.results.some((one) => one.id.outside === '0')], [['order'], 50, false]);
+  assert.deepEqual([common(found), found.results.length, found.results.some((one) => one.id.outside === '0')], [['order'], 40, false]);
   const both = await find(['order', 'forklift']);
   assert.deepEqual([ids(both), common(both)], [['0'], []]);
 });

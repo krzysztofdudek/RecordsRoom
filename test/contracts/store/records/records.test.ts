@@ -16,6 +16,7 @@ import { recordsIn } from '../../../../src/store/records/adapters/records/weeks.
 import { filesIn as indexFilesIn, openFile } from '../../../../src/store/search/adapters/index/files.ts';
 import { wordsIn } from '../../../../src/store/search/adapters/index/words.ts';
 import { wordsInto } from '../../../../src/store/search/adapters/index-writing/words.ts';
+import { UNITS, unitAt } from '../../../../src/store/search/domain/entry.ts';
 import { catchUp, type Piece } from '../../../../src/store/records/offers.ts';
 
 type Records = ReturnType<typeof recordsIn>;
@@ -490,6 +491,27 @@ test('a mistake of the program is no damage of an index, and does not cost it, b
   assert.equal(files.isReported(1), false);
   assert.equal(await look('unsupported file format'), 'failed');
   assert.equal(files.isReported(1), true);
+});
+
+test('a word in fewer than 25,000 texts is weighed in all of them, and in more only in the latest', async () => {
+  const files = indexFilesIn(mkdtempSync(join(scratch, 'common-')));
+  const index = wordsInto(() => files, seededChance('common'));
+  /** As many texts as an entry can hold, for the texts are counted and not the entries. */
+  const entry = (number: number, texts: number, day: string) => ({
+    number, source: 'claude-code', place: 'returns', id: `${number}`, version: '1', sum: createHash('sha256').update(`${number}`).digest('hex'), computer: 'kestrel', came: LATER, at: Date.parse(day),
+    said: Array.from({ length: texts }, (_, n) => ({ who: 'another person' as const, name: `${n}`, text: 'Order.' })),
+  });
+  const order = [[{ words: ['order'] }]];
+  const look = () => wordsIn(files).look((its) => {
+    const { ids, cut } = its.match(order, { about: [] }, 30_000);
+    return { cut, isCommon: its.isCommon(order), texts: ids.length, isFirstThere: ids.some((id) => Math.floor(unitAt(id) / UNITS) === 1) };
+  });
+  await index.add('a1', '2026-12-14.1', 3126, [entry(1, 1, '2026-12-01'), entry(3126, 6, '2026-12-02'), ...Array.from({ length: 3124 }, (_, n) => entry(n + 2, UNITS, '2026-12-02'))], [], 4000);
+  await index.finish('a1');
+  assert.deepEqual(await look(), { cut: false, isCommon: false, texts: 24_999, isFirstThere: true });
+  await index.add('a1', '2026-12-14.1', 3127, [entry(3127, 2, '2026-12-03')], [], 4000);
+  await index.finish('a1');
+  assert.deepEqual(await look(), { cut: true, isCommon: true, texts: 25_000, isFirstThere: false });
 });
 
 test('real records: a file that the disk did not take whole gets no name', () => {
