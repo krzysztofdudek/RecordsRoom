@@ -110,11 +110,11 @@ export function openComputer(name: string, { cards, keys, weighed, isNew, at, ke
     return true;
   };
   /** Whether the program is of an earlier release, which can read less of each thing. */
-  let readsLess = false;
+  let readsLess: boolean | 'no word' = false;
   /** What a start of the writer has of the index. */
   const indexWriting = () => {
     const index = ALWAYS_REAL.indexWriting(indexOf, chance, undefined, disk.copies?.life);
-    const add: typeof index.add = (area, file, upTo, entries, ...more) => index.add(area, file, upTo, readsLess ? entries.map((one) => ({ ...one, said: one.said.map((said) => ({ ...said, text: `${said.text.slice(0, 9)} (cut)` })), title: undefined, given: undefined, unread: true })) : entries, ...more);
+    const add: typeof index.add = (area, file, upTo, entries, ...more) => index.add(area, file, upTo, readsLess ? entries.map((one) => ({ ...one, said: readsLess === 'no word' ? [] : one.said.map((said) => ({ ...said, text: `${said.text.slice(0, 9)} (cut)` })), title: undefined, given: undefined, unread: true })) : entries, ...more);
     const fits = <T extends unknown[], R>(what: 'index' | 'anew', work: (...given: T) => Promise<R>) => async (...given: T) => fails(what) ? 'full' as const : work(...given);
     return { ...index, add: fits('index', add), anew: fits('anew', index.anew) };
   };
@@ -374,7 +374,7 @@ export function openComputer(name: string, { cards, keys, weighed, isNew, at, ke
       else if (what === 'register of the older') for (const area of disk.registers.keys()) { if (isOlder(area)) disk.registers.delete(area); }
       else disk.places = { of: new Map(), upTo: new Map() };
     },
-    readsLess: (does: boolean) => { readsLess = does; },
+    readsLess: (does: boolean | 'no word') => { readsLess = does; },
     /** What can happen to the last file of an area on the disk, while the writer is not there or does not look. */
     spoil: (area: string, how: 'a line' | 'whole' | 'shut' | 'chokes' | 'mended' | 'gone' | 'older', isOlder = false) => {
       const parts = disk.areas.get(isOlder ? olderOf(signOf(area)) : signOf(area))!;

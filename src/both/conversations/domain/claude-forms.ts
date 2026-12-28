@@ -16,19 +16,24 @@ export const fits = (said: unknown, known: Form | undefined) => known !== undefi
   && Object.entries(said as object).every(([name, value]) => known.get(name)?.types.includes(typeOf(value)))
   && [...known].every(([name, { needed }]) => !needed || Object.hasOwn(said as object, name));
 /** Whether somebody's words may stand in it. A sign, a number, a time, a path or an address has no blank in it, and no letter beyond ASCII. */
-export const mayHoldWords = (said: unknown): boolean => typeof said === 'string' ? /[^\x21-\x7e]/.test(said) : said !== null && typeof said === 'object' && Object.values(said).some(mayHoldWords);
+export const mayHoldWords = (said: unknown): boolean => {
+  if (typeof said === 'string') return /[^\x21-\x7e]/.test(said);
+  if (said === null || typeof said !== 'object') return false;
+  // Words may be the name of a field too.
+  return (Array.isArray(said) ? said : Object.entries(said).flat()).some(mayHoldWords);
+};
 
 /** Without those of its fields that are not known here, and these alone. */
 export function apartFrom(said: object, known: Form | undefined) {
   const { mine = [], news = [] } = Object.groupBy(Object.entries(said), ([name]) => known?.has(name) ? 'mine' : 'news');
-  return { mine: Object.fromEntries(mine), news: news.map(([, value]) => value) };
+  return { mine: Object.fromEntries(mine), news: Object.fromEntries(news) };
 }
 /** Whether something that does not fit may hold what was said. Each release brings new fields, and one in which no word can stand hides nothing from anybody who searches. */
 export function hides(said: unknown, known: Form | undefined) {
   if (fits(said, known)) return false;
   if (!isObject(said)) return true;
   const { mine, news } = apartFrom(said as object, known);
-  return !fits(mine, known) || news.some(mayHoldWords);
+  return !fits(mine, known) || mayHoldWords(news);
 }
 
 const EACH = 'cwd:s dataFlowOn:b entrypoint:s gitBranch:s isSidechain:b session_id:s sessionId:s sessionKind:s slug:s timestamp:s type:s userType:s version:s';

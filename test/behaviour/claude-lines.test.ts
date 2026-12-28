@@ -208,3 +208,30 @@ test('a task that waits for another one is strange, for what stands there was ne
   const found = read(attached({ type: 'task_reminder', content: [{ ...task, blocks: ['2'] }], itemCount: 1 }));
   assert.equal(found.holds.strange, true);
 });
+
+const frame = { type: 'frame-link', sessionId: 'returns', artifactCount: 1, timestamp: AT, title: 'The shelf plan' };
+test('words beside an unknown field are searched, and the line counts as not read all the same', () => {
+  const lines: [unknown, string][] = [
+    [{ ...frame, note: 'After the audit.' }, 'The shelf plan'],
+    [system('away_summary', { content: 'The audit is done.', note: 'After the audit.' }), 'The audit is done.'],
+    [attached({ type: 'task_reminder', content: [{ ...task, note: 'After the audit.' }], itemCount: 1 }), 'Count the shelves\nAll three of them.\nCounting the shelves'],
+    [attached({ type: 'task_reminder', content: [{ ...task, blocks: ['After the audit.'] }], itemCount: 1 }), 'Count the shelves\nAll three of them.\nCounting the shelves'],
+  ];
+  for (const [line, text] of lines) {
+    const { said, unread } = read(line);
+    assert.deepEqual([said.map((one) => one.text), unread], [[text], true], JSON.stringify(line));
+  }
+});
+
+test('what a task did since it was last asked is the agent\'s', () => {
+  const found = read(attached({ type: 'task_status', taskId: 't', status: 'running', deltaSummary: 'Two shelves are counted.' }));
+  assert.deepEqual([found.said, found.unread], [[{ who: 'an agent', text: 'Two shelves are counted.' }], undefined]);
+});
+
+test('words in the name of a field are words', () => {
+  for (const line of [{ ...usage({}), 'after the audit': 1 }, usage({ dreams: { 'after the audit': true } }), usage({ dreams: [{ 'after the audit': 1 }] })]) {
+    assert.equal(read(line).unread, true, JSON.stringify(line));
+  }
+  const result = read(attached({ type: 'structured_output', toolUseID: 'call-1', data: { shelves: { 'the top one': 'full' } } }));
+  assert.deepEqual(result.said.map(({ text }) => text), ['the top one\nfull']);
+});

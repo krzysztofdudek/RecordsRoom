@@ -236,6 +236,21 @@ test('many pieces that an earlier release could not read, with others between th
   assert.deepEqual([leftOut(found), found.looked, ids(await find('(cut)'))], [0, 'through', []]);
 });
 
+test('words that an earlier release did not find are searched once a newer one starts, though the thing is still not read whole', async () => {
+  const { world, kestrel, find, restart } = await open();
+  const frame = user('frame', '', { text: JSON.stringify({ type: 'frame-link', sessionId: 'returns', artifactCount: 1, title: 'The audit plan', note: 'After the audit.' }) });
+  await kestrel.readsLess('no word');
+  await kestrel.bring([frame]);
+  await world.pass(20);
+  assert.deepEqual(ids(await find('audit')), []);
+  await kestrel.readsLess(false);
+  for (let start = 0; start < 2; start++) {
+    await restart();
+    const found = await find('audit');
+    assert.deepEqual([ids(found), leftOut(found)], [['frame'], 1]);
+  }
+});
+
 test('a film that an earlier release counted as not read is counted no more once a newer one starts, and a printout still is', async () => {
   const { world, kestrel, find, restart } = await open();
   const gives = (id: string, text: string, name: string, mimeType: string) => ({

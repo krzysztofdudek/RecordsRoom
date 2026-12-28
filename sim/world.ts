@@ -98,7 +98,7 @@ export async function openWorld({ firstDay, seed, computers }: World, first: Mov
       ageIndex: () => made(['ageIndex'], () => on.ageIndex()),
       lose: (what: Parameters<typeof on.lose>[0]) => made(['lose', what], () => on.lose(what)),
       /** The area's last file is damaged in one line or as a whole, may not be opened, is gone, or lies there as it was one piece earlier. Or all of them are mended. */
-      readsLess: (does: boolean) => made(['readsLess', does], () => on.readsLess(does)),
+      readsLess: (does: boolean | 'no word') => made(['readsLess', does], () => on.readsLess(does)),
       spoil: (area: string, how: Parameters<typeof on.spoil>[1], isOlder = false) => made(['spoil', isOlder ? `${area}, older` : area, how], () => on.spoil(area, how, isOlder)),
       ask: (area: string, question: unknown, asks?: Parameters<typeof on.ask>[2]) => { move(name, 'ask', area, question, ...asks ? [asks] : []); return answered(on.ask(area, question, asks)); },
       /** An agent types `records` in the conversation with these names, in that zone. */

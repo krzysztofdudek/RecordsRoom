@@ -238,3 +238,10 @@ test('a script of a project, and what an extension says, are not read yet', () =
   const extension = row('provider_sessions', { cwd: '/work', extensionStatuses: [{ said: 'After the audit.' }] });
   for (const text of [project({ scripts_json: '[{"name":"count the shelves"}]' }), extension]) assert.equal(lineOf('t3', text)!.unread, true, text);
 });
+
+test('words of a project or a handover beside an unknown field are searched, and the row counts as not read all the same', () => {
+  const handoff = row('context_handoffs', { threadId: 'one', status: 'done', strategy: 'full', toProviderThreadId: 'p', summaryText: 'The pilot was planned.', note: 'After the audit.' });
+  for (const [text, words] of [[project({ note: 'After the audit.' }), 'The quay'], [handoff, 'The pilot was planned.']] as const) {
+    assert.deepEqual([saidIn(text).map((one) => one[1]), lineOf('t3', text)!.unread], [[words], true], text);
+  }
+});

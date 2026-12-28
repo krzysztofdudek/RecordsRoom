@@ -181,10 +181,13 @@ export function wordsInto(filesOf: (area: string) => IndexFiles, chance: Chance,
       const touched = new Map<string, Place>();
       const known = new Map<string, number>();
       const before = file.prepare("select 1 from things where number = ? and missing = 'unread'");
-      const anew = new Set(entries.flatMap(({ number }) => before.get(number) ? [number] : []));
+      const spoken = file.prepare(`select 1 from units where unit between ? * ${UNITS} and ? * ${UNITS} + ${UNITS - 1}`);
+      // One that still cannot be read whole, and whose words are here, would be written again at each start.
+      const taken = entries.filter(({ number, unread }) => !(unread && before.get(number) && spoken.get(number, number)));
+      const anew = new Set(taken.flatMap(({ number }) => before.get(number) ? [number] : []));
       change(file, [...anew].map((number) => ({ number, put: false })), chance);
       for (const number of anew) silent.run(number, number);
-      for (const one of entries) {
+      for (const one of taken) {
         again.run(one.number);
         const key = JSON.stringify([one.source, one.place]);
         const its = known.get(key) ?? (conversation.get(one.source, one.place) as { id: number }).id;

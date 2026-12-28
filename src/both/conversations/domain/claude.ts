@@ -25,7 +25,12 @@ function withoutPictures(text: string) {
 }
 
 /** Every text in it, however deep it stands. */
-const textsIn = (said: unknown): unknown[] => said !== null && typeof said === 'object' ? Object.values(said).flatMap(textsIn) : [said];
+const textsIn = (said: unknown): unknown[] => {
+  if (said === null || typeof said !== 'object') return [said];
+  if (Array.isArray(said)) return said.flatMap(textsIn);
+  // A name of a field that is more than a name says something itself.
+  return Object.entries(said).flatMap(([name, value]) => [...mayHoldWords(name) ? [name] : [], ...textsIn(value)]);
+};
 
 /** What a line of a conversation of Claude Code holds and says, or nothing when it is too long to look through. `noted`: for whom an older archive took whoever wrote it. */
 export function claudeLine(whole: string, noted: Who = 'nobody knows who'): Line | undefined {
@@ -113,6 +118,7 @@ export function claudeLine(whole: string, noted: Who = 'nobody knows who'): Line
       expect(attached, ATTACHMENTS.get(attached.type));
       if (attached.type === 'queued_command') saying(attached.prompt);
       if (attached.type === 'structured_output') tell('an agent', ...textsIn(attached.data));
+      if (attached.type === 'task_status') tell('an agent', attached.deltaSummary);
       if (attached.type === 'task_reminder') {
         each(attached.content, () => must(false), (task) => {
           expect(task, TASK);
@@ -170,7 +176,8 @@ export function claudeLine(whole: string, noted: Who = 'nobody knows who'): Line
       hold('usage', id);
     }
   }
-  // Where nothing but usage could be read, the rest may be what was said.
-  unread ||= hidden && [...found.values()].every(({ is }) => is === 'usage');
+  // Where nothing but usage could be read, the rest may be what was said. In these kinds it may also stand beside words that were read.
+  const beside = line.type === 'frame-link' || line.type === 'system' && line.subtype === 'away_summary' || line.type === 'attachment' && fieldsOf(line.attachment).type === 'task_reminder';
+  unread ||= hidden && (beside || [...found.values()].every(({ is }) => is === 'usage'));
   return { holds: { parts: [...found.values()], ...strange ? { strange } : {} }, said, title, ...unread ? { unread } : {} };
 }

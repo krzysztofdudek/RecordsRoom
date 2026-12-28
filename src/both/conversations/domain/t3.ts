@@ -148,6 +148,9 @@ const PROGRAMS: Record<string, string> = { claudeAgent: 'Claude Code', codex: 'C
 
 const tableOf = (id: unknown) => isText(id) ? id.slice(0, id.indexOf('/')) : '';
 
+/** In a row of these, what is not known may stand beside words that were read. */
+const BESIDE_WORDS: ReadonlySet<string> = new Set(['projects', 'context_handoffs']);
+
 /** What the rows of the other tables say. The rest of them is ids, times, states and paths. */
 function besideIn(table: string, kept: Fields, noted: Who): Found {
   const id = kept.id ?? kept.project_id;
@@ -177,7 +180,7 @@ export function rowLine(text: string, noted: Who = NOBODY): Line | undefined {
   return {
     holds: { parts: found.parts, ...strange ? { strange } : {}, ...program === undefined ? {} : { program } },
     said: found.said,
-    ...found.unread || hidden && !found.parts.length ? { unread: true } : {},
+    ...found.unread || hidden && (BESIDE_WORDS.has(table) || !found.parts.length) ? { unread: true } : {},
     ...table === 'threads' && isText(title) ? { title: { text: title, given: kept.titleRenamed === true } } : {},
     ...isText(native) && native ? { native } : {},
     ...back === true ? { back } : {},

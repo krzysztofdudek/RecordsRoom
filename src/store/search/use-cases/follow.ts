@@ -89,7 +89,7 @@ export function follower({ records: all, register, index, room, floor, mayTryAne
     return index.add(area, file, numbers.length ? Math.max(...numbers) : last, found.pieces.map(entryOf), found.unread.map((number) => ({ number, why: 'damaged' as const })), most);
   };
 
-  /** Only what can be read now is put in anew, so the others cost nothing but the look. */
+  /** Only what can be read now, or has words that can, is put in anew, so the others cost nothing but the look. */
   const tryAnew = async (area: string, state: State) => {
     for (const [file, its] of state.anew) {
       const before = await index.attempt(area, file);
@@ -114,7 +114,7 @@ export function follower({ records: all, register, index, room, floor, mayTryAne
         entries.push(...pieces.filter(({ number }) => wanted.has(number)).map(entryOf));
         last = Math.max(first, ...wanted);
       }
-      state.full = await index.add(area, file, last, entries.filter(({ unread }) => !unread), isTooMuch ? [{ number: first, why: 'failed' }] : [], Math.min(PIECES, attempt.most * FEWER)) === 'full';
+      state.full = await index.add(area, file, last, entries.filter(({ unread, said }) => !unread || said.length), isTooMuch ? [{ number: first, why: 'failed' }] : [], Math.min(PIECES, attempt.most * FEWER)) === 'full';
       if (state.full) return 'full';
       its.after = last;
       return 'more';
