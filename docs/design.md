@@ -2,10 +2,12 @@
 
 Records Room remembers what was said and written at work, and finds it again. It gathers what you and your agents say in T3, on each of your computers. More comes from these, and it works without them too:
 
-- **The assistant** is a program you talk to, such as Maya. It also brings Teams, mail, calendar and meetings. Until it does, a small go-between can.
+- **Teams, mail, calendar and meetings** come from other programs, such as one that records meetings. Where a program only lays its things into folders, a small go-between brings them.
 - **Front Desk** is a page on which agents ask you, and you answer. The taker brings your answers from there.
 - A **Workspace** is a folder in Git with the notes, plans and decisions of your work.
 - A **collection** is a folder or some files of your own that you put in under a name.
+
+**The assistant** is a program that you talk to aloud, such as Maya. It asks the archive for you, and brings nothing.
 
 **T3** (T3 Code) is an app in which you talk with agents of every make, such as Claude Code, Codex and Copilot. New conversations come from there alone (section 7). Older ones that T3 never had come in once, on the first day (section 11).
 
@@ -19,12 +21,12 @@ Records Room does not sum up, pull out tasks or judge. Agents do that. What anot
 |---|---|---|
 | harbor | a small server that is always on; it keeps the archive | Studio |
 | mill | the computer for Halden's work | Halden |
-| kestrel | Lena's laptop, asleep since yesterday, 22:40; the assistant runs there | Halden and Studio |
+| kestrel | Lena's laptop, asleep since yesterday, 22:40; the assistant runs there, and the programs that have her mail and her meetings | Halden and Studio |
 | finch | an old laptop, not opened since 6 December | Studio |
 
 The computer that keeps the archive has the **store**. On each computer a small program, the **taker**, brings to it what arises there. With one laptop, both are on it.
 
-An **area** is the wall between work for different people. A **card** is a short file in the form of House Rules, the common ground of these tools. The card of an area names the computers its agents work on, its store, and who may read it. It can also let a computer read its archive that does not work for it, with the reason and the day. It names one computer each to bring a Workspace and what the assistant has. Conversations, the documents opened in them, collections and the answers of Front Desk come from each computer by itself. The card of a computer names its areas and how much room to keep free.
+An **area** is the wall between work for different people. A **card** is a short file in the form of House Rules, the common ground of these tools. The card of an area names the computers its agents work on, its store, and who may read it. It can also let a computer read its archive that does not work for it, with the reason and the day. It names one computer each to bring a Workspace and what other programs have, such as mail or meetings. Conversations, the documents opened in them, collections and the answers of Front Desk come from each computer by itself. The card of a computer names its areas and how much room to keep free.
 
 ## 1. The first line says how far it looked
 
@@ -119,8 +121,8 @@ and 5 conversations on mill since 10 December that were held outside T3 (not tak
 - `the person, typed`: you wrote it in a chat
 - `the person, typed or pasted`: you sent it in T3, which does not tell a paste from typing, or you told it to the coordinator in Front Desk
 - `pasted by the person`: a very large paste, which T3 keeps as a file, or one that an older archive marked. It is a quotation, never your own words
-- `the person, answering`: you answered a question put to you in Front Desk, by the assistant or in the question box of an agent's program
-- `the person, spoken`: you said it, to the assistant or in a meeting. A word may be misheard
+- `the person, answering`: you answered a question put to you in Front Desk, by another tool or in the question box of an agent's program
+- `the person, spoken`: you said it in a meeting. A word may be misheard
 - `probably the person`: an older archive only guessed that it was you. In section 3 it never stands under the first heading
 - `another person`: somebody else, by name
 - `an agent` · `a program`: a model's words, also those it sent into another conversation · a script, a scheduled job, a check that asks an agent something
@@ -355,7 +357,7 @@ When you pass on what the person said, give the key and the day. Only they can d
 | Delete, let in | no | with the passphrase | with the passphrase |
 | Keys, copies and the rest | no | with the passphrase | no |
 
-**An agent's area** comes from its conversation and from the key of its computer. There is no option for it. Only `records older lists` goes over all areas, without any words, and only on the store's own computer, where the files lie open anyway. On a computer whose card names one area, a plain terminal has that area.
+**An agent's area** comes from its conversation and from the key of its computer. There is no option for it. Only two commands go beyond it, both without any words. `records older lists` goes over all areas, and only on the store's own computer, where the files lie open anyway. `records older whose` names what has no area yet, on the computer of the older archive. On a computer whose card names one area, a plain terminal has that area.
 
 **A key it may not open does not exist.** One from another area, one of a document kept apart, a deleted one and an invented one all get the same words: `No such key here: ha-7xk3paw57b.` Counts leave out what is kept apart, down to the entries of a conversation, and do not mention it.
 
@@ -389,6 +391,7 @@ It runs under your name on your computer, so your name proves nothing.
 **What gets past this:**
 
 - **On the store's own computer the files lie open.** The store runs under your name, like your other programs. An agent on harbor that opens the files itself reads all areas, with what is kept apart. It can also change or delete them, or set a new passphrase. So the store belongs where few agents work, and a copy on another disk. With one laptop, all of this holds for that laptop.
+- **On a computer with an older archive,** the taker's note (`note.json`) and its socket hold the folder and the title of each thing that waits for an area. Every program that runs under your name there can read them.
 - Whoever can publish a release of Records Room reads everything once somebody has brought it in.
 - An agent that gets hold of the assistant's key reads all areas until you take it back.
 - Two areas on one computer are held apart by that computer alone: an agent on kestrel that pretends to be another conversation gets the other area's answers.
@@ -569,12 +572,12 @@ The card of Halden names a source that Records Room on harbor does not know: whi
 The card of Studio on harbor now lets mill read it and bring into it. That waits for your yes.
 The card of Studio on harbor now lets mill read it. That waits for your yes.
   Since 14 December, because: "Halden's first drawings were made in Studio."
-The card of Halden names kestrel for the mail, and none has come since 1 December. Look at the assistant there.
+The card of Halden names kestrel for the mail, and none has come since 1 December. Look there at the program that brings it.
 Front Desk on mill gives nothing out: its settings do not name mill for that.
 
 mill brought a conversation for Halden, and by its folder on kestrel it is Studio's. What kestrel has of it waits
   there. Say whose it is: records open move ha-4wnb7sg2xk Studio
-1 mail cannot be read. The others came in. Look at it in the assistant.
+1 mail cannot be read. The others came in. Look at it in the program that brought it.
 The folder of "Shop floor handbooks" on mill is gone since 9 December. What came from it stays.
   If that is right: records collections rest "Shop floor handbooks"
 An agent on mill put in "Shop floor handbooks" today, 09:12: 214 files, for Halden.
@@ -988,7 +991,7 @@ Done.
 
 ## 9. Delete everywhere
 
-A deletion starts here, with `delete`. Only what the assistant brought you delete there. What a go-between brought is deleted here.
+A deletion starts here, with `delete`. Some tools delete their own, such as one that records meetings. What they brought you delete there. What a go-between brought is deleted here.
 
 What stays out of reach:
 
@@ -998,9 +1001,9 @@ What stays out of reach:
 - **An answer in Front Desk:** Front Desk, which keeps questions and answers for good.
 - **Teams, mail, calendar, a meeting:** Teams, the mail server, and what other people kept.
 
-The key of a single message deletes that message alone. When the assistant is no longer on any of your computers, what it brought is deleted here too. Otherwise the answer is: `This meeting is the assistant's, on kestrel. Delete it there, and it tells this archive. Until then agents need not find it: records open apart add ha-6dhu3yp8ct`
+The key of a single message deletes that message alone. When the tool that brought it is no longer on any of your computers, what it brought is deleted here too. Otherwise the answer is: `This meeting is the meeting recorder's, on kestrel. Delete it there, and it tells this archive. Until then agents need not find it: records open apart add ha-6dhu3yp8ct`
 
-The assistant asks for your passphrase, shows the same list as below, and tells you when the deletion is done or has to wait.
+Such a tool, and the assistant, ask for your passphrase, show the same list as below, and tell you when the deletion is done or has to wait.
 
 ### Before the yes
 
@@ -1170,7 +1173,7 @@ The first line is `Looked at part of Halden, up to 15 December 2026, 09:28.` Eac
 - `not-brought` (a computer is refused, or silent for more than three days): `Nothing has come from mill since 15 December 2026, 07:05, and it should have.`
 - `source-missing`: `No mail has come since 1 December 2026, and the card of Halden asks for it.`
 - `t3-unread`: `Conversations on mill are not read since 15 December 2026, 08:40. T3 there changed its form.` (on that computer itself only where one card stands, else `area-unknown`) · `Conversations on mill are not here since 15 December 2026, 08:40. T3 there shows nothing new.`
-- `older-coming` (Cabinet is Lena's older archive, section 11): `What Cabinet has from before 2 June 2025 is still coming over. Look there too.`
+- `older-coming` (Cabinet is Lena's older archive, section 11): `What Cabinet has is still coming over. Look there too.`
 - `filling` (the first look at a computer, or a restore): `What was said on mill is still being read.` · `What came after 1 December 2026 is still coming back.`
 - `not-searched-yet` (after an hour): `What came since 15 December 2026, 07:10 is not searched yet.`
 - `index-again`: `The index is being made again. It knows everything from 3 November 2026 on.`

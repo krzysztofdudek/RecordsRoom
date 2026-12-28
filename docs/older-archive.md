@@ -2,7 +2,7 @@
 
 Somebody who already has an archive can bring all of it over. The first part is for them. The second part is for whoever builds the small program that hands the old one over. The world and the sections are those of [design.md](design.md).
 
-**The way in is built.** Once a card names the computer for the source `older`, all that the older archive offers comes in, each thing whole, into a folder of its own. What was kept apart there is kept apart here. What has no area waits, and 45 GiB stay free. **The rest is not built yet:** the command `older` with all its words, the search in what came, the comparison, and its place in the nightly copy.
+**The way in is built.** Once a card names the computer for the source `older`, all that the older archive offers comes in, each thing whole, into a folder of its own. What was kept apart there is kept apart here. It is searched and opened like all else, also by the keys that it had there. What has no area waits, and `older whose` gives it one. 45 GiB stay free. `older lists` writes the lists, and a program compares them. **The rest is not built yet:** the command `older` with its other words, and its place in the nightly copy.
 
 **What you had forgotten there is not heeded yet.** The list of it waits in the older archive and stops nothing. So a copy of such a thing that the older archive still offers would come in.
 
@@ -19,7 +19,7 @@ Cabinet, on harbor, offers:
   answers, and reasons for them     109
   kept apart                         37   documents
   of a kind unknown here          1,204   they come in as they are
-  of no known area                    6   conversations. They wait for your yes: older whose
+  of no known area                    6   conversations. They wait for an area: older whose
   forgotten on your word             12   things. They do not come, and nothing brings them back,
                                           but for 3 of which Cabinet has no checksum any more
 
@@ -44,18 +44,73 @@ To begin, type: older begin
 - **A deletion** takes a thing out here, and names Cabinet as out of reach.
 - **The reasons** for a decision stand below its answer when you open it. `records list reasons` lists them all.
 
-**Whose it is.** A conversation of which Cabinet knows no area waits there. An agent on harbor looks at each and proposes one, with its reason, and you say yes to the whole list. That can be later, and nobody reminds you. But they count as missing here, so Cabinet cannot go while they wait:
+**Whose it is.** A conversation of which Cabinet knows no area waits there, and no agent finds it here. An agent proposes an area for it, and you say yes. That can be later, and nobody reminds you. But they count as missing here, so Cabinet cannot go while they wait. Both of you type on Cabinet's computer. The agent begins:
+
+```
+$ records older whose          (on harbor)
+6 conversations of Cabinet are of no known area, in 3 groups.
+A group is one kind of thing, of one folder and one program.
+<<outside 5c1f09ae>>
+1    Claude Code
+     conversation · session/881 · 4 May 2025, 17:02
+     conversation · session/884 · 6 May 2025, 09:40
+2    Copilot
+     conversation · session/902 · 11 May 2025, 10:15
+     conversation · session/903 · 12 May 2025, 08:30
+3    Codex
+     conversation · session/915 · 2 June 2025, 14:05
+     conversation · session/916 · 2 June 2025, 16:20
+<</outside 5c1f09ae>>
+Look at them in Cabinet under these ids. Only the person sees folders and titles here.
+Then propose: records older whose propose <file>
+```
+
+What an agent reads here comes to harbor with its own conversation, so it reads no folder and no title. The file has one line for a group or for a single id, with an area or with `leave`:
+
+```json
+{ "group": 1, "area": "Studio" }
+{ "group": 2, "area": "Halden" }
+{ "id": "session/903", "leave": true }
+```
+
+```
+$ records older whose propose areas.jsonl
+Proposed for 4 of 6: Studio 2, Halden 1, left behind 1. The other 2 keep waiting.
+The person looks at it in a terminal of their own: records open older whose
+```
+
+- **A line for an id counts before the one for its group.** A group stands for what waits in it now. What comes later waits for a proposal of its own.
+- **Each file takes the place of the one before.** When a line cannot be taken, nothing is: `Line 3 cannot be taken: nothing with the id session/930 waits. The proposal is as it was.` The same holds for a group that is not there, for one named twice, for an area whose card does not have this computer bring what is Cabinet's, and for an id that two things of different kinds have.
+- **Files, reasons and projects of T3** can wait as well, each kind in groups of its own. You know a file by its path, and a reason by its first words.
+
+You see all of it, with your passphrase:
 
 ```
 harbor> older whose
-6 conversations are of no known area. They wait in Cabinet, and no agent finds them here.
-Claude Code proposed on 5 September:
-  c-881    finch, 4 May 2025     Studio   its folder was studio/till       "Set up the till test for the two floors."
-  c-902    finch, 11 May 2025    Halden   it names Eldmoor                 "Which of the two drawings is the newer one?"
-  …
-  If all of it is right: older whose yes
-  To change one first: older whose c-902 Studio · To leave one behind: older whose c-881 leave
+6 conversations of Cabinet are of no known area. For 4 of them an agent proposed this on 5 September 2026, 14:20:
+<<outside 0b7d44e1>>
+~/studio/till · Claude Code · to Studio
+  4 May 2025, finch · Set up the till test for the two floors.
+  6 May 2025, finch · Why does the second receipt stay empty?
+~/plans · Copilot · to Halden
+  11 May 2025, finch · Which of the two drawings is the newer one?
+~/plans · Copilot · stays behind in Cabinet
+  12 May 2025, finch · Test
+<</outside 0b7d44e1>>
+2 have no proposal and keep waiting.
+If all of it is right: records open older whose yes. If not, tell the agent what to change, and look again.
+
+harbor> older whose yes
+(the same list, and below it)
+Studio gets 2 and Halden 1. 1 stays behind and 2 keep waiting.
+Type the passphrase again to say yes to exactly this, or press Enter to leave it:
+Passphrase for harbor:
+Noted. Cabinet hears it in a minute or two, and what was said in them comes in after that.
 ```
+
+- **The yes holds for exactly what you were shown.** When the agent proposed something else meanwhile: `The proposal is another one now, and nothing was noted. Look again: records open older whose`
+- **What stays behind** still stands below the groups, and can be proposed again while Cabinet stands. What went to a wrong area goes to another one with `move` (section 9).
+- **Without a proposal** you read `Nobody has proposed anything yet. An agent does: records older whose`. Else both commands say `Nothing in Cabinet waits for an area.` or `No older archive stands on this computer.`
 
 **Who wrote it.** This archive reads each line anew and does not take over what Cabinet thought. Three kinds of message were often wrong in older archives:
 
@@ -84,7 +139,7 @@ Now let the older archive write its own: things.tsv, writers.tsv, forgotten.tsv,
 
 | File | A line holds | Who writes it |
 |---|---|---|
-| `things.tsv` | kind, name in Cabinet, `newest` or `earlier`, area, time (of a meeting its beginning and its end), kept apart or not, size, checksum, older keys | both |
+| `things.tsv` | kind, name in Cabinet, `newest` or `earlier`, area (the one where the thing lies here; where Cabinet knows none, its list has `waits:` and the name of what you were asked about, as below), time (of a meeting its beginning and its end), kept apart or not, size, checksum, older keys | both |
 | `writers.tsv` | kind, name in Cabinet, who wrote it | both |
 | `otherwise.tsv` | each message whose writer is another one here than in Cabinet, with both and the reason. Each thing that did not fit the checksum Cabinet had noted for it | Records Room |
 | `forgotten.tsv` | each thing that was forgotten on your word: kind, name in Cabinet, checksum. Records Room leaves out a line when something of it is here, so one that came back shows as a difference | both |
@@ -140,7 +195,7 @@ No command says so. Somebody goes through this list with you, such as an agent o
 
 | | What has to hold | What shows it |
 |---|---|---|
-| 1 | Nothing is missing here, and nothing differs | The lists of both, written after the last thing came into Cabinet. `things.tsv` is the same, but for what you left behind under `older whose`. `forgotten.tsv` is the same, so nothing that you had forgotten came back, as far as Cabinet still knows it. Each difference in `writers.tsv` stands in `otherwise.tsv`, and you have seen each kind of reason. A message that Cabinet had as yours and that is not yours here needs your yes |
+| 1 | Nothing is missing here, and nothing differs | The lists of both, written after the last thing came into Cabinet. `things.tsv` is the same, but for what you said under `older whose`: the areas that you gave, and what you left behind. `forgotten.tsv` is the same, so nothing that you had forgotten came back, as far as Cabinet still knows it. Each difference in `writers.tsv` stands in `otherwise.tsv`, and you have seen each kind of reason. A message that Cabinet had as yours and that is not yours here needs your yes |
 | 2 | Somebody else found the same | A person or an agent who had no part in it writes the lists and compares them again. They also count every table and every folder on Cabinet's disk with tools of the system, and hold that against `places.tsv`, because a program that forgot something forgets it in its list too. What is `left behind` needs your yes, each by its name |
 | 3 | The same questions find at least the same | The search has read all that came. Then, before anybody has seen a result, somebody picks at least 40 questions that were really asked, and asks both archives. Two reasons count for finding less: the thing stands only in what a command printed, and that is not searched here. Or it was forgotten on your word, and Cabinet still found its words |
 | 4 | Nothing comes in through Cabinet alone any more | You switched off the gathering in Cabinet, and what came until then is here. Conversations held outside T3 are the one exception. **T3 alone also has to keep what Cabinet took from the files of the agents' programs.** Somebody holds the long results in T3 against those files once, for each program and the way in which T3 runs it now. With Copilot an older way kept only the last 8,000 characters and named no file for the rest. If the present way does that too, the taker first learns to read these results, and nothing else, from Copilot's own files |
@@ -179,7 +234,9 @@ Beside the kinds that stand there it has seven of its own:
   "line": 14, "words": "{\"type\":\"user\", …}", "who": "typed", "who_by": "t3", "was": ["c-20418"] }
 ```
 
-- **`area`** says whose it is, because nobody can tell from a folder any more. Without it the thing waits under `older whose`. An agent proposes the areas with `records older whose propose <file>`, one line for each: `{ "key": "c-881", "area": "Studio", "why": "its folder was studio/till" }`
+- **`area`** says whose it is, because nobody can tell from a folder any more. Without it the thing waits under `older whose`. Of such a conversation the program offers only the `conversation`, and holds back its lines, rows and files. A project of T3 waits as its `row`, which holds its folder.
+- **An `id`** names one thing in the whole older archive, whatever its kind. It holds no folder and no title, because an agent reads it under `older whose`.
+- **What the person said under `older whose`** stands in each `kept`, all of it each time, so the program need not note it: `"areas": { "session/881": "Studio", "session/902": "Halden", "session/903": null }`. From then on the program offers such a thing with its `area` under its old number, and what it held back under new ones behind the last. `null` means that it stays behind, and nothing of it is offered. Before the first yes there is no `areas`.
 - **`who`** is what the older archive took it for, `typed`, `pasted`, `answering`, `spoken`, `an agent`, `a program` or `nobody`, and `who_by` how it knew: from the `line`, from `t3`, or by a `guess`. It counts only where neither the line nor the row says it. `a program` counts also against a line that looks typed, because a prompt that a script sent in a terminal looks the same. The person by a `guess` stands as `probably the person`.
 - **An answer** that the older archive had stands as `the person, answering`, like one from Front Desk. A signature that came with it is kept as it came, and nothing here reads it.
 - **`sum`** is the checksum of the thing's own bytes, as the older archive noted it when the thing came in. When it does not fit, the thing comes in all the same, and the person reads that it was damaged before. Where none was noted, the field is left out.

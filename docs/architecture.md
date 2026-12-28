@@ -3,9 +3,10 @@
 **Most of this is not built yet.** So far there are:
 
 - the taker for Claude Code and for T3, with the files that T3 only names;
-- the store with the wall, the records, the index and the search by words, and with what goes apart for a Polish or a British ID number;
+- the store with the wall, the records, the index and the search by words, and with what goes apart for a Polish or a British ID number. What an older archive handed over is searched too, each thing once, with the lines of old conversations with Codex and Copilot;
 - `records find`, `read`, `passphrase`, `join` and `computers add`, and of `records open` the first passphrase, a state that shows only the computers, what stays on them, the copies and what the cards newly give, the yes to these, and going back to a copy;
 - `records check`, without a newer release, `records open waiting` and `t3 rest`;
+- `records older whose`, and in `records open` the person's yes to it; `records older lists`, also in `records open`, and the program that compares such lists;
 - what another tool and an older archive hand over, as far as the beginnings of [handing-over.md](handing-over.md) and [older-archive.md](older-archive.md) say it;
 - the installer for Linux, on a Mac the installer for the taker and `records`, and further computers that bring to the store and ask it;
 - the nightly copy, held against the one before, and the way back to it, for the whole archive or for its own two files alone. Nothing reads the closed files anew each week yet, and no taker hears `safe` yet, so each keeps its own copy of all that it brought;
@@ -120,7 +121,7 @@ Whoever typed the command reads at once how it ended:
 | `bring` | the taker | things of one source in that source's order, each with its place and version | one answer for each thing: `here`, with the area where its place stands, or why not |
 | `file` | the taker | a part of a file, under the file's checksum | which parts are there |
 | `ask` | `records` | the question, the area, the conversation, the asker's day and time zone, for the state the number of the newest release | the answer, as data and as the lines to print |
-| `order` | `records`, or the assistant for a deletion | a word of the person, its proof, the number of the list, and an id made by the asker; or the name and the key of a new computer | the list to agree to, or what was done |
+| `order` | `records`, or for a deletion the assistant or another tool | a word of the person, its proof, the number of the list, and an id made by the asker; or the name and the key of a new computer | the list to agree to, or what was done |
 
 **Versions.** Each message carries the version of the messages in its path, so the store hears it even of a message that it could not read. A release speaks its own version and the one before, so the computers need not be updated on one day. An example of each message of both is kept for the tests. An older one gets `too-old`. When the store is the older one, `records` says so.
 
@@ -329,7 +330,7 @@ The writer takes numbers in rows of a thousand and notes the row before it uses 
 
 **The same thing twice** is found in the register, by source, place, id, version and the checksum of its text. The place is the conversation, the folder or the file. Another text under the same version stays beside the first, because what is not kept is lost. When a thing that is here comes with a further name, it comes in once more with that name, and both names open it. Of a row of T3, a file or a document only the newest version counts, and the one that came last is the newest. So a text that was changed back comes in again, though the register knows it. The text of a file that is known under another place, such as a second collection or a Workspace, is the same thing with one more place. So a file that was moved keeps its key. When one look finds the old text of a file in a new place, the file moved there, and what stands in the old place now is a new thing. The register says up to which number it is complete, and which number is the highest in each file. After a power cut the writer reads the records from there on and completes it. When a file holds less than the register says, because it was damaged, taken away or put back from an older day, the register of that area is made anew. What is gone is then unknown, and the computers bring it again.
 
-**A conversation that came in twice** is joined when the index is made. The rows of T3 meet the lines of an agent's program by the id that T3 has of the conversation, and where it has none, by the texts and times of its messages. The copy in a thread that moved to another computer meets its original in the same way, because the copies keep their old times.
+**A conversation that came in twice** is joined when the index is made. The rows of T3 meet the lines of an agent's program by the id that T3 has of the conversation. Where T3 has no id of it, both stand. The copy in a thread that moved to another computer meets its original in the same way, because the copies keep their old times.
 
 **Who wrote a message** is decided in `both/conversations`, by the first of these that knows it:
 
@@ -377,6 +378,7 @@ What comes from an older archive stops earlier, at a number of its own ("An olde
 - **What cannot be read** is tried three times, then left out and counted.
 - **Made again.** An index is made again beside the old one, a step at a time and the latest weeks first. The old one answers until the new one lacks nothing. When there is no old one, answers say from which day on the index knows everything.
 - **After a deletion** it is made again too, and after a move or keeping apart. SQLite overwrites the rows it deletes, but it leaves copies where it moved rows, and the beginnings of words. So the rows go from the old index at once, and a new file that never held them ends the deletion.
+- **When a release brings a new form,** only the new index gets what comes in meanwhile, and after an hour an answer says so. So far it is begun without a look whether it fits above the floor.
 - **In steps, because one step would be too long.** To write an index of a million things anew at once took 11 seconds on a fast disk, and the store ends a writer that is silent for a minute. Made again in steps it takes 70 seconds there and longer on a slow disk, and nothing waits for it. After a power cut it goes on where it was.
 - **What is owed is noted** in the index, with the number of the deletion. An index begun after that number pays for it and for all before it. What comes in meanwhile goes into both files. What is deleted meanwhile leaves both, and is owed once more. Shortening owes nothing.
 
@@ -545,7 +547,7 @@ One week can be fetched alone, `restore 2026-11-23`. All orders are carried out 
 | another tool | by what the thing is, below | what it offers, in the words of [handing-over.md](handing-over.md) | the one the card names for that kind | the tool's own version |
 | an older archive | `older` | all it has, in the words of [older-archive.md](older-archive.md) | the one the card names for it | the older archive's version |
 
-**The kinds of another tool.** What it offers as a `message` is of the kind `teams`, a `mail` is `mail`, an `event` is `calendar`, and a `meeting` is `meetings`. An `answer` that the person gave it, and what it `handed` to an agent, are `assistant`. There are no other kinds, and a new one comes with a release.
+**The kinds of another tool.** What it offers as a `message` is of the kind `teams`, a `mail` is `mail`, an `event` is `calendar`, and a `meeting` is `meetings`. An `answer` that the person gave it, and what it `handed` to an agent, are `assistant`, whichever tool it is. There are no other kinds, and a new one comes with a release.
 
 - **It looks each minute** at what has grown, and reads on from the last place. A file that was cut or written anew is seen by the checksums of its beginning and of the last piece that was read, and read from the start.
 - **One text of a file at a time.** A delivery never holds two texts of one file. A text that was sent is offered until the store answered `here`, `unreadable` or `too-long`, also when the file has changed back meanwhile, and only then the next text of that file goes. After `later` and `not-yet` it waits too. Otherwise a delivery that is sent again would bring older texts back as the newest.
@@ -598,7 +600,10 @@ One week can be fetched alone, `restore 2026-11-23`. All orders are carried out 
 Its program is started and asked by the taker, like another tool. What it offers goes into `older/` of its area, in the form of all other records. So the nightly copy can leave it out, shortening passes it by, and `older undo` takes that folder away and nothing else. What T3 brought as well stands in both, and the index shows it once.
 
 - **It leaves more room free than all else,** because it brings in days what otherwise comes in years. The number stands in `~/.local/share/records-room/older-floor.txt`, in GiB, and is 45 without that file. The taker asks an older archive only while 4 GiB more than that are free: 2 may lie unpacked in the store, and as much again is needed to pack them. The store looks as well and takes nothing of it below the number. When something else than a number stands in the file, nothing of an older archive comes in, because a slip there could fill the disk.
-- **Without an area a conversation is not taken.** It waits in the older archive. What an agent proposes and what the person says yes to stands among the person's orders.
+- **Without an area a conversation is not taken.** It waits in the older archive, and the store hears nothing of it. The taker on that computer notes of each its id, kind, program, folder, title and time, also of what stays behind, and beside that the last proposal, as ids with their areas.
+- **At the taker's socket** `records` asks for that list, without folders and titles for an agent. For `records open` it asks for all of it, and only after the store has taken the passphrase. An agent that opens the taker's folder itself reads the titles there, as it can in the older archive.
+- **The file of a proposal** `records` reads through a port of its own, `proposal`, up to 1 MiB. It checks the form, and the taker checks the rest: the groups, the ids, and with `mayBring` the areas.
+- **The yes is an order** with the ids and areas that stood on the screen, and nothing else. Before it goes, `records` asks the taker whether the proposal is still the same. The store asks `mayBring` once more for that computer, takes all of it or nothing, and keeps it among the person's orders. The taker gets it with the next `beat`, asks the older archive at once for the numbers that waited, and names all ids with their areas in each `kept`.
 - **The lists to compare by have a program of their own,** `lists`. They check what the writer took in, so the writer does not make them. The program opens the files of `older/` itself, as a reader does, and reads each piece anew. What the register or the index says of a piece does not count. A field that the taker laid beside a thing as a file, because it was very long, gets no line as a file.
 - **It holds nobody up,** also with twelve million things. It gives itself the lowest priority at its start. It reads in short steps and lets go of each file in between, because the journal of an open file cannot be cut while somebody reads it, and a deletion waits for that. It reads up to the number that the counter had when it began. When a file was made anew meanwhile, it goes on in the new one.
 - **It sorts in parts,** which it lays beside the lists and removes at the end, so its memory does not grow with the archive. The lists get their names together, when all are whole. `lists.tsv` is deleted before that and written after it, with the number of lines and the checksum of each. When the disk with that folder comes down to the floor of the older archive, the program removes what it wrote and says so. The program that compares keeps to the same floor.
@@ -656,7 +661,7 @@ test/                    the tests
 | `taker/documents` | a document's text, and whether a file looks like a key | `document-text` | |
 | `taker/collections` | what somebody put in, and what changed there | `source-folders`, `collection-list` | documents, areas, line |
 | `taker/bringing` | what waits, what was brought, orders | `waiting`, `laid-out`, `note` | sources, documents, collections, line, room |
-| `asker/asking` | what may I ask, `records open`, what the plugin says | `caller`, `terminal`, `own-taker` | line, answers |
+| `asker/asking` | what may I ask, `records open`, what the plugin says | `caller`, `terminal`, `own-taker`, `proposal` | line, answers |
 | `asker/updating` | a newer release, looked up and brought in | `releases`, `installed` | |
 
 `both/faults` and `both/time` may be used by all. Every port has two sides: the real one in `adapters/`, and a simulated one in `sim/ports/`. One suite in `test/contracts/` runs on both. The column "It uses" has no circle, and it may not get one.
@@ -815,6 +820,7 @@ It runs the real code of all programs in one process, in an invented world. Only
 | `mayRead` asked with cards that the caller made or changed itself | the test from outside: whoever may not read gets nothing |
 | a leave that other code made, past the type check | the wall, which never gave it. A planted forgery for each way of making one shows that it does |
 | a writer told by a message's role alone, outside `both/conversations` | sentence 10, with the three things in the world that easily get the wrong writer |
+| a folder or a title in what an agent reads of `records older whose` | the scene in which an agent types it, with the words of the older archive looked for in the answer |
 | a day taken in UTC where the asker's is meant | the questions with `yesterday`, asked from a laptop in another time zone than harbor's |
 | a leave that somebody kept | the scenario of a card that takes a right away while a question is under way |
 | an adapter that hands out a title as plain text | the type check: the port asks for the wrapped kind |

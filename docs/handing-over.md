@@ -7,14 +7,14 @@ For whoever builds a tool that has something for Records Room. The world and the
 A tool only says what it has, and the taker on the same computer fetches it, also while the store is away. To be found, the tool puts one file into `~/.local/share/records-room/tools/`. The taker starts what it names and speaks with it, one call and one answer to a line:
 
 ```json
-{ "tool": "the assistant", "start": ["/opt/assistant/bin/assistant", "hand-over"], "deletes": true }
+{ "tool": "the meeting recorder", "start": ["/opt/meeting-recorder/bin/recorder", "hand-over"], "deletes": true }
 ```
 
 The taker starts it without a shell. The tool gets an environment with two names and nothing else: `HOME`, and `PATH`, which is always `/usr/local/bin:/usr/bin:/bin`. So `start` names whole paths, that of a Node or a Python before a script too. What the tool needs besides, it reads from a file of its own.
 
 `deletes` says that a deletion can start there (below). Without it the person deletes in the archive.
 
-The assistant on kestrel, with a question it put to Lena on 9 December:
+The meeting recorder on kestrel, with a question it put to Lena on 9 December:
 
 ```
 items { "after": 418 }
@@ -24,7 +24,7 @@ items { "after": 418 }
 { "items": [
     { "at": 419, "from": "halden-account", "id": "question/214", "version": 1, "kind": "answer",
       "said": "2026-12-09T15:20:00+01:00", "person": "Lena Brandt", "self": true,
-      "question": { "by": "the assistant", "text": "Which floor plan goes to Tomas Reyl?" },
+      "question": { "by": "the meeting recorder", "text": "Which floor plan was on the screen?" },
       "words": "The one with the new doors.",
       "files": [ { "name": "floor plan.png", "bytes": 48200 } ] } ],
   "up_to": 419, "series": "3f9c" }
@@ -72,7 +72,7 @@ kept { "store": "ha", "here": 419, "safe": 396, "later": [], "unreadable": [],
                "words": "The 40 scanners land on 15 January, so nothing can go live on the floor before the audit is over anyway." } ] }
 ```
 
-**Taken back.** When Ines removes her message in Teams, the assistant offers it once more, with a higher version:
+**Taken back.** When Ines removes her message in Teams, the tool that brings Teams offers it once more, with a higher version:
 
 ```json
 { "at": 431, "from": "halden-account", "id": "message/8841", "version": 2, "kind": "message", "withdrawn": true }
@@ -80,7 +80,7 @@ kept { "store": "ha", "here": 419, "safe": 396, "later": [], "unreadable": [],
 
 It is no longer found, and the records still have it. Only a deletion takes it out. A message that was changed comes with a higher version and its new words. That a file is gone from a folder says nothing, and is offered as nothing.
 
-**A go-between will do.** Some programs only lay their things into folders, such as mail, messages of Teams or transcripts of meetings. A small program that reads these folders and answers `items`, `file` and `kept` is all it takes. It keeps a list of its own, with the number, the version and the checksum of each thing, and changes nothing in the folders. What the person deleted it does not offer again. When the assistant takes over, it offers the same ids, and only the card names another computer, if it is another one.
+**A go-between will do.** Some programs only lay their things into folders, such as mail, messages of Teams or transcripts of meetings. A small program that reads these folders and answers `items`, `file` and `kept` is all it takes. It keeps a list of its own, with the number, the version and the checksum of each thing, and changes nothing in the folders. What the person deleted it does not offer again. When another tool takes over, it offers the same ids, and only the card names another computer, if it is another one.
 
 **What a tool handed to an agent** is offered in the same way, so that a deletion finds it:
 
@@ -108,7 +108,7 @@ given { "key": "ha-4kqd7e2mer", "conversation": "6b1f0c52" }
 - When nobody could look, the answer says that, with its `reason` (section 12), and never `false`.
 - `title` is what somebody else wrote. The assistant puts it between the `outside` marks before a model reads it.
 
-**A deletion that starts there.** Lena deletes a meeting in the assistant, and it asks her for the passphrase. The first call gives the list of section 9 with a number, and deletes nothing. The second sends that number back as the yes, and deletes. When an agent was handed the thing in between, the list is another one. It comes back, and nothing is deleted:
+**A deletion that starts there.** Lena deletes a meeting in the meeting recorder, and it asks her for the passphrase. The first call gives the list of section 9 with a number, and deletes nothing. The second sends that number back as the yes, and deletes. When an agent was handed the thing in between, the list is another one. It comes back, and nothing is deleted:
 
 ```
 delete { "from": "halden-account", "id": "meeting/2026-12-07-returns-weekly", "passphrase": "…" }
@@ -127,7 +127,7 @@ The answers:
 { "deletion": 8, "state": "under-way", "waits_for": ["mill", "copy"] }
 ```
 
-Without the passphrase each call gets `Only the person can do this.` When it is finished, 8 stands in `done`. While the store is away, the assistant keeps the request.
+Without the passphrase each call gets `Only the person can do this.` When it is finished, 8 stands in `done`. While the store is away, the recorder keeps the request.
 
 ## An older archive
 
