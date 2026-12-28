@@ -21,14 +21,14 @@ import { startedTaker } from '../../../driver/taker.ts';
 import { hasChosen } from '../../../driver/person.ts';
 
 const AWAY = '2026-12-15T07:50:00.000Z';
-const KNOWN: Record<string, Whose> = { scanner: { area: 'Halden' }, letter: { area: 'Studio', away: AWAY }, fresh: { isNew: true }, stranger: {}, open: { area: 'Halden', mayRead: true }, shut: { area: 'Studio', mayRead: false }, unknown: { area: 'Halden', refused: { said: 'no-key' } }, over: { area: 'Halden', refused: { said: 'key-taken-back', at: AWAY } }, other: { area: 'Halden', refused: { said: 'stranger' } } };
+const KNOWN: Record<string, Whose> = { scanner: { area: 'Halden' }, letter: { area: 'Studio', away: AWAY }, fresh: { isNew: true }, held: { isUnread: true }, stranger: {}, open: { area: 'Halden', mayRead: true }, shut: { area: 'Studio', mayRead: false }, unknown: { area: 'Halden', refused: { said: 'no-key' } }, over: { area: 'Halden', refused: { said: 'key-taken-back', at: AWAY } }, other: { area: 'Halden', refused: { said: 'stranger' } } };
 const whoseIs = async (names: string[]) => KNOWN[names.find((name) => name in KNOWN) ?? 'stranger']!;
 
 /** `make` gives the taker of a computer, and what ends it. */
 function contract(side: string, make: () => Promise<{ taker: OwnTaker; end(): Promise<void> }>) {
   test(`${side} own-taker: tells the area of a conversation by any of its names, that it has just started, and since when the store is away`, async () => {
     const { taker } = await make();
-    assert.deepEqual([await taker.whoseIs(['scanner']), await taker.whoseIs(['7f3a', 'letter']), await taker.whoseIs(['fresh']), await taker.whoseIs(['nobody']), await taker.whoseIs([])], [{ area: 'Halden' }, { area: 'Studio', away: AWAY }, { isNew: true }, {}, {}]);
+    assert.deepEqual([await taker.whoseIs(['scanner']), await taker.whoseIs(['7f3a', 'letter']), await taker.whoseIs(['fresh']), await taker.whoseIs(['held']), await taker.whoseIs(['nobody']), await taker.whoseIs([])], [{ area: 'Halden' }, { area: 'Studio', away: AWAY }, { isNew: true }, { isUnread: true }, {}, {}]);
   });
   test(`${side} own-taker: tells whether the store lets this computer read the area, or what it said in place of that`, async () => {
     const { taker } = await make();

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { openDay, playedBack, randomDay, type Act } from '../../sim/days.ts';
 import { asText, fromText } from '../../sim/saved.ts';
-import { archiveOf, forgetLooks, judge, type Truth } from '../../sim/sentences.ts';
+import { archiveOf, forgetLooks, judge, timeless, type Truth } from '../../sim/sentences.ts';
 import { DAYS } from '../../sim/worlds/days.ts';
 import { openWorld, type Saved } from '../../sim/world.ts';
 import saved from '../saved-worlds/1.json' with { type: 'json' };
@@ -90,10 +90,11 @@ test('the same moves leave the same archive, and with other clocks all of it but
   for (const what of ['changes', 'takesBack'] as Act[]) await act(what);
   const { wrong, journal, truth, on } = await evening();
   holds(wrong);
-  assert.deepEqual(await playedBack(DAYS, 'clocks', journal, truth), await archiveOf(on, truth, true));
-  const archive = await archiveOf(on, truth, false);
+  const its = await archiveOf(on, truth);
+  assert.deepEqual(await playedBack(DAYS, 'clocks', journal, truth), its);
+  const archive = timeless(its);
   const minutes = (by: number) => journal.map((move) => move.replace(/^(\["kestrel","set",")(.*)("\])$/, (_, before: string, at: string, after: string) => `${before}${new Date(Date.parse(at) + by * 60_000).toISOString()}${after}`));
-  for (const [how, other] of Object.entries({ 'four minutes ahead': minutes(4), 'four minutes behind': minutes(-4), 'never set': journal.filter((move) => !move.startsWith('["kestrel","set"')) })) assert.deepEqual(await playedBack(DAYS, 'clocks', other, truth, false), archive, `sentence 11: a clock ${how}`);
+  for (const [how, other] of Object.entries({ 'four minutes ahead': minutes(4), 'four minutes behind': minutes(-4), 'never set': journal.filter((move) => !move.startsWith('["kestrel","set"')) })) assert.deepEqual(timeless(await playedBack(DAYS, 'clocks', other, truth)), archive, `sentence 11: a clock ${how}`);
 });
 
 test('random days hold all five sentences, and each trap is sprung in them', async () => {
@@ -120,7 +121,7 @@ test('a world that an earlier release saved opens, answers as the one that is pl
   holds(wrong);
   const newest = truth.words.filter(({ row, version }) => !truth.words.some((one) => one.row === row && one.version > version));
   assert.deepEqual([...found.keys()].toSorted(), newest.map(({ word }) => word));
-  assert.deepEqual((await playedBack(DAYS, 'saved', journal, truth, false)).answers, (await archiveOf(kestrel, truth, false)).answers);
+  assert.deepEqual(timeless(await playedBack(DAYS, 'saved', journal, truth)).answers, timeless(await archiveOf(kestrel, truth)).answers);
   assert.equal(kestrel.held('Halden').concat(kestrel.held('Studio')).filter(({ id }) => id === 'messages/waits').length, 1);
   // What the earlier release brought is known to a taker that never saw it.
   await kestrel.taker('kill');

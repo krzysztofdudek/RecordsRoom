@@ -18,9 +18,9 @@ export const takerAt = (path: string, clock: Clock): OwnTaker => ({
     };
     line.on('error', () => { /* `close` follows */ }).on('close', () => over('away'));
     createInterface({ input: line }).on('error', () => { /* the same */ }).once('line', (text) => {
-      const { area, mayRead, refused, isNew, away } = fieldsOf(fromJson(text));
+      const { area, mayRead, refused, isNew, isUnread, away } = fieldsOf(fromJson(text));
       const said = fieldsOf(refused).said === 'stranger' ? { said: 'stranger' as const } : answerFrom(JSON.stringify(refused ?? null), 0);
-      over({ ...typeof area === 'string' ? { area } : {}, ...typeof mayRead === 'boolean' ? { mayRead } : {}, ...said ? { refused: said } : {}, ...isNew === true ? { isNew } : {}, ...typeof away === 'string' ? { away } : {} });
+      over({ ...typeof area === 'string' ? { area } : {}, ...typeof mayRead === 'boolean' ? { mayRead } : {}, ...said ? { refused: said } : {}, ...isNew === true ? { isNew } : {}, ...isUnread === true ? { isUnread } : {}, ...typeof away === 'string' ? { away } : {} });
     });
   }),
 });

@@ -1,4 +1,4 @@
-import type { Cards } from '../../areas/offers.ts';
+import type { Cards, Staying } from '../../areas/offers.ts';
 import { LOG_LINES, type LogLine } from '../../faults/offers.ts';
 import { fieldsOf, fromJson } from '../../json.ts';
 import type { Order } from './messages.ts';
@@ -18,8 +18,8 @@ export type FilePart = { area: string; source: string; sum: string; size: number
 /** What the store asks of the writer. `look`: the cards may have changed. `take`: one answer for each thing, once all of them are on the disk. `tidy`: pack what takes nothing in any more. `index`: read on for the search. `copy`: the next step of the copy of the night, if one is due. `part`: put a part of a file to the others. `heard`: what a computer reported. `order`: a word of the person. */
 export type WriterLine = { do: 'look' } | { do: 'tidy' } | { do: 'index' } | { do: 'copy' } | { do: 'take'; computer: string; things: Thing[] } | { do: 'part'; computer: string; part: FilePart } | { do: 'heard'; computer: string; said: Reported } | { do: 'order'; computer: string; order: Order };
 
-/** What the store keeps of a computer's beats. `at`: when it spoke last, and `refused` when nothing is taken from there. `areas`: of each area how far it is there, by the store's clock. `t3`: that cannot be read there. */
-export type Reported = { at?: string; refused?: true; t3?: { since?: string; changed?: true }; areas: Record<string, { upTo?: string; waits: number; inDoubt?: true }> };
+/** What the store keeps of a computer's beats. `at`: when it spoke last, and `refused` when nothing is taken from there. `areas`: of each area how far it is there, by the store's clock. `t3`: that cannot be read there. `stays`: so many conversations stay there, by the reason. */
+export type Reported = { at?: string; refused?: true; stays?: Staying[]; t3?: { since?: string; changed?: true }; areas: Record<string, { upTo?: string; waits: number; inDoubt?: true }> };
 /** What the writer tells the store: the cards, which computer has which key, by its public half, what each of them reported last, whether the person has chosen a passphrase, and the name of the archive's life. `isBroken`: it stands still until the person mends it. */
 export type Told = Cards & { computers: { name: string; key: string; takenBack?: string }[]; heard: Record<string, Reported>; isSetUp: boolean; life?: string; isBroken?: true };
 

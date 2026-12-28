@@ -10,7 +10,7 @@ function because(why: Reason, zone: string) {
     case 'not-set-up': return 'the person has not set the archive up yet. Tell them: records open.';
     case 'broken': return 'the archive stands still, because a file of its own cannot be read. Tell the person: records open.';
     case 'no-index': return `the index is being made for the first time, ${why.done}% is done.`;
-    case 'area-unknown': return why.isNew ? 'Records Room has just started here. Ask the same again in a minute.' : why.given ? 'this conversation was given to another area. Ask again in two minutes. If this line comes back, this computer may not ask there.' : 'it is not known which area this conversation belongs to. The person names its folder on a card.';
+    case 'area-unknown': return why.isNew ? 'Records Room has just started here. Ask the same again in a minute.' : why.given ? 'this conversation was given to another area. Ask again in two minutes. If this line comes back, this computer may not ask there.' : why.isUnread ? 'T3 on this computer cannot be read, so it is not known which area this conversation belongs to. The person sees why with: records check.' : 'it is not known which area this conversation belongs to. The person names its folder on a card.';
     case 'not-allowed': return `this computer may not read the archive of ${plain(why.area)}. The card of ${plain(why.area)} says which may, and a computer that is new on it waits until the person says yes: records open.`;
     case 'no-key': return 'this computer has no key to the archive.';
     case 'key-taken-back': return `the key of this computer was taken back on ${full(why.at)}.`;

@@ -1,4 +1,4 @@
-import type { Right } from '../../areas/offers.ts';
+import type { Right, Staying } from '../../areas/offers.ts';
 
 /** Whatever somebody else wrote, a title, a name and an id too. Only the fence takes it out. */
 export type Outside = { readonly outside: string };
@@ -11,7 +11,7 @@ export type Reason =
   | { reason: 'store-away'; since?: string }
   | { reason: 'late' | 'no-key' | 'not-noted' | 'not-set-up' | 'broken' }
   | { reason: 'no-index'; done: number }
-  | { reason: 'area-unknown'; given?: true; isNew?: true }
+  | { reason: 'area-unknown'; given?: true; isNew?: true; isUnread?: true }
   | { reason: 'not-allowed'; area: string }
   | { reason: 'key-taken-back'; at: string }
   | { reason: 'too-old'; on?: string }
@@ -68,8 +68,8 @@ export type Missing = { area?: string; apart?: true; computer?: string; month?: 
 /** The copies on the store's own disk. `at`: the one that counts, by the moment it was begun. `lacks`: the last one has so many things less than it, and waits. `back`: the archive goes back to the copy of a moment, `at` which moment that was asked for, failed or was done, and `only` these files of its own. `unread`: the weeks, by their Mondays, of which only the copy is whole. `lost`: the weeks of which a part is whole in neither, and how many files of another kind. */
 export type Copies = { at?: string; failed?: { at: string; why: NoCopy }; lacks?: { at: string; before: string; things: number }; back?: { to: string; at: string; how: 'asked' | 'done' | 'damaged' | NoCopy; only?: Own[] }; unread: string[]; lost?: { weeks: string[]; others: number } };
 
-/** Each computer with a key, the areas that it brings for, and `at` which moment it spoke last. `waits`: what the cards newly give, which counts once the person said yes. A store of an earlier release does not say it. `setAnew`: since then another passphrase holds than the first one. */
-export type State = { on: string; computers: { name: string; areas: string[]; at?: string }[]; waits?: Right[]; setAnew?: string; copies?: Copies };
+/** Each computer with a key, the areas that it brings for, and `at` which moment it spoke last. `stays`: so many conversations stay there, by the reason. `waits`: what the cards newly give, which counts once the person said yes. A store of an earlier release does not say it. `setAnew`: since then another passphrase holds than the first one. */
+export type State = { on: string; computers: { name: string; areas: string[]; at?: string; stays?: Staying[] }[]; waits?: Right[]; setAnew?: string; copies?: Copies };
 /**
  * What came of a word of the person. `on`: the store's own computer. `added`: the computer with this name may come, `key` is what the
  * store shows of its own one, and `at` where others reach it, if they do. The cards let it bring into some areas, and read some, and what `waits` counts not yet.
@@ -80,7 +80,7 @@ export type State = { on: string; computers: { name: string; areas: string[]; at
  */
 export type Ordered =
   | { ordered: 'asks for a first one'; isEmpty: boolean }
-  | { ordered: 'asks for the passphrase'; on: string }
+  | { ordered: 'asks for the passphrase'; on: string; waits?: true }
   | { ordered: 'begun' | 'set anew' | 'wrong' | 'nothing typed' | 'chosen already' }
   | { ordered: 'wait'; computer: string; until: string }
   | { ordered: 'not here'; on: string; isFirst: boolean }

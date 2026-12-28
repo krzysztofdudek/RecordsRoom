@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { shownBy } from '../../sim/computer.ts';
+import { ordered, type State } from '../../src/both/answers/offers.ts';
 import { ask, type Whose } from '../../src/asker/asking/offers.ts';
 import { openWorld } from '../../sim/world.ts';
 import { ATTACHED, RESULTS } from '../../sim/taker.ts';
@@ -62,7 +63,7 @@ test('of an area that the store does not know nothing leaves the computer: no wo
   assert.deepEqual([note().notTaken, note().trouble.ofNoArea, note().heard], [[{ area: 'Studio', conversations: 2 }], [], 'heard']);
   // The store hears a number, and the way in to its own area stays open.
   const beat = JSON.parse(left.findLast((one) => one.startsWith('/1/beat'))!.slice(8)) as { trouble: object; areas: { area: string }[] };
-  assert.deepEqual([(beat.trouble as { stays?: number }).stays, beat.areas.map(({ area }) => area)], [2, ['Halden']]);
+  assert.deepEqual([(beat.trouble as { stays?: object }).stays, beat.areas.map(({ area }) => area)], [[{ why: 'elsewhere', conversations: 2 }], ['Halden']]);
   assert.match((await asks('one')).text, /Count the ramps/);
 });
 
@@ -142,10 +143,10 @@ test('what several cards claim, what one may claim and what its card keeps stays
   await does('start');
   await minutes(3);
   assert.deepEqual([held(), left.filter((one) => !one.startsWith('/1/beat')), left.filter((one) => /garden|roses|closed|studio|sketches/i.test(one))], [[], [], []]);
-  const { trouble } = JSON.parse(left.at(-1)!.slice(8)) as { trouble: { ofNoArea: object[]; unsure: object[]; stays: number } };
-  assert.deepEqual([trouble.ofNoArea, trouble.unsure, trouble.stays], [[], [], 4]);
-  const own = note().trouble as { ofNoArea: { folder: string }[]; unsure: { folder: string }[] };
-  assert.deepEqual([own.ofNoArea.map(({ folder }) => folder).toSorted(), own.unsure.map(({ folder }) => folder)], [['/work/garden/beds', '/work/garden/roses', '/work/sketches'], ['/work/closed']]);
+  const { trouble } = JSON.parse(left.at(-1)!.slice(8)) as { trouble: { ofNoArea: object[]; unsure: object[]; stays: { why: string }[] } };
+  assert.deepEqual([trouble.ofNoArea, trouble.unsure, trouble.stays.toSorted((a, b) => a.why < b.why ? -1 : 1)], [[], [], [{ why: 'claimed', conversations: 1 }, { why: 'elsewhere', conversations: 1 }, { why: 'no-area', conversations: 1 }, { why: 'unsure', conversations: 1 }]]);
+  const { ofNoArea, claimed, notHere, unsure } = note().trouble as Record<string, { folder: string }[]>;
+  assert.deepEqual([ofNoArea, claimed, notHere, unsure].map((all) => all?.map(({ folder }) => folder)), [['/work/sketches'], ['/work/garden/roses'], ['/work/garden/beds'], ['/work/closed']]);
 });
 
 test('a store that does not say what it opens gets nothing, and once it does all of it comes', async () => {
@@ -380,13 +381,13 @@ for (const [what, { by, folder, cards }, becomes] of REMOVED) test(`a picture an
   await minutes(4);
   const saidOf = (id: string) => (harbor.held('Halden').find((one) => one.id === `turn_items/${id}`)?.files as { not?: string; sum?: string }[] | undefined)?.map((one) => one.not ?? 'here')[0];
   const [both, files] = [() => [saidOf('looks'), saidOf('writes')], () => harbor.files('Halden').length];
-  const doubt = () => (JSON.parse(left.findLast((one) => one.startsWith('/1/beat'))!.slice(8)) as { trouble: { stays?: number }; areas: { inDoubt?: true; waits: number }[] });
+  const doubt = () => (JSON.parse(left.findLast((one) => one.startsWith('/1/beat'))!.slice(8)) as { trouble: { stays?: object[] }; areas: { inDoubt?: true; waits: number }[] });
   const HERE = ['here', 'here'];
   if (becomes === 'goes') assert.deepEqual([both(), files(), note().waits, note().trouble.unsure], [HERE, 2, 0, []]);
   if (becomes === 'stays') assert.deepEqual([both(), files(), note().waits], [['elsewhere', 'elsewhere'], 0, 0]);
   if (becomes === 'waits') {
     assert.deepEqual([both(), files(), note().waits > 0, note().trouble.unsure], [[undefined, undefined], 0, true, [{ folder, conversations: 1 }]]);
-    assert.deepEqual([doubt().trouble.stays, doubt().areas.map(({ inDoubt, waits }) => [inDoubt, waits])], [1, [[true, 0]]]);
+    assert.deepEqual([doubt().trouble.stays, doubt().areas.map(({ inDoubt, waits }) => [inDoubt, waits])], [[{ why: 'unsure', conversations: 1 }], [[true, 0]]]);
     await minutes(3 * 60);
     await does('kill');
     await does('start');
@@ -502,8 +503,68 @@ test('before there is any card the store hears how many conversations stay, and 
   await minutes(4);
   isQuiet(all, []);
   assert.deepEqual([left.filter((one) => /plans|ramps/.test(one)), left.filter((one) => !one.startsWith('/1/beat'))], [[], []]);
-  assert.equal((JSON.parse(left.at(-1)!.slice(8)) as { trouble: { stays: number } }).trouble.stays, 2);
+  assert.deepEqual((JSON.parse(left.at(-1)!.slice(8)) as { trouble: { stays: object } }).trouble.stays, [{ why: 'no-area', conversations: 2 }]);
   assert.deepEqual((note().trouble.ofNoArea as { folder: string }[]).map(({ folder }) => folder).toSorted(), ['/work/plans', '/work/plans/easels']);
+});
+
+test('the state says of each computer how many conversations stay there and why, and names neither a folder nor an area', async () => {
+  const all = await laptop({ ...LAPTOP, 'Garden.json': { area: 1, name: 'Garden', kind: 'client', agents_on: ['mill'], recognise: { folders: ['/work/easels/roses', '/work/beds'] } } });
+  const { does, t3, minutes, harbor, kestrel, note } = all;
+  /** What stands between the computers and the copies. */
+  const state = async () => {
+    const { shown } = (await harbor.opens('open', ['the passphrase', 'the passphrase'])).said as { shown: string[] };
+    const [from, to] = [shown.findIndex((one) => one.startsWith('COMPUTERS')), shown.indexOf('COPIES')];
+    return shown.slice(from, to).filter((one) => !one.startsWith('  harbor'));
+  };
+  const [HEAD, KESTREL] = ['COMPUTERS   works for   last word', /^  kestrel +Halden +today, 09:\d\d$/];
+  await does('start');
+  await minutes(2);
+  const [head, kestrels, ...none] = await state();
+  assert.match(kestrels!, KESTREL);
+  assert.deepEqual([head, none], [HEAD, ['']]);
+  const says = (id: string, folder?: string) => does('writes', `${id}/${id}.jsonl`, folder === undefined ? `${JSON.stringify({ type: 'user', uuid: `secret-${id}`, timestamp: at, message: { role: 'user', content: 'Without a folder.' } })}\n` : secret(id, folder));
+  for (let n = 0; n < 12; n++) await says(`theirs-${n}`, n < 11 ? `/work/easels/${n}` : '/work/beds');
+  await says('both', '/work/easels/roses');
+  await does('goes', '/copies/three');
+  for (const id of ['one', 'two']) await says(id, '/copies/three');
+  await says('none');
+  await minutes(3);
+  const block = (...lines: string[]) => ['', 'STAYS THERE', ...lines, ''];
+  const FIRST = '  kestrel   12 conversations   of areas that do not come here, as the cards say';
+  const LAST = '             1 conversation    without a folder, so nobody knows whose it is';
+  assert.deepEqual((await state()).slice(2), block(
+    FIRST,
+    '             1 conversation    two cards claim its folder',
+    '             2 conversations   a card there may claim them, and nobody can tell',
+    LAST,
+    '  Which folders these are, kestrel says itself, for all but the first line. Type there: records check',
+  ));
+  assert.deepEqual((note().trouble as { unsure: unknown[] }).unsure, [{ folder: '/copies/three', conversations: 2 }]);
+  // A card that breaks off may name any of these folders.
+  await kestrel.tear('Rest.json');
+  await minutes(3);
+  assert.deepEqual((await state()).slice(2, 5), ['', 'STAYS THERE', '  kestrel   15 conversations   a card there may claim them, and nobody can tell']);
+  isQuiet(all, []);
+});
+
+/** The words of the design for each reason, of one conversation and of several. */
+const STAYING: [NonNullable<State['computers'][number]['stays']>[number]['why'], string, string][] = [
+  ['elsewhere', 'of areas that do not come here, as the cards say', 'of areas that do not come here, as the cards say'],
+  ['claimed', 'two cards claim its folder', 'two cards claim their folder'],
+  ['unsure', 'a card there may claim it, and nobody can tell', 'a card there may claim them, and nobody can tell'],
+  ['no-area', 'no card names its folder', 'no card names their folder'],
+  ['moved', 'went from one area to another, and nobody can tell what was said in which', 'went from one area to another, and nobody can tell what was said in which'],
+  ['no-folder', 'without a folder, so nobody knows whose it is', 'without a folder, so nobody knows whose they are'],
+];
+test('each reason for which conversations stay has a line of its own, in one order, whatever the computer said first', () => {
+  const saying = (computers: State['computers']) => ordered({ ordered: 'state', on: 'harbor', computers }, at, 'Europe/Berlin').lines.slice(3 + computers.length);
+  const TYPES = 'Type there: records check';
+  const of = (conversations: number) => STAYING.map(([why]) => ({ why, conversations })).toReversed();
+  assert.deepEqual(saying([{ name: 'harbor', areas: ['Halden'], at }]), []);
+  assert.deepEqual(saying([{ name: 'kestrel', areas: ['Halden'], at, stays: of(1) }]), ['', 'STAYS THERE', ...STAYING.map(([, one], n) => `  ${n ? '       ' : 'kestrel'}   1 conversation   ${one}`), `  Which folders these are, kestrel says itself, for all but the first line. ${TYPES}`]);
+  assert.deepEqual(saying([{ name: 'kestrel', areas: ['Halden'], at, stays: of(1200) }, { name: 'mill', areas: [], stays: [{ why: 'no-area', conversations: 3 }] }]), ['', 'STAYS THERE', ...STAYING.map(([, , more], n) => `  ${n ? '       ' : 'kestrel'}   1,200 conversations   ${more}`), '  mill          3 conversations   no card names their folder', `  Which folders these are, kestrel says itself, for all but the first line. ${TYPES}`, `  Which folders these are, mill says itself. ${TYPES}`]);
+  // Nothing is asked of the person for these, and there is no folder to see.
+  for (const why of ['elsewhere', 'no-folder'] as const) assert.equal(saying([{ name: 'kestrel', areas: ['Halden'], at, stays: [{ why, conversations: 1 }] }]).length, 3);
 });
 
 test('while a repository of the person\'s own waits in a client\'s folder, no beat says that nothing is in doubt', async () => {

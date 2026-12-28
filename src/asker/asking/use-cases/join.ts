@@ -1,5 +1,5 @@
 import { nobody, typed, type Ordered } from '../../../both/answers/offers.ts';
-import { addressIn, shownIn, type Heard, type Joined, type StoreLine } from '../../../both/line/offers.ts';
+import { addressIn, shownIn, type Joined, type StoreLine } from '../../../both/line/offers.ts';
 import { why } from '../domain/why.ts';
 import type { Caller } from '../ports/caller.ts';
 import type { OwnStore } from '../ports/own-store.ts';
@@ -10,7 +10,7 @@ import { notHere, type Done } from './order.ts';
 type Ports = { ownStore: OwnStore; here: string; shown: string; zone: string; lineTo(to: Joined): Pick<StoreLine, 'order'> };
 
 /** To which archive this computer belongs, and what somebody types there to let it in. What it shows is no secret. */
-export async function joined({ ownStore, here, shown }: Ports): Promise<Done> {
+export async function joined({ ownStore, here, shown }: Pick<Ports, 'ownStore' | 'here' | 'shown'>): Promise<Done> {
   const now = await ownStore.read();
   const adds = `records computers add ${typed(here)} ${shown}`;
   if (now && !('on' in now)) return { came: 'done', lines: [`${here} keeps the archive itself. To bring to another one, type on the computer that keeps that: ${adds}`] };
@@ -18,7 +18,8 @@ export async function joined({ ownStore, here, shown }: Ports): Promise<Done> {
   return { came: 'not-done', lines: [`Not joined yet. On the computer that keeps the archive type: ${adds}`] };
 }
 
-function whyNot({ said }: Exclude<Heard, { said: 'answered' }>, on: string, at: string, adds: string) {
+/** Why the store there does not let this computer in. `at`: where it answers, and `adds`: what is typed there so that it does. */
+export function whyNot(said: string, on: string, at: string, adds: string) {
   switch (said) {
     case 'away': return `Nobody answers at ${at}.`;
     case 'stranger': return `At ${at} answers another archive than the one on ${on}. Copy the whole line from ${on} once more.`;
@@ -37,7 +38,7 @@ export async function join({ ownStore, here, shown, zone, lineTo }: Ports, on: s
   const to = { ...address, on, certificate: its.certificate };
   // It shows nothing and changes nothing, and whoever is not known there hears that.
   const heard = await lineTo(to).order({ order: 'open', zone });
-  if (heard.said !== 'answered') return { came: 'not-done', lines: [`Nothing was changed. ${whyNot(heard, on, at, `records computers add ${typed(here)} ${shown}`)}`] };
+  if (heard.said !== 'answered') return { came: 'not-done', lines: [`Nothing was changed. ${whyNot(heard.said, on, at, `records computers add ${typed(here)} ${shown}`)}`] };
   const before = await ownStore.read();
   await ownStore.join(to);
   return { came: 'done', lines: [

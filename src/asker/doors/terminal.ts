@@ -1,10 +1,12 @@
 import type { Answer } from '../../both/line/offers.ts';
+import type { makeCheck } from '../app/check.ts';
 import type { makeComputers } from '../app/computers.ts';
 import type { makeOpen } from '../app/open.ts';
 
 const HELP = `records find <word> <word>    search by single words: two or three find more than a sentence
 records read <key>            a result, and what stands around it: --before 5 --after 5, --whole, --exact
 records read --next <key>     what goes on with a page
+records check                 how it is on this computer, and what to do about it
 records open                  the state, and on the first day the choice of a passphrase: only the person, in a terminal of their own
 records open copies accept    what the last copy lacks, and the yes to it: only the person
 records open restore <copy>   goes back to the nightly copy, called as the state calls it: only the person
@@ -18,6 +20,7 @@ const PLAIN = new Set(['whole', 'exact']);
 const OPENS: Record<string, Parameters<ReturnType<typeof makeOpen>>[0]> = { open: 'open', 'open state': 'open', 'open copies accept': 'accept', passphrase: 'passphrase' };
 const RESTORE = 'open restore';
 const CAME = { done: 0, 'not-done': 1, person: 4 };
+const HEALTH: Record<Awaited<ReturnType<ReturnType<typeof makeCheck>>>['is'], number> = { works: 0, broken: 1, new: 1, person: 4, 'not joined': 5 };
 const CODES: Record<string, number> = { through: 0, nobody: 1, part: 3 };
 
 /** What somebody typed, as a question, or nothing when it is none. The archive itself says what is wrong with a filter or a number. */
@@ -53,13 +56,17 @@ function joiningIn(computers: ReturnType<typeof makeComputers>, [does, ...typed]
 }
 
 /** A line in a terminal: what is printed, and the exit code. */
-export async function terminalDoor({ records, open, computers }: { records: (question: object) => Promise<Answer>; open: ReturnType<typeof makeOpen>; computers: ReturnType<typeof makeComputers> }, typed: string[]): Promise<{ code: number; text: string }> {
+export async function terminalDoor({ records, open, computers, check }: { records: (question: object) => Promise<Answer>; open: ReturnType<typeof makeOpen>; computers: ReturnType<typeof makeComputers>; check: ReturnType<typeof makeCheck> }, typed: string[]): Promise<{ code: number; text: string }> {
   const word = typed.join(' ');
   const copy = word.startsWith(RESTORE) ? word.slice(RESTORE.length).trim() : undefined;
   const opens = copy === undefined ? OPENS[word] : 'restore';
   if (opens) {
     const { came, lines } = await open(opens, copy);
     return { code: CAME[came], text: lines.join('\n') };
+  }
+  if (word === 'check') {
+    const { is, lines } = await check();
+    return { code: HEALTH[is], text: lines.join('\n') };
   }
   const joins = await joiningIn(computers, typed);
   if (joins) return { code: CAME[joins.came], text: joins.lines.join('\n') };

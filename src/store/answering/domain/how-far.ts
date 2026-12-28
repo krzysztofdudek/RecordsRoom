@@ -63,17 +63,17 @@ export function howFar(area: string, facts: Facts): Reach | Reason {
 }
 
 /** What a beat says, and by how many milliseconds the clock there is ahead. `isOff`: too many, so nothing is taken from there. */
-export type Beat = { ahead: number; isOff: boolean; areas: { area: string; upTo?: string; waits: number; inDoubt?: true }[]; t3?: Bringer['t3'] };
+export type Beat = { ahead: number; isOff: boolean; areas: { area: string; upTo?: string; waits: number; inDoubt?: true }[]; t3?: Bringer['t3']; stays?: Reported['stays'] };
 
 /** The beat before counts where this one does not know: while something is on its way there, it only says that. */
-export function heardFrom(before: Reported | undefined, now: string, { ahead, isOff, areas, t3 }: Beat): Reported {
+export function heardFrom(before: Reported | undefined, now: string, { ahead, isOff, areas, t3, stays }: Beat): Reported {
   if (isOff) return { areas: {}, ...before, refused: true };
   const ours = (at: string) => new Date(Math.min(time(at) - ahead, time(now))).toISOString();
   const told = areas.map(({ area, upTo, waits, inDoubt }) => {
     const known = upTo === undefined ? before?.areas[area]?.upTo : ours(upTo);
     return [area, { ...known === undefined ? {} : { upTo: known }, waits, ...inDoubt ? { inDoubt } : {} }] as const;
   });
-  return { at: now, areas: { ...before?.areas, ...Object.fromEntries(told) }, ...t3 ? { t3: { ...t3, ...t3.since === undefined ? {} : { since: ours(t3.since) } } } : {} };
+  return { at: now, areas: { ...before?.areas, ...Object.fromEntries(told) }, ...t3 ? { t3: { ...t3, ...t3.since === undefined ? {} : { since: ours(t3.since) } } } : {}, ...stays ? { stays } : {} };
 }
 export function bringerFrom(computer: string, area: string, heard: Reported | undefined, mayBring: boolean, isStranger: boolean): Bringer {
   const { at, refused, t3, areas = {} } = heard ?? {};

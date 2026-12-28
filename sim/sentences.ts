@@ -129,16 +129,19 @@ export function judge(on: On, truth: Truth) {
     }
     return said;
   };
-  /** A key opens what it opened, and in another area it sounds like one that never was. */
-  const opensAgain = async (one: string) => {
+  /** A key opens what it opened, and in another area it sounds like one that never was. `never`: how that sounds, for as long as nothing moves. */
+  const opensAgain = async (one: string, never = new Map<string, string>()) => {
     const [area = '', key = ''] = one.split(' ');
     const { entries, refused, reason } = await ask(area, { read: key, exact: true });
     const [, id = ''] = opens.get(one)!.split(' ');
     if (!refused && !reason && !entries?.[0]?.text?.outside.startsWith(`{"id":${JSON.stringify(id)}`)) wrongs.push(`sentence 7: ${key} in ${area} opens something else than ${opens.get(one)}`);
     for (const other of areasOf(truth)) {
       if (other === area) continue;
-      const [its, none] = [await ask(other, { read: key }), await ask(other, { read: `${key.slice(0, 3)}0000000000` })];
-      if (JSON.stringify(its).replaceAll(key, 'KEY') !== JSON.stringify(none).replaceAll(`${key.slice(0, 3)}0000000000`, 'KEY')) wrongs.push(`sentence 1: ${key} of ${area} sounds in ${other} like no other: ${its.lines.join(' / ')}`);
+      const its = await ask(other, { read: key });
+      const invented = `${key.slice(0, 3)}0000000000`;
+      const none = never.get(`${other} ${invented}`) ?? JSON.stringify(await ask(other, { read: invented })).replaceAll(invented, 'KEY');
+      never.set(`${other} ${invented}`, none);
+      if (JSON.stringify(its).replaceAll(key, 'KEY') !== none) wrongs.push(`sentence 1: ${key} of ${area} sounds in ${other} like no other: ${its.lines.join(' / ')}`);
     }
   };
   /** All pages of a conversation, by the key of one thing in it. */
@@ -294,7 +297,8 @@ export function judge(on: On, truth: Truth) {
         wrong.push(...its.flatMap((one) => untrue(one, word, isRead)));
       }
     }
-    for (const one of opens.keys()) await opensAgain(one);
+    const never = new Map<string, string>();
+    for (const one of opens.keys()) await opensAgain(one, never);
     // A conversation is read whole once, by the first of its keys, and its words stand there with the same writers.
     for (const [place, one] of new Map([...opens].map(([one, thing]) => [`${one.split(' ')[0]} ${thing.split(' ')[0]}`, one]))) {
       const [area = '', key = ''] = one.split(' ');
@@ -320,12 +324,15 @@ export function judge(on: On, truth: Truth) {
 }
 
 const withoutTimes = (all: unknown) => JSON.stringify(all).replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z/g, 'then');
-/** The whole archive: what lies in it, and what it answers for each lot. Without the times, what remains of a row is the order in which its texts came. */
-export async function archiveOf(on: On, truth: Truth, times: boolean) {
+/** The whole archive: what lies in it, and what it answers for each lot. */
+export async function archiveOf(on: On, truth: Truth) {
   const held = areasOf(truth).flatMap((area) => on.held(area).map((one) => ({ area, ...one })));
   const answers = [];
   for (const lot of truth.lots) answers.push(...(await found(on, truth, lot))!);
-  if (times) return { held, answers };
+  return { held, answers };
+}
+/** The same without its times. What remains of a row is the order in which its texts came. */
+export function timeless({ held, answers }: Awaited<ReturnType<typeof archiveOf>>) {
   const rows = Map.groupBy(held, ({ area, place, id }) => `${area} ${place} ${id}`);
   return {
     held: [...rows].map(([key, all]) => `${key} ${withoutTimes(all.map(({ computer, project, text, holds }) => ({ computer, project, text, holds })))}`).toSorted(),

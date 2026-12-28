@@ -13,8 +13,8 @@ type Asks = { conversations: { source: string; place: string }[]; zone: string; 
 export async function ask({ clock, taker, store, on }: Ports, { conversations, zone, question }: Asks): Promise<Answer> {
   const whose = await taker.whoseIs(conversations.map(({ place }) => place));
   if (whose === 'away') return nobody({ reason: 'failed', here: true }, zone);
-  const { area, mayRead, refused, isNew, away } = whose;
-  if (area === undefined) return nobody({ reason: 'area-unknown', ...isNew ? { isNew } : {} }, zone);
+  const { area, mayRead, refused, isNew, isUnread, away } = whose;
+  if (area === undefined) return nobody({ reason: 'area-unknown', ...isNew ? { isNew } : {}, ...isUnread ? { isUnread } : {} }, zone);
   // The words of a question belong to the area too, so they leave this computer only when the store has said that it may be read from here.
   if (mayRead === false) return nobody({ reason: 'not-allowed', area }, zone);
   if (mayRead === undefined) return nobody(refused && refused.said !== 'answered' ? why(refused, on) : away === undefined ? { reason: 'area-unknown', isNew: true } : { reason: 'store-away', since: away }, zone);

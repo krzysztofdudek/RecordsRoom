@@ -465,10 +465,12 @@ test('the trouble of a computer is kept as it said it last, and what has another
     await says(kestrel, [['/1/beat', message({ now: NOW, trouble })]]);
     return kestrel.troubleOf('kestrel');
   };
-  const good = { ofNoArea: [{ folder: '~/garden', conversations: 2 }], unsure: [{ folder: '~/sketches', conversations: 1 }], noFolder: 3, missing: ['claude-code'], tooLong: 1, unread: 0, lostFrom: '2026-12-19', stays: 4 };
+  const good = { ofNoArea: [{ folder: '~/garden', conversations: 2 }], unsure: [{ folder: '~/sketches', conversations: 1 }], noFolder: 3, missing: ['claude-code'], tooLong: 1, unread: 0, lostFrom: '2026-12-19', stays: [{ why: 'elsewhere', conversations: 4 }] };
   const { lostFrom: _, stays: __, ...calm } = good;
   assert.deepEqual(await beat(good), good);
-  assert.deepEqual(await beat({ ...good, lostFrom: 7, stays: -1, note: 'a later release says more', ofNoArea: [{ folder: 7, conversations: 1 }, { folder: '~/garden', conversations: -1 }, null, ...good.ofNoArea] }), calm);
+  assert.deepEqual(await beat({ ...good, lostFrom: 7, stays: [{ why: 'elsewhere', conversations: 0 }, { why: 'a reason of a later release', conversations: 1 }, null], note: 'a later release says more', ofNoArea: [{ folder: 7, conversations: 1 }, { folder: '~/garden', conversations: -1 }, null, ...good.ofNoArea] }), calm);
+  // An earlier release said one number for all of them.
+  assert.deepEqual(await beat({ ...good, stays: 4 }), { ...calm, lostFrom: good.lostFrom });
   for (const none of [undefined, null, 'trouble', {}, { ...good, ofNoArea: 'none' }, { ...good, unsure: undefined }, { ...good, noFolder: -1 }, { ...good, missing: [7] }, { ...good, tooLong: '1' }, { ...good, unread: 0.5 }]) assert.equal(await beat(none), undefined);
 });
 

@@ -1,0 +1,35 @@
+import type { Health } from '../../../both/answers/offers.ts';
+import type { Left } from '../../../both/line/offers.ts';
+
+const HOUR = 60 * 60_000;
+const DAY = 24 * HOUR;
+/** A computer that says nothing for so long is silent, and so is the archive. */
+const LONG = 3 * DAY;
+/** Beyond this nobody plans the room of a disk. */
+const YEARS = 3650 * DAY;
+
+/** What the taker cannot mend itself, by what it wrote down. */
+export function troublesIn({ heard, since, waits, free, floor, trouble }: Left, now: string): Health[] {
+  const { t3, cuts, deletes, lostFrom, stays = [], claimed = [], unsure, ofNoArea, moved = [] } = trouble;
+  const [gone, room] = [Date.parse(now) - Date.parse(since), free - floor];
+  const isAway = heard === 'away' && (gone >= LONG || gone >= HOUR && waits > 0 && (room <= 0 || lostFrom !== undefined));
+  const left = gone * room / waits;
+  // What belongs to an area that does not come here waits for nobody.
+  const doubt = stays.filter(({ why }) => why !== 'elsewhere');
+  const foldersOf = (all: { folder: string }[]) => all.map(({ folder }) => folder);
+  return [
+    ...t3 ? [{ is: 'broken', why: 'unread', how: t3.why, ...t3.since === undefined ? {} : { since: t3.since } } as const] : [],
+    ...cuts ? [{ is: 'broken', why: 'cuts' } as const] : [],
+    ...deletes ? [{ is: 'broken', why: 'deletes' } as const] : [],
+    ...isAway ? [{ is: 'person', why: 'away', since, bytes: waits, room: Math.max(0, room), ...room > 0 && left < YEARS ? { until: new Date(Date.parse(now) + left).toISOString() } : {} } as const] : [],
+    ...lostFrom !== undefined && !isAway ? [{ is: 'person', why: 'lost', from: lostFrom } as const] : [],
+    ...doubt.length ? [{ is: 'person', why: 'doubt', stays: doubt, claimed: foldersOf(claimed), unsure: foldersOf(unsure), ofNoArea: foldersOf(ofNoArea), moved } as const] : [],
+  ];
+}
+
+/** What the store said for so long in place of taking something in, or nothing when that may pass. */
+export function refusedFor({ heard, since }: Left, now: string) {
+  if (heard === 'heard' || heard === 'away') return undefined;
+  const isSure = ['no-key', 'key-taken-back', 'too-old', 'store-too-old', 'stranger', 'clock-off'].includes(heard);
+  return isSure || Date.parse(now) - Date.parse(since) >= HOUR ? heard : undefined;
+}

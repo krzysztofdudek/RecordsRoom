@@ -6,6 +6,9 @@ import type { Proof } from '../ports/proof.ts';
 /** `accept` says what the copy that waits lacks, and lets the one of a moment count, and `restore` does the same for going back to one. `here` is the store's own computer. `isEmpty`: nothing has come in yet. `allow` lets these rights count, and gives back those that a card still gives. */
 type Ports = { proof: Proof; here: string; isEmpty(): Promise<boolean>; state(setAnew?: string): Promise<State>; allow(rights: Right[]): Promise<Right[]>; accept(at?: string): Promise<Ordered>; restore(copy: string, at?: string): Promise<Ordered> };
 
+/** Whether the person has something to do that the state tells. */
+const waitsIn = ({ waits = [], copies }: State) => waits.length > 0 || Boolean(copies && (copies.lacks || copies.failed || copies.unread.length));
+
 /** What somebody hears who typed no passphrase, or a wrong one. Nothing when it is the person. */
 export async function refusal({ proof, here }: Pick<Ports, 'proof' | 'here'>, computer: string, shown?: string): Promise<Ordered | undefined> {
   if (shown === undefined) return { ordered: 'asks for the passphrase', on: here };
@@ -21,7 +24,7 @@ export async function order({ proof, here, isEmpty, state, allow, accept, restor
   const isAnother = word === 'open' || word === 'allow' || word === 'accept' || word === 'restore';
   if (isAnother && chosen) {
     const not = await refusal({ proof, here }, computer, shown);
-    if (not) return not;
+    if (not) return not.ordered === 'asks for the passphrase' && word === 'open' && computer === here && waitsIn(await state()) ? { ...not, waits: true } : not;
     if (word === 'accept') return accept(order.at);
     if (word === 'restore') return restore(order.copy, order.at);
     return word === 'allow' ? { ordered: 'allowed', on: here, rights: await allow(order.rights) } : { ordered: 'state', ...await state(chosen.isAnew ? chosen.at : undefined) };

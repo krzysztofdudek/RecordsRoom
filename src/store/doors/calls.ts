@@ -62,7 +62,7 @@ export function callsDoor({ store, clock, log }: { store: Store; clock: Clock; l
       const [ahead, trouble] = [moment - Date.parse(clock.now()), troubleFrom(fields)];
       beats.set(computer, { line, ahead, trouble, end });
       const { why, since } = trouble?.t3 ?? {};
-      store.heard(computer, { ahead, isOff: Math.abs(ahead) > FAR, areas: areasFrom(fields, store.life()), ...why ? { t3: { ...since === undefined ? {} : { since }, ...why === 'changed' ? { changed: true } : {} } } : {} });
+      store.heard(computer, { ahead, isOff: Math.abs(ahead) > FAR, areas: areasFrom(fields, store.life()), ...why ? { t3: { ...since === undefined ? {} : { since }, ...why === 'changed' ? { changed: true } : {} } } : {}, ...trouble?.stays ? { stays: trouble.stays } : {} });
     }
     const beat = beats.get(computer);
     // A newer line spoke while this came in. A late copy of an older text would become the newest one of its file.

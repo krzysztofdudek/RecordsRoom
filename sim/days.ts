@@ -512,8 +512,8 @@ export async function randomDay(start: Start, seed: string, length: number) {
 }
 
 /** The archive that these moves leave in a new world. */
-export async function playedBack(start: Start, seed: string, journal: string[], truth: Truth, times = true) {
+export async function playedBack(start: Start, seed: string, journal: string[], truth: Truth) {
   const world = await openWorld({ ...start.world, seed });
   await world.play(journal.map((one) => JSON.parse(one) as Move));
-  return archiveOf(world.on(start.on), truth, times);
+  return archiveOf(world.on(start.on), truth);
 }

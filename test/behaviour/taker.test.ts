@@ -354,7 +354,7 @@ test('a conversation of no area stays where it is, and the store hears neither i
   const { world, kestrel, does, ids, takers } = await open([file(lines(words('a', { cwd: '/work/garden' }))), file(lines(words('b', { cwd: '/work/garden' })), 'returns/two.jsonl'), file(lines(words('c')), 'returns/three.jsonl')]);
   await does('start');
   assert.deepEqual([ids(), ids('Studio'), takers.sent], [['c'], [], ['beat', ['c']]]);
-  assert.deepEqual([await kestrel.troubleOf('kestrel'), takers.note().trouble], [{ ...CALM, stays: 2 }, { ...CALM, ofNoArea: [{ folder: '/work/garden', conversations: 2 }] }]);
+  assert.deepEqual([await kestrel.troubleOf('kestrel'), takers.note().trouble], [{ ...CALM, stays: [{ why: 'no-area', conversations: 2 }] }, { ...CALM, ofNoArea: [{ folder: '/work/garden', conversations: 2 }], stays: [{ why: 'no-area', conversations: 2 }] }]);
   // The program deletes it, and then a card claims it.
   await does('removes', RETURNS);
   await world.pass(DAY);
@@ -366,7 +366,7 @@ test('a conversation of no area stays where it is, and the store hears neither i
 test('an area that does not have this computer bring gets nothing from it, and the note names the folder', async () => {
   const { does, ids, takers } = await open([file(lines(words('a')))], { 'Halden.json': { ...HALDEN, agents_on: ['mill'] }, 'Studio.json': STUDIO });
   await does('start');
-  assert.deepEqual([ids(), takers.sent, takers.note().trouble.ofNoArea], [[], ['beat'], [{ folder: '/work/returns', conversations: 1 }]]);
+  assert.deepEqual([ids(), takers.sent, takers.note().trouble], [[], ['beat'], { ...CALM, notHere: [{ folder: '/work/returns', conversations: 1 }], stays: [{ why: 'elsewhere', conversations: 1 }] }]);
 });
 
 test('a right that is taken away while things wait holds before the next delivery', async () => {
@@ -642,7 +642,7 @@ test('a card whose file is misnamed counts as one that cannot be read, so no oth
     const { world, kestrel, does, ids, takers } = await open([file(lines(words('a', { cwd: '/ada/studio' })))], { 'Halden.json': ALONE, [name]: STUDIO });
     await does('start');
     await world.pass(HOUR);
-    assert.deepEqual([ids(), takers.note().trouble], [[], { ...CALM, unsure: [{ folder: '~/studio', conversations: 1 }] }], name);
+    assert.deepEqual([ids(), takers.note().trouble], [[], { ...CALM, unsure: [{ folder: '~/studio', conversations: 1 }], stays: [{ why: 'unsure', conversations: 1 }] }], name);
     await kestrel.uncard(name);
     await world.pass(2 * MINUTE);
     assert.deepEqual(ids(), ['a'], name);
@@ -724,10 +724,10 @@ test('the store hears why a conversation waits: no area, no folder, or a card th
   const told = ['/adamant', '~', '~/sketches/shelves'].map((folder) => ({ folder, conversations: 1 }));
   const { trouble } = takers.note();
   const byFolder = (a: { folder: string }, b: { folder: string }) => a.folder < b.folder ? -1 : 1;
-  assert.deepEqual({ ...trouble, ofNoArea: trouble.ofNoArea.toSorted(byFolder) }, { ...CALM, ofNoArea: told, noFolder: 1 });
+  assert.deepEqual({ ...trouble, ofNoArea: trouble.ofNoArea.toSorted(byFolder) }, { ...CALM, ofNoArea: told, noFolder: 1, stays: [{ why: 'no-area', conversations: 3 }, { why: 'no-folder', conversations: 1 }] });
   const beside = await open([file(lines(words('a'))), ['repository', '/work/returns', 'closed']], { 'Halden.json': HALDEN, 'Studio.json': { ...STUDIO, recognise: { repositories: ['studio/*'] } } });
   await beside.does('start');
-  assert.deepEqual([beside.ids(), beside.takers.note().trouble], [[], { ...CALM, unsure: [{ folder: '/work/returns', conversations: 1 }] }]);
+  assert.deepEqual([beside.ids(), beside.takers.note().trouble], [[], { ...CALM, unsure: [{ folder: '/work/returns', conversations: 1 }], stays: [{ why: 'unsure', conversations: 1 }] }]);
 });
 
 test('that the program has no folder where it should be is a trouble, and not a quiet day', async () => {

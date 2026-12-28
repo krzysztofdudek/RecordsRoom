@@ -1,4 +1,4 @@
-import type { Right } from '../../areas/offers.ts';
+import { REASONS, type Right, type Staying } from '../../areas/offers.ts';
 import type { Copies, Missing, NoCopy, Ordered, Own, State } from '../domain/answer.ts';
 import { plain } from './fence.ts';
 import { counted, dayOf, recentIn, timesIn } from './times.ts';
@@ -77,6 +77,25 @@ function brokenLines({ on, files, at }: Extract<Ordered, { ordered: 'broken' }>,
   ];
 }
 
+/** Why conversations stay on their computer. Nothing here is a fault, and the first asks nothing of the person. */
+const STAYS: Record<Staying['why'], (isOne: boolean) => string> = {
+  elsewhere: () => 'of areas that do not come here, as the cards say',
+  claimed: (isOne) => `two cards claim ${isOne ? 'its' : 'their'} folder`,
+  unsure: (isOne) => `a card there may claim ${isOne ? 'it' : 'them'}, and nobody can tell`,
+  'no-area': (isOne) => `no card names ${isOne ? 'its' : 'their'} folder`,
+  moved: () => 'went from one area to another, and nobody can tell what was said in which',
+  'no-folder': (isOne) => `without a folder, so nobody knows whose ${isOne ? 'it is' : 'they are'}`,
+};
+function stayLines(computers: State['computers']) {
+  const each = computers.map(({ name, stays = [] }) => ({ on: plain(name), stays: REASONS.flatMap((why) => stays.filter((one) => one.why === why)) }));
+  const all = each.flatMap(({ on, stays }) => stays.map((one, n) => ({ ...one, on: n ? '' : on })));
+  const wide = Math.max(...all.map(({ conversations }) => counted(conversations).length));
+  return all.length ? [
+    '', 'STAYS THERE', ...inColumns(all.map(({ why, conversations: n, on }) => [`  ${on}`, `${counted(n).padStart(wide)} conversation${n === 1 ? '' : 's'}`, STAYS[why](n === 1)])),
+    ...each.filter(({ stays }) => stays.some(({ why }) => why !== 'elsewhere' && why !== 'no-folder')).map(({ on, stays }) => `  Which folders these are, ${on} says itself${stays[0]!.why === 'elsewhere' ? ', for all but the first line' : ''}. Type there: records check`),
+  ] : [];
+}
+
 function stateLines({ on, computers, waits = [], setAnew, copies }: State, now: string, zone: string) {
   const recent = recentIn(now, zone);
   const rows = [['COMPUTERS', 'works for', 'last word'], ...computers.map(({ name, areas, at }) => [`  ${plain(name)}`, areas.map(plain).join(', ') || 'no area', at === undefined ? 'none yet' : recent(at)])];
@@ -87,6 +106,7 @@ function stateLines({ on, computers, waits = [], setAnew, copies }: State, now: 
     ...waits.length ? ['WAITS FOR YOU', ...given(waits).map(({ area, computer, does }, n) => `  ${n + 1}  The card of ${area} on ${plain(on)} now lets ${computer} ${does('it')}. That waits for your yes.`), ''] : [],
     ...troubles.length ? [...troubles, ''] : [],
     ...inColumns(rows),
+    ...stayLines(computers),
     ...copies ? ['', 'COPIES', ...inColumns([[`  on ${plain(on)}`, ...copies.at === undefined ? ['none yet', ''] : [recent(copies.at), 'read back, can be restored']]])] : [],
   ];
 }

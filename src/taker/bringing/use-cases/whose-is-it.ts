@@ -8,16 +8,22 @@ import { nameOfFile, pathIn } from './fetch.ts';
 import { giveUp, type Shelf } from './make-room.ts';
 import { linesOf } from './read-lines.ts';
 
-/** The cards of this moment, and those of clients that were taken away. `stand`: they were the same at two looks in a row, a minute apart, and nothing else stood so since. `namesOf` gives the names of a folder on this computer, and `repositoryOf` what Git says of the last of them. */
-export type Seen = { cards: Cards; stand: boolean; isTaken: IsTaken; namesOf(folder: string): Promise<string[]>; repositoryOf(folder: string): Promise<Found> };
+/** The cards of this moment, and those of clients that were taken away. `stand`: they were the same at two looks in a row, a minute apart, and nothing else stood so since. `namesOf` gives the names of a folder on this computer, `repositoryOf` what Git says of the last of them, and `judged` whose each folder is that was asked for in this moment. */
+export type Seen = { cards: Cards; stand: boolean; isTaken: IsTaken; namesOf(folder: string): Promise<string[]>; repositoryOf(folder: string): Promise<Found>; judged: Map<string, Promise<ReturnType<typeof whose> | 'not here'>> };
 /** Whether the store lets this computer bring a thing of this kind into this area. */
 export type IsTaken = (area: string, source: string) => boolean;
 
 /** Whose a thing of this kind is that was said in this folder. `not here`: its card does not have this computer bring it. */
-async function byFolder({ cards, namesOf, repositoryOf }: Seen, here: string, source: string, folder: string | undefined) {
-  const names = folder === undefined ? undefined : await namesOf(folder);
-  const said = whose(cards, here, names, names ? await repositoryOf(names.at(-1)!) : 'unknown');
-  return typeof said === 'string' || mayBring(cards.cards, here, said.area, source) ? said : 'not here';
+function byFolder({ cards, namesOf, repositoryOf, judged }: Seen, here: string, source: string, folder: string | undefined) {
+  const asks = async () => {
+    const names = folder === undefined ? undefined : await namesOf(folder);
+    const said = whose(cards, here, names, names ? await repositoryOf(names.at(-1)!) : 'unknown');
+    return typeof said === 'string' || mayBring(cards.cards, here, said.area, source) ? said : 'not here' as const;
+  };
+  const key = JSON.stringify([source, folder]);
+  const known = judged.get(key) ?? asks();
+  judged.set(key, known);
+  return known;
 }
 
 /**
