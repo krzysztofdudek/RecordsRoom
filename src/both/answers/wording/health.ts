@@ -12,15 +12,16 @@ const newest = (on: string) => `Bring the newest release of Records Room to ${on
 const startsAgain = (on: string) => ['Type here: sh ~/.local/lib/records-room/current/install', `It starts Records Room again, or says why that does not start. If it does not help, start ${on} anew.`];
 
 /** Three folders by name, and how many more there are. */
-function folders(all: string[]) {
-  const [named, more] = [all.slice(0, 3).map(plain), all.length - 3];
+function folders(all: string[], many = all.length) {
+  const [named, more] = [all.slice(0, 3).map(plain), many - 3];
   if (more > 0) return `${named.join(', ')} and ${counted(more)} more`;
   return named.length > 1 ? `${named.slice(0, -1).join(', ')} and ${named.at(-1)}` : named.join('');
 }
 
 /** What an agent reads, for what it reads goes to the archive with its conversation. */
 const HIDDEN: Record<Staying['why'], (isOne: boolean) => string> = {
-  claimed: (isOne) => `: two cards claim ${isOne ? 'its' : 'their'} folder.`, unsure: (isOne) => `: a card here may claim ${isOne ? 'it' : 'them'}, and nobody can tell.`, 'no-area': (isOne) => `: no card names ${isOne ? 'its' : 'their'} folder.`,
+  claimed: (isOne) => `: two cards claim ${isOne ? 'its' : 'their'} folder.`, unsure: (isOne) => `: a card here may claim ${isOne ? 'it' : 'them'}, and nobody can tell.`,
+  gone: (isOne) => `: ${isOne ? 'its folder is' : 'their folders are'} gone, so nobody can tell whose ${isOne ? 'it is' : 'they are'}.`, 'no-area': (isOne) => `: no card names ${isOne ? 'its' : 'their'} folder.`,
   moved: () => ' went from one project to another. What was said meanwhile may belong to either.', 'no-folder': () => ' without a folder.', elsewhere: () => ' of another archive.',
 };
 
@@ -29,17 +30,18 @@ function doubtLines({ is, stays, folders: named }: Doubt, on: string, now: strin
   const all = stays.reduce((so, { conversations }) => so + conversations, 0);
   const first = `${is === 'person' ? 'Waits for a person. ' : ''}${counted(all)} ${all === 1 ? 'conversation stays' : 'conversations stay'} on ${on}, because nobody knows whose ${all === 1 ? 'it is' : 'they are'}.`;
   if (!named) return [first, ...stays.map(({ why, conversations }) => `${counted(conversations)}${HIDDEN[why](conversations === 1)}`), ...stays.some(({ why }) => why !== 'no-folder') ? ['Which folders these are, the person sees in a terminal of their own: records check'] : []];
-  const { claimed, unsure, ofNoArea, moved } = named;
+  const { claimed, unsure, gone, ofNoArea, moved } = named;
   const recent = recentIn(now, zone);
   const { day, time } = timesIn(zone);
   const during = (since: string, until: string) => day(since) === day(until) ? `${recent(since).replace(/, [^,]*$/, '')}, from ${time(since)} to ${time(until)}` : `from ${recent(since)}, to ${recent(until)}`;
-  const within = (why: Staying['why'], where: string[], says: (isOne: boolean) => string) => of(why) ? [`${counted(of(why))}${where.length ? ` in ${folders(where)}` : ''}: ${says(where.length < 2)}`] : [];
+  const within = (why: Staying['why'], where: string[], says: (isOne: boolean) => string, many = where.length) => of(why) ? [`${counted(of(why))}${where.length ? ` in ${folders(where, many)}` : ''}: ${says(many < 2)}`] : [];
   const more = of('moved') - Math.min(moved.length, 3);
   return [
     first,
     ...is === 'person' ? ['The cards are in ~/.config/areas'] : [],
     ...within('claimed', claimed, (isOne) => isOne ? 'two cards claim it. Take it off one of them.' : 'two cards claim each of them. Take each off one card.'),
-    ...within('unsure', unsure, (isOne) => `a card may claim ${isOne ? 'it' : 'them'}, and nobody can tell. A card cannot be read, a place on it cannot be\n  looked up, or the folder is gone.`),
+    ...within('unsure', unsure, (isOne) => `a card may claim ${isOne ? 'it' : 'them'}, and nobody can tell. A card cannot be read, or a place on it cannot be looked up.`),
+    ...within('gone', gone?.folders ?? [], (isOne) => `${isOne ? 'the folder is' : 'these folders are'} gone, so nobody can tell whose ${of('gone') === 1 ? 'it is' : 'they are'}.`, gone?.many),
     ...within('no-area', ofNoArea, (isOne) => `no card names ${isOne ? 'it' : 'them'}. Say on a card whose ${isOne ? 'it is' : 'they are'}.`),
     ...moved.slice(0, 3).map(({ from, to, since, until }) => `1 went from ${plain(from)} to ${plain(to)}. What was said in it ${during(since, until)}, may belong to either.`),
     ...more > 0 ? [moved.length ? `${counted(more)} more went from one project to another like that.` : `${counted(more)} went from one project to another. What was said meanwhile may belong to either.`] : [],

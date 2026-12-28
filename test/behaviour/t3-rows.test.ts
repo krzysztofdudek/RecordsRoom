@@ -154,6 +154,16 @@ for (const [what, name, kind] of MAY_BE_READ) {
     assert.deepEqual(holdsOf('t3', gives([name, kind])), { parts: [{ is: 'words', id: 'a' }, { is: 'document given', id: 'a' }] });
   });
 }
+test('what was attached to an answer in a box counts as what was attached to a message', () => {
+  const ofBox = (beside: unknown) => box({ questionAnswer: { answers: { when: ['The second.'] }, attachmentsByQuestionId: beside } });
+  const file = (type: string, name: string, mimeType: string) => ({ type, id: 'f', name, mimeType, sizeBytes: 7 });
+  const [picture, film, printout] = [file('image', 'quay.png', 'image/png'), file('file', 'dock.mp4', 'video/mp4'), file('file', 'plan.pdf', 'application/pdf')];
+  const read = (beside: unknown) => [lineOf('t3', ofBox(beside))!.unread, holdsOf('t3', ofBox(beside))!.parts.map(({ is, id }) => [is, id]).slice(1), holdsOf('t3', ofBox(beside))!.strange];
+  assert.deepEqual([{}, { when: [] }, { when: [picture], who: [film] }].map(read), [[undefined, [], undefined], [undefined, [], undefined], [undefined, [['picture given', 'a'], ['document given', 'a']], undefined]]);
+  assert.deepEqual([{ when: [picture, printout] }, { when: [film], who: [printout] }].map((one) => read(one)[0]), [true, true]);
+  assert.deepEqual([{ when: [file('hologram', 'dock.mp4', 'video/mp4')] }, { when: 'a film' }].map((one) => [read(one)[0], read(one)[2]]), [[true, true], [true, true]]);
+  assert.deepEqual(saidIn(ofBox({ when: [film] })).at(-1), ['the person, answering', 'The second.']);
+});
 test('what was attached in a form that nobody knows counts as not read, whatever its kind says', () => {
   const text = message({ attachments: [{ type: 'hologram', name: 'dock.mp4', mimeType: 'video/mp4' }] });
   assert.deepEqual([lineOf('t3', text)!.unread, holdsOf('t3', text)!.strange], [true, true]);

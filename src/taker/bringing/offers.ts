@@ -9,4 +9,4 @@ export { roomFor, wantedOf, type Shelf } from './use-cases/make-room.ts';
 export { sendFiles } from './use-cases/send-files.ts';
 export { takeOffered } from './use-cases/take-offered.ts';
 export { filesAgain, turnTo } from './use-cases/turn-to.ts';
-export { areaFor, eitherOf, findFolders, goesTo, layOf, mayGoAlong, type IsTaken, type Seen } from './use-cases/whose-is-it.ts';
+export { areaFor, eitherOf, findFolders, goesTo, isFileGone, isGone, layOf, mayGoAlong, type IsTaken, type Seen } from './use-cases/whose-is-it.ts';

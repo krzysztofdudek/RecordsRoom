@@ -469,6 +469,9 @@ test('the trouble of a computer is kept as it said it last, and what has another
   const { lostFrom: _, stays: __, ...calm } = good;
   assert.deepEqual(await beat(good), good);
   assert.deepEqual(await beat({ ...good, lostFrom: 7, stays: [{ why: 'elsewhere', conversations: 0 }, { why: 'a reason of a later release', conversations: 1 }, null], note: 'a later release says more', ofNoArea: [{ folder: 7, conversations: 1 }, { folder: '~/garden', conversations: -1 }, null, ...good.ofNoArea] }), calm);
+  const gone = { folders: ['~/plans'], many: 4 };
+  assert.deepEqual(await beat({ ...good, gone }), { ...good, gone });
+  for (const one of [7, { folders: ['~/plans'] }, { folders: [7], many: 4 }, { folders: ['~/plans'], many: -1 }]) assert.deepEqual(await beat({ ...good, gone: one }), good);
   // An earlier release said one number for all of them.
   assert.deepEqual(await beat({ ...good, stays: 4 }), { ...calm, lostFrom: good.lostFrom });
   for (const none of [undefined, null, 'trouble', {}, { ...good, ofNoArea: 'none' }, { ...good, unsure: undefined }, { ...good, noFolder: -1 }, { ...good, missing: [7] }, { ...good, tooLong: '1' }, { ...good, unread: 0.5 }]) assert.equal(await beat(none), undefined);

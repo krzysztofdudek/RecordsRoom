@@ -82,6 +82,7 @@ const STAYS: Record<Staying['why'], (isOne: boolean) => string> = {
   elsewhere: () => 'of areas that do not come here, as the cards say',
   claimed: (isOne) => `two cards claim ${isOne ? 'its' : 'their'} folder`,
   unsure: (isOne) => `a card there may claim ${isOne ? 'it' : 'them'}, and nobody can tell`,
+  gone: (isOne) => `${isOne ? 'its folder is' : 'their folders are'} gone, so nobody can tell whose ${isOne ? 'it is' : 'they are'}`,
   'no-area': (isOne) => `no card names ${isOne ? 'its' : 'their'} folder`,
   moved: () => 'went from one area to another, and nobody can tell what was said in which',
   'no-folder': (isOne) => `without a folder, so nobody knows whose ${isOne ? 'it is' : 'they are'}`,

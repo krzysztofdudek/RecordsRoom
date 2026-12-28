@@ -3,7 +3,7 @@ import { OLDER } from '../../both/conversations/offers.ts';
 import type { Brought, FilePart, Heard, Moved, NotTaken, Opens, StoreLine, TakersNote, Thing, Trouble, Untaken } from '../../both/line/offers.ts';
 import type { DiskRoom } from '../../both/room/offers.ts';
 import type { Clock } from '../../both/time/offers.ts';
-import { areaFor, bring, eitherOf, fetchAgain, filesAgain, findFolders, goesTo, heldFile, layOf, look, lookAtT3, mayGoAlong, noteLays, pathIn, roomFor, sendFiles, stayOf, sumOf, takeOffered, tellFolder, triesFrom, turnTo, waitsOf, wantedOf, type Copy, type IsTaken, type Look, type LookAtT3, type Note, type Seen, type Shelf, type Waiting } from '../bringing/offers.ts';
+import { areaFor, bring, eitherOf, fetchAgain, filesAgain, findFolders, goesTo, heldFile, isFileGone, isGone, layOf, look, lookAtT3, mayGoAlong, noteLays, pathIn, roomFor, sendFiles, stayOf, sumOf, takeOffered, tellFolder, triesFrom, turnTo, waitsOf, wantedOf, type Copy, type IsTaken, type Look, type LookAtT3, type Note, type Seen, type Shelf, type Waiting } from '../bringing/offers.ts';
 import { HANDED, type SourceSessions, type SourceT3, type SourceTools, type Thread } from '../sources/offers.ts';
 
 const MINUTE = 60_000;
@@ -99,7 +99,7 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
 
   /** What is wrong, as the note says it, and what of it the store hears: of what stays here only the number and why, for the name of a folder may be a client's. */
   const troubleOf = async (now: SeenWhole, { behind, unread, lost, missing }: Look, ofT3: LookAtT3, deletes: boolean): Promise<{ own: Trouble; told: Trouble; notTaken: NotTaken[] }> => {
-    const [nobodys, claimed, kept, unsure, notTaken] = [new Map<string, number>(), new Map<string, number>(), new Map<string, number>(), new Map<string, number>(), new Map<string, number>()];
+    const [nobodys, claimed, kept, unsure, gone, notTaken] = [new Map<string, number>(), new Map<string, number>(), new Map<string, number>(), new Map<string, number>(), new Map<string, number>(), new Map<string, number>()];
     const count = (all: Map<string, number>, one: string) => { all.set(one, (all.get(one) ?? 0) + 1); };
     const stays = new Map<Staying['why'], number>();
     const stay = (why: Staying['why']) => { stays.set(why, (stays.get(why) ?? 0) + 1); };
@@ -118,8 +118,9 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
         moved.push({ conversation: copy.place, from: folderOf(from), to: folderOf(to), since, until });
         stay('moved');
       } else if (whose === 'two cards' || whose === 'unsure') {
-        count(whose === 'unsure' ? unsure : claimed, folderOf(copy.conversation));
-        stay(whose === 'unsure' ? 'unsure' : 'claimed');
+        const why = whose === 'two cards' ? 'claimed' : await isGone(now, shelf.conversations.get(copy.conversation)?.folder ?? '') ? 'gone' : 'unsure';
+        count({ claimed, unsure, gone }[why], folderOf(copy.conversation));
+        stay(why);
       } else if (whose === 'not here') {
         count(kept, folderOf(copy.conversation));
         stay('elsewhere');
@@ -130,37 +131,44 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
     }
     let signs = 0;
     const fitting = <T>(all: T[]) => all.filter((one) => (signs += JSON.stringify(one).length) < MOST_OF_FOLDERS);
-    const untaken = (told: Map<string, number>): Untaken[] => fitting([...told].toSorted((a, b) => b[1] - a[1]).map(([folder, conversations]) => ({ folder, conversations })));
+    const inOrderOf = (told: Map<string, number>) => [...told].toSorted((a, b) => b[1] - a[1]);
+    const untaken = (told: Map<string, number>): Untaken[] => fitting(inOrderOf(told).map(([folder, conversations]) => ({ folder, conversations })));
     const tooLong = [...shelf.copies.values()].reduce((so, { left, long = [] }) => so + long.length + left.filter(({ why }) => why === 'too-long').length, 0);
     const { not } = ofT3;
     for (const copy of shelf.copies.values()) {
       const whose = now.whose.get(copy);
       if (typeof whose !== 'object' || opens && !isTaken(whose.area, copy.source)) continue;
-      const folders = new Set(copy.left.flatMap(({ why, file }) => why === 'place' && file !== undefined ? [toldAs(pathIn(file).replace(/\/[^/]*$/, ''), homes)] : []));
-      for (const folder of folders) count(unsure, folder);
-      if (folders.size) stay('unsure');
+      const folders = new Map<string, 'gone' | 'unsure'>();
+      for (const { why, file } of copy.left) {
+        if (why !== 'place' || file === undefined) continue;
+        const folder = toldAs(pathIn(file).replace(/\/[^/]*$/, ''), homes);
+        if (folders.get(folder) !== 'unsure') folders.set(folder, await isFileGone(now, shelf, file) ? 'gone' : 'unsure');
+      }
+      for (const [folder, why] of folders) count({ unsure, gone }[why], folder);
+      if (folders.size) stay([...folders.values()].includes('unsure') ? 'unsure' : 'gone');
     }
     const areas = [...notTaken].map(([area, conversations]) => ({ area, conversations }));
     const notLet = areas.reduce((so, { area, conversations }) => so + (now.cards.cards.some(({ name, isOwn }) => isOwn && name === area) ? conversations : 0), 0);
     const late = refusedIn(now).filter(({ since }) => Date.parse(tries.now) - Date.parse(since) >= HOUR * MINUTE);
     const [free, taken, doubted, threads, notHere] = [untaken(nobodys), untaken(claimed), untaken(unsure), fitting(moved), untaken(kept)];
-    const common: Omit<Trouble, 'ofNoArea' | 'claimed' | 'notHere' | 'unsure' | 'moved'> = {
+    const common: Omit<Trouble, 'ofNoArea' | 'claimed' | 'notHere' | 'unsure' | 'gone' | 'moved'> = {
       noFolder: stays.get('no-folder') ?? 0, missing: [...not === 'missing' ? ['t3'] : [], ...missing ? ['claude-code'] : []], tooLong, unread: unread + lost + ofT3.lost + aside + ofTools.unread,
       ...not === 'changed' || not === 'unreadable' || not === 'busy' && held >= HOUR || not === 'missing' && last?.t3 ? { t3: { why: not, ...last?.t3 ? { since: last.t3 } : {} } } : {},
       ...newestRest(ofT3)?.named === false ? { cuts: true } : {},
       ...deletes ? { deletes } : {},
       ...stays.size ? { stays: [...stays].map(([why, conversations]) => ({ why, conversations })) } : {},
     };
+    const lostFolders = gone.size ? { gone: { folders: inOrderOf(gone).slice(0, 3).map(([folder]) => folder), many: gone.size } } : {};
     const both = (more: Pick<Trouble, 'lostFrom'> = {}) => ({
-      own: { ofNoArea: free, ...taken.length ? { claimed: taken } : {}, ...notHere.length ? { notHere } : {}, unsure: doubted, ...common, ...more, ...threads.length ? { moved: threads } : {}, ...notLet ? { notLet } : {}, ...late.length ? { late: { conversations: new Set(late.map(({ conversation }) => conversation)).size, since: late.map(({ since }) => since).toSorted()[0]! } } : {} },
+      own: { ofNoArea: free, ...taken.length ? { claimed: taken } : {}, ...notHere.length ? { notHere } : {}, unsure: doubted, ...lostFolders, ...common, ...more, ...threads.length ? { moved: threads } : {}, ...notLet ? { notLet } : {}, ...late.length ? { late: { conversations: new Set(late.map(({ conversation }) => conversation)).size, since: late.map(({ since }) => since).toSorted()[0]! } } : {} },
       told: { ofNoArea: [], unsure: [], ...common, ...more },
       notTaken: areas,
     });
     if (!behind.length && !ofT3.behind) return both();
     const oldest = behind.reduce((so, { changed }) => Math.min(so, Date.parse(changed)), Infinity);
     // T3 names no day before which it keeps a thread, so from now on one may be gone.
-    const gone = ofT3.behind ? 0 : Math.min(oldest + await sessions.keeps() * DAY, LAST_DAY);
-    return both({ lostFrom: new Date(Math.max(Date.parse(clock.now()), gone)).toISOString().slice(0, 10) });
+    const lastDay = ofT3.behind ? 0 : Math.min(oldest + await sessions.keeps() * DAY, LAST_DAY);
+    return both({ lostFrom: new Date(Math.max(Date.parse(clock.now()), lastDay)).toISOString().slice(0, 10) });
   };
 
   /** The areas into which a tool on this computer may hand something. */

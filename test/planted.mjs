@@ -37,7 +37,8 @@ const unlock = (folder) => {
 };
 const remove = (folder) => {
   unlock(folder);
-  rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
+  // A program that is still ending may put something there meanwhile. It goes with the place of all copies.
+  try { rmSync(folder, { recursive: true, force: true, maxRetries: 5 }); } catch { /* the same */ }
 };
 // A run starts programs of its own, so its whole group is ended.
 process.on('exit', () => {
@@ -48,17 +49,19 @@ process.on('exit', () => {
 process.stdout.on('error', (error) => { if (error.code !== 'EPIPE') throw error; process.exit(1); });
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => process.exit(128 + constants.signals[signal]));
 
-/** A copy of the project, and beside it the temporary folder of its runs, so that a run broken off leaves nothing. */
+/** A copy of the project. Beside it stand the temporary folders of its runs, so that a run broken off leaves nothing. */
 function copy(n) {
   const project = join(place, `${n}`, 'project');
-  const temporary = join(place, `${n}`, 'temporary');
-  mkdirSync(temporary, { recursive: true });
   for (const path of ['src', 'sim', 'test', 'install', 'package.json', 'tsconfig.json'].filter((one) => existsSync(join(root, one)))) cpSync(join(root, path), join(project, path), { recursive: true });
   symlinkSync(join(root, 'node_modules'), join(project, 'node_modules'));
-  return { project, temporary };
+  return { project, runs: 0 };
 }
 
-const run = ({ project, temporary }, env, files = []) => new Promise((done, failed) => {
+const run = (where, env, files = []) => new Promise((done, failed) => {
+  const { project } = where;
+  // Each run has one of its own: what still ends from the run before may make the old one anew.
+  const temporary = join(project, '..', `${++where.runs}`);
+  mkdirSync(temporary);
   const child = spawn(process.execPath, ['test/run.mjs', ...files], { cwd: project, detached: true, stdio: ['ignore', 'pipe', 'pipe', 'pipe'], env: { ...process.env, PLANTED_BY: '', PLANTED_ANY_TIME: 'yes', TMPDIR: temporary, ...env } });
   running.add(child);
   let stdout = '';
@@ -73,9 +76,8 @@ const run = ({ project, temporary }, env, files = []) => new Promise((done, fail
   child.on('error', failed);
   child.on('close', (status) => {
     running.delete(child);
-    // A run that was broken off leaves its files behind, and the next one in this copy must not find them.
+    try { process.kill(-child.pid, 'SIGKILL'); } catch { /* all of it has ended */ }
     remove(temporary);
-    mkdirSync(temporary);
     done({ status, stdout, stderr, caughtAtOnce, stopped: !caughtAtOnce && stdout.split('\n').includes('STOPPED by the limit of time') });
   });
 });

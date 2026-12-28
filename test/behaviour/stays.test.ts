@@ -238,7 +238,7 @@ test('of a worktree the place in its repository counts, and what is gone and on 
   await does('start');
   await minutes(4);
   isQuiet(all, ['worktree', 'card', 'computer']);
-  assert.deepEqual((note().trouble as { unsure: unknown[] }).unsure, [{ folder: '/copies/three', conversations: 1 }]);
+  assert.deepEqual([note().trouble.unsure, note().trouble.gone], [[], { folders: ['/copies/three'], many: 1 }]);
 });
 
 test('what was said in a repository inside one of a client\'s stays, whatever address it has, and a file from there does not go along', async () => {
@@ -442,8 +442,13 @@ for (const [what, { by, folder, cards }, becomes] of REMOVED) test(`a picture an
   if (becomes === 'goes') assert.deepEqual([both(), files(), note().waits, note().trouble.unsure], [HERE, 2, 0, []]);
   if (becomes === 'stays') assert.deepEqual([both(), files(), note().waits], [['elsewhere', 'elsewhere'], 0, 0]);
   if (becomes === 'waits') {
-    assert.deepEqual([both(), files(), note().waits > 0, note().trouble.unsure], [[undefined, undefined], 0, true, [{ folder, conversations: 1 }]]);
-    assert.deepEqual([doubt().trouble.stays, doubt().areas.map(({ inDoubt, waits }) => [inDoubt, waits])], [[{ why: 'unsure', conversations: 1 }], [[true, 0]]]);
+    assert.deepEqual([both(), files(), note().waits > 0, note().trouble.unsure, note().trouble.gone], [[undefined, undefined], 0, true, [], { folders: [folder], many: 1 }]);
+    assert.deepEqual([doubt().trouble.stays, doubt().areas.map(({ inDoubt, waits }) => [inDoubt, waits])], [[{ why: 'gone', conversations: 1 }], [[true, 0]]]);
+    // Beside a card that breaks off nobody knows what it names.
+    await kestrel.tear('Rest.json');
+    await minutes(3);
+    assert.deepEqual([note().trouble.unsure, note().trouble.gone, doubt().trouble.stays], [[{ folder, conversations: 1 }], undefined, [{ why: 'unsure', conversations: 1 }]]);
+    await kestrel.uncard('Rest.json');
     await minutes(3 * 60);
     await does('kill');
     await does('start');
@@ -479,6 +484,27 @@ test('what an earlier release fetched is noted at the first start, so it goes al
   assert.deepEqual([harbor.files('Halden').length, takers.faults], [1, []]);
 });
 
+test('a file in a repository of which nobody can tell waits for a card, and one beside it whose folder is gone changes nothing in that', async () => {
+  const { does, t3, looksAt, minutes, note } = await laptop();
+  await does('unplugs', true);
+  await does('repository', '/shut', 'closed');
+  await t3('thread', 'one', 'plans', 'The ramps');
+  await t3('file', '/shut/hall.png', DRAWN);
+  await looksAt('/shut/hall.png', 'looks');
+  await t3('file', '/lost/hall.png', DRAWN);
+  await looksAt('/lost/hall.png', 'looked');
+  await does('start');
+  await minutes(2);
+  await does('kill');
+  await does('notesNoLay');
+  await does('goes', '/lost');
+  await does('unplugs', false);
+  await does('start');
+  await minutes(4);
+  const { unsure, gone, stays } = note().trouble;
+  assert.deepEqual([unsure, gone, stays], [[{ folder: '/shut', conversations: 1 }], { folders: ['/lost'], many: 1 }, [{ why: 'unsure', conversations: 1 }]]);
+});
+
 test('a file at a place that two cards of the person\'s own name waits, for it is lost to neither', async () => {
   const both = (one: typeof OWN) => ({ ...one, recognise: { ...one.recognise, folders: [...one.recognise.folders, '/desk'] } });
   const { does, t3, looksAt, minutes, harbor, note } = await laptop({ ...LAPTOP, 'Halden.json': both(OWN), 'Garden.json': { ...both({ ...OWN, recognise: { folders: [], repositories: [], computers: [] } }), name: 'Garden' } });
@@ -487,7 +513,12 @@ test('a file at a place that two cards of the person\'s own name waits, for it i
   await looksAt('/desk/hall.png', 'looks');
   await does('start');
   await minutes(4);
-  assert.deepEqual([harbor.held('Halden').some(({ id }) => id === 'turn_items/looks'), note().trouble.unsure], [false, [{ folder: '/desk', conversations: 1 }]]);
+  const waits = () => assert.deepEqual([harbor.held('Halden').some(({ id }) => id === 'turn_items/looks'), note().trouble.unsure, note().trouble.gone], [false, [{ folder: '/desk', conversations: 1 }], undefined]);
+  waits();
+  // Where it lay was noted, so it is still the cards that claim it.
+  await does('goes', '/desk');
+  await minutes(2);
+  waits();
 });
 
 test('threads of T3 are judged by their project, whatever became of the worktrees in which they ran', async () => {
@@ -639,11 +670,11 @@ test('the state says of each computer how many conversations stay there and why,
   assert.deepEqual((await state()).slice(2), block(
     FIRST,
     '             1 conversation    two cards claim its folder',
-    '             2 conversations   a card there may claim them, and nobody can tell',
+    '             2 conversations   their folders are gone, so nobody can tell whose they are',
     LAST,
     '  Which folders these are, kestrel says itself, for all but the first line. Type there: records check',
   ));
-  assert.deepEqual((note().trouble as { unsure: unknown[] }).unsure, [{ folder: '/copies/three', conversations: 2 }]);
+  assert.deepEqual([note().trouble.unsure, note().trouble.gone, all.left.filter((one) => one.includes('copies'))], [[], { folders: ['/copies/three'], many: 1 }, []]);
   // A card that breaks off may name any of these folders.
   await kestrel.tear('Rest.json');
   await minutes(3);
@@ -656,6 +687,7 @@ const STAYING: [NonNullable<State['computers'][number]['stays']>[number]['why'],
   ['elsewhere', 'of areas that do not come here, as the cards say', 'of areas that do not come here, as the cards say'],
   ['claimed', 'two cards claim its folder', 'two cards claim their folder'],
   ['unsure', 'a card there may claim it, and nobody can tell', 'a card there may claim them, and nobody can tell'],
+  ['gone', 'its folder is gone, so nobody can tell whose it is', 'their folders are gone, so nobody can tell whose they are'],
   ['no-area', 'no card names its folder', 'no card names their folder'],
   ['moved', 'went from one area to another, and nobody can tell what was said in which', 'went from one area to another, and nobody can tell what was said in which'],
   ['no-folder', 'without a folder, so nobody knows whose it is', 'without a folder, so nobody knows whose they are'],
@@ -777,11 +809,11 @@ test('words of which nobody knows whether they are the client\'s do not leave th
 });
 
 /** Where a conversation of Claude Code began, and what becomes of it. */
-const BEGAN: [string, string, 'comes' | 'unsure' | 'ofNoArea'][] = [
+const BEGAN: [string, string, 'comes' | 'unsure' | 'gone' | 'ofNoArea'][] = [
   ['a repository on a card', '/work/plans/hall', 'comes'],
   ['a worktree beside its repository', '/copies/ramps/hall', 'comes'],
   ['a worktree that is gone, in a folder that names its repository', '/ada/git.halden.example/lena/plans/.copies/ramps', 'comes'],
-  ['a worktree that is gone, whose folder says nothing', '/copies/old', 'unsure'],
+  ['a worktree that is gone, whose folder says nothing', '/copies/old', 'gone'],
   ['a repository of which nobody can tell', '/work/closed/hall', 'unsure'],
   ['a repository that no card names', '/work/roses', 'ofNoArea'],
   ['a folder in no repository', '/work/sketches', 'ofNoArea'],
@@ -797,7 +829,7 @@ for (const [what, folder, becomes] of BEGAN) {
     await does('start');
     await minutes(3);
     const told = (note().trouble as unknown as Record<string, unknown[]>);
-    assert.deepEqual([held(), told.ofNoArea, told.unsure], becomes === 'comes' ? [['shelves'], [], []] : [[], ...['ofNoArea', 'unsure'].map((one) => one === becomes ? [{ folder, conversations: 1 }] : [])]);
+    assert.deepEqual([held(), told.ofNoArea, told.unsure, told.gone], [becomes === 'comes' ? ['shelves'] : [], ...['ofNoArea', 'unsure'].map((one) => one === becomes ? [{ folder, conversations: 1 }] : []), becomes === 'gone' ? { folders: [folder], many: 1 } : undefined]);
     assert.equal(left.some((one) => one.includes('Count the shelves')), becomes === 'comes');
   });
 }

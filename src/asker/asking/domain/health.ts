@@ -10,14 +10,14 @@ const YEARS = 3650 * DAY;
 
 /** What the taker cannot mend itself, by what it wrote down. Only the person hears of folders. */
 export function troublesIn({ heard, since, waits, free, floor, trouble }: Left, now: string, isPerson: boolean): Health[] {
-  const { t3, cuts, deletes, lostFrom, stays = [], claimed = [], unsure, ofNoArea, moved = [], notLet = 0, olderWaits, tooLong, unread } = trouble;
-  const [gone, room] = [Date.parse(now) - Date.parse(since), free - floor];
-  const isAway = heard === 'away' && (gone >= LONG || gone >= HOUR && waits > 0 && (room <= 0 || lostFrom !== undefined));
-  const left = gone * room / waits;
+  const { t3, cuts, deletes, lostFrom, stays = [], claimed = [], unsure, gone, ofNoArea, moved = [], notLet = 0, olderWaits, tooLong, unread } = trouble;
+  const [away, room] = [Date.parse(now) - Date.parse(since), free - floor];
+  const isAway = heard === 'away' && (away >= LONG || away >= HOUR && waits > 0 && (room <= 0 || lostFrom !== undefined));
+  const left = away * room / waits;
   // What belongs to an area that does not come here waits for nobody.
   const doubt = stays.filter(({ why }) => why !== 'elsewhere');
   // Nobody can settle these yet.
-  const isIdle = doubt.every(({ why }) => why === 'moved' || why === 'no-folder');
+  const isIdle = doubt.every(({ why }) => why === 'gone' || why === 'moved' || why === 'no-folder');
   const foldersOf = (all: { folder: string }[]) => all.map(({ folder }) => folder);
   return [
     ...t3 ? [{ is: 'broken', why: 'unread', how: t3.why, ...t3.since === undefined ? {} : { since: t3.since } } as const] : [],
@@ -27,7 +27,7 @@ export function troublesIn({ heard, since, waits, free, floor, trouble }: Left, 
     ...lostFrom !== undefined && !isAway ? [{ is: 'person', why: 'lost', from: lostFrom } as const] : [],
     ...notLet ? [{ is: 'person', why: 'not let', conversations: notLet } as const] : [],
     ...olderWaits ? [{ is: 'person', why: 'older waits', ...olderWaits } as const] : [],
-    ...doubt.length ? [{ is: isIdle ? 'works' : 'person', why: 'doubt', stays: doubt, ...isPerson ? { folders: { claimed: foldersOf(claimed), unsure: foldersOf(unsure), ofNoArea: foldersOf(ofNoArea), moved } } : {} } as const] : [],
+    ...doubt.length ? [{ is: isIdle ? 'works' : 'person', why: 'doubt', stays: doubt, ...isPerson ? { folders: { claimed: foldersOf(claimed), unsure: foldersOf(unsure), ...gone ? { gone } : {}, ofNoArea: foldersOf(ofNoArea), moved } } : {} } as const] : [],
     ...tooLong || unread ? [{ is: 'works', why: 'kept', tooLong, unread } as const] : [],
   ];
 }

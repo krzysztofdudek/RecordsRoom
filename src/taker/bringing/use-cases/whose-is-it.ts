@@ -80,6 +80,7 @@ export async function goesTo(seen: Seen, here: string, shelf: Shelf, copy: Copy)
 
 /** The files that a row names by a place which an agent chose, each by its name here, under the field that names it. */
 export const chosenIn = (thread: string, row: string, text: string) => new Map(filesOf(text).filter(isChosen).map((one) => [one.of, nameOfFile(thread, row, one)]));
+const layIn = (shelf: Shelf, name: string) => [...shelf.files.values()].find(({ path, lay }) => path === name && lay)?.lay;
 /** Where a file lies now, and what Git says of its folder. */
 async function lyingAt({ namesOf, repositoryOf }: Pick<Seen, 'namesOf' | 'repositoryOf'>, path: string) {
   const names = await namesOf(path);
@@ -99,8 +100,7 @@ export async function layOf(seen: Pick<Seen, 'namesOf' | 'repositoryOf'>, path: 
  * noted when it was fetched counts before what stands there now. `unknown`: nobody can tell whether a client's card names the place, or two of the person's own do.
  */
 export async function mayGoAlong(seen: Seen, here: string, shelf: Shelf, name: string, area: string): Promise<'yes' | 'no' | 'unknown'> {
-  const noted = [...shelf.files.values()].find(({ path, lay }) => path === name && lay)?.lay;
-  const { names, found } = noted ?? await lyingAt(seen, pathIn(name));
+  const { names, found } = layIn(shelf, name) ?? await lyingAt(seen, pathIn(name));
   const said = whose(seen.cards, here, names, found);
   if (said === 'nobody' || typeof said === 'object' && said.area === area) return 'yes';
   // The folder is gone, and a repository of the person's own may have stood there too. The client's card still names it.
@@ -108,6 +108,12 @@ export async function mayGoAlong(seen: Seen, here: string, shelf: Shelf, name: s
   const isByOwn = () => whose({ ...seen.cards, cards: seen.cards.cards.filter(({ isOwn }) => isOwn) }, here, names, found) === said;
   return said === 'unsure' || said === 'two cards' && isByOwn() ? 'unknown' : 'no';
 }
+
+/** Whether nobody can tell whose a folder is because it is no longer there. A card that cannot be read is told before that. */
+export const isGone = async ({ cards, namesOf, repositoryOf }: Seen, folder: string) => !cards.unread.length && await repositoryOf((await namesOf(folder)).at(-1)!) === 'gone';
+/** The same for a file of which nobody can tell whether it may go along. What was noted when it was fetched is still known. */
+export const isFileGone = async (seen: Seen, shelf: Shelf, name: string) =>
+  !seen.cards.unread.length && !layIn(shelf, name) && (await lyingAt(seen, pathIn(name))).found === 'gone';
 
 /**
  * Finds the folder in which each conversation of Claude Code began: the first one that a line of it names. An agent that it sent out may

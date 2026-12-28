@@ -57,6 +57,16 @@ function quotedIn(text: string, who: Who): { said: Said[]; known: boolean } {
 
 type Found = Pick<Line, 'said'> & { parts: Part[]; known: boolean; unread?: boolean };
 
+/** What was attached. `unread`: words may stand in one of these. */
+function attachedIn(attachments: unknown[], id: unknown): Pick<Found, 'parts' | 'known'> & { unread: boolean } {
+  const all = attachments.map(fieldsOf);
+  return {
+    parts: all.map(({ type }) => ({ is: type === 'image' ? 'picture given' : 'document given', ...isText(id) ? { id } : {} })),
+    known: all.every(({ type }) => type === 'image' || type === 'file'),
+    unread: all.some(({ type, mimeType, name }) => type !== 'image' && !(type === 'file' && isWordless(mimeType, name))),
+  };
+}
+
 function messageIn(turn: unknown, message: Fields): Found {
   const { id, text, role, context } = message;
   const { records, guest } = fieldsOf(context);
@@ -66,15 +76,10 @@ function messageIn(turn: unknown, message: Fields): Found {
   const [isOnlyAttached, isPlan] = [bare === OWN.onlyAttached, bare.startsWith(OWN.plan)];
   // The box has the answer too, and says whose it is.
   const words = isOnlyAttached || String(id).startsWith(OWN.boxAnswered) ? '' : isPlan ? bare.slice(OWN.plan.length) : text;
-  const parts: Part[] = isOnlyAttached ? [] : [{ is: 'words', ...isText(id) ? { id } : {} }];
-  let known = ['user', 'assistant'].includes(role as string);
-  let unread = !isText(text);
-  for (const one of listOf(message.attachments)) {
-    const { type, mimeType, name: called } = fieldsOf(one);
-    known &&= type === 'image' || type === 'file';
-    unread ||= type !== 'image' && !(type === 'file' && isWordless(mimeType, called));
-    parts.push({ is: type === 'image' ? 'picture given' : 'document given', ...isText(id) ? { id } : {} });
-  }
+  const attached = attachedIn(listOf(message.attachments), id);
+  const parts: Part[] = [...isOnlyAttached ? [] : [{ is: 'words' as const, ...isText(id) ? { id } : {} }], ...attached.parts];
+  let known = attached.known && ['user', 'assistant'].includes(role as string);
+  const unread = attached.unread || !isText(text);
   if (isText(guests) && isText(name) && isText(turn)) return { said: [{ who: 'another person', name, text: guests }], parts, known, unread };
   const { said, known: isQuotation } = quotedIn(isText(words) ? words : '', isPlan && who !== NOBODY ? 'an agent' : who);
   for (const record of listOf(records)) {
@@ -89,6 +94,8 @@ function messageIn(turn: unknown, message: Fields): Found {
 /** The questions are the agent's, and an answer the person's, unless T3 names the thread of an agent that gave it. Where it names none, the message that repeats the answer may say that an agent gave it, or that it came neither from the browser nor from the telephone. */
 function boxIn(turn: unknown, answered: unknown, { id, questions, questionAnswer, answeredBy }: Fields): Found {
   const { answers, attachmentsByQuestionId } = fieldsOf(questionAnswer);
+  const beside = Object.values(fieldsOf(attachmentsByQuestionId));
+  const attached = attachedIn(beside.flatMap(listOf), id);
   const given = Object.values(fieldsOf(answers)).flatMap((one) => Array.isArray(one) ? one : [one]);
   const asked = listOf(questions).map(fieldsOf);
   const { createdBy = 'user', creationSource = 'web' } = fieldsOf(answered);
@@ -97,9 +104,9 @@ function boxIn(turn: unknown, answered: unknown, { id, questions, questionAnswer
   const texts = asked.map(({ question, options }) => [question, ...listOf(options).map(fieldsOf).flatMap(({ label, description }) => [[label, description].filter(isText).join(': ')])].filter(isText).join('\n'));
   return {
     said: [...texts.map((text): Said => ({ who: 'an agent', text })), ...given.filter(isText).map((text) => ({ who, text }))].filter(({ text }) => text),
-    parts: [{ is: 'words', ...isText(id) ? { id } : {} }],
-    known: asked.every(({ question }) => isText(question)) && given.every(isText),
-    unread: Object.keys(fieldsOf(attachmentsByQuestionId)).length > 0,
+    parts: [{ is: 'words', ...isText(id) ? { id } : {} }, ...attached.parts],
+    known: attached.known && beside.every(Array.isArray) && asked.every(({ question }) => isText(question)) && given.every(isText),
+    unread: attached.unread || !beside.every(Array.isArray),
   };
 }
 
