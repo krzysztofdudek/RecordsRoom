@@ -948,7 +948,7 @@ export const FAULTS = [
   { what: 'files: the disk: on a Mac a link leads where macOS asks', at: NAMED_FILES, swap: ['      if (isMac && macAsks(real)) return \'elsewhere\';\n', ''], by: 'on a Mac nothing is opened where macOS would first ask' },
   { what: 'files: the disk: other disks count as no place where macOS asks', at: NAMED, swap: ['|\\/Volumes)(', ')('], by: 'on a Mac nothing is opened where macOS would first ask' },
   { what: 'T3: a new field with words in it hides them from nobody', at: T3_ROWS, swap: [' && !news.some(mayHoldWords));', ');'], by: 'counts as not read' },
-  { what: 'T3: every new field counts as words that could not be read', at: T3_ROWS, swap: ['news.some(mayHoldWords)', 'news.length > 0'], by: 'hides no word' },
+  { what: 'T3: every new field counts as words that could not be read', at: T3_ROWS, swap: ['news.some(mayHoldWords)', 'news.some((one) => mayHoldWords(one) || true)'], by: 'hides no word' },
   { what: 'T3: a known field of another type counts as nothing', at: T3_ROWS, swap: ['found.known && fits(mine, form) &&', 'found.known &&'], by: 'a known field that is missing or of another type' },
   { what: 'the index: what an earlier release could not read is never tried again', at: FOLLOW, swap: ['        state.anew.set(file, { after: 0, upTo: highest });\n', ''], by: 'what an earlier release could not read' },
   { what: 'the index: what was read anew keeps the words of before', at: PUTTING, swap: ['      for (const number of anew) silent.run(number, number);\n', ''], by: 'what an earlier release could not read' },
@@ -961,5 +961,5 @@ export const FAULTS = [
   { what: 'copies: the bytes of attachments end no step', at: NIGHT_COPY, swap: ['    copiedSoFar += size;\n    return { path, sum, size, once: true as const };', '    return { path, sum, size, once: true as const };'], by: 'FAILED real copies: the bytes of the files that things name' },
   { what: 'copies: one file that cannot be read fails every night', at: NIGHT_COPY, swap: ['if (!isUnreadable(path, error)) throw error;', 'throw error;'], by: 'FAILED real copies: a file that a thing names and that cannot be opened' },
   { what: 'copies: nobody hears of a week that no copy has', at: NIGHTS, swap: ['if (lost.length) night.lost', 'if (lost.length > 99) night.lost'], by: 'FAILED a week that cannot be read stands in the state' },
-  { what: 'copies: what is broken goes back without the yes', at: 'src/store/app/stand-in.ts', swap: ['if (at === night.at) {', 'if (at === night.at || copy) {'], by: 'FAILED the archive stands still' },
+  { what: 'copies: what is broken goes back without the yes', at: 'src/store/app/stand-in.ts', swap: ['if (at === night.at) {', 'if ((at ??= night.at) === night.at) {'], by: 'FAILED the archive stands still' },
 ];
