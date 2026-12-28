@@ -1,6 +1,6 @@
 import { isDay, meansFrom, type Answer, type ListsAsked } from '../../both/line/offers.ts';
 import type { makeCheck } from '../app/check.ts';
-import type { makeCollections } from '../app/collections.ts';
+import type { makeCollections, makeOpenCollections } from '../app/collections.ts';
 import type { makeComputers } from '../app/computers.ts';
 import type { makeHello } from '../app/hello.ts';
 import type { makeOlder } from '../app/older.ts';
@@ -18,6 +18,7 @@ records check                 how it is on this computer, and what to do about i
 records collections           the collections that this computer brings
 records collections add "<name>" <folder>          puts a folder in: --area <name>, --files <number>, --all with what Git leaves out
 records collections rename "<name>" "<new name>"   or: records collections rest "<name>"
+records open collections ["<name>"]                what waits for a yes, and the yes to it: only the person
 records open                  the state, and on the first day the choice of a passphrase: only the person, in a terminal of their own
 records open waiting          whose the conversations are that wait on this computer, and which stay there: only the person
 records open copies accept    what the last copy lacks, and the yes to it: only the person
@@ -136,7 +137,7 @@ function collectionsIn([first, ...typed]: string[], at: (folder: string) => stri
 }
 
 /** A line in a terminal: what is printed, and the exit code. */
-export async function terminalDoor({ records, open, waiting, older, olderLists, computers, check, hello, collections, at }: { collections: ReturnType<typeof makeCollections>; at: (folder: string) => string; records: (question: object) => Promise<Answer>; open: ReturnType<typeof makeOpen>; waiting: ReturnType<typeof makeWaiting>; older: ReturnType<typeof makeOlder>; olderLists: ReturnType<typeof makeOlderLists>; computers: ReturnType<typeof makeComputers>; check: ReturnType<typeof makeCheck>; hello: ReturnType<typeof makeHello> }, typed: string[]): Promise<{ code: number; text: string }> {
+export async function terminalDoor({ records, open, waiting, older, olderLists, computers, check, hello, collections, openCollections, at }: { openCollections: ReturnType<typeof makeOpenCollections>; collections: ReturnType<typeof makeCollections>; at: (folder: string) => string; records: (question: object) => Promise<Answer>; open: ReturnType<typeof makeOpen>; waiting: ReturnType<typeof makeWaiting>; older: ReturnType<typeof makeOlder>; olderLists: ReturnType<typeof makeOlderLists>; computers: ReturnType<typeof makeComputers>; check: ReturnType<typeof makeCheck>; hello: ReturnType<typeof makeHello> }, typed: string[]): Promise<{ code: number; text: string }> {
   const word = typed.join(' ');
   const copy = word.startsWith(RESTORE) ? word.slice(RESTORE.length).trim() : undefined;
   const meaning = meaningIn(typed);
@@ -157,6 +158,10 @@ export async function terminalDoor({ records, open, waiting, older, olderLists, 
   // The plugin types it at the start of a session, so the help leaves it out.
   if (word === 'hello') {
     const { came, lines } = await hello();
+    return { code: CAME[came], text: lines.join('\n') };
+  }
+  if (typed[0] === 'open' && typed[1] === 'collections' && typed.length <= 3) {
+    const { came, lines } = await openCollections(typed[2]);
     return { code: CAME[came], text: lines.join('\n') };
   }
   const about = collectionsIn(typed, at);

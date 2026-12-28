@@ -5,7 +5,7 @@ export type { OwnTaker, Whose } from './ports/own-taker.ts';
 export type { Proposal } from './ports/proposal.ts';
 export type { Terminal } from './ports/terminal.ts';
 export { ask } from './use-cases/ask.ts';
-export { collections } from './use-cases/collections.ts';
+export { collections, openCollections } from './use-cases/collections.ts';
 export { check, type Checked } from './use-cases/check.ts';
 export { hello } from './use-cases/hello.ts';
 export { join, joined, letIn } from './use-cases/join.ts';

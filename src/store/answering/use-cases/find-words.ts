@@ -20,6 +20,16 @@ function byId(question: unknown, collections: { id: string; name: string }[]) {
 /** An answer before it is noted. `keys`: all that it hands out. `rest`: what goes on with it, under the key that `answer` gets for that. */
 export type Found = { keys: string[]; rest?: Rest; answer(next?: string): object };
 
+/** Without the files whose key has moved on to another place, so that one that was renamed shows once. */
+export async function latest<T extends { number: number; source: string }>(reading: Reading, leave: MayRead, shown: T[]) {
+  const keys = new Map((await reading.kept(leave, shown.map(({ number }) => number))).map((one) => [one.number, one.key]));
+  const stays = await Promise.all(shown.map(async ({ number, source }) => {
+    const key = keys.get(number);
+    return source !== 'workspace' && source !== 'collection' || key === undefined || (await reading.opened(leave, key))?.number === number;
+  }));
+  return shown.filter((_, at) => stays[at]);
+}
+
 /** A result for each of these, with the key that opens it. Nothing when the register is made again while somebody asks. */
 export async function keyed(reading: Reading, leave: MayRead, shown: { number: number }[], collections: { id: string; name: string }[] = []) {
   const kept = new Map((await reading.kept(leave, shown.map(({ number }) => number))).map((one) => [one.number, one.key]));
@@ -61,9 +71,10 @@ export async function findWords(ports: Ports, leave: MayRead, { question, zone, 
   const found = await find(index, vectors, byId(question, collections), { zone, day }, numbers);
   if (found === 'failed') return { reason: 'failed' };
   if ('refused' in found) return { keys: [], answer: () => refused(found) };
-  const { results: shown, state, common, notLookedFor, isBroken, ...told } = { state: undefined, ...found };
+  const { results: all, state, common, notLookedFor, isBroken, ...told } = { state: undefined, ...found };
   const reach = await reachOf(state);
   if ('reason' in reach) return reach;
+  const shown = await latest(reading, leave, all);
   const kept = await keyed(reading, leave, shown, collections);
   if (!kept) return { reason: 'failed' };
   const results = shown.map(kept);

@@ -204,9 +204,9 @@ export function openTaker({ name, home, saved, clock, cards, line, store = () =>
       tool: (name: string, has: Partial<ToolThere>) => { tools.set(name, { series: 'one', items: [], files: {}, asked: [], ...tools.get(name), ...has }); },
       /** Front Desk on this computer gives these answers from now on. */
       /** A file in a folder of this computer from now on, or with no text none any more. `left`: Git leaves it out. */
-      file: (path: string, text?: string, left?: true) => {
+      file: (path: string, text?: string, left?: true, shut?: true) => {
         if (text === undefined) inFolders.delete(path);
-        else inFolders.set(path, { text, changed: clock.now(), ...left ? { left } : {} });
+        else inFolders.set(path, { text, changed: clock.now(), ...left ? { left } : {}, ...shut ? { shut } : {} });
       },
       desk: (has: Partial<DeskThere>) => { Object.assign(desk, has); },
       /** It keeps its conversations for so many days. */

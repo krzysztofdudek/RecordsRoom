@@ -2,7 +2,7 @@
 
 **Most of this is not built yet.** So far there are:
 
-- collections and the Workspace: `records collections`, `add`, `rename` and `rest`, the look once an hour, `--collection`, and what a deleted file says. Not yet: the words of PDF, Word, PowerPoint and Excel, `delete` and `move`, one result for the same file in two places, the commit of a Workspace file, and their lines in the state;
+- collections and the Workspace: `records collections`, `add`, `rename` and `rest`, the yes with `records open collections`, the look once an hour, `--collection`, and what a deleted file says. Not yet: the words of PDF, Word, PowerPoint and Excel, `delete` and `move`, one result for the same file in two places, the commit of a Workspace file, and their lines in the state;
 - the taker for Claude Code and for T3, with the files that T3 only names, and for the answers of Front Desk;
 - the store with the wall, the records, the index and the search by words, and with what goes apart for a Polish or a British ID number. What an older archive handed over is searched too, each thing once, with the lines of old conversations with Codex and Copilot;
 - `records find`, `read`, `passphrase`, `join` and `computers add`, and of `records open` the first passphrase, a state that shows only the computers, what stays on them, the copies and what the cards newly give, the yes to these, and going back to a copy;
@@ -651,7 +651,7 @@ One week can be fetched alone, `restore 2026-11-23`. All orders are carried out 
 
 ### Collections
 
-- **The taker keeps the list:** name, area, folder, who put it in and when. `records` asks for each change at the taker's socket. The list goes along with each `beat`, so the state and the other computers of the area know it.
+- **The taker keeps the list:** name, area, folder, who put it in and when. `records` asks for each change at the taker's socket. What somebody adds waits there until the person has proved it at a terminal of their own and said yes; the Workspace, which a card names, waits for nothing. The list goes along with each `beat`, so the state and the other computers of the area know it.
 - **It counts before it takes anything:** how many files, how large, which look like keys. Above the limits of the design it waits for the number that the person types.
 - **Once an hour** it looks at the size and the time of each file and reads the ones that changed. A folder that cannot be opened removes nothing from the list, and neither does a disk that is not connected.
 - **Under Git** it asks Git which files there are, and leaves out what Git leaves out.

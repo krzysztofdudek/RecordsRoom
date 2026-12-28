@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test, { after } from 'node:test';
@@ -13,7 +13,7 @@ const FILES: Files = { 'plan.md': { text: 'May.' }, '.env': { text: 'A=1' }, '.g
 type Made = { folders: SourceFolders; folder: string };
 
 function contract(side: string, make: (files: Files) => Made) {
-  const paths = async ({ folders, folder }: Made, all: boolean) => (await folders.list(folder, all))?.map(({ path }) => path).toSorted();
+  const paths = async ({ folders, folder }: Made, all: boolean) => (await folders.list(folder, all))?.files.map(({ path }) => path).toSorted();
   test(`${side} source-folders: all files but those of hidden folders and packages, and without what Git leaves out`, async () => {
     const made = make(FILES);
     assert.deepEqual(await paths(made, false), ['.env', 'plan.md', 'sub/c.txt']);
@@ -51,4 +51,37 @@ contract('real', (files) => {
   execFileSync('git', ['-C', folder, 'init', '-q']);
   writeFileSync(join(folder, '.git', 'info', 'exclude'), Object.entries(files).filter(([, { left }]) => left).map(([path]) => path).join('\n'));
   return { folders: foldersOnDisk(), folder };
+});
+
+test('real source-folders: a folder that became a link out of the folder gives nothing, also when Git tracks what was there', async () => {
+  const [folder, outside] = [mkdtempSync(join(tmpdir(), 'folders-')), mkdtempSync(join(tmpdir(), 'outside-'))];
+  scratch.push(folder, outside);
+  mkdirSync(join(folder, 'sub'));
+  writeFileSync(join(folder, 'sub', 'a.md'), 'a');
+  execFileSync('git', ['-C', folder, 'init', '-q']);
+  execFileSync('git', ['-C', folder, 'add', '-A']);
+  renameSync(join(folder, 'sub'), join(outside, 'sub'));
+  symlinkSync(join(outside, 'sub'), join(folder, 'sub'));
+  assert.deepEqual((await foldersOnDisk().list(folder, false))?.files, []);
+});
+
+test('real source-folders: a folder inside a Git tree is without what Git leaves out', async () => {
+  const tree = mkdtempSync(join(tmpdir(), 'folders-'));
+  scratch.push(tree);
+  mkdirSync(join(tree, 'docs'));
+  for (const name of ['kept.md', 'out.log']) writeFileSync(join(tree, 'docs', name), name);
+  writeFileSync(join(tree, '.gitignore'), '*.log');
+  execFileSync('git', ['-C', tree, 'init', '-q']);
+  assert.deepEqual((await foldersOnDisk().list(join(tree, 'docs'), false))?.files.map(({ path }) => path), ['kept.md']);
+});
+
+test('real source-folders: a folder inside that cannot be opened is told, and the rest is listed', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'folders-'));
+  scratch.push(folder);
+  mkdirSync(join(folder, 'shut'));
+  writeFileSync(join(folder, 'a.md'), 'a');
+  chmodSync(join(folder, 'shut'), 0);
+  const found = await foldersOnDisk().list(folder, false);
+  chmodSync(join(folder, 'shut'), 0o700);
+  assert.deepEqual([found?.files.map(({ path }) => path), found?.isPart], [['a.md'], true]);
 });

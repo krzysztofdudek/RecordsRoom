@@ -6,7 +6,7 @@ import type { Areas, Brought, CollectionsAsked, FilePart, Heard, Moved, NotTaken
 import type { DiskRoom } from '../../both/room/offers.ts';
 import type { Clock } from '../../both/time/offers.ts';
 import { areaFor, bring, eitherOf, fetchAgain, filesAgain, findFolders, folderOfFile, goesTo, heldFile, isFileGone, isGone, layOf, look, lookAtT3, makeWaits, mayGoAlong, noteLays, pathIn, proposalFrom, roomFor, sendFiles, stayOf, staysMoved, sumOf, takeAnswers, takeOffered, tellFolder, triesFrom, turnTo, waitingIn, waitsOf, wantedOf, type Copy, type IsTaken, type Look, type LookAtT3, type Note, type Seen, type Shelf, type Waiting } from '../bringing/offers.ts';
-import { add, isDue, listed, rename, rest as restCollection, scan, send as sendCollection, sendAgain, WORKSPACE, type CollectionList, type MayLie, type SourceFolders } from '../collections/offers.ts';
+import { add, isDue, listed, proposals, rename, yes, rest as restCollection, scan, send as sendCollection, sendAgain, WORKSPACE, type CollectionList, type MayLie, type SourceFolders } from '../collections/offers.ts';
 import { HANDED, type SourceFrontDesk, type SourceSessions, type SourceT3, type SourceTools, type Thread, type Tool } from '../sources/offers.ts';
 
 const MINUTE = 60_000;
@@ -108,8 +108,10 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
   let isPart = true;
 
   /** Whether what lies in a folder may go into an area. What a client's card names goes nowhere else. */
-  const mayLieIn = (now: Seen): MayLie => async (folder, area) => {
+  const mayLieIn = (now: Seen): MayLie => async (folder, area, isGone) => {
     const names = await now.namesOf(folder);
+    // Of a file that is gone, only a card that names its place still holds it back.
+    if (isGone) return clientsAt(now.cards, names).every((one) => one === area);
     const said = whoseOf(now.cards, here, names, await now.repositoryOf(names.at(-1)!));
     return clientsAt(now.cards, names).every((one) => one === area) && (said === 'nobody' || typeof said === 'object' && said.area === area);
   };
@@ -143,10 +145,10 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
     if (!now.stand) return true;
     await keepWorkspaces(now);
     for (const one of await collections.all()) {
-      if (!isTaken(one.area, one.id === WORKSPACE ? 'workspace' : 'collection') || isOver()) continue;
+      if (one.proposed || !isTaken(one.area, one.id === WORKSPACE ? 'workspace' : 'collection') || isOver()) continue;
       if (isDue(one, clock.now())) await scan({ folders, list: collections, mayLie: mayLieIn(now), now: clock.now() }, one, isOver);
       // What rests is not looked at, and what was read of it still goes.
-      if ((await sendCollection({ list: collections, send, isOver }, one, MOST_THINGS)).stop) return false;
+      if ((await sendCollection({ list: collections, send, isOver, mayLie: mayLieIn(now) }, one, MOST_THINGS)).stop) return false;
     }
     return true;
   };
@@ -204,6 +206,7 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
     const untaken = (told: Map<string, number>): Untaken[] => fitting(inOrderOf(told).map(([folder, conversations]) => ({ folder, conversations })));
     const tooLong = [...shelf.copies.values()].reduce((so, { left, long = [] }) => so + long.length + left.filter(({ why }) => why === 'too-long').length, 0);
     const { not } = ofT3;
+    const unseen = (await collections.all()).filter(({ isPart }) => isPart).length;
     for (const copy of shelf.copies.values()) {
       const whose = now.whose.get(copy);
       if (typeof whose !== 'object' || opens && !isTaken(whose.area, copy.source)) continue;
@@ -221,7 +224,7 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
     const late = refusedIn(now).filter(({ since }) => Date.parse(tries.now) - Date.parse(since) >= HOUR * MINUTE);
     const [free, taken, doubted, threads, notHere] = [untaken(nobodys), untaken(claimed), untaken(unsure), fitting(moved), untaken(kept)];
     const common: Omit<Trouble, 'ofNoArea' | 'claimed' | 'notHere' | 'unsure' | 'gone' | 'moved'> = {
-      noFolder: stays.get('no-folder') ?? 0, missing: [...not === 'missing' ? ['t3'] : [], ...missing ? ['claude-code'] : []], tooLong, unread: unread + lost + ofT3.lost + aside + ofTools.unread + heardOfDesk.unread,
+      noFolder: stays.get('no-folder') ?? 0, missing: [...not === 'missing' ? ['t3'] : [], ...missing ? ['claude-code'] : []], tooLong, unread: unread + lost + ofT3.lost + aside + ofTools.unread + heardOfDesk.unread + unseen,
       ...not === 'changed' || not === 'unreadable' || not === 'busy' && held >= HOUR || not === 'missing' && last?.t3 ? { t3: { why: not, ...last?.t3 ? { since: last.t3 } : {} } } : {},
       ...newestRest(ofT3)?.named === false ? { cuts: true } : {},
       ...deletes ? { deletes } : {},
@@ -336,7 +339,7 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
     const brought = broughtBy(seenNow, at, all);
     const beat = async (): Promise<Heard> => {
       const heard = await line.beat(clock.now(), told, brought.filter(({ area }) => opens?.brings.some((one) => one.area === area)), life, Object.values(reached).flatMap(({ marks = [] }) => marks),
-        (await collections.all()).flatMap(({ id, name, area }) => id !== WORKSPACE && opens?.brings.some((one) => one.area === area) ? [{ area, id, name }] : []));
+        (await collections.all()).flatMap(({ id, name, area, proposed }) => id !== WORKSPACE && !proposed && opens?.brings.some((one) => one.area === area) ? [{ area, id, name }] : []));
       if (heard.said === 'heard' || heard.said === 'clock-off') opens = heard.opens;
       if (heard.said === 'heard' && heard.life !== life) {
         // The archive went back to a copy, and nobody here knows what it still has.
@@ -512,13 +515,18 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
   };
   /** What somebody wants of the collections here. An agent has the area of its conversation, and the person all. */
   const changeCollections = async (asked: CollectionsAsked): Promise<{ came: 'done' | 'not-done'; lines: string[] }> => {
-    const told = (one: Collections) => ({ came: ['added', 'listed', 'renamed', 'rests'].includes(one.said) ? 'done' as const : 'not-done' as const, lines: collectionsLines(one) });
+    const told = (one: Collections) => ({ came: ['added', 'proposals', 'proposed', 'listed', 'renamed', 'rests'].includes(one.said) ? 'done' as const : 'not-done' as const, lines: collectionsLines(one) });
     if (!opens) return told({ said: 'not yet' });
     const now = await seen();
     const all = now.cards.cards.map(({ name }) => name).filter((name) => mayBring(now.cards.cards, here, name, 'collection'));
     const own = asked.isPerson ? undefined : (await whoseIs(asked.names)).area;
     const areas = asked.isPerson ? all : all.filter((name) => name === own);
     const { does, name = '', to = '', folder = '', files, all: isAll } = asked;
+    // These two are the person's alone, who has proved it at their terminal.
+    if (does === 'proposals' || does === 'yes') {
+      if (!asked.isPerson) return told({ said: 'no such proposal', name });
+      return told(does === 'yes' ? await yes(collections, name) : await proposals(collections, (one) => toldAs(one, homes), asked.name));
+    }
     if (does === 'list') return told(await listed(collections, areas, (one) => toldAs(one, homes)));
     if (does === 'rename') return told(await rename(collections, areas, name, to));
     if (does === 'rest') return told(await restCollection(collections, areas, name));

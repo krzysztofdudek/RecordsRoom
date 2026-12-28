@@ -341,7 +341,7 @@ records find <word> <word> --question "<what you want to know>"   search by sing
 records read <key> --before 5 --after 5                       a result, and what stands around it
 records list conversations --from yesterday                   also: their-words, counts, collections, state
 records files <key>                                           the files of a conversation, in a folder for a day
-records collections add "<name>" <folder>                     when the person asks for it
+records collections add "<name>" <folder>                     proposes it, when the person asks for it
 records help <word>                                           every option
 
 When you pass on what the person said, give the key and the day. Only they can delete: hand them the line you get.
@@ -354,7 +354,7 @@ When you pass on what the person said, give the key and the day. Only they can d
 | Which areas | its own | all | all |
 | Documents kept apart | no answer holds them, or says that there are any | shown, and marked | shown, and marked |
 | State | its own area, without numbers | everything | everything |
-| Put a collection in | in its own area | in each area | no |
+| Put a collection in | proposes it, in its own area | with the passphrase | no |
 | Delete, let in | no | with the passphrase | with the passphrase |
 | Keys, copies and the rest | no | with the passphrase | no |
 
@@ -1286,7 +1286,7 @@ A question typed wrong ends with exit code 2: `There is no filter "autor". There
 
 ## 13. Your own collections
 
-A folder or some files, such as old handbooks or a repository you no longer work on. You put them in under a name, or tell an agent to:
+A folder or some files, such as old handbooks or a repository you no longer work on. You put them in under a name, or tell an agent to propose it. Either way it is in only after your yes in a terminal of your own: `records open collections "Shop floor handbooks"`. The Workspace, which a card names, needs no yes.
 
 ```
 $ records collections add "Shop floor handbooks" ~/Handbooks          (on mill)

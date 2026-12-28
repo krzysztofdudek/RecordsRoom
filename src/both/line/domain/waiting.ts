@@ -43,8 +43,8 @@ export function settledFrom(text: string): Settled | undefined {
   return SETTLED.find((one) => one === settled);
 }
 /** What somebody wants of the collections of a computer. `names` are those of the conversation that asks, and `isPerson` says that the person typed it in a terminal of their own. */
-export type CollectionsAsked = { does: 'list' | 'add' | 'rename' | 'rest'; names: string[]; isPerson: boolean; name?: string; to?: string; folder?: string; area?: string; files?: number; all?: true };
-const DOES = ['list', 'add', 'rename', 'rest'] as const;
+export type CollectionsAsked = { does: 'list' | 'add' | 'rename' | 'rest' | 'proposals' | 'yes'; names: string[]; isPerson: boolean; name?: string; to?: string; folder?: string; area?: string; files?: number; all?: true };
+const DOES = ['list', 'add', 'rename', 'rest', 'proposals', 'yes'] as const;
 function collectionsAsked(one: unknown): CollectionsAsked | undefined {
   const { does, names, isPerson, name, to, folder, area, files, all } = fieldsOf(one);
   const found = DOES.find((word) => word === does);
