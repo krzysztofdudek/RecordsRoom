@@ -5,7 +5,7 @@
 - the taker for Claude Code and for T3, with the files that T3 only names;
 - the store with the wall, the records, the index and the search by words, and with what goes apart for a Polish or a British ID number;
 - `records find`, `read`, `passphrase`, `join` and `computers add`, and of `records open` the first passphrase, a state that shows only the computers, what stays on them, the copies and what the cards newly give, the yes to these, and going back to a copy;
-- `records check`, which names neither a newer release nor `move --waiting` yet;
+- `records check`, without a newer release, `move --waiting` and `t3 rest`;
 - the installer for Linux, on a Mac the installer for the taker and `records`, and further computers that bring to the store and ask it;
 - the nightly copy, held against the one before, and the way back to it, for the whole archive or for its own two files alone. Nothing reads the closed files anew each week yet, and no taker hears `safe` yet, so each keeps its own copy of all that it brought;
 - the simulator, with the part of the world that these need.
@@ -452,7 +452,7 @@ A question takes these steps:
 4. The reader notes which conversation gets which keys, and only then lets the answer go. When it cannot note it, there is no answer. The note also knows whether this conversation was told already that the archive needs the person.
 5. The answer travels as data and as finished lines. `records` prints the lines. It words one itself only when the store is away, too old, or has no key for this computer.
 
-**While harbor is off** `records` has to say since when, what waits, and until when there is room. The taker writes that into one small file in its folder, so `records check` can also tell when the taker itself is gone.
+**While harbor is off** `records` has to say since when, what waits, and until when there is room. The taker writes that into one small file in its folder, so `records check` can also tell when the taker itself is gone. There it also notes when harbor last took something from here, or had all of it. An answered `beat` is no sign of that, because a store with a full disk answers too.
 
 **Words from outside travel wrapped.** A title, a name, a file's name, a text: whatever somebody else chose is a value of its own kind from the moment it is read out of the records. One file takes it out, puts it between the marks and drops the signs that move a cursor, colour a line or turn its direction, also where the person reads it. Otherwise a title could write over the list before a yes. An error of the database is never printed.
 
@@ -592,6 +592,7 @@ One week can be fetched alone, `restore 2026-11-23`. All orders are carried out 
 - **The second sign** needs no program's form. The taker looks at the times of the files that belong to T3's conversations. When its looks have seen them grow for an hour, and no new row in T3, then T3 has stopped, for this whole computer. The next new row ends it.
 - **What T3 only names is fetched in the same look:** the rest of a long result, a long file that an agent wrote, a picture that it looked at, and what the person attached, which lies under its id in a folder of T3. Such a file is opened without following a link and without waiting, so no pipe holds the taker up, and what opened is held against the path that was checked. A file that was changed after the time of its row is another one by now, and counts as gone. One that looks like a key, or has more than 500 MB, is not fetched.
 - **What T3 does not know is counted:** a conversation in the folder of an agent's program that no thread of T3 names. On the first day it is brought. Where no T3 was there for a whole day, all of them are brought, this once. When T3 comes later, both meet by the id of the conversation.
+- **T3 that was read and is gone** stays a trouble until its files stand there again, or somebody types `records t3 rest`. `records` says that at the taker's socket, and the taker notes the moment. The note ends when the files are back. The first day does not begin again by it, so the conversations held outside T3 stay out.
 - **T3's settings** are looked at for the switch that deletes old commands and results.
 
 ### Collections

@@ -297,7 +297,7 @@ $ records list their-words --project Returns --day 2026-12-11
 
 ## 5. The command, and what an agent is told
 
-The skill below lists the words of `records` that an agent needs. Beside them stand `check` and `update` (section 7), and `older`, which says how far an older archive has come over and, on the store's own computer alone, writes the lists to compare it by ([older-archive.md](older-archive.md)).
+The skill below lists the words of `records` that an agent needs. Beside them stand `check`, `update` and `t3 rest` (section 7), and `older`, which says how far an older archive has come over and, on the store's own computer alone, writes the lists to compare it by ([older-archive.md](older-archive.md)).
 
 `records help find` explains one word with an example. It says first that two or three single words find more than a sentence. `--json` gives the same answer as data. There is no server of tools, because every session would pay for its description. `records sql`, which counts without any text, is not in the first release.
 
@@ -526,7 +526,7 @@ Type here: records update
 
 An agent may type that. What was said meanwhile comes in after the update. Until then agents of Halden read `Looked at part` (section 12, `t3-unread`). On mill itself that holds only while one card stands there and no client's card was taken away. Else an agent in a thread of T3 there reads `Nobody could look` (`area-unknown`), because its thread may have gone to another area meanwhile. When no release knows the new form, the last line is: `No release reads it yet. records check says when one does.` A single entry of an unknown kind stops nothing. It comes in whole, is not searched, and the state counts it.
 
-**Two more things make `records check` say `Broken`,** though the reading goes on: T3 names no file for the rest of a long result, or T3 is set to delete old commands and their results. What the archive already has stays whole.
+What else may keep the taker from reading T3, or makes T3 lose something, stands under `records check` below.
 
 ### What else may stand in the state
 
@@ -558,6 +558,7 @@ mill: T3 there cuts long results and names no file for the rest. Bring T3 there 
 mill: T3 there is set to delete old commands and their results. What is not here by then is lost.
   Switch it off in the settings of T3.
 mill: T3 there has shown nothing new since today, 08:40, and its conversations went on. Look at T3 there.
+mill: T3 there cannot be read since today, 08:40. Type there: records check
 3 conversations on mill began in Halden and go on there, and their folder is Studio's since 12 December.
   To give one to Studio: records open move ha-4wnb7sg2xk Studio
 There is no T3 on mill, so nothing that is said to agents there comes in.
@@ -615,7 +616,79 @@ Waits for a person. They see it with: records open state
 
 The third is `Broken.`, with what mends it. The fourth is `Not joined yet.`, on a computer that belongs to no archive, with what to type (section 11).
 
-Their exit codes are 0, 4, 1 and 5. A computer tells only of its own trouble, and never of something kept apart. A newer release adds a line: `Records Room 0.6.0 is out, and mill has 0.5.2: records update`
+- **Their exit codes** are 0, 4, 1 and 5. When several things are wrong, each has its lines, what is broken first, and the first one gives the code.
+- **The time behind `Works.`** is the last at which harbor took something from mill, or had all that mill has for it. Before that it says `Works. Nothing was brought to harbor yet.`
+- **When harbor is away for more than an hour,** a second line says so, and it is still `Works.`: `harbor has not answered since today, 07:05. What is said here waits.`
+- **A taker that has only just started** cannot tell yet. It says `Records Room has just started here. Ask the same again in a minute.`, with code 1.
+
+A computer tells only of its own trouble, and never of something kept apart. A newer release adds a line: `Records Room 0.6.0 is out, and mill has 0.5.2: records update`
+
+**What may be broken on mill.** T3 with another form stands above, under "Conversations come from T3". The others are:
+
+```
+Broken. Records Room on mill does not answer. It was last at work today, 09:12.
+The words wait in T3, unless you delete a thread there. Pictures and long results of this time may be lost.
+Type here: sh ~/.local/lib/records-room/current/install
+It starts Records Room again, or says why that does not start. If it does not help, start mill anew.
+
+Broken. Another program has held the files of T3 on mill since today, 08:40, and Records Room cannot read them.
+The words wait in T3, unless you delete a thread there. Pictures and long results of this time may be lost.
+Close that program. If nobody knows which one it is, start mill anew.
+
+Broken. The files of T3 on mill have been unreadable since today, 08:40.
+The words wait in T3, unless you delete a thread there. Pictures and long results of this time may be lost.
+Look whether T3 itself still opens here.
+
+Broken. The files of T3 on mill are gone. They were last there today, 08:40.
+What came in before that stays whole. If T3 has moved its folder, put it back.
+If T3 was taken off mill on purpose, type here: records t3 rest
+
+Broken. T3 on mill cuts long results and names no file for the rest, so only their beginning comes in.
+What the archive already has stays whole. Bring T3 here up to date, to 0.1.18 or later.
+If it is, type here: records update
+
+Broken. T3 on mill is set to delete old commands and their results. What is not in the archive by then is lost.
+What the archive already has stays whole. Switch it off in the settings of T3.
+
+Broken. The clocks of mill and harbor are more than 5 minutes apart, so harbor takes nothing from mill.
+Set the one that is wrong. What is said here waits until then.
+
+Broken. harbor has taken nothing in since today, 07:05. What was said since waits here.
+Type there: records check. If that finds nothing, look whether the disk there is full.
+
+Broken. harbor does not know this computer yet. Type there: records computers add mill <mill's key>
+
+Broken. The key of this computer was taken back on harbor. It brings nothing and reads nothing any more.
+
+Broken. At 192.0.2.7 another archive answers than the one that mill belongs to.
+If the archive on harbor was set up anew, type there: records computers add mill <mill's key>
+
+Broken. Records Room on mill is too old for the archive on harbor. Type here: records update
+
+Broken. The archive on harbor is too old for Records Room on mill. Type there: records update
+```
+
+- **On harbor itself** it says two things more, `Broken. The archive on harbor does not answer.`, with the same way to start it again, and `Broken. The archive stands still, because a file of its own cannot be read. Tell the person: records open.`
+- **T3 that another program holds,** and an archive that takes nothing in, are told after an hour, because both pass by themselves most of the time. The clocks, the keys and the releases are told at once.
+- **A time that nobody knows** is left out, such as when Records Room never ran on mill. Files of T3 that never could be read then `cannot be read`.
+
+**When T3 was taken off mill on purpose,** it must not say `Broken.` for good. You or an agent type there:
+
+```
+$ records t3 rest          (on mill)
+T3 on mill rests. Nobody misses it until it stands there again.
+```
+
+From then on the state says `There is no T3 on mill, so nothing that is said to agents there comes in.` What came in stays, agents on mill go on asking, and no answer begins with `Looked at part` for it. Nothing that was held outside T3 comes in by that. When T3 stands there again, it is read again by itself. As long as its files are there, the answer is `Nothing was changed: T3 stands on mill.`
+
+**What waits for a person** is, beside an archive that is away and words that nobody can place:
+
+```
+Waits for a person. There is no more room on mill for what the archive does not have yet.
+From 19 December on something may be lost that stands nowhere else. Make room here.
+
+Waits for a person. Nobody has chosen a passphrase for this archive yet. The person chooses it first: records open
+```
 
 **When words wait there because nobody knows whose they are,** it names the folders, because harbor does not know them:
 
@@ -627,14 +700,22 @@ The cards are in ~/.config/areas
 4 in ~/plans and ~/trials: a card may claim them, and nobody can tell. A card cannot be read, a place on it cannot be
   looked up, or the folder is gone.
 3 in ~/sketches: no card names it. Say on a card whose it is.
-1 went from ~/easels to ~/ramps, and nobody can tell what was said in which today, from 08:52 to 11:07.
+1 went from ~/easels to ~/ramps. What was said in it today, from 08:52 to 11:07, may belong to either.
   Say whose that is: records open move --waiting ha-4wnb7sg2xk <area>
 1 without a folder.
 ```
 
-Of more than three folders it names the three with the most conversations, and then `and 4 more`. It names no area. What belongs to an area that does not come to this archive waits for nobody, so it does not stand here.
+A single one reads `1 conversation stays on kestrel, because nobody knows whose it is.` The lines below it say `it` of one folder and `them` of several:
 
-**When the store is away for long,** the taker keeps what was said, with the files that go with it. Suppose harbor has been off since 2 December:
+```
+2 in ~/easels and ~/ramps: two cards claim each of them. Take each off one card.
+3 in ~/sketches and ~/inks: no card names them. Say on a card whose they are.
+2 more went from one project to another like that.
+```
+
+Of more than three folders it names the three with the most conversations, and then `and 4 more`. It does the same with those that went from one project to another. It names no area. What belongs to an area that does not come to this archive waits for nobody, so it does not stand here.
+
+**When the store is away for long,** the taker keeps what was said, with the files that go with it, and the person has to know. Long is three days, as for a silent computer. When there is no room for what waits, it is one hour. Suppose harbor has been off since 2 December:
 
 ```
 $ records check          (on kestrel, 15 December)
@@ -644,7 +725,15 @@ There is room for 0.8 GB more, until about 19 December. From then on the words w
 and long results and pictures may be lost. Switch harbor on, or make room here.
 ```
 
+Without room the third line begins `There is no room for more. From now on the words wait in T3 alone,`. When nothing waits, the second and last one is `Nothing waits here. Switch harbor on.`
+
 Agents there pass it on: `The archive needs the person. Tell them: records check`
+
+**Three words in these lines are not there yet:**
+
+- **`records update`** comes with the look for a newer release, below. Until then each line that names it ends with `Bring the newest release of Records Room to mill.`, or to harbor.
+- **`records open move --waiting`** comes with deleting and moving (section 9). Until then its line is left out. Nobody can settle these conversations before that, nor one without a folder. So while no others stay, the first word is `Works.`, and the lines about them stand below it.
+- **`records t3 rest`** comes right after `records check`. Until then its line is left out.
 
 ### A newer release
 
