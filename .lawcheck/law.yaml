@@ -72,13 +72,7 @@ types:
     about: What the product knows and decides. Pure.
     paths: ["src/*/*/domain/**"]
     rules: [nothing-from-outside, time-and-chance-through-ports, refusals-are-returned, faults-reach-the-door, nothing-unchecked, app-does-not-know-the-simulator, parts-apart, parts-one-way, sides-apart, wall-in-one-place, no-real-places, english-only]
-    may_use: [domain, borrowed, json, offers]
-  borrowed:
-    # One folder by its name, because what lies here keeps fewer rules, and our own code would find room there.
-    about: A file that a neighbour publishes for other programs, such as Front Desk's check of a signature, taken as it stands, with its types beside it.
-    paths: ["src/store/person/borrowed/*.{mjs,d.mts}"]
-    rules: [nothing-from-outside, time-and-chance-through-ports, app-does-not-know-the-simulator, parts-apart, sides-apart, no-real-places, english-only]
-    may_use: []
+    may_use: [domain, json, offers]
   port:
     about: What a use case needs from outside, as a type. One port per file.
     paths: ["src/*/*/ports/*.ts"]
@@ -223,7 +217,7 @@ types:
     paths: ["test/saved-worlds/**"]
     rules: [invented-only]
   saved-messages:
-    about: What two programs said to each other in one version, our two ends or a neighbour's with its good and bad examples. Never edited afterwards.
+    about: What two programs said to each other in one version, our two ends or a neighbour's. Never edited afterwards.
     paths: ["test/saved-messages/*.json"]
     rules: [invented-only, english-only]
   test-tool:

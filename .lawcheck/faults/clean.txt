@@ -389,16 +389,6 @@ export async function takeIn({ records, clock }: { records: Records; clock: Cloc
 export type { Piece } from './domain/piece.ts';
 export type { Records } from './ports/records.ts';
 export { takeIn } from './use-cases/take-in.ts';
-=== src/store/person/borrowed/signed-checker.mjs
-// Stands here for the file that a neighbour publishes for other programs.
-import { createPublicKey, verify } from 'node:crypto';
-export const checkAnswer = (said, signature, key) => ({ word: verify(null, Buffer.from(said), createPublicKey(key), Buffer.from(signature, 'base64url')) ? 'good' : 'wrong-signature' });
-=== src/store/person/borrowed/signed-checker.d.mts
-export const checkAnswer: (said: string, signature: string, key: string) => { word: string };
-=== src/store/person/domain/signed.ts
-import { checkAnswer } from '../borrowed/signed-checker.mjs';
-/** Whether the archive itself may say `the person, signed`. */
-export const isSigned = (said: string, signature: string, key: string) => checkAnswer(said, signature, key).word === 'good';
 === src/store/search/ports/index.ts
 import type { Outside } from '../../../both/answers/offers.ts';
 export type Index = { find(words: string[]): Promise<{ key: string; title: Outside; text: Outside }[]> };

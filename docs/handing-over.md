@@ -52,7 +52,7 @@ kept { "store": "ha", "here": 419, "safe": 396, "later": [], "unreadable": [],
 - `series` names the counting behind `at`. A tool that lost its counting begins a new one, and the taker asks from 0 again.
 - `"self": true` marks the person whose archive this is. Others stand as `another person`, by name, and without `person` it is `nobody knows who`.
 - `was` holds the keys that a thing had in an older archive. Each of them opens it here too.
-- An agent's program and T3 offer nothing in this way, because the taker reads T3 itself. It fetches the answers of Front Desk with a command of Front Desk. A folder of the person's comes in as a collection (section 13).
+- An agent's program and T3 offer nothing in this way, because the taker reads T3 itself. It fetches the answers of Front Desk itself too. A folder of the person's comes in as a collection (section 13).
 
 **A message, a mail, an event and a meeting** carry this, beside `at`, `from` and `version`. `in` is the chat or the thread that it belongs to, by which it is opened with what stands around it. Each may carry `files`, `self` and `was`, as the answer above, and each line of a meeting `self`:
 

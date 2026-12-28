@@ -222,7 +222,6 @@ export const FAULTS = [
   { what: 'a port knows a use case', at: 'src/store/records/ports/records.ts', add: "export type { takeIn } from '../use-cases/take-in.ts';", by: 'forbidden-use' },
   { what: 'a wording asks a port', at: 'src/both/areas/wording/areas.ts', add: "import type { CardFiles } from '../ports/card-files.ts';\nexport const names = async (cards: CardFiles) => (await cards.read()).cards.map(({ name }) => name).join(', ');", by: 'forbidden-use' },
   { what: 'the fence prints an answer', at: FENCE, add: "export { foundLines } from './found.ts';", by: 'forbidden-use' },
-  { what: 'a use case asks a neighbour\'s file past the domain', at: 'src/store/person/use-cases/let-in.ts', add: "export { checkAnswer } from '../borrowed/signed-checker.mjs';", by: 'forbidden-use' },
   { what: 'the plugin takes code of the product', at: 'plugin/start.mjs', add: "export { find } from '../src/store/search/use-cases/find.ts';", by: 'forbidden-use' },
   { what: 'the offers of a part hand out its adapter', at: 'src/both/areas/offers.ts', add: "export { cardsIn } from './adapters/card-files/folder.ts';", by: 'forbidden-use' },
   { what: 'an adapter calls a use case', at: WEEKS, add: "export { takeIn } from '../../use-cases/take-in.ts';", by: 'forbidden-use' },
@@ -247,13 +246,11 @@ export const FAULTS = [
   { what: 'a file in a place that means nothing', at: 'src/store/records/helpers/dates.ts', add: 'export const DAY = 86400000;', by: 'untyped-file' },
   { what: 'a file beside the sides', at: 'src/tools.ts', add: 'export const DAY = 86400000;', by: 'untyped-file' },
   { what: 'a test under a name that no run finds', at: 'test/behaviour/finding.spec.ts', add: "import test from 'node:test';\nvoid test;", by: 'untyped-file' },
-  { what: 'our own code lies among the files of a neighbour', at: 'src/store/person/borrowed/readers.ts', add: "export const reads = (computer: string) => computer === 'mill';", by: 'untyped-file' },
-  { what: 'another part opens a folder for files of a neighbour', at: 'src/both/areas/borrowed/readers.mjs', add: "export const reads = (computer) => computer === 'mill';", by: 'untyped-file' },
+  { what: 'a part opens a folder for files of a neighbour', at: 'src/both/areas/borrowed/readers.mjs', add: "export const reads = (computer) => computer === 'mill';", by: 'untyped-file' },
 
   // What the simulator and the tests stand on.
   { what: 'a use case reads a file', at: FIND, add: "import { readFileSync } from 'node:fs';\nvoid readFileSync;", by: 'nothing-from-outside' },
   { what: 'the domain reads the environment', at: PIECE, add: 'export const LIMIT = process.env.LIMIT;', by: 'nothing-from-outside' },
-  { what: 'a neighbour\'s file reads the keys from the disk', at: 'src/store/person/borrowed/signed-checker.mjs', add: "export { readFileSync } from 'node:fs';", by: 'nothing-from-outside' },
   { what: 'nothing: the domain reckons a checksum', at: PIECE, add: "import { createHash } from 'node:crypto';\nimport { posix } from 'node:path';\nexport const sumOf = (path: string) => createHash('sha256').update(posix.normalize(path)).digest('hex');" },
   { what: 'the domain takes a folder of the machine for its own', at: 'src/store/records/domain/key.ts', add: "import { resolve } from 'node:path';\nexport const whole = (path: string) => resolve(path);", by: 'nothing-from-outside' },
   { what: 'a use case calls the network by another name', at: FIND, add: "export const ask = () => globalThis.fetch('/ask');", by: 'nothing-from-outside' },

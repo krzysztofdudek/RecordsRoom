@@ -139,7 +139,7 @@ Beside the kinds that stand there it has seven of its own:
 
 - **`area`** says whose it is, because nobody can tell from a folder any more. Without it the thing waits under `older whose`. An agent proposes the areas with `records older whose propose <file>`, one line for each: `{ "key": "c-881", "area": "Studio", "why": "its folder was studio/till" }`
 - **`who`** is what the older archive took it for, `typed`, `pasted`, `answering`, `spoken`, `an agent`, `a program` or `nobody`, and `who_by` how it knew: from the `line`, from `t3`, or by a `guess`. It counts only where neither the line nor the row says it. `a program` counts also against a line that looks typed, because a prompt that a script sent in a terminal looks the same. The person by a `guess` stands as `probably the person`.
-- **An answer** that the older archive had carries `"signed": false` when no signature comes with it. It then stands as `written down as the person's, not signed`.
+- **An answer** that the older archive had stands as `the person, answering`, like one from Front Desk. A signature that came with it is kept as it came, and nothing here reads it.
 - **`sum`** is the checksum of the thing's own bytes, as the older archive noted it when the thing came in. When it does not fit, the thing comes in all the same, and the person reads that it was damaged before. Where none was noted, the field is left out.
 - **`"apart": true`** marks what it kept away from agents. It goes apart here too. So does what was moved into such a part later. That is not forgotten, even when its raw file went at the time.
 - **What it does not know** it leaves out, and never guesses, such as the computer. **What it cut** it marks with `"cut": true`.

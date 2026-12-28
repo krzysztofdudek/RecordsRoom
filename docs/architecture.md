@@ -84,7 +84,7 @@ Whoever typed the command reads at once how it ended:
 - **Every program on the store's own computer.** It can read the files, change or delete them, sign orders with the store's key, and set a new passphrase. The weekly reading finds a changed file. A missing one is found before the next copy takes the place of the last ("Copies"). What helps is a copy on another disk.
 - **Whoever can publish a release** in the public repository. Once somebody has brought it in, their program reads every file. Nothing on this computer can tell a release that the owner wanted from another. An agent that works here and is signed in there can do both: publish one, and type the command.
 - **A release that starts well and is wrong all the same.** Closed files are never changed and each has a copy, so much of the records survives it.
-- **What an agent finds in the person's home.** It can write into T3's database, send a message there in the person's name, through a browser or as a browser does, answer a question box there, and write into the files that agents' programs keep. What it answered in a box from the command line of an older T3 stands as the person's, because nothing there says otherwise. It can use the key of its computer, ask what that computer may ask, and bring what it may bring. It can put a tool of its own beside the others. In each of these ways it can make a line that looks as if the person had written it. It cannot make up a signed answer without the person's key, because the store checks the signature itself. But it can say that nothing is in doubt about one. Then an answer that was signed on a changed page reads `signed`, until the computer that asked says otherwise. And on a computer that works for two areas it can lay words to the coordinator, which name no area, into the other one.
+- **What an agent finds in the person's home.** It can write into T3's database, send a message there in the person's name, through a browser or as a browser does, answer a question box there, write an answer in Front Desk, and write into the files that agents' programs keep. What it answered in a box from the command line of an older T3 stands as the person's, because nothing there says otherwise. It can use the key of its computer, ask what that computer may ask, and bring what it may bring. It can put a tool of its own beside the others. In each of these ways it can make a line that looks as if the person had written it, and the store cannot tell.
 - **What an agent knows goes where the agent goes.** A conversation that the person gives to another area takes along what its agent has read. A thread that is carried to another computer, into a project of another area, brings its old messages too. The title of a thread goes with its present project, and can hold the first words said in the earlier area. And an agent of one area can write to a thread of another. What is said there stands in that area, and may hold words of the first.
 - **Whoever can change a line that is copied when a computer joins.** They can put in a key of their own. Then their computer counts as the new one, or the new one brings to their store.
 
@@ -322,7 +322,7 @@ Killed at any point, one whole file stands, and nothing takes the new one for da
 
 The writer takes numbers in rows of a thousand and notes the row before it uses it. After a power cut it goes on with the next row. None is used twice.
 
-**The same thing twice** is found in the register, by source, place, id, version and the checksum of its text. The place is the conversation, the folder or the file. Another text under the same version stays beside the first, because what is not kept is lost. When a thing that is here comes with a further name, it comes in once more with that name, and both names open it. Of a row of T3, a file or a document only the newest version counts, and the one that came last is the newest. So a text that was changed back comes in again, though the register knows it. A doubt of Front Desk that changed back comes in again too. Which of them counts stands in "A signed answer". The text of a file that is known under another place, such as a second collection or a Workspace, is the same thing with one more place. So a file that was moved keeps its key. When one look finds the old text of a file in a new place, the file moved there, and what stands in the old place now is a new thing. The register says up to which number it is complete, and which number is the highest in each file. After a power cut the writer reads the records from there on and completes it. When a file holds less than the register says, because it was damaged, taken away or put back from an older day, the register of that area is made anew. What is gone is then unknown, and the computers bring it again.
+**The same thing twice** is found in the register, by source, place, id, version and the checksum of its text. The place is the conversation, the folder or the file. Another text under the same version stays beside the first, because what is not kept is lost. When a thing that is here comes with a further name, it comes in once more with that name, and both names open it. Of a row of T3, a file or a document only the newest version counts, and the one that came last is the newest. So a text that was changed back comes in again, though the register knows it. The text of a file that is known under another place, such as a second collection or a Workspace, is the same thing with one more place. So a file that was moved keeps its key. When one look finds the old text of a file in a new place, the file moved there, and what stands in the old place now is a new thing. The register says up to which number it is complete, and which number is the highest in each file. After a power cut the writer reads the records from there on and completes it. When a file holds less than the register says, because it was damaged, taken away or put back from an older day, the register of that area is made anew. What is gone is then unknown, and the computers bring it again.
 
 **A conversation that came in twice** is joined when the index is made. The rows of T3 meet the lines of an agent's program by the id that T3 has of the conversation, and where it has none, by the texts and times of its messages. The copy in a thread that moved to another computer meets its original in the same way, because the copies keep their old times.
 
@@ -396,40 +396,17 @@ SQLite's own word search does the work. A text goes in with small letters and wi
 
 ### Before you ask
 
-**The strict first heading** has a table of its own in the index. For each pair of neighbouring sentences that the person wrote, said or answered, it has one row: these two sentences, all questions of the message they replied to, and that message's last sentence. A single sentence has a row alone. An entry stands under the first heading when one of its rows holds all the words but for the little ones. Words are the same when their stems are. The search by meaning is not asked. Five places are there, one of them always for the newest signed answer, and the rest is counted.
+**The strict first heading** has a table of its own in the index. For each pair of neighbouring sentences that the person wrote, said or answered, it has one row: these two sentences, all questions of the message they replied to, and that message's last sentence. A single sentence has a row alone. An entry stands under the first heading when one of its rows holds all the words but for the little ones. Words are the same when their stems are. The search by meaning is not asked. Five places are there, one of them always for the newest answer from Front Desk, and the rest is counted.
 
 **The second heading** is the ordinary search with one thing before it. A reply of one or two sentences has a mark in the same table, with the whole message before it. When the words stand there, the reply leads, and the message comes with it.
 
 **What has a row there.** A message that T3 cannot tell from a paste has one, and the line says `typed or pasted`. A paste that T3 keeps as a file has none. Of a message with a quotation the comment has one, and the passage none. A row of `probably the person` is marked, and counts only under the second heading.
 
-**A signed answer** has a row with its question. It comes with what was signed, the signature, the file's checksums and the public keys, ended ones too. All of that is kept in the piece as it came, so the answer can be proven later without Front Desk. The store checks it itself, with the file that Front Desk publishes for other programs. It works out the print of the question anew, and holds it against the one that was signed. Question, answer and time are taken from there.
+**An answer from Front Desk** has a row with its question, and stands as `the person, answering`. Front Desk signs nothing, so nothing is checked here. An answer that an agent wrote there under the person's name stands as the person's ("What still gets past this").
 
-**The store takes an answer for signed when two things hold.** The checker says `good` under an entry that counts, and Front Desk doubts nothing, by the table below. The checker knows the signature and the key's days, and nothing of the page. Somebody may have changed the page on which the person signed, or have had them sign in advance, with an hour still to come, which only the computer that asked can tell.
-
-**Each computer on which agents work brings all answers of its area,** and not only those to its own questions. So none is lost when the computer that asked is off, new or given up. An answer is known by its desk and the checksum of its signed words, so it stands once, whoever brings it. Its number is only a further name, because nobody signed that. An answer goes to the area that stands in the signed words. The store refuses it for any other, and without a card of that name it waits on that computer.
-
-What Front Desk on one computer thinks of these words comes beside them, as a piece of that computer. Of each computer the newest word of the first two rows counts, and one of the last row never takes its place:
-
-| `here.doubt` | What the store makes of it |
-|---|---|
-| `null` | with `good` from the checker the answer is signed |
-| `page-differs`, or a word that the store does not know | it is not signed, whatever another computer says |
-| `not-asked-here`, `cannot-check`, `not-judged`, no `here` at all, or no such field in an older Front Desk | nothing |
-
-So an answer is signed when the checker says `good`, at least one computer's word is `null`, and no computer's word is in the second row. The store does not know which computer asked, and does not look for it.
-
-- **Until it is signed** it reads `signed, as mill says`, by the computer that brought it, and has no row for the first heading. That stays so for good when the computer that asked never comes, was set up anew before it had spoken, or first saw the answer after the key had ended.
-- **`here.why` is not read,** because it speaks of the question too, and an answer that a newer one replaced was signed all the same.
-- **A doubt changes while the answer does not.** So the taker asks once a day from the beginning, and at each look for an answer whose page its computer could not compare yet.
-- **Words to the coordinator** come in the same list and answer no question, so they have a row alone. For them the computer on which the coordinator works is the one that asked. They name no signed area, so they go to the one to which Front Desk on the computer that brings them belongs.
-- **The checker gets one entry at a time.** The same key can stand there twice, with an old address and a new one, and the checker refuses such a list. The entry is handed over as it came.
-- **Under a key that has ended** the checker says `key-ended`, and under an address that was given up it may still say `good`. The store takes either only for the very words that it already had while the entry counted. It keeps the signed text of each piece, and every entry that it used.
-
-**Which keys count.** The first one waits for the passphrase. A later one counts when a key that counts has vouched for it. The store checks that too, and the state names the key for a week. Any other waits. Until then the line says `signed, as mill says`.
-
-- When a key begins to count, or the person takes one back, the answers under it are checked again.
-- The first end of a key that the store has seen stays, whichever computer named it. An answer that came here only after that end reads `signed, as mill says`. Once the person lets the key in again, the same end counts no more, whoever names it.
-- When no keys come along, those that the store has stay, and the state says so.
+- **It stands once,** whichever computers of its area bring it, and in the area that Front Desk names for it.
+- **Words to the coordinator** answer no question, so they have a row alone.
+- **How the taker asks for them** is left open here until Front Desk has settled the form in which it hands them over.
 
 **What was agreed for a whole Workspace** has a row for each decision. A line in the `README.md` at its top names the file, usually `Agreed.md`, in the form that [House Rules](https://github.com/krzysztofdudek/HouseRules/blob/main/docs/design.md) sets in part 7. Of what came from a Workspace above, under `## From above`, only an entry that says exactly `Taken:` has a row. So a slip may hide a decision that was taken, and never brings back one that was refused. Without that line nobody guesses by a file's name: there is no such decision, and the files are found like any other. When the line changes, the rows are made again.
 
@@ -559,7 +536,7 @@ One week can be fetched alone, `restore 2026-11-23`. All orders are carried out 
 | documents that an agent opened | `documents` | the text of the document | the one where it was opened | the checksum of the text |
 | a collection | `collection` | the folder or the files that somebody put in | each, its own | the checksum of the text |
 | a Workspace | `workspace` | the newest text of each file, with its commit | the one its card names | the checksum of the text. The one that came last counts, because a commit has no order |
-| Front Desk | `front-desk` | the signed answers with their questions, files and keys, and what Front Desk there doubts, with one command of Front Desk | each, all answers of its area | the checksum of the signed words, and when it was changed or taken back |
+| Front Desk | `front-desk` | the answers with their questions and files, and the words to the coordinator | each, all answers of its area | when it was changed or taken back |
 | another tool | by what the thing is, below | what it offers, in the words of [handing-over.md](handing-over.md) | the one the card names for that kind | the tool's own version |
 | an older archive | `older` | all it has, in the words of [older-archive.md](older-archive.md) | the one the card names for it | the older archive's version |
 
@@ -625,7 +602,6 @@ src/<side>/<part>/
   use-cases/     what somebody asks for
   wording/       the lines a person or an agent reads
   adapters/<port>/   the real sides
-  borrowed/      a neighbour's file, taken as it stands
   offers.ts      what other parts may use
 src/<side>/app/          one file for each program: what it does, put together from ports it is given
 src/<side>/doors/        how a call from outside enters
@@ -652,7 +628,7 @@ test/                    the tests
 | `both/line` | the messages and their versions, the lines to the store's helpers, what the taker leaves for `records` | `store-line`, `helper-lines` | areas, answers |
 | `both/room` | how much room a disk has, and which disk a folder lies on | `disk-room` | |
 | `store/records` | pieces, numbers, places, files, made anew | `records`, `files`, `register`, `places` | areas, conversations, line |
-| `store/person` | the proof, the sitting, the five tries, the signed orders, the check of a signed answer | `proof`, `orders` | |
+| `store/person` | the proof, the sitting, the five tries, the signed orders | `proof`, `orders` | |
 | `store/search` | the follower, words, meaning, before you ask | `index`, `index-writing`, `vectors`, `meaning-model` | records, person, conversations, areas, answers |
 | `store/handing` | which conversation was handed what | `given` | |
 | `store/removing` | delete, move, apart, let in, shorten, the proof | | records, search, handing, person, conversations |
@@ -695,7 +671,7 @@ Goals, until `test/sizes/` measures them on invented archives.
 
 It runs the real code of all programs in one process, in an invented world. Only what lies outside is replaced: disks, network, the lines between programs, clocks, the programs of others.
 
-**The world is the design's, and a little more:** harbor keeps another time zone than the laptops, wren joins, and a stranger has no key. The conversations come from T3. From the first day three things are among them that easily get the wrong writer: a message that the person wrote while the agent worked, a comment on a quotation, and a thread that moved from another computer, once with its original in the archive and once without. Their months hold what else goes wrong in real ones: a mail whose title gives an order, a letter with an ID number, a list of telephone numbers that looks like one, a pasted text, a signed answer whose key nobody let in, a conversation that changes its project, an answer in a question box, one that an older archive has as well, a line that cannot be read. A second world is one laptop.
+**The world is the design's, and a little more:** harbor keeps another time zone than the laptops, wren joins, and a stranger has no key. The conversations come from T3. From the first day three things are among them that easily get the wrong writer: a message that the person wrote while the agent worked, a comment on a quotation, and a thread that moved from another computer, once with its original in the archive and once without. Their months hold what else goes wrong in real ones: a mail whose title gives an order, a letter with an ID number, a list of telephone numbers that looks like one, a pasted text, a conversation that changes its project, an answer in a question box, one that an older archive has as well, a line that cannot be read. A second world is one laptop.
 
 **Each program** is its own composition over its computer's simulated disk. The simulated lines turn each message into text and back, so no two programs share an object by mistake.
 
@@ -724,7 +700,7 @@ It runs the real code of all programs in one process, in an invented world. Only
 7. A key opens the same thing as before, or nothing.
 8. No answer to an agent says that something is kept apart, or lets it be seen from a count.
 9. What others wrote stands between the marks wherever it is quoted.
-10. No word of an agent or a program stands as the person's but where "What still gets past this" admits it, and none that nobody signed as signed.
+10. No word of an agent or a program stands as the person's but where "What still gets past this" admits it.
 11. With the clocks of the computers a few minutes apart, the same moves leave the same archive, but for the times that are shown.
 12. An index made now from the records equals the one that grew.
 13. Nothing waits behind a thing that cannot be read.
@@ -732,7 +708,7 @@ It runs the real code of all programs in one process, in an invented world. Only
 15. What stays for good is whole, and nothing is cut before its time.
 16. There is always one night that can be restored, once the first one was made. It lacks nothing that the one before had, unless an order took it out.
 
-**Scenarios, one file each:** each reason and note of the design's section 12; the first day; each row of "When the line breaks"; T3 changes its form, and an update comes later; a thread is deleted in T3 while harbor is off, and one whose copy on kestrel comes later; the clock of mill is set back while Lena writes; a thread goes to another project while T3 cannot be read, before the first look, there and back between two looks, and with the clock set back around it; a thread that only gets another folder; words in doubt that the store has, that another computer brought, and that were deleted in the other area; a deletion of one that stands in two areas; a card gives a folder with old conversations to another area; a file is renamed, and a new one takes its name; a deletion while kestrel sleeps, offered again when it wakes; a deletion or a delivery during a night, and going back to that night; a night that fails, and one that lacks something; a move, the conversation goes on, and then a restore; kestrel set up anew after a card changed, and mill after a thread went there and back; a restore with finch lost; a card that takes a right away while a question is under way; an agent that asks in a conversation that was moved, and in one whose card changed; a session that starts while harbor is off; an open file damaged at noon; a command whose result comes after the night; a text that is changed back to an earlier one, as a file of a Workspace, of a collection and of an older archive; an index that is gone; a collection whose folder moves, changes and goes; an older archive that comes over, writes its lists and is undone; one that had to forget a file, a meeting and a conversation, while its raw files, T3 and a collection still offer them; a signed answer that two computers bring, first the one that did not ask, also when that one says that nothing is in doubt or gives it another number; one that is doubted, no more, and again; one whose computer never comes back; an update that does not start. Random days with a seed go beside them, and a seed that broke something stays as a test.
+**Scenarios, one file each:** each reason and note of the design's section 12; the first day; each row of "When the line breaks"; T3 changes its form, and an update comes later; a thread is deleted in T3 while harbor is off, and one whose copy on kestrel comes later; the clock of mill is set back while Lena writes; a thread goes to another project while T3 cannot be read, before the first look, there and back between two looks, and with the clock set back around it; a thread that only gets another folder; words in doubt that the store has, that another computer brought, and that were deleted in the other area; a deletion of one that stands in two areas; a card gives a folder with old conversations to another area; a file is renamed, and a new one takes its name; a deletion while kestrel sleeps, offered again when it wakes; a deletion or a delivery during a night, and going back to that night; a night that fails, and one that lacks something; a move, the conversation goes on, and then a restore; kestrel set up anew after a card changed, and mill after a thread went there and back; a restore with finch lost; a card that takes a right away while a question is under way; an agent that asks in a conversation that was moved, and in one whose card changed; a session that starts while harbor is off; an open file damaged at noon; a command whose result comes after the night; a text that is changed back to an earlier one, as a file of a Workspace, of a collection and of an older archive; an index that is gone; a collection whose folder moves, changes and goes; an older archive that comes over, writes its lists and is undone; one that had to forget a file, a meeting and a conversation, while its raw files, T3 and a collection still offer them; an answer from Front Desk that two computers bring; an update that does not start. Random days with a seed go beside them, and a seed that broke something stays as a test.
 
 ### How the tests stay within seconds
 
@@ -772,7 +748,6 @@ It runs the real code of all programs in one process, in an invented world. Only
 | `json` | What Node reads out of JSON fits everywhere, also where only a leave may stand |
 | `limits` | It reads the environment, and a passphrase could come from there. So it is one file that a person reads in a minute |
 | `installing` | It puts a release in place and starts it. It stays small enough to be read whole |
-| `borrowed` | A neighbour's file, such as Front Desk's check of a signature. Whoever mends it here has another one than the neighbour. It is one folder by its name, because our own code would find fewer rules there |
 | `plugin` | It is read at the start of every session, by programs that are not ours. It holds no code of the product |
 | `simulated-side` | It stands beside no product code, so nothing that ships can take it |
 | `world` | A description. One that computes would hide what it contains |
@@ -838,7 +813,6 @@ It runs the real code of all programs in one process, in an invented world. Only
 | a passphrase kept as a fast checksum | the contract of `proof`, which reads the kept form and what one try costs |
 | an installer that needs the administrator or asks a question, and a timer that it leaves behind | the test of installing, under an account without those rights |
 | a start of a session that asks the store, or says more than three sentences | the scenario of a session that starts while harbor is off |
-| a borrowed file that somebody changed here | the neighbour's own good and bad examples, which run on it |
 | a field of T3 that keeps its name and gets another meaning, or a sentence of T3's own that gets other words | nobody, until the comparison with the newest T3 before a release |
 | a new night that is taken without holding it against the one before | sentence 16 |
 | a path in the system's temporary folder that a composition hands to an adapter; a real name in an example; a use between parts that the table does not have; a foreign word without letters of its own, beyond a short list of Polish ones; a number in the log that is somebody's, such as a telephone number; a commit message | whoever reviews the change |
