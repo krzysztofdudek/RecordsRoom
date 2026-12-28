@@ -21,12 +21,12 @@ export function placesOn(disk: Disk): Places {
       waiting = nothing();
     },
     of: async (sum) => standsOf(sum).toSorted((a, b) => a.number - b.number).map(({ area, computer }) => ({ area, computer })),
-    add: async (area, places) => {
+    add: async (area, places, folder = area) => {
       if (!isHeld) writing(disk, 'places');
       const into = isHeld ? waiting : disk.places;
       for (const { sum, computer, number } of places) {
         if (!standsOf(sum).some((one) => one.area === area)) into.of.set(sum, [...into.of.get(sum) ?? [], { area, computer, number }]);
-        into.upTo.set(area, Math.max(into.upTo.get(area) ?? 0, number));
+        into.upTo.set(folder, Math.max(into.upTo.get(folder) ?? 0, number));
       }
     },
     upTo: async (area) => upToOf(area),

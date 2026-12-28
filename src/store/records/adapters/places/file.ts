@@ -11,19 +11,19 @@ export function placesIn(folder: string): Places & { close(): void } {
   const { begin, end, hold, settle } = together();
   return {
     of: async (sum) => (file.prepare('select area, computer from stands where sum = ? order by number').all(sum) as Stands[]).map(({ area, computer }) => ({ area, computer })),
-    add: async (area, places) => {
+    add: async (area, places, folder = area) => {
       const put = file.prepare('insert or ignore into stands values (?, ?, ?, ?)');
       const note = file.prepare('insert into complete values (?, ?) on conflict (area) do update set number = max(number, excluded.number)');
       begin(file);
       for (const { sum, computer, number } of places) {
         put.run(sum, area, computer, number);
-        note.run(area, number);
+        note.run(folder, number);
       }
       end(file);
     },
     hold,
     settle,
-    upTo: async (area) => (file.prepare('select coalesce(max(number), 0) as n from complete where area = ?').get(area) as { n: number }).n,
+    upTo: async (folder) => (file.prepare('select coalesce(max(number), 0) as n from complete where area = ?').get(folder) as { n: number }).n,
     close: () => file.close(),
   };
 }

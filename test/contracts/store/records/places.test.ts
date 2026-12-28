@@ -22,6 +22,14 @@ function contract(side: string, make: () => Side) {
     const again = at.open();
     assert.deepEqual([await again.of('one'), await again.of('two'), await again.upTo('a1'), await again.upTo('a3')], [[{ area: 'a1', computer: 'kestrel' }, { area: 'a0', computer: 'mill' }], [{ area: 'a1', computer: 'mill' }], 8, 0]);
   });
+  test(`${side} places: a place from a folder inside an area stands in the area, and how far that folder is done says nothing of the area itself`, async () => {
+    const at = make();
+    const first = at.open();
+    await first.add('a1', [{ sum: 'one', computer: 'kestrel', number: 5 }]);
+    await first.add('a1', [{ sum: 'two', computer: 'mill', number: 9 }], 'a1/apart');
+    const again = at.open();
+    assert.deepEqual([await again.of('two'), await again.upTo('a1'), await again.upTo('a1/apart')], [[{ area: 'a1', computer: 'mill' }], 5, 9]);
+  });
   test(`${side} places: what is held is seen by this writer alone, and stands once it is settled`, async () => {
     const at = make();
     const holding = async (places: Places) => {

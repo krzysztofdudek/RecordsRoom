@@ -222,6 +222,25 @@ function decided(side: string, make: () => { open(): Ports; /** Somebody reads t
     }
     assert.deepEqual(said, ['here', 'here', 'apart', true, 'apart', true, 'apart', true, 'apart', true]);
   });
+  test(`${side} register: what is kept apart is read once for the register and the places, and not again at each start`, async () => {
+    const at = make();
+    const line = (id: string, content: string) => ({ area: 'Halden', source: 'claude-code', place: 'returns', id, version: '1', said: '2026-12-15T08:30:00.000Z', text: JSON.stringify({ type: 'user', uuid: id, message: { role: 'user', id, content: [{ type: 'tool_result', tool_use_id: id, content }] } }) });
+    const first = at.open();
+    for (const [thing, said] of [[line('listed', 'Lena Brandt,44051401359'), 'apart'], [line('counted', 'three crates'), 'here']] as const) assert.equal(await takeIn({ clock, ...KEYS, ...first }, LEAVE, 'kestrel', thing), said);
+    const start = async (ports: Ports) => {
+      const read: string[] = [];
+      const notedAfter: Records['notedAfter'] = async (area, from, most) => {
+        const some = await ports.records.notedAfter(area, from, most);
+        read.push(...some.map(({ id }) => id));
+        return some;
+      };
+      await catchUp({ ...ports, ...KEYS, records: { ...ports.records, notedAfter } });
+      return read;
+    };
+    assert.deepEqual(await start(at.open()), []);
+    const none: Places = { of: async () => [], add: async () => {}, hold: async () => {}, settle: async () => {}, upTo: async () => 0 };
+    assert.deepEqual((await start({ ...at.open(), places: none })).toSorted(), ['counted', 'listed']);
+  });
   test(`${side} register: while somebody reads the week, a command alone in its file is asked for again each time, also after a start, and goes once they have read`, async () => {
     const at = make();
     const line = (id: string, role: string, block: object) => ({ area: 'Halden', source: 'claude-code', place: 'returns', id, version: '1', said: '2026-12-15T08:30:00.000Z', text: JSON.stringify({ type: role, uuid: id, message: { role, id, content: [block] } }) });
