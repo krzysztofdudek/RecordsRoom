@@ -135,7 +135,7 @@ export function claudeLine(whole: string, noted: Who = 'nobody knows who'): Line
       if (line.subtype === 'away_summary') tell('an agent', line.content);
       break;
     case 'queue-operation':
-      if (line.operation !== 'dequeue') saying(line.content);
+      if (line.operation !== 'dequeue' && !(line.operation === 'enqueue' && line.content === undefined)) saying(line.content);
       break;
     case 'frame-link':
       tell('a program', line.title);

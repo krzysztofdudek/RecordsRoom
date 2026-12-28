@@ -161,6 +161,7 @@ for (const [kind, line] of ALL) {
 const system = (subtype: string, more: Fields) => ({ type: 'system', subtype, uuid: 'line-1', timestamp: AT, sessionId: 'returns', ...more });
 const read = (line: unknown) => readLine('claude-code', JSON.stringify(line))!;
 const SILENT: [string, unknown][] = [
+  ['something that waits to be sent and has no words', { type: 'queue-operation', operation: 'enqueue', timestamp: AT, sessionId: 'returns' }],
   ['the mode of permissions', { type: 'permission-mode', permissionMode: 'auto', sessionId: 'returns' }],
   ['a link to a pull request', { type: 'pr-link', sessionId: 'returns', prNumber: 7, prUrl: 'https://example.com/pull/7', prRepository: 'shop/shelves', timestamp: AT }],
   ['a bridge', { type: 'bridge-session', sessionId: 'returns', bridgeSessionId: '', lastSequenceNum: 7, noHistoryBackfill: true }],

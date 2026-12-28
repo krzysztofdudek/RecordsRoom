@@ -60,7 +60,7 @@ export const LINES = formsOf({
   'permission-mode': 'permissionMode:s sessionId:s type:s',
   'pr-link': 'prNumber:n prRepository:s prUrl:s sessionId:s timestamp:s type:s',
   'queue-operation/dequeue': QUEUE,
-  'queue-operation/enqueue': `${QUEUE} content!:s`,
+  'queue-operation/enqueue': `${QUEUE} content:s`,
   'queue-operation/remove': `${QUEUE} commandUuid:s content!:s deliveryId:s reason:s`,
   'session-owner': 'accountUuid:s organizationUuid:s sessionId:s type:s via:s',
   'system/api_error': `${SYSTEM} error:o maxRetries:n retryAttempt:n retryInMs:n source:s`,
