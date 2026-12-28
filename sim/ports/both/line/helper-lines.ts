@@ -7,7 +7,7 @@ import type { Helper, HelperLines } from '../../../../src/both/line/ports/helper
 /** A line as text in, a line as text out, or `ENDED` when the program died over it. */
 export type Program = (line: string) => Promise<string>;
 export type Start = (say: (text: string) => void) => Promise<Program | typeof ENDED>;
-export type Programs = { writer: Start; reader(area: string): Start };
+export type Programs = { writer: Start; lists: Start; reader(area: string): Start };
 /**
  * How a program fails over a line. `before`: it dies with the line untouched. `done`: it does it, and dies without an
  * answer. `after`: it answers and then dies. The rest is what a real program can put in the pipe, and `mute` closes it.
@@ -83,6 +83,7 @@ export function helpersOf(programs: Programs, watch: Watch): HelperLines {
   const readers = new Map<string, Helper>();
   return {
     writer,
+    lists: helper('lists', programs.lists, watch),
     reader: (leave) => {
       const area = areaOf(leave);
       const reader = readers.get(area) ?? helper(`reader ${area}`, programs.reader(area), watch);

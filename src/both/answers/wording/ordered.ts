@@ -168,6 +168,11 @@ function linesOf(what: Ordered, now: string, zone: string): string[] {
     case 'another key': return [`${plain(what.name)} has another key here, so nothing was changed. If ${plain(what.name)} was set up anew, that key has to end, and it never counts again. ${personTypes(what)}`];
     case 'another name': return [`This key belongs to ${plain(what.before)} here, so nothing was changed. If that computer is called ${plain(what.name)} now, it has the areas of ${plain(what.name)} from then on. ${personTypes(what)}`];
     case 'key ended': return [`This key was taken back on ${timesIn(zone).full(what.ended)}, and never counts again.`];
+    case 'lists may begin':
+    case 'lists under way': return [];
+    case 'other lists under way': return ['Other lists are being written just now. Type it once more when they are done.'];
+    case 'lists there': return [`Only ${plain(what.on)} writes these lists. Type it there.`];
+    case 'lists': return what.lines;
     case 'add there': return [`Only ${plain(what.on)} lets a computer in. Type it there.`];
     case 'not here': return [`Only ${plain(what.on)} takes a new passphrase. Type there: records ${what.isFirst ? 'open' : 'passphrase'}`];
   }

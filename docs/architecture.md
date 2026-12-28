@@ -25,9 +25,10 @@ Five decisions carry the rest:
 
 | Program | Where it runs | What it may touch |
 |---|---|---|
-| store | the store's computer | the network. It opens no file of the archive. It starts the next three and passes questions and deliveries on |
+| store | the store's computer | the network. It opens no file of the archive. It starts the next four and passes questions and deliveries on |
 | writer | the same, one | all files of the archive. It alone changes them, but for the note of what was handed out |
 | reader | the same, one for each area that is asked | the folder of its area and `places.sqlite`, only to read, and the note of what was handed out |
+| lists | the same, one, while somebody waits for the lists of an older archive | what came from that archive, in all areas, and the marks of what was forgotten, only to read, and the folder that the lists go into |
 | model | the same, one | the file of the model. Texts go in, numbers come out |
 | taker | each computer where something arises | what T3 and the agents' programs keep, only to read, and a folder of its own |
 | document reader | started by the taker, one for each document | the bytes it is handed. It knows no path |
@@ -598,8 +599,12 @@ Its program is started and asked by the taker, like another tool. What it offers
 
 - **It leaves more room free than all else,** because it brings in days what otherwise comes in years. The number stands in `~/.local/share/records-room/older-floor.txt`, in GiB, and is 45 without that file. The taker asks an older archive only while 4 GiB more than that are free: 2 may lie unpacked in the store, and as much again is needed to pack them. The store looks as well and takes nothing of it below the number. When something else than a number stands in the file, nothing of an older archive comes in, because a slip there could fill the disk.
 - **Without an area a conversation is not taken.** It waits in the older archive. What an agent proposes and what the person says yes to stands among the person's orders.
-- **The lists to compare by** the writer makes, a step at a time, from the files of `older/`, read anew. It writes them straight into the folder that was named, because it runs on that computer under the same account. No word stands in them. What is kept apart stands only in those of `records open`.
-- **They need the records and not the index,** so it may write them before the index has read all of `older/`. Whether the search finds the same is a line of its own in [older-archive.md](older-archive.md).
+- **The lists to compare by have a program of their own,** `lists`. They check what the writer took in, so the writer does not make them. The program opens the files of `older/` itself, as a reader does, and reads each piece anew. What the register or the index says of a piece does not count. A field that the taker laid beside a thing as a file, because it was very long, gets no line as a file.
+- **It holds nobody up,** also with twelve million things. It gives itself the lowest priority at its start. It reads in short steps and lets go of each file in between, because the journal of an open file cannot be cut while somebody reads it, and a deletion waits for that. It reads up to the number that the counter had when it began. When a file was made anew meanwhile, it goes on in the new one.
+- **It sorts in parts,** which it lays beside the lists and removes at the end, so its memory does not grow with the archive. The lists get their names together, when all are whole. `lists.tsv` is deleted before that and written after it, with the number of lines and the checksum of each. When the disk with that folder comes down to the floor of the older archive, the program removes what it wrote and says so. The program that compares keeps to the same floor.
+- **The store starts it for its own computer alone.** The writer says first whether the key is that of this computer, and whether the passphrase was given. The program gets no leave of the wall, because it goes over all areas. So no word of a thing stands in the lists, and the store hears only times and numbers of lines. It makes one set at a time, and `records` asks until that is done.
+- **Without the passphrase it does not open `apart/`.** It says one fixed sentence about that, the same whether anything lies there or not. With the passphrase the lists are whole, and it says how many things of each area are kept apart.
+- **It needs the records and not the index,** so the lists may be written before the index has read all of `older/`. Whether the search finds the same is a line of its own in [older-archive.md](older-archive.md).
 - **Whether the older archive may go, no code decides.** The list for that stands in [older-archive.md](older-archive.md), and people go through it.
 
 ## The code
@@ -656,7 +661,7 @@ test/                    the tests
 
 `both/faults` and `both/time` may be used by all. Every port has two sides: the real one in `adapters/`, and a simulated one in `sim/ports/`. One suite in `test/contracts/` runs on both. The column "It uses" has no circle, and it may not get one.
 
-**One composition for each program.** `src/store/app/` has `store.ts`, `writer.ts` and `reader.ts`. Each gets its ports and gives back what the doors call. The programs hand it the real sides, the simulator the simulated ones.
+**One composition for each program.** `src/store/app/` has `store.ts`, `writer.ts`, `reader.ts` and `lists.ts`. Each gets its ports and gives back what the doors call. The programs hand it the real sides, the simulator the simulated ones.
 
 **What runs only on macOS** stands in `install/` and in one adapter of `disk-room`. It also keeps the archive out of Time Machine, whose copies no deletion reaches. Windows is not supported.
 
@@ -668,7 +673,7 @@ Goals, until `test/sizes/` measures them on invented archives.
 |---|---|---|
 | a question by words over 300,000 entries | 300 ms; the first one after a quiet time 1 s | 18 kinds of question, 20 times each |
 | a question by meaning as well | 1 s with the model in memory, by words alone after 3 s | the same |
-| memory | store 100 MB, and up to 400 MB while one of the longest deliveries comes in, writer 500 MB, reader 250 MB, taker 160 MB, and up to 260 MB while it brings one of the longest lines, model 1.5 GB | the peak at 1 GB and at 10 GB of records is the same |
+| memory | store 100 MB, and up to 400 MB while one of the longest deliveries comes in, writer 500 MB, reader and lists 250 MB each, taker 160 MB, and up to 260 MB while it brings one of the longest lines, model 1.5 GB | the peak at 1 GB and at 10 GB of records is the same |
 | one step of the writer | 1 s; packing a whole file 5 s | the longest step in the run |
 | from a message to finding it | 3 minutes by words, an hour by meaning on a small server | a day in the simulator; counting speed on the real machine |
 | a deletion of a conversation that ten others read | the key stops opening after 100 ms, all is done after a minute, and with a million things after three | real files |
@@ -820,7 +825,7 @@ It runs the real code of all programs in one process, in an invented world. Only
 | an order that is decided by a clock's time after all | sentence 11 |
 | a deletion that nobody waits for | sentences 4 and 14 |
 | a missing index told as "there is nothing" | sentence 6, in the scenarios with an index that is gone, a disk that is full to the last byte, and a writer that ends at each step |
-| the reader for agents that opens `apart/` | sentence 8 |
+| the reader for agents, or the lists without the passphrase, that open `apart/` | sentence 8 |
 | a passphrase kept as a fast checksum | the contract of `proof`, which reads the kept form and what one try costs |
 | an installer that needs the administrator or asks a question, and a timer that it leaves behind | the test of installing, under an account without those rights |
 | a start of a session that asks the store, or says more than three sentences | the scenario of a session that starts while harbor is off |

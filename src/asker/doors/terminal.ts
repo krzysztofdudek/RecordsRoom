@@ -1,7 +1,8 @@
-import type { Answer } from '../../both/line/offers.ts';
+import { isDay, type Answer, type ListsAsked } from '../../both/line/offers.ts';
 import type { makeCheck } from '../app/check.ts';
 import type { makeComputers } from '../app/computers.ts';
 import type { makeOlder } from '../app/older.ts';
+import type { makeOlderLists } from '../app/older-lists.ts';
 import type { makeOpen } from '../app/open.ts';
 
 const HELP = `records find <word> <word>    search by single words: two or three find more than a sentence
@@ -14,6 +15,8 @@ records open restore <copy>   goes back to the nightly copy, called as the state
 records older whose           what of an older archive on this computer has no known area
 records older whose propose <file>                 proposes the areas for it, one line of JSON for each group or id
 records open older whose [yes]                     that proposal with folders and titles, and the yes to it: only the person
+records older lists <folder>  writes what came from an older archive into lists to compare by: --from <day> --to <day>, without the last
+records open older lists <folder>    the same with what is kept apart: only the person
 records passphrase            a new passphrase, on the computer that keeps the archive: only the person
 records join                  to which archive this computer belongs, and what to type there to let it in
 records join <computer> <address> <key>            turns this computer to the archive there
@@ -49,6 +52,20 @@ function questionIn([does, ...typed]: string[]): { question: object; isJson: boo
   return undefined;
 }
 
+/** The lists of an older archive that somebody wants, or nothing when it is something else. */
+function listsIn(typed: string[]): ListsAsked | undefined {
+  const isOpen = typed[0] === 'open';
+  const [older, lists, folder, ...more] = isOpen ? typed.slice(1) : typed;
+  if (older !== 'older' || lists !== 'lists' || !folder || folder.startsWith('--')) return undefined;
+  const asked: ListsAsked = { folder, ...isOpen ? { withApart: true } : {} };
+  for (let word = more.shift(); word !== undefined; word = more.shift()) {
+    const day = more.shift();
+    if (word !== '--from' && word !== '--to' || !isDay(day)) return undefined;
+    asked[word === '--from' ? 'from' : 'to'] = day;
+  }
+  return asked;
+}
+
 /** What somebody typed so that a computer comes to an archive, or nothing when it is something else. */
 function joiningIn(computers: ReturnType<typeof makeComputers>, [does, ...typed]: string[]) {
   const anew = typed.includes('--anew');
@@ -69,7 +86,7 @@ function olderIn(older: ReturnType<typeof makeOlder>, typed: string[]) {
 }
 
 /** A line in a terminal: what is printed, and the exit code. */
-export async function terminalDoor({ records, open, older, computers, check }: { records: (question: object) => Promise<Answer>; open: ReturnType<typeof makeOpen>; older: ReturnType<typeof makeOlder>; computers: ReturnType<typeof makeComputers>; check: ReturnType<typeof makeCheck> }, typed: string[]): Promise<{ code: number; text: string }> {
+export async function terminalDoor({ records, open, older, olderLists, computers, check }: { records: (question: object) => Promise<Answer>; open: ReturnType<typeof makeOpen>; older: ReturnType<typeof makeOlder>; olderLists: ReturnType<typeof makeOlderLists>; computers: ReturnType<typeof makeComputers>; check: ReturnType<typeof makeCheck> }, typed: string[]): Promise<{ code: number; text: string }> {
   const word = typed.join(' ');
   const copy = word.startsWith(RESTORE) ? word.slice(RESTORE.length).trim() : undefined;
   const opens = copy === undefined ? OPENS[word] : 'restore';
@@ -80,6 +97,11 @@ export async function terminalDoor({ records, open, older, computers, check }: {
   if (word === 'check') {
     const { is, lines } = await check();
     return { code: HEALTH[is], text: lines.join('\n') };
+  }
+  const lists = listsIn(typed);
+  if (lists) {
+    const { came, lines } = await olderLists(lists);
+    return { code: CAME[came], text: lines.join('\n') };
   }
   const joins = await (olderIn(older, typed) ?? joiningIn(computers, typed));
   if (joins) return { code: CAME[joins.came], text: joins.lines.join('\n') };

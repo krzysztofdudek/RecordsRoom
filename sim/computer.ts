@@ -6,6 +6,7 @@ import { addressAs, certificateOf, joinedIn, keyFrom, publicHalf, shownOf, writt
 import { apartOf, isOlder, olderOf } from '../src/store/records/domain/apart.ts';
 import type { Own } from '../src/store/copies/domain/night.ts';
 import { forget, proven } from '../src/store/search/offers.ts';
+import { compares, makeLists } from '../src/store/app/lists.ts';
 import { makeReader } from '../src/store/app/reader.ts';
 import { makeStore } from '../src/store/app/store.ts';
 import { makeStandIn } from '../src/store/app/stand-in.ts';
@@ -22,6 +23,7 @@ import { copiesOn } from './ports/store/copies/night-copy.ts';
 import { goBackOn, wayBackOn } from './ports/store/copies/way-back.ts';
 import { FLOOR, olderFloorFrom } from '../src/both/room/offers.ts';
 import { roomOn } from './ports/both/room/disk-room.ts';
+import { listsOn } from './ports/store/older/older-lists.ts';
 import { ordersOn } from './ports/store/person/orders.ts';
 import { filesOn } from './ports/store/records/files.ts';
 import { ownNoteOn } from './ports/asker/asking/own-note.ts';
@@ -29,6 +31,7 @@ import { ownStoreOn, type StoreFile } from './ports/asker/asking/own-store.ts';
 import { makeCheck } from '../src/asker/app/check.ts';
 import { makeComputers } from '../src/asker/app/computers.ts';
 import { makeOlder } from '../src/asker/app/older.ts';
+import { makeOlderLists } from '../src/asker/app/older-lists.ts';
 import { makeOpen } from '../src/asker/app/open.ts';
 import { makeRecords } from '../src/asker/app/records.ts';
 import { proofOn } from './ports/store/person/proof.ts';
@@ -39,6 +42,7 @@ import { proposalOn } from './ports/asker/asking/proposal.ts';
 import { terminalWith } from './ports/asker/asking/terminal.ts';
 import { callerWith } from './ports/asker/asking/caller.ts';
 import { placesOn } from './ports/store/records/places.ts';
+import { readingAnewOn } from './ports/store/records/reading-anew.ts';
 import { readingOn } from './ports/store/records/reading.ts';
 import { emptyDisk, notFull, recordsOn, writes, type Disk } from './ports/store/records/records.ts';
 import { registerOn } from './ports/store/records/register.ts';
@@ -145,7 +149,13 @@ export function openComputer(name: string, { cards, keys, weighed, isNew, at, ke
   /** The orders of the night, on which wrong passphrases are counted also after another start. */
   const lent = () => { const { keys = [], passphrase, rights } = structuredClone(disk.copies!.last!.disk); return { keys, wrong: disk.wrong ??= new Map(), ...passphrase ? { passphrase } : {}, ...rights ? { rights } : {} }; };
 
+  const lists = new Map<string, Map<string, string[]>>();
+  const listRoom = { lines: Infinity };
   const helpers = helpersOf({
+    lists: startOf('lists', async () => {
+      const write = makeLists({ clock, reading: readingAnewOn(disk), lists: (folder) => listsOn(lists, folder, listRoom), floor: 45 * 1024 ** 3 });
+      return (line) => write(line as Parameters<typeof write>[0]);
+    }),
     writer: startOf('writer', async (say) => {
       // As the door writes it to stdout.
       // The one before is gone, and the system gave up what it held.
@@ -234,6 +244,8 @@ export function openComputer(name: string, { cards, keys, weighed, isNew, at, ke
   /** The files that somebody laid down for `records`, by their paths. */
   const laid: Record<string, string> = {};
   const olderFor = async (who: Awaited<ReturnType<Caller['who']>>, typed: Typed, shown: string[], from = name, terminal = terminalWith(typed, shown, () => (sits = Promise.withResolvers<string>()).promise)) => makeOlder({ caller: callerWith(who), terminal, store: await network(from), on: name, zone: 'Europe/Berlin', taker: takerWith(taker.answers), chance, proposal: proposalOn(laid) });
+  /** Each `records` that somebody starts has a line of its own, and this one may wait on it for long. */
+  const listsOf = async (who: Awaited<ReturnType<Caller['who']>>, typed: Typed, shown: string[], from = name) => makeOlderLists({ caller: callerWith(who), terminal: terminalWith(typed, shown), store: from === name && !('host' in joinedIn(own.text ?? '')) ? networkTo(await atDoor(), keyOf(name), clock) : from === name ? await ownLine() : await network(from), on: onOwn(), zone: 'Europe/Berlin', at: (folder) => folder });
   const heldIn = (sign: string) => (disk.areas.get(sign) ?? []).flatMap((part) => part.pieces.map((piece) => ({ ...piece, week: part.week, part: part.part, packed: part.packed, damaged: part.damaged })));
   const filesIn = (sign: string) => [...disk.files].flatMap(([name, { whole }]) => whole && name.startsWith(`${sign} `) ? [name.split(' ')[1]!] : []);
   return {
@@ -259,7 +271,7 @@ export function openComputer(name: string, { cards, keys, weighed, isNew, at, ke
     beat: async (from = name, now = clock.now(), trouble?: Trouble, areas: Brought[] = Object.values(files).flatMap((card) => { const { name: area } = (card ?? {}) as { name?: unknown }; return typeof area === 'string' ? [{ area, upTo: now, waits: 0 }] : []; }), marks?: string[]) => (await network(from)).beat(now, trouble, areas, undefined, marks),
     send: async (things: Thing[], from = name) => (await network(from)).bring(things),
     /** The person types a word at this computer, or at the one of this name. */
-    order: async (order: Exclude<Order['order'], 'add' | 'restore' | 'whose'>, proof?: string, from = name, rights: Right[] = []) => (await network(from)).order({ ...order === 'allow' ? { order, rights } : { order }, zone: 'Europe/Berlin', ...proof === undefined ? {} : { proof } }),
+    order: async (order: Exclude<Order['order'], 'add' | 'restore' | 'whose' | 'older lists'>, proof?: string, from = name, rights: Right[] = []) => (await network(from)).order({ ...order === 'allow' ? { order, rights } : { order }, zone: 'Europe/Berlin', ...proof === undefined ? {} : { proof } }),
     breaks: async (how: Break, from = name, later = 0) => (await network(from)).breaks(how, later),
     arrive: async (from = name) => (await network(from)).arrive(),
     hangUp: async (from = name) => (await network(from)).close(),
@@ -298,6 +310,12 @@ export function openComputer(name: string, { cards, keys, weighed, isNew, at, ke
       const [own, apart] = [olderOf(signOf(area)), apartOf(olderOf(signOf(area)))];
       return { held: heldIn(own), files: filesIn(own), apart: { held: heldIn(apart), files: filesIn(apart) } };
     },
+    /** Holds the lists in the first folder against those of the older archive in the second. */
+    compares: (ours: string, theirs: string) => compares({ lists: (folder) => listsOn(lists, folder, listRoom), floor: 45 * 1024 ** 3 }, ours, theirs),
+    /** The disk has room for so many more lines of lists. */
+    listsHave: (lines = Infinity) => { listRoom.lines = lines; },
+    /** The folders with such lists, each with its lines by the name of the list. */
+    lists,
     /** Somebody takes away the folder of an area with what an older archive handed over. The writer has its files open until its next start. */
     dropOlder: (area: string) => {
       const own = olderOf(signOf(area));
@@ -346,11 +364,11 @@ export function openComputer(name: string, { cards, keys, weighed, isNew, at, ke
     /** What `records` does for an agent in the conversation with these names. */
     records: async (conversations: { source: string; place: string }[], question: object, zone?: string) => (await recordsOf({ conversations }, zone))(question),
     /** The line that somebody types after `records`. */
-    types: async (who: Awaited<ReturnType<Caller['who']>>, ...typed: string[]) => terminalDoor({ records: await recordsOf(who), open: await openOf(who, undefined, []), older: await olderFor(who, undefined, []), computers: await computersOf(who, undefined, []), check: await checkOf(who) }, typed),
+    types: async (who: Awaited<ReturnType<Caller['who']>>, ...typed: string[]) => terminalDoor({ records: await recordsOf(who), open: await openOf(who, undefined, []), older: await olderFor(who, undefined, []), olderLists: await listsOf(who, undefined, []), computers: await computersOf(who, undefined, []), check: await checkOf(who) }, typed),
     /** The person types `records` and this word in a window of their own, or in this one, and then these lines, at this computer or at the one of this name. */
     opens: async (word: string, typed: Typed, { who = "nobody's", from = name }: { who?: Awaited<ReturnType<Caller['who']>>; from?: string } = {}) => {
       const shown: string[] = [];
-      const { code, text } = await terminalDoor({ records: await recordsOf(who), open: await openOf(who, typed, shown, from), older: await olderFor(who, typed, shown, from), computers: await computersOf(who, typed, shown, from), check: await checkOf(who, typed) }, word.split(' '));
+      const { code, text } = await terminalDoor({ records: await recordsOf(who), open: await openOf(who, typed, shown, from), older: await olderFor(who, typed, shown, from), olderLists: await listsOf(who, typed, shown, from), computers: await computersOf(who, typed, shown, from), check: await checkOf(who, typed) }, word.split(' '));
       return { code, shown: [...shown, ...text ? text.split('\n') : []] };
     },
     lays: (path: string, text: string) => { laid[path] = text; },

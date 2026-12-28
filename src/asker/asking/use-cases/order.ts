@@ -6,7 +6,7 @@ import type { Caller } from '../ports/caller.ts';
 import type { Terminal } from '../ports/terminal.ts';
 
 /** `store` is the line to the store, and `on` the computer on which that is. */
-type Ports = { caller: Caller; terminal: Terminal; store: Pick<StoreLine, 'order'>; on: string; zone: string };
+export type Ports = { caller: Caller; terminal: Terminal; store: Pick<StoreLine, 'order'>; on: string; zone: string };
 type Said = Ordered & { lines: string[] };
 /** `person`: only they can do this, and in another place. */
 export type Done = { came: 'done' | 'not-done' | 'person'; lines: string[] };

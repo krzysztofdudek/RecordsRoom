@@ -86,7 +86,8 @@ export function recordsOn(disk: Disk, full: number = FULL): Records & { close():
   const partOf = (area: string, name: string) => (disk.areas.get(area) ?? []).find((part) => nameOf(part) === name);
   const last = lastParts();
   for (const [area, parts] of disk.areas) for (const part of parts) last.saw(area, nameOf(part), whole(part) ? highest(part) : 0);
-  const next = numbersAfter(Math.max(disk.noted, ...all.filter(whole).map(highest)), (upTo) => {
+  let latest = Math.max(disk.noted, ...all.filter(whole).map(highest));
+  const next = numbersAfter(latest, (upTo) => {
     writing(disk, 'note');
     disk.noted = upTo;
   });
@@ -112,9 +113,10 @@ export function recordsOn(disk: Disk, full: number = FULL): Records & { close():
     seal: async (chance, computer) => disk.seal ??= { sign: signFor(computer), secret: Buffer.from(chance.bytes(32)).toString('hex') },
     mark: async (area, chance) => marks[area] ??= (disk.marks ??= {})[area] = Buffer.from(chance.bytes(8)).toString('hex'),
     marks: async () => Object.values(marks),
+    last: async () => latest,
     add: async (area, piece) => {
       if (!piece.text.isWellFormed()) return 'unreadable';
-      const number = next();
+      const number = latest = next();
       const parts = disk.areas.get(area) ?? [];
       disk.areas.set(area, parts);
       const week = weekOf(piece.said, piece.came);

@@ -18,7 +18,7 @@ export async function refusal({ proof, here }: Pick<Ports, 'proof' | 'here'>, co
 }
 
 /** A word of the person, from the computer whose key it came with. Whoever types on the store's own computer could open the files anyway, so there a new passphrase needs no old one. */
-export async function order({ proof, here, isEmpty, state, allow, whose, accept, restore }: Ports, computer: string, order: Exclude<Order, { order: 'add' }>): Promise<Ordered> {
+export async function order({ proof, here, isEmpty, state, allow, whose, accept, restore }: Ports, computer: string, order: Exclude<Order, { order: 'add' | 'older lists' }>): Promise<Ordered> {
   const { order: word, proof: shown } = order;
   const chosen = await proof.chosen();
   const isAnother = word === 'open' || word === 'allow' || word === 'whose' || word === 'accept' || word === 'restore';

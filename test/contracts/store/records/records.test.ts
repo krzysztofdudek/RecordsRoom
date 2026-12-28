@@ -57,6 +57,18 @@ function contract(side: string, make: () => Side) {
     assert.deepEqual(await allIn(records, A1), [{ ...one, number: 1 }, { ...two, number: 3 }]);
     assert.deepEqual((await records.areas()).toSorted(), [A1, A2]);
   });
+  on('it says which number it gave last, also after a start, and none is given twice', async (_at, open) => {
+    const records = open();
+    assert.equal(await records.last(), 0);
+    await records.add(A1, piece('one'));
+    const { number } = await records.add(A2, piece('two')) as { number: number };
+    assert.equal(await records.last(), number);
+    records.close();
+    const again = open();
+    const last = await again.last();
+    const next = await again.add(A1, piece('three')) as { number: number };
+    assert.deepEqual([last >= number, next.number > last, await again.last()], [true, true, next.number]);
+  });
   on('the folder of an older archive has a mark of its own, which nobody made before and which goes with it', async (at, open) => {
     const chance = seededChance('marks');
     const first = open();

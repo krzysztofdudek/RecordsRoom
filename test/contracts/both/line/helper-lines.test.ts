@@ -22,7 +22,7 @@ type Side = (log: Log, broken?: boolean) => HelperLines;
 /** A test that fails must not leave its programs running. */
 const opened: HelperLines[] = [];
 after(() => {
-  for (const helpers of opened) for (const one of [helpers.writer, helpers.reader(leave('Halden')), helpers.reader(leave('Studio'))]) one.end();
+  for (const helpers of opened) for (const one of [helpers.writer, helpers.lists, helpers.reader(leave('Halden')), helpers.reader(leave('Studio'))]) one.end();
 });
 
 function contract(side: string, open: Side) {
@@ -48,6 +48,13 @@ function contract(side: string, open: Side) {
     assert.deepEqual(await helpers.writer.ask({ die: 'after' }), { n: 1 });
     assert.deepEqual(await askAgain(helpers.writer), { n: 1 });
     helpers.writer.end();
+  });
+  test(`${side} helper-lines: the program of the lists is one for all areas, and starts again after an end`, async () => {
+    const { lists } = make(log);
+    assert.deepEqual([await lists.ask({}), await lists.ask({})], [{ n: 1 }, { n: 2 }]);
+    lists.end();
+    assert.deepEqual(await lists.ask({}), { n: 1 });
+    lists.end();
   });
   for (const die of ['done', 'garbled', 'long', 'mute']) {
     test(`${side} helper-lines: a helper that fails as "${die}" is ended, and the next call starts another`, async () => {
@@ -141,7 +148,7 @@ const counting = (area?: string): Start => async (say) => {
 contract('simulated', (log, broken) => {
   const fails: Start = async () => ENDED;
   const writer: Start = async (say) => { say(`${JSON.stringify({ told: TOLD })}\n`); return counting()(say); };
-  return helpersOf(broken ? { writer: fails, reader: () => fails } : { writer, reader: counting }, { fate: (_name, line) => JSON.parse(line).ask?.die, log, life: [] });
+  return helpersOf(broken ? { writer: fails, lists: fails, reader: () => fails } : { writer, lists: counting(), reader: counting }, { fate: (_name, line) => JSON.parse(line).ask?.die, log, life: [] });
 });
 
 const folder = mkdtempSync(join(tmpdir(), 'helpers-'));
@@ -178,7 +185,7 @@ for await (const line of createInterface({ input: process.stdin })) {
   }
 }`;
 writeFileSync(join(folder, 'writer.ts'), helper(`put(JSON.stringify(${JSON.stringify({ told: TOLD })}) + '\\n');`));
-writeFileSync(join(folder, 'reader.ts'), helper(''));
+for (const name of ['reader', 'lists']) writeFileSync(join(folder, `${name}.ts`), helper(''));
 contract('real', (log, broken) => pipes(folder, folder, log, broken ? join(folder, 'no Node') : undefined));
 
 test('real helper-lines: the next program starts only once the old one is gone', async (t) => {

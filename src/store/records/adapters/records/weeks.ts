@@ -12,7 +12,8 @@ import { FULL, isClosed, weekOf } from '../../domain/week.ts';
 import type { Read } from '../../domain/piece.ts';
 import type { Records } from '../../ports/records.ts';
 import { aboutOf, countedFrom, highestIn, isDamaged, isWhole, make, notedFrom, opened, pieceFrom, reading, sealOf, settle, type File, type Row } from './file.ts';
-import { linesAt, linesIn, pack } from './pack.ts';
+import { linesAt, pack } from './pack.ts';
+import { stretchIn } from './stretch.ts';
 
 const NAME = /^((\d{4}-\d\d-\d\d)\.(\d+))\.sqlite$/;
 const MARK = 'mark-';
@@ -82,6 +83,7 @@ export function recordsIn(archive: string, full: number = FULL): Records & { clo
       last.saw(area, name, number);
     }
   }
+  let latest = noted;
   const next = numbersAfter(noted, (upTo) => { state.prepare('insert into numbers values (?)').run(upTo); });
 
   /** The files that took in something since this start, by area and week. The one that was used longest ago stands first. */
@@ -165,10 +167,11 @@ export function recordsIn(archive: string, full: number = FULL): Records & { clo
       return mark;
     },
     marks: async () => [...marks.values()],
+    last: async () => latest,
     add: async (area, piece) => {
       if (!piece.text.isWellFormed()) return 'unreadable';
       // Before a file is made: files without a noted number are an archive that lost its state.
-      const number = next();
+      const number = latest = next();
       const about = aboutOf(piece);
       const line = Buffer.from(piece.text);
       const week = weekOf(piece.said, piece.came);
@@ -194,17 +197,7 @@ export function recordsIn(archive: string, full: number = FULL): Records & { clo
     },
     after: async (area, name, number, most, room = Infinity) => {
       const path = pathOf(area, name);
-      return path === undefined ? 'gone' : orPassed(path, () => reading(path, (file) => {
-        const found: Read = { pieces: [], unread: [] };
-        let size = 0;
-        for (const [row, line] of linesIn(file, number)) {
-          if (isWhole(row, line)) found.pieces.push(pieceFrom(row, line));
-          else found.unread.push(row.number);
-          size += row.size;
-          if (found.pieces.length + found.unread.length >= most || size >= room) break;
-        }
-        return found;
-      }));
+      return path === undefined ? 'gone' : orPassed(path, () => reading(path, (file) => stretchIn(file, number, most, room)));
     },
     numberAfter: async (area, name, number) => {
       const path = pathOf(area, name);

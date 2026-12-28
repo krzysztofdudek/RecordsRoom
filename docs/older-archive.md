@@ -69,16 +69,17 @@ Claude Code proposed on 5 September:
 
 ## The comparison
 
-Each archive writes plain lists of what it holds, read anew from its disk. Nothing noted on the way counts. Any program that compares two files then shows whether they are the same.
+Each archive writes plain lists of what it holds, read anew from its disk. Nothing noted on the way counts. Then a small program compares the two folders. The lists are plain files, so any other program can compare them as well.
 
 ```
 harbor> older lists ~/Compared
-Read anew on 5 September 2026, 22:10 to 22:30. The last thing came from Cabinet at 21:58.
-  things.tsv       4,237,691 lines, one for each thing that came from Cabinet
+Read anew on 5 September 2026, 22:10 to 22:30. The last thing came from the older archive on 5 September 2026, 21:58.
+  things.tsv       4,237,691 lines, one for each text of each thing that came, and for each file beside one
   writers.tsv      1,020,377 lines, who wrote each message
   otherwise.tsv        1,371 lines, what is read otherwise here, or was damaged before it came
   forgotten.tsv           12 lines, forgotten on your word. Nothing of them is here, as far as Cabinet still knows them
-Now let Cabinet write its own: things.tsv, writers.tsv, forgotten.tsv and places.tsv. Then compare them: diff
+Kept apart are 41 of these things: Halden 29, Studio 12
+Now let the older archive write its own: things.tsv, writers.tsv, forgotten.tsv, places.tsv and lists.tsv. Then compare them.
 ```
 
 | File | A line holds | Who writes it |
@@ -88,11 +89,50 @@ Now let Cabinet write its own: things.tsv, writers.tsv, forgotten.tsv and places
 | `otherwise.tsv` | each message whose writer is another one here than in Cabinet, with both and the reason. Each thing that did not fit the checksum Cabinet had noted for it | Records Room |
 | `forgotten.tsv` | each thing that was forgotten on your word: kind, name in Cabinet, checksum. Records Room leaves out a line when something of it is here, so one that came back shows as a difference | both |
 | `places.tsv` | each table and each folder on Cabinet's disk, how many rows or files it has, and what became of them: `offered`, `made anew`, `moved`, `forgotten` or `left behind`, with why. `moved`: Cabinet has it no longer where its number says, but in another place, and offers it from there. It has a line for each of these, so that the numbers add up | Cabinet's program |
+| `about.tsv` | what the comparison has to know of the lists: when they were read, when the last thing came, which days they hold, whether they hold what is kept apart, which areas you gave under `older whose` and what you left behind there, how many things have no time or could not be read, and how many messages nobody could check for their writer | Records Room |
+| `lists.tsv` | each list in the folder, how many lines it has, and its checksum. It is deleted before any list changes and written last, so lists that were changed halfway have none | both |
+| `differences.tsv` | each difference: what differs, kind, name in Cabinet, what Cabinet has, what is here, and why | the comparison, beside the lists of Records Room |
 
 - **No word of a thing stands in them,** so an agent may write and compare them too, with `records older lists`, for every area. That goes on the store's own computer alone. On any other, `records older` says only how far the asker's own area has come.
-- **An agent's list leaves out what is kept apart,** and says so: `What is kept apart, if there is any, only the person can compare: records open older lists`
+- **Files, titles and all else count too.** A file that hangs on a thing, such as an attachment, has a line of its own. The last column of `things.tsv` is a checksum over all other fields of the thing, such as its title, its folder, its path or its question. So none of them can be lost or changed unseen, and no name and no title stands there.
+- **An agent's list leaves out what is kept apart.** It always ends with the same sentence, so an agent does not learn whether there is any: `What is kept apart, if there is any, and whether a file is gone from the disk, only the person can compare: records open older lists <folder>`
+- **Some days alone** can be written and compared, as a trial: `older lists ~/Week --from 2026-08-24 --to 2026-08-31`. The days are those of UTC, and the last is not among them. A thing without a time is in no such list, and the comparison says how many there are.
+- **When something cannot be read here,** the lists say so: `1 thing or file of the archive here cannot be read, and what was in it stands in no list.` Writing and comparing both stop at the room that an older archive leaves free: `Nothing was written, because fewer than 45 GiB are free on the disk with that folder. Lists from before stand as they were.` In a folder with lists of Cabinet nothing is written either.
+- **They hold nobody up.** They are made beside the work of the archive, and questions and new things go first.
 - **They need the records and not the search,** so they may be written before the search has read all that came.
 - **Who wrote it** is compared apart, and Cabinet's word is never the measure. What this archive reads in the line counts, and `otherwise.tsv` says why. For Lena it names 904 messages written while the agent worked, 331 comments on a quotation, 52 that Cabinet had by a guess, 83 copies in threads that moved, and one picture that was damaged before.
+
+**The comparison is a program that somebody starts by hand,** you or an agent, in the folder of the release, which has its own Node. It opens nothing of the archive:
+
+```
+$ ./node src/store/programs/compare-lists.ts ~/Compared ~/Compared-Cabinet
+The same in both: 4,102,377 things.
+What differs:
+      1,287  with another writer
+         83  the person's there and not here. Each needs the person's yes
+What differs for a known reason. Check each number:
+        214  in an area here and in none there, by the person's word: Studio 160, Halden 54
+          2  kept apart here and not there: an ID number stands in them
+Each stands in differences.tsv.
+Nobody could check who wrote 8 messages, because nothing here says it: Claude Code 6, Copilot 2.
+1 thing was damaged before it came. It stands in otherwise.tsv.
+Tables and folders there: 41 offered, 3 made anew, 2 left behind. What is left behind needs the person's yes.
+These lists name what is kept apart. Delete both folders once the numbers are noted.
+```
+
+- **A reason is known only when this archive has it noted:** you gave the area under `older whose`, or Records Room found the ID number itself. When Cabinet's list is empty in that place, that is a difference like any other.
+- **What waited for your word** has `waits:` and the name of the thing you were asked about in place of an area in Cabinet's list, such as `waits:session/903`. The comparison looks up here what you said of that. With an area, it has to lie in exactly that one. What you left behind has to be missing here, and reads `left behind there, by the person's word`, with its number. When it lies here all the same, that is a difference. Without a word yet it reads `missing here, because nobody has said yet whose they are`.
+- **A field without a column** that differs reads `with another title, folder or other field`.
+- **When nothing differs but for a known reason,** it says `Nothing else differs.` That never stands there when something could not be read, or when what is kept apart was not compared.
+- **It says what it did not compare.** Of some days the first line is `Only the days from 2026-08-24 to 2026-08-31, without the last.`, then `412 things here have no time, so they stand outside this comparison.`, and at the end `Nothing else differs on these days.` An agent's lists end here too with the sentence about what is kept apart, whether there is any or not.
+- **It compares only whole lists.** Otherwise it says `Nothing was compared.` and why: `These lists are missing:` or `These lists are not as they were written:`, with `things.tsv of the older archive` below it, `No list holds a thing.` or `Both folders are the same one.` Without `lists.tsv` nobody knows whether the others are whole, so it counts as a missing list.
+- **Its exit code** is 0 when nothing differs but for a known reason, 1 when something else differs or could not be read, and 2 when nothing was compared. It is 3 when nothing else differs and what is kept apart was not compared, so the comparison of an agent never ends with 0.
+
+**The lists that you write name what is kept apart,** by its name in Cabinet, its size and its checksum. No word stands there, but a short text can be guessed from the last two. Cabinet's own lists name it too, and so does `differences.tsv`. An agent that runs under your name can open them.
+
+- **Where they lie:** on the store's own computer alone, where such an agent could open the archive too, in a folder of their own in your home folder. They open for your account only. Never put them in a repository, a Workspace, a folder that a cloud holds, or one that you share.
+- **You compare them yourself,** in a terminal of your own. What an agent reads of them stands in its conversation from then on.
+- **They go after the comparison,** and its last line reminds you. Write its numbers on the sheet described below and delete both folders. Whoever looks again writes the lists anew.
 
 ## When Cabinet may go
 
@@ -126,7 +166,7 @@ Beside the kinds that stand there it has seven of its own:
 | `kind` | What it is | It carries |
 |---|---|---|
 | `forgotten` | what the person once had it forget. These come before anything else | `about`, the kind that it was; `was`, the keys it had; `sums`, the checksums of its files or texts, each with its `said` when it is a message; `program`, `conversation` and `thread`, the ids it had there; each as far as it is still known. Never a word, a title or the name of a file |
-| `conversation` | that there was one | `program`, `conversation`, `computer`, `title`, and `of`, the conversation of the agent that started this one |
+| `conversation` | that there was one | `program`, `conversation`, `computer`, `folder`, `title`, and `of`, the conversation of the agent that started this one |
 | `line` | a line as an agent's program wrote it | `program`, `conversation`, `computer`, `line` (its number), `words`, `who`, `who_by` |
 | `row` | a row of T3, each version of it. It is searched, and where a line says the same, that stands once | `thread`, `conversation`, `computer`, `version_of`, `words` (the row as it stood), `who`, `who_by` |
 | `file` | a file beside a conversation, or one of a folder that was read in | `conversation`, or `collection` with the name; the file under `files` |
@@ -151,17 +191,25 @@ Beside the kinds that stand there it has seven of its own:
 
 **Rows for the search by meaning** may come along when they were made with the same model file, so that nobody counts them again: `numbers { "after": 0 }` gives each `row` with `text` and `model`, the checksums of its text and of the file.
 
-**For the comparison** it writes its four files of "The comparison" itself, read anew from its disk and not from its notes, and without Records Room.
+**For the comparison** it writes its four lists of "The comparison" and their `lists.tsv` itself, read anew from its disk and not from its notes, and without Records Room.
 
-- The fields of a line are parted by a tab. The lines are sorted by their bytes. A time is in UTC, `2025-05-04T15:02:11Z`. A field that is not known is empty.
+- The fields of a line are parted by a tab. The lines are sorted by their bytes, and no list has a head. A time is in UTC, `2025-05-04T15:02:11Z`. A field that is not known is empty.
 - `who` has the words that stand above. Records Room writes `guess` for `probably the person`, so these messages show in the comparison too.
+- **A file that hangs on a thing** has a line of its own in `things.tsv`, such as the attachment of a mail. Its name there is that of the thing, then `/file/` and the SHA-256 of the file's name in UTF-8, because that name can be the person's words. Size and checksum are those of the file, the older keys and the last column stay empty, and all else is as in the line of the thing. What that line counts already, its `words` or its `original`, gets no second one. When a thing has `words` beside its `original`, the `words` get one under that name, also when they came as a field. Two files of one thing never have the same name: the second is offered as `floor plan.png (2)`.
+- **What waits for the person's word** has `waits:` and the `id` of the thing that they are asked about in place of an area, such as `waits:session/903`. It stands so on that thing and on every line, file, row and version that hangs on it, whatever the person says later. So these lists are made once and need no word. The area is never empty.
+- **A conversation** has an empty size and an empty checksum. Its title and its folder count in the last column.
+- **The last column of `things.tsv`** is the SHA-256 of the thing as it was offered, but without `at`, which is only its number, and without `area`, `was`, `words`, `original` and `files`, which count elsewhere. It stands in hex, without `sha256:` before it. The thing is written as JSON in UTF-8, without blanks, and with the keys sorted at each level. A field that is not known is left out. Both sides build the object anew with its keys in the order of JavaScript's `sort()` and write it with `JSON.stringify`. That puts keys such as `"12"` first in any case, and a program in another language has to do the same.
+- **`lists.tsv`** has a line for each of the four: the name of the file, how many lines it has, and the checksum of its bytes. The program deletes it before it changes a list, and writes it when all of them are whole.
 
 ```
-line	session/881/line/14	newest	Studio	2025-05-04T15:02:11Z		1204	sha256:9b1f…	c-20418   (things.tsv)
+line	session/881/line/14	newest	Studio	2025-05-04T15:02:11Z		1204	sha256:9b1f…	c-20418	3fd0…   (things.tsv)
+mail	mail/2207/file/5e0c…	newest	Halden	2025-12-09T13:50:00Z		48200	sha256:41aa…		
+conversation	session/412	newest	Halden						77c1…
 line	session/881/line/14	typed                                                                (writers.tsv)
 file	import/12/page/3	sha256:41c0…                                                         (forgotten.tsv)
 cabinet.db, table lines	4118204	offered                                                          (places.tsv)
 tmp	12	left behind	half-written files
+things.tsv	4237691	sha256:d4e8…                                                      (lists.tsv)
 ```
 
 - **Every table and every folder** stands in `places.tsv`, also one that the program does not know. That one is `left behind` until the person agrees to it.

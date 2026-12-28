@@ -79,6 +79,7 @@ export type State = { on: string; computers: { name: string; areas: string[]; at
  * `may go back`: the archive can go back to this copy, or `only` these files of it, and these computers bring what came later. `no such copy`: the one there is has another moment.
  * `allowed`: these rights count now, of those that the person was shown.
  * `whose`: the things of an older archive have the areas that the person said. `not whose`: one of these may not go there, and nothing was noted.
+ * `lists may begin`: the store hears it from the writer, and starts their program, which reads up to this number. `lists under way`: ask again. `lists`: they stand there, or the lines say why not.
  */
 export type Ordered =
   | { ordered: 'asks for a first one'; isEmpty: boolean }
@@ -99,6 +100,10 @@ export type Ordered =
   | { ordered: 'goes back'; at: string; only?: Own[] }
   | { ordered: 'no such copy'; on: string; at?: string }
   | { ordered: 'no whole key' }
+  | { ordered: 'lists may begin'; upTo: number }
+  | { ordered: 'lists under way' | 'other lists under way' }
+  | { ordered: 'lists there'; on: string }
+  | { ordered: 'lists'; isWhole: boolean; lines: string[] }
   | { ordered: 'this computer' | 'add there'; on: string; name: string }
   | { ordered: 'another key'; on: string; name: string; key: string }
   | { ordered: 'another name'; on: string; name: string; before: string; key: string }

@@ -7,6 +7,8 @@ export type HelperLines = {
   writer: Helper;
   /** The reader of the area that the leave is for. It gets the area at its start, and no question names one. */
   reader(leave: MayRead): Helper;
+  /** Writes the lists of an older archive. */
+  lists: Helper;
   /** Hears what the writer tells at its start and after each change. Comes back when the first has been heard, or with `ENDED` when the writer ended before that. */
   told(hear: (said: Told) => void): Promise<typeof ENDED | undefined>;
 };

@@ -4,7 +4,7 @@ import { ordered, recentIn, type Missing, type Ordered } from '../../both/answer
 import type { Answered, Areas, FilePart, Said, Thing, Told, WriterLine } from '../../both/line/offers.ts';
 import type { DiskRoom } from '../../both/room/offers.ts';
 import type { Chance, Clock } from '../../both/time/offers.ts';
-import { add, order, rightsIn, type Orders, type Proof } from '../person/offers.ts';
+import { add, mayList, order, rightsIn, type Orders, type Proof } from '../person/offers.ts';
 import { accept, copiesOf, lacks, nightly, restore, type NightCopy, type WayBack } from '../copies/offers.ts';
 import { stateOf, type Computers } from '../state/offers.ts';
 import { follower, hide } from '../search/offers.ts';
@@ -130,7 +130,7 @@ export async function makeWriter(ports: Ports) {
         reads: cards.map((card) => card.name).filter((area) => mayRead(cards, name, area)),
         waits: waits.filter(({ computer }) => computer === name),
       });
-      const what = line.order.order === 'add' ? await add({ ...ports, now: ports.clock.now, rights: rightsOf }, line.computer, line.order) : await order({ proof: ports.proof, here: ports.here, isEmpty: async () => !(await ports.records.areas()).length, state, allow: (shown) => rights.allow(read, shown), whose, accept: lets, restore: goes }, line.computer, line.order);
+      const what = line.order.order === 'older lists' ? await mayList({ proof: ports.proof, here: ports.here }, line.computer, line.order, await ports.records.last()) : line.order.order === 'add' ? await add({ ...ports, now: ports.clock.now, rights: rightsOf }, line.computer, line.order) : await order({ proof: ports.proof, here: ports.here, isEmpty: async () => !(await ports.records.areas()).length, state, allow: (shown) => rights.allow(read, shown), whose, accept: lets, restore: goes }, line.computer, line.order);
       await tell();
       return ordered(what, ports.clock.now(), line.order.zone);
     }

@@ -15,6 +15,8 @@ export type Records = {
   mark(area: string, chance: Chance): Promise<string>;
   /** All of them, as they were at the start or were made since. */
   marks(): Promise<string[]>;
+  /** The number that was given last. All that has a higher one comes in later. */
+  last(): Promise<number>;
   /** From here on what is added may wait for `settle`, and a stop loses it: never a piece without those that were added behind it, so what is left is always a beginning. A file that is found damaged while pieces wait in it is a fault. */
   hold(): Promise<void>;
   /** When this returns, all that was added is on the disk. */

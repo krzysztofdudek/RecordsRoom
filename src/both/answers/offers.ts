@@ -10,4 +10,4 @@ export { ordered, typed } from './wording/ordered.ts';
 export { pageLines } from './wording/page.ts';
 export { reachLines } from './wording/reach.ts';
 export { refused, type Refusal } from './wording/refused.ts';
-export { recentIn } from './wording/times.ts';
+export { counted, recentIn, timesIn } from './wording/times.ts';

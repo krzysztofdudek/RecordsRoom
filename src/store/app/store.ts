@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { areaOf, bringersOf, KINDS, mayBring, mayRead } from '../../both/areas/offers.ts';
-import { ENDED, type Answer, type Answered, type FilePart, type Helper, type HelperLines, type Opens, type Order, type Question, type Reported, type Said, type Thing, type Told, type WriterLine } from '../../both/line/offers.ts';
+import { ordered } from '../../both/answers/offers.ts';
+import { ENDED, type Answer, type Answered, type Areas, type FilePart, type Helper, type HelperLines, type ListsAsked, type ListsLine, type Opens, type Order, type Question, type Reported, type Said, type Thing, type Told, type WriterLine } from '../../both/line/offers.ts';
 import type { Clock } from '../../both/time/offers.ts';
 import { bringerFrom, heardFrom, type Beat, type Standing } from '../answering/offers.ts';
 
@@ -14,6 +15,8 @@ const SOON = 1_000;
 const QUIET = 2 * 60_000;
 /** How long an answer waits that came too late. */
 const KEPT = 2 * 60_000;
+/** How long somebody waits for the lists of an older archive before they hear that those are not done. */
+const ON_LISTS = 20_000;
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
 /** Deliveries that may wait for the writer. */
@@ -142,6 +145,32 @@ export async function makeStore({ clock, helpers }: { clock: Clock; helpers: Hel
     return reading;
   };
 
+  /** One set of lists at a time, for whoever asks for the same. What nobody fetches is kept for a while, and then they are written anew. */
+  let lists: { same: string; said: Promise<unknown>; isDone: boolean } | undefined;
+  const writeLists = async ({ folder, from, to, withApart }: ListsAsked, zone: string, upTo: number): Promise<Answer | 'failed'> => {
+    const asked = { folder, from, to, withApart };
+    const same = JSON.stringify(asked);
+    if (lists && lists.same !== same && !lists.isDone) return ordered({ ordered: 'other lists under way' }, clock.now(), zone);
+    if (lists?.same !== same) {
+      const areas = [...known.unread.map(({ area }) => area), ...known.cards.map(({ name }) => name)];
+      const mine = { same, said: helpers.lists.ask({ ...asked, areas, zone, upTo, whose: Object.assign({}, ...Object.values(known.whose ?? {})) as Areas } satisfies ListsLine), isDone: false };
+      lists = mine;
+      void mine.said.then(() => {
+        mine.isDone = true;
+        helpers.lists.end();
+        clock.later(KEPT, () => { if (lists === mine) lists = undefined; });
+      });
+    }
+    const mine = lists;
+    let stop = () => {};
+    const waited = new Promise<'more'>((done) => { stop = clock.later(ON_LISTS, () => done('more')); });
+    const said = await Promise.race([mine.said, waited]);
+    stop();
+    if (said === 'more') return ordered({ ordered: 'lists under way' }, clock.now(), zone);
+    if (lists === mine) lists = undefined;
+    return said === ENDED ? 'failed' : said as Answer;
+  };
+
   return {
     callerOf,
     life: () => known.life,
@@ -245,6 +274,8 @@ export async function makeStore({ clock, helpers }: { clock: Clock; helpers: Hel
     order: async (computer: string, order: Order): Promise<Answer | 'failed'> => {
       const said = await toWriter(() => writer({ do: 'order', computer, order }));
       if (order.order === 'restore' && order.at !== undefined) copyNow();
+      const { ordered: came, upTo } = (said === ENDED ? {} : said) as { ordered?: string; upTo?: number };
+      if (order.order === 'older lists' && came === 'lists may begin') return writeLists(order, order.zone, upTo!);
       return said === ENDED ? 'failed' : said as Answer;
     },
     /** Whoever hears `late` may ask the same again, and gets what was found meanwhile. */

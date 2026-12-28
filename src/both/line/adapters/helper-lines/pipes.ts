@@ -78,6 +78,7 @@ export function pipes(programs: string, folder: string, log: Log, node: string =
   const readers = new Map<string, Helper>();
   return {
     writer,
+    lists: helper(start('lists', folder), log),
     /** The area goes in the environment, because every account can see how a program was called. */
     reader: (leave) => {
       const area = areaOf(leave);
