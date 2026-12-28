@@ -51,10 +51,10 @@ after(async () => {
   rmSync(scratch, { recursive: true, force: true });
 });
 let ways = 0;
-/** What answers at a socket file as the taker does: `said` is the line that goes back, or nothing. */
-const listening = async (said: (names: string[]) => Promise<string | undefined>) => {
+/** What answers at a socket file as the taker does: `said` is the line that goes back. */
+const listening = async (said: (names: string[]) => Promise<string>) => {
   const path = join(scratch, `${++ways}.sock`);
-  const door = createServer((line) => { line.once('data', (text) => { void said(JSON.parse(String(text)) as string[]).then((all) => { if (all !== undefined) line.end(all); }); }); });
+  const door = createServer((line) => { line.on('error', () => { /* whoever asked is gone */ }).once('data', (text) => { void said(JSON.parse(String(text)) as string[]).then((all) => { line.end(all); }); }); });
   doors.push(door);
   await new Promise<void>((open) => { door.listen({ path }, open); });
   return { path, end: () => new Promise<void>((over) => { door.close(() => over()); }) };
@@ -67,11 +67,17 @@ contract('real', async () => {
 test('a taker that answers what is no line, closes without a word, or stands still is away or knows nothing', async () => {
   const [strange, silent] = [await listening(async () => 'Not found\n'), await listening(async () => '')];
   assert.deepEqual([await takerAt(strange.path, clock).whoseIs(['scanner']), await takerAt(silent.path, clock).whoseIs(['scanner'])], [{}, 'away']);
-  const asked = Promise.withResolvers<void>();
-  const still = await listening(async () => { asked.resolve(); return undefined; });
+  const [asked, late] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  // It answers in the end, so that whoever still waits hears that and does not wait for ever.
+  const still = await listening(async () => {
+    asked.resolve();
+    await late.promise;
+    return '{"area":"Halden"}\n';
+  });
   const answer = takerAt(still.path, clock).whoseIs(['scanner']);
   await asked.promise;
   await pass(2_000, async () => {});
+  late.resolve();
   assert.equal(await answer, 'away');
 });
 
