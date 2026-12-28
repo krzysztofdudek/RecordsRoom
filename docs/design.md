@@ -512,10 +512,12 @@ An agent may type that. Agents of Halden then read `Looked at part` (section 12,
 ```
 There is no copy outside harbor. Name a disk or a folder: records open copies to <place>
 Today's copy, 03:10, failed: the disk of harbor is full. The one of 14 December, 03:10, stands.
+Today's copy, 03:10, failed: the folder that copies.txt names is not there. The one of 14 December, 03:10, stands.
 Today's copy lacks 3,120 things that the one of 14 December has, and nobody deleted or shortened them.
   The older copies stay. See what is missing: records open copies accept
 Part of the week of 23 November 2026 cannot be read. The copy on "Blue" has it whole.
   Bring it back: records open restore 2026-11-23
+The archive went back to the copy of today, 03:10. That was done today, 10:05. The one that was replaced stays beside it for a day.
 harbor is full in about 8 weeks. Make room, or shorten earlier: records open keep
 The archive takes nothing in: the disk of harbor is full. The computers keep what they have.
 Deletion 7 waits: the disk of harbor is full. Make room there.
@@ -668,7 +670,7 @@ The word works once, for 10 minutes.
 
 ### Copies, and going back to one
 
-Each night the archive copies itself on its own disk, against a damaged file. Last night's copy goes when tonight's was read back. Against a broken disk you name a second place:
+Each night at 03:10 the archive copies itself on its own disk, against a damaged file. When harbor is asleep or off then, it does so within an hour after it is back. Last night's copy goes when tonight's was read back. One that failed is tried again after an hour. Against a broken disk you name a second place:
 
 ```
 harbor> copies to "Red"
@@ -678,7 +680,20 @@ Passphrase:
 Done. The first copy begins now.
 ```
 
-**A copy that lacks something the last one has,** with no deletion, no shortening and no newer text of the same day to explain it, does not replace it, in either place, and the state says so. That is what helps when an agent on harbor deletes files by mistake. `copies accept` shows what is missing, by computer and month, and lets the copy through once you type the passphrase. Words that were changed with nothing missing do pass into the copies. Then only a disk that was not connected since has the older state.
+**A copy that lacks something the last one has,** with no deletion, no shortening and no newer text of the same day to explain it, does not replace it, in either place, and the state says so. That is what helps when an agent on harbor deletes files by mistake:
+
+```
+$ records open copies accept
+Passphrase for harbor:
+Today's copy, 03:10, lacks what the one of 14 December, 03:10, has:
+  Halden   mill   November 2026   3,120 things
+
+To bring it back into the archive: records open restore "yesterday, 03:10"
+If you say yes, the older copy goes, and what is missing goes with it.
+Type the passphrase again to let the new copy take its place, or press Enter to leave it:
+```
+
+Words that were changed with nothing missing do pass into the copies. Then only a disk that was not connected since has the older state.
 
 A folder will do too, also one that a cloud or another computer holds. One on the store's own disk is refused: `~/Backup is on harbor's own disk. It breaks with it.` When the archive cannot tell where a folder lies, it says so, and the copy there does not count as safe.
 
@@ -702,7 +717,7 @@ Type the passphrase to go back, or press Enter to leave it:
 - With a single laptop no other computer knows, and it says: `What you deleted after 1 December 2026 may be here again.`
 - Until everything is back, answers say `Looked at part`, and a key that does not open yet gets `No such key in what could be looked at`, like any other.
 - A loss, this one or that of finch, stands in the state for good. Answers name it (section 12, `lost`).
-- `restore "today, 03:10"` goes back to the nightly copy. What you deleted, moved, put apart, shut out or chose since then stays as you left it. The archive that was replaced stays beside it for a day.
+- `restore "today, 03:10"` goes back to the nightly copy. The computers bring once more what came later, as far as they still have it. What you deleted, moved, put apart, shut out or chose since then stays as you left it, and so do your passphrase, the keys of your computers and what each may. The archive that was replaced stays beside it for a day.
 
 ## 8. Kept apart
 

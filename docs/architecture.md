@@ -4,8 +4,9 @@
 
 - the taker for Claude Code and for T3, with the files that T3 only names;
 - the store with the wall, the records, the index and the search by words, and with what goes apart for a Polish or a British ID number;
-- `records find`, `read`, `passphrase`, `join` and `computers add`, and of `records open` the first passphrase, a state that shows only the computers and what the cards newly give, and the yes to that;
+- `records find`, `read`, `passphrase`, `join` and `computers add`, and of `records open` the first passphrase, a state that shows only the computers, the copies and what the cards newly give, the yes to these, and going back to a copy;
 - the installer for Linux, and further computers that bring to the store and ask it;
+- the nightly copy, held against the one before, and the way back to it. No taker hears `safe` yet, so each keeps its own copy of all that it brought;
 - the simulator, with the part of the world that these need.
 
 What people and agents see stands in [design.md](design.md). What another tool offers stands in [handing-over.md](handing-over.md), and what an older archive offers in [older-archive.md](older-archive.md). This document says how the promises there are kept, in the same invented world: harbor is the small server that keeps the archive, mill the computer for Halden's work, kestrel Lena Brandt's laptop with the assistant, finch an old laptop.
@@ -112,7 +113,7 @@ Whoever typed the command reads at once how it ended:
 
 | Message | From | It carries | What comes back |
 |---|---|---|---|
-| `beat` | the taker, each minute | its clock, its release, up to when it looked through each source, how long each agent's program keeps its files, its own trouble, its collections, how much was held outside T3, which orders it carried out | for each source `here`, `safe`, `later`, `unreadable`; the areas this computer may read; new orders |
+| `beat` | the taker, each minute | its clock, its release, up to when it looked through each source, how long each agent's program keeps its files, its own trouble, its collections, how much was held outside T3, which orders it carried out | for each source `here`, `safe`, `later`, `unreadable`; the areas this computer may read; new orders; the name of the archive's life ("Going back") |
 | `bring` | the taker | things of one source in that source's order, each with its place and version | one answer for each thing: `here`, with the area where its place stands, or why not |
 | `file` | the taker | a part of a file, under the file's checksum | which parts are there |
 | `ask` | `records` | the question, the area, the conversation, the asker's day and time zone, for the state the number of the newest release | the answer, as data and as the lines to print |
@@ -272,7 +273,7 @@ model/  copies/
 |---|---|---|---|
 | `state.sqlite` | copied first | the night's takes its place, and the takers offer again what it does not know | nothing, it holds no words |
 | closed records, files, closed vectors | linked to their one copy | that copy takes its place, else the one on the second place | makes the file anew. An attachment goes when nothing names it any more |
-| open records, open vectors | copied | the night's takes its place. For this area `here` goes back to what the night's state says, and its life gets a new name, so the takers offer the rest again | closes the file, then makes it anew |
+| open records, open vectors | copied | the night's takes its place, and the archive's life gets a new name, so the takers offer the rest again | closes the file, then makes it anew |
 | `given/` | copied | the night's takes its place. What is missing is still found by the line in the agent's own file | keeps its rows until the deletion is done, for copies that come late |
 | `orders.sqlite` | copied last | the night's takes its place, and the takers give back what came after it | notes the marks |
 | `places.sqlite`, `register.sqlite` | not | made again from the records and the orders | takes the rows out, with the names |
@@ -494,10 +495,12 @@ copies/
 
 **Each closed file has one real copy.** When a file is closed or made anew, the store writes it a second time under `closed/`. A night's folder only links to it. So a night costs the open files, at most a few hundred megabytes. All copies together take about as much room as the records. Links to the records themselves would protect from nothing: a link is the same file.
 
-**One night is kept, the last good one.** At 03:10, or when the computer is next awake:
+A file `copies.txt` in the folder of the archive may name another folder for this, such as one on another disk. The store never makes that folder, because an empty one would lie in its place while the disk is away. While it is not there the copy fails, and the state says so.
+
+**One night is kept, the last good one.** At 03:10, or within an hour after the computer is back:
 
 1. The state is copied first. It says how far each computer is, and whatever is copied after it holds at least that much. What it holds beyond that is offered again after going back, and recognised.
-2. SQLite copies the open files while the writer goes on working. The closed ones are linked as they stand now.
+2. The writer copies the open files itself, in short steps, and takes deliveries in between. The closed ones are linked as they stand now. Of a file of the records that cannot be read it takes what the night before had, and the state names the week.
 3. The orders of the person are copied last. So a deletion from the minutes between is known when somebody goes back to this copy.
 4. Everything new is read back. `copy.json` is written at the very end, with the date, all checksums, and how many things of each area, computer and month there are. A folder without it does not count. After going back its checksums count, and not those of the state.
 5. **The new night is held against the one before.** Where it has fewer things, the state has to say what took them out: an order of the person, or the packing, which leaves out the earlier texts of a collection's file. It notes that with each file made anew. Without it the new night does not count, the one before stays, and `copies accept` shows what is missing before it asks for the passphrase.
@@ -521,14 +524,14 @@ It holds what a night holds, of its latest day, and is held against the copy bef
 
 1. The copy is checked whole, and the room for the records once more. Then it is laid beside the archive that stands, and takes its place. The old one stays for a day, or until the next deletion.
 2. **What the person ordered does not go back.** When the orders that stand can be read, they go on: the passphrase, the keys, deletions, moves, what is kept apart, the time for whole records. They are carried out on what the copy brought.
-3. Each area gets a new random name for its life. The takers see another name than before, know that `here` may be lower, and offer again from there. The counter goes on above the highest number that a file or an order names.
+3. The archive gets a new random name for its life, and says it with each answer to a `beat`. A taker that hears another name than before does not know what is still here, so it offers again all that it has. The counter goes on above the highest number that a file or an order names.
 4. Each taker hands over its list of orders, and they are carried out before anything it brings. The state says up to when each list goes.
 5. The register and the places are made again, then the index. Until the first two are whole, `bring` gets `later`. Until the index is, answers say `Looked at part`.
 6. What nobody can bring again is written down as a loss, for good.
 
 **On a new disk** this is done on the store's own computer, right after the store was installed there. The other computers trust only the key of the old store. The new store takes that key out of the copy first, with the keys of all computers. Within a minute those in touch call again and say what they know of orders, and only then the person is asked for the yes.
 
-One week can be fetched alone, `restore 2026-11-23`. All orders are carried out on it before it takes its place, and `here` of its area goes back as after a damaged open file.
+One week can be fetched alone, `restore 2026-11-23`. All orders are carried out on it before it takes its place, and the archive's life gets a new name, as after a damaged open file.
 
 ## The taker
 
