@@ -10,6 +10,10 @@ import { linesOf } from './read-lines.ts';
 /** This computer brings to a store that has nothing of what was brought before: to `another` one, or to the same after it went back. False when the disk had no room to note that of each copy. Then it holds for this run, and has to be done once more at the next start. */
 export async function turnTo(waiting: Waiting, shelf: Shelf, another: boolean) {
   let isNoted = true;
+  // The person let them go to the agents of that archive, and not of this one.
+  const given = another ? [...shelf.words].flatMap(([id, { area }]) => area === undefined ? [] : [id]) : [];
+  if (given.length && await waiting.says(new Map(given.map((id) => [id, undefined]))) === 'full') isNoted = false;
+  for (const id of given) shelf.words.delete(id);
   for (const [id, about] of another ? shelf.conversations : []) {
     if (about.area === undefined || about.earlier) continue;
     const next = { ...about, earlier: true as const };

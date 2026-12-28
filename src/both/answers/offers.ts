@@ -1,6 +1,7 @@
 export type { Health } from './domain/health.ts';
 export type { Copies, Entry, Finding, Gap, Lacks, Missing, Note, Ordered, Outside, Page, Reach, Reason, Result, State } from './domain/answer.ts';
 export type { Areas, Nobodys, NotProposed, Proposed, Proposing, WaitingThere } from './domain/older.ts';
+export { entriesOf, entryAt } from './domain/waiting.ts';
 export { foundLines } from './wording/found.ts';
 export { healthLines } from './wording/health.ts';
 export { lacksLine, UNREADABLE } from './wording/lacks.ts';
@@ -11,3 +12,4 @@ export { pageLines } from './wording/page.ts';
 export { reachLines } from './wording/reach.ts';
 export { refused, type Refusal } from './wording/refused.ts';
 export { counted, recentIn, timesIn } from './wording/times.ts';
+export { noEntry, notSettled, settledLines, settleLines, waitsLines } from './wording/waiting.ts';

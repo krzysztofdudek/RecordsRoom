@@ -2,13 +2,14 @@ import { chmodSync, mkdirSync, readdirSync } from 'node:fs';
 import { constants, zstdCompressSync, zstdDecompressSync } from 'node:zlib';
 import { holdAlone, isFull, openKept, shrink } from '../../../../both/database.ts';
 import { fieldsOf, fromJson } from '../../../../both/json.ts';
-import type { Conversation, Copy, Noted } from '../../domain/copy.ts';
+import type { Conversation, Copy, Noted, Word } from '../../domain/copy.ts';
 import type { Waiting } from '../../ports/waiting.ts';
 
 const TABLES = `
   create table if not exists copies (number integer primary key autoincrement, about text not null) strict;
   create table if not exists stretches (copy integer not null, start integer not null, size integer not null, bytes blob not null, primary key (copy, start)) strict;
   create table if not exists conversations (id text primary key, about text not null) strict, without rowid;
+  create table if not exists words (id text primary key, about text not null) strict, without rowid;
   create table if not exists places (id integer primary key, name text not null unique) strict;
   create table if not exists noted (place integer not null, row text not null, stay text not null, says text not null, primary key (place, row)) strict, without rowid`;
 /** More than a stretch has, pressed or not, and more than Node cuts from a buffer that others share. */
@@ -24,7 +25,7 @@ export function waitingIn(folder: string): Waiting & { close(): void } {
   // Two takers would each note how far the other had come.
   const alone = holdAlone(`${folder}/taker.sqlite`);
   const file = openKept(`${folder}/waiting.sqlite`, TABLES);
-  let given = new Uint8Array();
+  let given: Uint8Array = new Uint8Array();
   const orFull = <T>(does: () => T) => {
     file.exec('begin immediate');
     try {
@@ -38,10 +39,24 @@ export function waitingIn(folder: string): Waiting & { close(): void } {
       return 'full';
     }
   };
+  const stretchAt = (number: number, from: number): Uint8Array | 'damaged' => {
+    const { about } = file.prepare('select about from copies where number = ?').get(number) as { about: string };
+    if (from >= (fieldsOf(fromJson(about)) as Copy).read) return new Uint8Array();
+    const stretch = file.prepare('select start, size, bytes from stretches where copy = ? and start <= ? order by start desc limit 1').get(number, from) as { start: number; size: number; bytes: Uint8Array } | undefined;
+    if (!stretch || stretch.start + stretch.size <= from) return 'damaged';
+    try {
+      const all = zstdDecompressSync(stretch.bytes, { chunkSize: CHUNK });
+      return all.length === stretch.size ? all.subarray(from - stretch.start) : 'damaged';
+    } catch {
+      // The checksum in the stretch does not fit its bytes.
+      return 'damaged';
+    }
+  };
   return {
     all: async () => ({
       copies: (file.prepare('select number, about from copies order by number').all() as { number: number; about: string }[]).map(({ number, about }) => ({ ...fieldsOf(fromJson(about)) as Omit<Copy, 'number'>, number })),
       conversations: new Map((file.prepare('select id, about from conversations').all() as { id: string; about: string }[]).map(({ id, about }) => [id, fieldsOf(fromJson(about)) as Conversation])),
+      words: new Map((file.prepare('select id, about from words').all() as { id: string; about: string }[]).map(({ id, about }) => [id, fieldsOf(fromJson(about)) as Word])),
       aside: readdirSync(folder).filter((name) => /^waiting\.sqlite\.damaged-\d+$/.test(name)).length,
     }),
     keep: async ({ number: known, ...about }, bytes, rows) => orFull(() => {
@@ -76,19 +91,23 @@ export function waitingIn(folder: string): Waiting & { close(): void } {
       file.prepare('insert into conversations values (?, ?) on conflict (id) do update set about = excluded.about').run(id, JSON.stringify(about));
       return 'known' as const;
     }),
+    says: async (words) => orFull(() => {
+      const [note, takeBack] = [file.prepare('insert into words values (?, ?) on conflict (id) do update set about = excluded.about'), file.prepare('delete from words where id = ?')];
+      for (const [id, word] of words) if (word) note.run(id, JSON.stringify(word)); else takeBack.run(id);
+      return 'said' as const;
+    }),
     read: async (number, from) => {
       free(given);
-      const { about } = file.prepare('select about from copies where number = ?').get(number) as { about: string };
-      if (from >= (fieldsOf(fromJson(about)) as Copy).read) return new Uint8Array();
-      const stretch = file.prepare('select start, size, bytes from stretches where copy = ? and start <= ? order by start desc limit 1').get(number, from) as { start: number; size: number; bytes: Uint8Array } | undefined;
-      if (!stretch || stretch.start + stretch.size <= from) return 'damaged';
-      try {
-        given = zstdDecompressSync(stretch.bytes, { chunkSize: CHUNK });
-        return given.length === stretch.size ? given.subarray(from - stretch.start) : 'damaged';
-      } catch {
-        // The checksum in the stretch does not fit its bytes.
-        return 'damaged';
-      }
+      const all = stretchAt(number, from);
+      if (all !== 'damaged') given = all;
+      return all;
+    },
+    readBeside: async (number, from) => {
+      const all = stretchAt(number, from);
+      if (all === 'damaged') return all;
+      const own = new Uint8Array(all);
+      free(all);
+      return own;
     },
     letGo: async ({ number, ...about }) => orFull(() => {
       file.prepare('update copies set about = ? where number = ?').run(JSON.stringify(about), number);

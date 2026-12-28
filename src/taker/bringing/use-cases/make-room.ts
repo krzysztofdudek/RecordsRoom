@@ -1,10 +1,10 @@
 import type { DiskRoom } from '../../../both/room/offers.ts';
 import { isBrought } from '../../../both/line/offers.ts';
-import { hereOf, type Conversation, type Copy, type Noted } from '../domain/copy.ts';
+import { hereOf, type Conversation, type Copy, type Noted, type Word } from '../domain/copy.ts';
 import type { Waiting } from '../ports/waiting.ts';
 
 /** What the taker knows of its copies while it runs. `waiting` holds the same. The copy that grew last stands last. `files` are the copies of files that rows of T3 name, and `fresh` the checksums of those whose row is not in a copy yet. */
-export type Shelf = { copies: Map<number, Copy>; files: Map<number, Copy>; fresh: Set<string>; conversations: Map<string, Conversation> };
+export type Shelf = { copies: Map<number, Copy>; files: Map<number, Copy>; fresh: Set<string>; conversations: Map<string, Conversation>; words: Map<string, Word> };
 
 /** The checksums of the files that a row names which is not in the store. */
 export const wantedOf = ({ copies, fresh }: Shelf) => new Set([...fresh, ...[...copies.values()].flatMap(({ files = [] }) => files.flatMap(({ all }) => all.filter(isBrought).map(({ sum }) => sum)))]);

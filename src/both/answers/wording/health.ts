@@ -22,14 +22,14 @@ function folders(all: string[], many = all.length) {
 const HIDDEN: Record<Staying['why'], (isOne: boolean) => string> = {
   claimed: (isOne) => `: two cards claim ${isOne ? 'its' : 'their'} folder.`, unsure: (isOne) => `: a card here may claim ${isOne ? 'it' : 'them'}, and nobody can tell.`,
   gone: (isOne) => `: ${isOne ? 'its folder is' : 'their folders are'} gone, so nobody can tell whose ${isOne ? 'it is' : 'they are'}.`, 'no-area': (isOne) => `: no card names ${isOne ? 'its' : 'their'} folder.`,
-  moved: () => ' went from one project to another. What was said meanwhile may belong to either.', 'no-folder': () => ' without a folder.', elsewhere: () => ' of another archive.',
+  moved: () => ' went from one project to another. What was said meanwhile may belong to either.', 'no-folder': () => ' without a folder.', elsewhere: () => ' of another archive.', 'for-good': () => ' for good, by a word of the person.',
 };
 
 function doubtLines({ is, stays, folders: named }: Doubt, on: string, now: string, zone: string) {
   const of = (why: Staying['why']) => stays.find((one) => one.why === why)?.conversations ?? 0;
   const all = stays.reduce((so, { conversations }) => so + conversations, 0);
   const first = `${is === 'person' ? 'Waits for a person. ' : ''}${counted(all)} ${all === 1 ? 'conversation stays' : 'conversations stay'} on ${on}, because nobody knows whose ${all === 1 ? 'it is' : 'they are'}.`;
-  if (!named) return [first, ...stays.map(({ why, conversations }) => `${counted(conversations)}${HIDDEN[why](conversations === 1)}`), ...stays.some(({ why }) => why !== 'no-folder') ? ['Which folders these are, the person sees in a terminal of their own: records check'] : []];
+  if (!named) return [first, ...stays.map(({ why, conversations }) => `${counted(conversations)}${HIDDEN[why](conversations === 1)}`), `Which folders these are, the person sees in a terminal of their own${is === 'person' ? ', and settles it there: records open waiting' : ': records check'}`];
   const { claimed, unsure, gone, ofNoArea, moved } = named;
   const recent = recentIn(now, zone);
   const { day, time } = timesIn(zone);
@@ -46,6 +46,7 @@ function doubtLines({ is, stays, folders: named }: Doubt, on: string, now: strin
     ...moved.slice(0, 3).map(({ from, to, since, until }) => `1 went from ${plain(from)} to ${plain(to)}. What was said in it ${during(since, until)}, may belong to either.`),
     ...more > 0 ? [moved.length ? `${counted(more)} more went from one project to another like that.` : `${counted(more)} went from one project to another. What was said meanwhile may belong to either.`] : [],
     ...of('no-folder') ? [`${counted(of('no-folder'))} without a folder.`] : [],
+    ...is === 'person' ? [`Say whose ${all === 1 ? 'it is, or leave it' : 'they are, or leave them'} here for good: records open waiting`] : [],
   ];
 }
 

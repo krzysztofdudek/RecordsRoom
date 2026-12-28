@@ -672,7 +672,7 @@ test('the state says of each computer how many conversations stay there and why,
     '             1 conversation    two cards claim its folder',
     '             2 conversations   their folders are gone, so nobody can tell whose they are',
     LAST,
-    '  Which folders these are, kestrel says itself, for all but the first line. Type there: records check',
+    '  Which folders these are, kestrel says itself, for all but the first line. Type there: records open waiting',
   ));
   assert.deepEqual([note().trouble.unsure, note().trouble.gone, all.left.filter((one) => one.includes('copies'))], [[], { folders: ['/copies/three'], many: 1 }, []]);
   // A card that breaks off may name any of these folders.
@@ -691,16 +691,19 @@ const STAYING: [NonNullable<State['computers'][number]['stays']>[number]['why'],
   ['no-area', 'no card names its folder', 'no card names their folder'],
   ['moved', 'went from one area to another, and nobody can tell what was said in which', 'went from one area to another, and nobody can tell what was said in which'],
   ['no-folder', 'without a folder, so nobody knows whose it is', 'without a folder, so nobody knows whose they are'],
+  ['for-good', 'for good, by your word', 'for good, by your word'],
 ];
 test('each reason for which conversations stay has a line of its own, in one order, whatever the computer said first', () => {
   const saying = (computers: State['computers']) => ordered({ ordered: 'state', on: 'harbor', computers }, at, 'Europe/Berlin').lines.slice(3 + computers.length);
-  const TYPES = 'Type there: records check';
+  const TYPES = 'Type there: records open waiting';
   const of = (conversations: number) => STAYING.map(([why]) => ({ why, conversations })).toReversed();
   assert.deepEqual(saying([{ name: 'harbor', areas: ['Halden'], at }]), []);
   assert.deepEqual(saying([{ name: 'kestrel', areas: ['Halden'], at, stays: of(1) }]), ['', 'STAYS THERE', ...STAYING.map(([, one], n) => `  ${n ? '       ' : 'kestrel'}   1 conversation   ${one}`), `  Which folders these are, kestrel says itself, for all but the first line. ${TYPES}`]);
   assert.deepEqual(saying([{ name: 'kestrel', areas: ['Halden'], at, stays: of(1200) }, { name: 'mill', areas: [], stays: [{ why: 'no-area', conversations: 3 }] }]), ['', 'STAYS THERE', ...STAYING.map(([, , more], n) => `  ${n ? '       ' : 'kestrel'}   1,200 conversations   ${more}`), '  mill          3 conversations   no card names their folder', `  Which folders these are, kestrel says itself, for all but the first line. ${TYPES}`, `  Which folders these are, mill says itself. ${TYPES}`]);
-  // Nothing is asked of the person for these, and there is no folder to see.
-  for (const why of ['elsewhere', 'no-folder'] as const) assert.equal(saying([{ name: 'kestrel', areas: ['Halden'], at, stays: [{ why, conversations: 1 }] }]).length, 3);
+  const last = (...all: (typeof STAYING)[number][0][]) => saying([{ name: 'kestrel', areas: ['Halden'], at, stays: all.map((why) => ({ why, conversations: 1 })) }]).slice(2 + all.length);
+  // Nothing is asked of the person for the first, and nobody can settle the second yet.
+  assert.deepEqual([last('elsewhere'), last('moved')], [[], ['  Which folders these are, kestrel says itself. Type there: records check']]);
+  for (const why of ['no-folder', 'for-good'] as const) assert.deepEqual(last(why), [`  Which folders these are, kestrel says itself. ${TYPES}`]);
 });
 
 test('while a repository of the person\'s own waits in a client\'s folder, no beat says that nothing is in doubt', async () => {

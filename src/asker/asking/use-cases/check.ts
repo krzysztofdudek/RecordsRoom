@@ -11,7 +11,7 @@ import type { Terminal } from '../ports/terminal.ts';
 import { joined } from './join.ts';
 
 /** `caller` is who types it in this `terminal`, `store` is the line to the store, and `here` this computer, which shows `shown` of its key. */
-type Ports = { caller: Caller; terminal: Pick<Terminal, 'isThere'>; clock: Clock; ownStore: OwnStore; note: OwnNote; taker: OwnTaker; store: Pick<StoreLine, 'order'>; here: string; shown: string; zone: string };
+type Ports = { caller: Caller; terminal: Pick<Terminal, 'isThere'>; clock: Clock; ownStore: OwnStore; note: OwnNote; taker: Pick<OwnTaker, 'whoseIs'>; store: Pick<StoreLine, 'order'>; here: string; shown: string; zone: string };
 export type Checked = { is: Health['is'] | 'not joined'; lines: string[] };
 
 /** What the store's own computer knows of the archive without a passphrase. */

@@ -1,13 +1,13 @@
-import { hearsLine, NOT_THERE, OTHER_NOW, proposedLines, TOO_NEW, unanswered, waitingLines, wholeLines, yesLine, type Ordered, type WaitingThere } from '../../../both/answers/offers.ts';
-import type { Order, StoreLine } from '../../../both/line/offers.ts';
+import { hearsLine, NOT_THERE, OTHER_NOW, proposedLines, TOO_NEW, waitingLines, wholeLines, yesLine, type WaitingThere } from '../../../both/answers/offers.ts';
+import type { StoreLine } from '../../../both/line/offers.ts';
 import type { Chance } from '../../../both/time/offers.ts';
 import { linesFrom } from '../domain/older-told.ts';
-import { why } from '../domain/why.ts';
 import type { Caller } from '../ports/caller.ts';
 import type { OwnTaker } from '../ports/own-taker.ts';
 import type { Proposal } from '../ports/proposal.ts';
 import type { Terminal } from '../ports/terminal.ts';
 import { notHere, type Done } from './order.ts';
+import { letIn, prove } from './prove.ts';
 
 type Taker = Pick<OwnTaker, 'waits' | 'proposes'>;
 /** Nobody can guess it, so no title ends its own quotation. */
@@ -42,27 +42,9 @@ const isSame = (one: WaitingThere, other: WaitingThere) => JSON.stringify(one.pr
 export async function orderWhose({ caller, terminal, store, on, zone, taker, chance }: Ports, isYes: boolean): Promise<Done> {
   const not = await notHere({ caller, terminal }, `open older whose${isYes ? ' yes' : ''}`);
   if (not) return not;
-  const tells = async (order: Order): Promise<(Ordered | { ordered?: never }) & { lines: string[] }> => {
-    const heard = await store.order(order);
-    return heard.said === 'answered' ? heard.answer as Ordered & { lines: string[] } : unanswered(why(heard, on), zone);
-  };
-  /** Asks for the passphrase until it is the right one, and gives what came of the order. `before` says whether it may still go. */
-  const proves = async (order: Order, before: () => Promise<Done | undefined> = async () => undefined) => {
-    for (;;) {
-      const proof = await terminal.asksHidden(`Passphrase for ${on}:`);
-      if (!proof?.trim()) return undefined;
-      const no = await before();
-      if (no) return no;
-      const said = await tells({ ...order, proof });
-      if (said.ordered !== 'wrong') return said;
-      terminal.shows(said.lines);
-    }
-  };
-  const first = await tells({ order: 'open', zone });
-  if (first.ordered === 'asks for a first one') return { came: 'person', lines: ['Nobody has chosen a passphrase for this archive yet. Choose it first: records open'] };
-  const opened = first.ordered === 'asks for the passphrase' ? await proves({ order: 'open', zone }) : first;
-  if (!opened) return { came: 'not-done', lines: [] };
-  if (!('ordered' in opened) || opened.ordered !== 'state') return { came: 'not-done', lines: opened.lines };
+  const ports = { terminal, store, on, zone };
+  const shut = await letIn(ports);
+  if (shut) return shut;
 
   const shown = await taker.waits(true);
   if (shown === 'away' || 'isNew' in shown) return notNow(shown);
@@ -70,7 +52,7 @@ export async function orderWhose({ caller, terminal, store, on, zone, taker, cha
   if (!isYes || !shown.proposed) return { came: 'done', lines };
   const { areas } = shown.proposed;
   terminal.shows([...lines.slice(0, -1), yesLine(shown), 'Type the passphrase again to say yes to exactly this, or press Enter to leave it:']);
-  const said = await proves({ order: 'whose', areas, zone }, async () => {
+  const said = await prove(ports, { order: 'whose', areas, zone }, async () => {
     const now = await taker.waits(true);
     if (now === 'away' || 'isNew' in now) return notNow(now);
     return isSame(shown, now) ? undefined : { came: 'not-done', lines: [OTHER_NOW] };

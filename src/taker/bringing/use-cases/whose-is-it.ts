@@ -1,7 +1,7 @@
 import { dirname, basename, join } from 'node:path';
 import { isAtClients, mayBring, whose, type Cards, type Found } from '../../../both/areas/offers.ts';
 import { filesOf, tellsOf } from '../../../both/conversations/offers.ts';
-import type { Copy, Lay } from '../domain/copy.ts';
+import { wordKey, type Copy, type Lay } from '../domain/copy.ts';
 import { isChosen } from '../domain/fetched.ts';
 import type { Waiting } from '../ports/waiting.ts';
 import { nameOfFile, pathIn } from './fetch.ts';
@@ -27,14 +27,14 @@ function byFolder({ cards, namesOf, repositoryOf, judged }: Seen, here: string, 
 }
 
 /**
- * Whose a conversation is: the area that the store named, else the one that its folder tells. Else why it goes nowhere.
+ * Whose a conversation is: the area that the store named, else the one that the person named, else the one that its folder tells. Else why it goes nowhere.
  * What an earlier store named counts only when the area that its folder tells comes to this one too.
  * `nobody`: no card names it. `two cards`: more than one does. `not here`: its card does not have this computer bring it.
  * `not yet`: the cards have not stood for a minute. A card that somebody replaces is gone for a moment, and by the others
  * alone what is its own would be another area's. `moved`: nobody can tell in which project it was said, and these are not
- * all of the same area.
+ * all of the same area. `stays`: the person left it here for good.
  */
-export async function areaFor(seen: Seen, here: string, shelf: Shelf, { conversation, source, between }: Pick<Copy, 'conversation' | 'source' | 'between'>): Promise<{ area: string } | 'nobody' | 'two cards' | 'not here' | 'unsure' | 'no folder' | 'not yet' | 'moved'> {
+export async function areaFor(seen: Seen, here: string, shelf: Shelf, { conversation, source, between }: Pick<Copy, 'conversation' | 'source' | 'between'>): Promise<{ area: string } | 'nobody' | 'two cards' | 'not here' | 'unsure' | 'no folder' | 'not yet' | 'moved' | 'stays'> {
   const { cards, stand } = seen;
   if (between) {
     const [from, to] = [await areaFor(seen, here, shelf, { conversation: between.from, source }), await areaFor(seen, here, shelf, { conversation: between.to, source })];
@@ -47,9 +47,10 @@ export async function areaFor(seen: Seen, here: string, shelf: Shelf, { conversa
     return to;
   }
   const { folder, area, earlier } = shelf.conversations.get(conversation) ?? {};
-  if (area !== undefined && !earlier && mayBring(cards.cards, here, area, source)) return { area };
+  if (area !== undefined && !earlier) return mayBring(cards.cards, here, area, source) ? { area } : stand ? 'not here' : 'not yet';
+  const word = shelf.words.get(wordKey(conversation));
+  if (word) return word.area === undefined ? 'stays' : { area: word.area };
   if (!stand) return 'not yet';
-  if (area !== undefined && !earlier) return 'not here';
   // What names no folder may have been said at a client's whose card is gone. A terminal has no name.
   if (folder === undefined && conversation && cards.cards.some(({ isGone }) => isGone)) return 'no folder';
   const said = await byFolder(seen, here, source, folder);
@@ -70,6 +71,10 @@ export async function eitherOf(seen: Seen, here: string, shelf: Shelf, { source,
   return areas.length === all.length ? areas : [];
 }
 
+/** Whether something in a copy of which nobody can tell where it was said waits for that. When all areas that it may belong to come from here, the store is asked first. */
+export const staysMoved = async (seen: Seen, here: string, shelf: Shelf, copy: Copy, isTaken = seen.isTaken) =>
+  copy.left.some(({ why }) => why === 'unsure') || !(await eitherOf(seen, here, shelf, copy, isTaken)).length;
+
 /** The area into which what waits in this copy may go now, if there is one. `unsure`: the store takes only what it has there already. */
 export async function goesTo(seen: Seen, here: string, shelf: Shelf, copy: Copy): Promise<{ area?: string; unsure: boolean }> {
   const whose = await areaFor(seen, here, shelf, copy);
@@ -78,6 +83,8 @@ export async function goesTo(seen: Seen, here: string, shelf: Shelf, copy: Copy)
   return { ...area === undefined ? {} : { area }, unsure };
 }
 
+/** The folder in which such a file lies. */
+export const folderOfFile = (name: string) => dirname(pathIn(name));
 /** The files that a row names by a place which an agent chose, each by its name here, under the field that names it. */
 export const chosenIn = (thread: string, row: string, text: string) => new Map(filesOf(text).filter(isChosen).map((one) => [one.of, nameOfFile(thread, row, one)]));
 const layIn = (shelf: Shelf, name: string) => [...shelf.files.values()].find(({ path, lay }) => path === name && lay)?.lay;
@@ -97,16 +104,19 @@ export async function layOf(seen: Pick<Seen, 'namesOf' | 'repositoryOf'>, path: 
 }
 /**
  * Whether the file of this name may go along with a row of this area. A row is no leave for a file that lies at another one's. What was
- * noted when it was fetched counts before what stands there now. `unknown`: nobody can tell whether a client's card names the place, or two of the person's own do.
+ * noted when it was fetched counts before what stands there now. `unknown`: nobody can tell whether a client's card names the place, or two of the person's own do,
+ * and the person said nothing of it for this conversation.
  */
-export async function mayGoAlong(seen: Seen, here: string, shelf: Shelf, name: string, area: string): Promise<'yes' | 'no' | 'unknown'> {
+export async function mayGoAlong(seen: Seen, here: string, shelf: Shelf, conversation: string, name: string, area: string): Promise<'yes' | 'no' | 'unknown'> {
   const { names, found } = layIn(shelf, name) ?? await lyingAt(seen, pathIn(name));
   const said = whose(seen.cards, here, names, found);
   if (said === 'nobody' || typeof said === 'object' && said.area === area) return 'yes';
   // The folder is gone, and a repository of the person's own may have stood there too. The client's card still names it.
   if (said === 'unsure' && (found === 'gone' || found === 'unknown') && !seen.cards.unread.length && isAtClients(seen.cards, names.at(-1)!)) return 'no';
   const isByOwn = () => whose({ ...seen.cards, cards: seen.cards.cards.filter(({ isOwn }) => isOwn) }, here, names, found) === said;
-  return said === 'unsure' || said === 'two cards' && isByOwn() ? 'unknown' : 'no';
+  if (said !== 'unsure' && !(said === 'two cards' && isByOwn())) return 'no';
+  const word = shelf.words.get(wordKey(conversation, folderOfFile(name)));
+  return !word ? 'unknown' : word.area === area ? 'yes' : 'no';
 }
 
 /** Whether nobody can tell whose a folder is because it is no longer there. A card that cannot be read is told before that. */

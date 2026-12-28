@@ -1,4 +1,4 @@
-export { stayOf, sumOf, waitsOf, type Copy } from './domain/copy.ts';
+export { stayOf, sumOf, waitsOf, wordKey, type Copy } from './domain/copy.ts';
 export { proposalFrom, waitingIn } from './domain/nobodys.ts';
 export type { Note } from './ports/note.ts';
 export type { Waiting } from './ports/waiting.ts';
@@ -10,4 +10,5 @@ export { roomFor, wantedOf, type Shelf } from './use-cases/make-room.ts';
 export { sendFiles } from './use-cases/send-files.ts';
 export { takeOffered } from './use-cases/take-offered.ts';
 export { filesAgain, turnTo } from './use-cases/turn-to.ts';
-export { areaFor, eitherOf, findFolders, goesTo, isFileGone, isGone, layOf, mayGoAlong, type IsTaken, type Seen } from './use-cases/whose-is-it.ts';
+export { areaFor, eitherOf, findFolders, goesTo, folderOfFile, isFileGone, isGone, layOf, mayGoAlong, staysMoved, type IsTaken, type Seen } from './use-cases/whose-is-it.ts';
+export { makeWaits } from './use-cases/what-waits.ts';

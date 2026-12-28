@@ -39,7 +39,8 @@ export function openTaker({ name, home, saved, clock, cards, line, store = () =>
   const tools = new Map<string, ToolThere>();
   const note: NoteFile = saved?.note ?? {};
   const room = { size: Infinity, used: () => usedOn(disk) };
-  let disk = saved?.disk ?? newDisk();
+  // One from an earlier release has fewer tables.
+  let disk = { ...newDisk(), ...saved?.disk };
   let before = structuredClone(disk);
   let run = 0;
   let started = 0;
@@ -144,7 +145,7 @@ export function openTaker({ name, home, saved, clock, cards, line, store = () =>
     });
   }])) as P;
 
-  let answers: Pick<Awaited<ReturnType<typeof makeTaker>>, 'whoseIs' | 'older'> | undefined;
+  let answers: Pick<Awaited<ReturnType<typeof makeTaker>>, 'whoseIs' | 'whatWaits' | 'settle' | 'older'> | undefined;
   const start = async () => {
     const mine = started = ++run;
     steps = 0;

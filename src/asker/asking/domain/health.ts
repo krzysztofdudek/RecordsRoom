@@ -14,10 +14,10 @@ export function troublesIn({ heard, since, waits, free, floor, trouble }: Left, 
   const [away, room] = [Date.parse(now) - Date.parse(since), free - floor];
   const isAway = heard === 'away' && (away >= LONG || away >= HOUR && waits > 0 && (room <= 0 || lostFrom !== undefined));
   const left = away * room / waits;
-  // What belongs to an area that does not come here waits for nobody.
-  const doubt = stays.filter(({ why }) => why !== 'elsewhere');
+  // What belongs to an area that does not come here waits for nobody, and neither does what the person left here.
+  const doubt = stays.filter(({ why }) => why !== 'elsewhere' && why !== 'for-good');
   // Nobody can settle these yet.
-  const isIdle = doubt.every(({ why }) => why === 'gone' || why === 'moved' || why === 'no-folder');
+  const isIdle = doubt.every(({ why }) => why === 'moved');
   const foldersOf = (all: { folder: string }[]) => all.map(({ folder }) => folder);
   return [
     ...t3 ? [{ is: 'broken', why: 'unread', how: t3.why, ...t3.since === undefined ? {} : { since: t3.since } } as const] : [],

@@ -1,5 +1,6 @@
 import { REASONS, type Right, type Staying } from '../../areas/offers.ts';
 import type { Copies, Missing, NoCopy, Ordered, Own, State } from '../domain/answer.ts';
+import { inColumns } from './columns.ts';
 import { plain } from './fence.ts';
 import { counted, dayOf, recentIn, timesIn } from './times.ts';
 
@@ -28,11 +29,6 @@ function whyLine({ because = '', since = '' }: Right, now: string, zone: string)
   return [...because].length > LONG ? `Since ${day}. The reason is long: read it on the card.` : `Since ${day}, because: "${plain(because).replace(/\s*\n\s*/g, ' ')}"`;
 }
 
-/** Rows with their columns below each other. */
-function inColumns(rows: string[][]) {
-  const wide = (rows[0] ?? []).map((_, n) => Math.max(...rows.map((row) => row[n]!.length)) + 3);
-  return rows.map((row) => row.map((one, n) => one.padEnd(wide[n]!)).join('').trimEnd());
-}
 const WHY: Record<NoCopy, (on: string) => string> = { full: (on) => `the disk of ${on} is full`, failed: (on) => `a disk of ${on} could not be read or written`, away: () => 'the folder that copies.txt names is not there' };
 const things = (n: number) => `${counted(n)} ${n === 1 ? 'thing' : 'things'}`;
 
@@ -96,6 +92,7 @@ const STAYS: Record<Staying['why'], (isOne: boolean) => string> = {
   'no-area': (isOne) => `no card names ${isOne ? 'its' : 'their'} folder`,
   moved: () => 'went from one area to another, and nobody can tell what was said in which',
   'no-folder': (isOne) => `without a folder, so nobody knows whose ${isOne ? 'it is' : 'they are'}`,
+  'for-good': () => 'for good, by your word',
 };
 function stayLines(computers: State['computers']) {
   const each = computers.map(({ name, stays = [] }) => ({ on: plain(name), stays: REASONS.flatMap((why) => stays.filter((one) => one.why === why)) }));
@@ -103,7 +100,7 @@ function stayLines(computers: State['computers']) {
   const wide = Math.max(...all.map(({ conversations }) => counted(conversations).length));
   return all.length ? [
     '', 'STAYS THERE', ...inColumns(all.map(({ why, conversations: n, on }) => [`  ${on}`, `${counted(n).padStart(wide)} conversation${n === 1 ? '' : 's'}`, STAYS[why](n === 1)])),
-    ...each.filter(({ stays }) => stays.some(({ why }) => why !== 'elsewhere' && why !== 'no-folder')).map(({ on, stays }) => `  Which folders these are, ${on} says itself${stays[0]!.why === 'elsewhere' ? ', for all but the first line' : ''}. Type there: records check`),
+    ...each.filter(({ stays }) => stays.some(({ why }) => why !== 'elsewhere')).map(({ on, stays }) => `  Which folders these are, ${on} says itself${stays[0]!.why === 'elsewhere' ? ', for all but the first line' : ''}. Type there: records ${stays.some(({ why }) => why !== 'elsewhere' && why !== 'moved') ? 'open waiting' : 'check'}`),
   ] : [];
 }
 

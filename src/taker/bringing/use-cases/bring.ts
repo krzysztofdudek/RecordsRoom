@@ -66,7 +66,7 @@ export async function bring({ seen, here, waiting, send }: Ports, shelf: Shelf, 
     const all: FileOf[] = [];
     for (const one of its.all) {
       const name = isBrought(one) ? chosen.get(one.of) : undefined;
-      const may = name === undefined ? 'yes' : await mayGoAlong(cards, here, shelf, name, area);
+      const may = name === undefined ? 'yes' : await mayGoAlong(cards, here, shelf, copy.conversation, name, area);
       if (may === 'unknown') return { inDoubt: name! };
       all.push(may === 'yes' ? one : { of: one.of, not: 'elsewhere' });
     }
@@ -102,7 +102,7 @@ export async function bring({ seen, here, waiting, send }: Ports, shelf: Shelf, 
   const isFull = () => rest !== undefined && all.length > 0;
   for (const one of copy.left.filter(isDue)) {
     if (isFull()) break;
-    if (one.why === 'place' && await mayGoAlong(cards, here, shelf, one.file!, area) === 'unknown') continue;
+    if (one.why === 'place' && await mayGoAlong(cards, here, shelf, copy.conversation, one.file!, area) === 'unknown') continue;
     const item = await again(one);
     if (item === 'damaged') return damaged();
     if ('inDoubt' in item) {

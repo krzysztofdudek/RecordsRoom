@@ -34,6 +34,7 @@ import { makeOlder } from '../src/asker/app/older.ts';
 import { makeOlderLists } from '../src/asker/app/older-lists.ts';
 import { makeOpen } from '../src/asker/app/open.ts';
 import { makeRecords } from '../src/asker/app/records.ts';
+import { makeWaiting } from '../src/asker/app/waiting.ts';
 import { proofOn } from './ports/store/person/proof.ts';
 import { computersOn } from './ports/store/state/computers.ts';
 import type { Caller } from '../src/asker/asking/offers.ts';
@@ -243,6 +244,7 @@ export function openComputer(name: string, { cards, keys, weighed, isNew, at, ke
   let sits: PromiseWithResolvers<string> | undefined;
   /** The files that somebody laid down for `records`, by their paths. */
   const laid: Record<string, string> = {};
+  const waitingOf = async (who: Awaited<ReturnType<Caller['who']>>, typed: Typed, shown: string[]) => makeWaiting({ caller: callerWith(who), terminal: terminalWith(typed, shown), clock, taker: takerWith(taker.answers), store: await ownLine(), on: onOwn(), here: name, zone: 'Europe/Berlin' });
   const olderFor = async (who: Awaited<ReturnType<Caller['who']>>, typed: Typed, shown: string[], from = name, terminal = terminalWith(typed, shown, () => (sits = Promise.withResolvers<string>()).promise)) => makeOlder({ caller: callerWith(who), terminal, store: await network(from), on: name, zone: 'Europe/Berlin', taker: takerWith(taker.answers), chance, proposal: proposalOn(laid) });
   /** Each `records` that somebody starts has a line of its own, and this one may wait on it for long. */
   const listsOf = async (who: Awaited<ReturnType<Caller['who']>>, typed: Typed, shown: string[], from = name) => makeOlderLists({ caller: callerWith(who), terminal: terminalWith(typed, shown), store: from === name && !('host' in joinedIn(own.text ?? '')) ? networkTo(await atDoor(), keyOf(name), clock) : from === name ? await ownLine() : await network(from), on: onOwn(), zone: 'Europe/Berlin', at: (folder) => folder });
@@ -366,11 +368,11 @@ export function openComputer(name: string, { cards, keys, weighed, isNew, at, ke
     /** What `records` does for an agent in the conversation with these names. */
     records: async (conversations: { source: string; place: string }[], question: object, zone?: string) => (await recordsOf({ conversations }, zone))(question),
     /** The line that somebody types after `records`. */
-    types: async (who: Awaited<ReturnType<Caller['who']>>, ...typed: string[]) => terminalDoor({ records: await recordsOf(who), open: await openOf(who, undefined, []), older: await olderFor(who, undefined, []), olderLists: await listsOf(who, undefined, []), computers: await computersOf(who, undefined, []), check: await checkOf(who) }, typed),
+    types: async (who: Awaited<ReturnType<Caller['who']>>, ...typed: string[]) => terminalDoor({ records: await recordsOf(who), open: await openOf(who, undefined, []), waiting: await waitingOf(who, undefined, []), older: await olderFor(who, undefined, []), olderLists: await listsOf(who, undefined, []), computers: await computersOf(who, undefined, []), check: await checkOf(who) }, typed),
     /** The person types `records` and this word in a window of their own, or in this one, and then these lines, at this computer or at the one of this name. */
     opens: async (word: string, typed: Typed, { who = "nobody's", from = name }: { who?: Awaited<ReturnType<Caller['who']>>; from?: string } = {}) => {
       const shown: string[] = [];
-      const { code, text } = await terminalDoor({ records: await recordsOf(who), open: await openOf(who, typed, shown, from), older: await olderFor(who, typed, shown, from), olderLists: await listsOf(who, typed, shown, from), computers: await computersOf(who, typed, shown, from), check: await checkOf(who, typed) }, word.split(' '));
+      const { code, text } = await terminalDoor({ records: await recordsOf(who), open: await openOf(who, typed, shown, from), waiting: await waitingOf(who, typed, shown), older: await olderFor(who, typed, shown, from), olderLists: await listsOf(who, typed, shown, from), computers: await computersOf(who, typed, shown, from), check: await checkOf(who, typed) }, word.split(' '));
       return { code, shown: [...shown, ...text ? text.split('\n') : []] };
     },
     lays: (path: string, text: string) => { laid[path] = text; },

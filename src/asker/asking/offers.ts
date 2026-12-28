@@ -9,4 +9,5 @@ export { check, type Checked } from './use-cases/check.ts';
 export { join, joined, letIn } from './use-cases/join.ts';
 export { olderLists } from './use-cases/older-lists.ts';
 export { orderWhose, proposeWhose, whoseOlder } from './use-cases/older-whose.ts';
-export { order } from './use-cases/order.ts';
+export { order, type Done } from './use-cases/order.ts';
+export { waiting } from './use-cases/waiting.ts';

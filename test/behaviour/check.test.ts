@@ -84,11 +84,12 @@ test('where words wait because nobody knows whose they are, records check names 
     '3 in ~/trials and ~/ropes: these folders are gone, so nobody can tell whose they are.',
     '1 in ~/sketches: no card names it. Say on a card whose it is.',
     '1 without a folder.',
+    'Say whose they are, or leave them here for good: records open waiting',
   ]]);
   // What an agent reads goes to harbor with its conversation, and what a timer printed an agent may read. So none of them hears the name of a folder.
   for (const who of ['an agent', { conversations: [{ source: 't3', place: 'one' }] }, "nobody's"] as const) {
     const [asked, ...told] = read((await kestrel.types(who as 'an agent', 'check')).said as Printed);
-    assert.deepEqual([asked, told[0], told.slice(1, -1).toSorted(), told.at(-1)], [4, lines[0], ['1 without a folder.', '1: no card names its folder.', '2: two cards claim their folder.', '3: their folders are gone, so nobody can tell whose they are.', '1: a card here may claim it, and nobody can tell.'].toSorted(), 'Which folders these are, the person sees in a terminal of their own: records check']);
+    assert.deepEqual([asked, told[0], told.slice(1, -1).toSorted(), told.at(-1)], [4, lines[0], ['1 without a folder.', '1: no card names its folder.', '2: two cards claim their folder.', '3: their folders are gone, so nobody can tell whose they are.', '1: a card here may claim it, and nobody can tell.'].toSorted(), 'Which folders these are, the person sees in a terminal of their own, and settles it there: records open waiting']);
   }
   // An agent may have a terminal at hand too, whether or not its program says in which thread.
   for (const who of ['an agent', { conversations: [{ source: 't3', place: 'one' }] }] as const) assert.deepEqual((await kestrel.opens('check', [], { who: who as 'an agent' })).said, { code: 4, shown: ((await kestrel.types('an agent', 'check')).said as Printed).text.split('\n') });
@@ -102,7 +103,7 @@ test('where words wait because nobody knows whose they are, records check names 
   assert.deepEqual(left.filter((one) => /sketches|trials|ropes|closed/.test(one)), []);
 });
 
-test('where only the folders are gone, records check works and says so, with the number of all of them and the three with the most conversations', async () => {
+test('where only the folders are gone, records check says so, with the number of all of them and the three with the most conversations', async () => {
   const { kestrel, does, joins, checks, minutes } = await open({ 'Halden.json': HALDEN, 'Studio.json': STUDIO });
   const LONG = `/ada/${'t'.repeat(180)}`;
   await does('goes', LONG);
@@ -112,12 +113,13 @@ test('where only the folders are gone, records check works and says so, with the
   await minutes(3);
   const [code, first, ...lines] = read(await checks());
   const its = `~/${'t'.repeat(180)}`;
-  assert.deepEqual([code, String(first).split(' ')[0], lines], [0, 'Works.', [
-    '120 conversations stay on kestrel, because nobody knows whose they are.',
+  assert.deepEqual([code, first, lines], [4, 'Waits for a person. 120 conversations stay on kestrel, because nobody knows whose they are.', [
+    'The cards are in ~/.config/areas',
     `120 in ${its}/one, ${its}/two, ${its}/three and 111 more: these folders are gone, so nobody can tell whose they are.`,
+    'Say whose they are, or leave them here for good: records open waiting',
   ]]);
-  const [asked, works, ...told] = read((await kestrel.types('an agent', 'check')).said as Printed);
-  assert.deepEqual([asked, String(works).split(' ')[0], told], [0, 'Works.', [lines[0], '120: their folders are gone, so nobody can tell whose they are.', 'Which folders these are, the person sees in a terminal of their own: records check']]);
+  const [asked, waits, ...told] = read((await kestrel.types('an agent', 'check')).said as Printed);
+  assert.deepEqual([asked, waits, told], [4, first, ['120: their folders are gone, so nobody can tell whose they are.', 'Which folders these are, the person sees in a terminal of their own, and settles it there: records open waiting']]);
 });
 
 test('a thread that went from one area to another while nobody could look is named with both folders and the time', async () => {
@@ -475,25 +477,29 @@ test('the words of the design for what stays on a computer, whatever the number 
     '3 in ~/sketches: no card names it. Say on a card whose it is.',
     '1 went from ~/easels to ~/ramps. What was said in it today, from 08:52 to 11:07, may belong to either.',
     '1 without a folder.',
+    'Say whose they are, or leave them here for good: records open waiting',
   ]);
-  const many = (...ofNoArea: string[]) => linesOf([{ ...doubt, stays: [{ why: 'no-area', conversations: 9 }], folders: { ...folders, ofNoArea, moved: [] } }]).at(-1);
+  const many = (...ofNoArea: string[]) => linesOf([{ ...doubt, stays: [{ why: 'no-area', conversations: 9 }], folders: { ...folders, ofNoArea, moved: [] } }]).at(-2);
   assert.deepEqual([many('~/a', '~/b', '~/c'), many('~/a', '~/b', '~/c', '~/d', '~/e', '~/f', '~/g')], ['9 in ~/a, ~/b and ~/c: no card names them. Say on a card whose they are.', '9 in ~/a, ~/b, ~/c and 4 more: no card names them. Say on a card whose they are.']);
   const one = { from: '~/easels', to: '~/ramps', since: '2026-12-14T21:40:00.000Z', until: '2026-12-15T07:10:00.000Z' };
-  assert.deepEqual(linesOf([{ ...doubt, stays: [{ why: 'moved', conversations: 5 }], folders: { ...folders, moved: [one, one, one, one] } }]).slice(2), [...Array<string>(3).fill('1 went from ~/easels to ~/ramps. What was said in it from yesterday, 22:40, to today, 08:10, may belong to either.'), '2 more went from one project to another like that.']);
-  assert.equal(linesOf([{ ...doubt, stays: [{ why: 'claimed', conversations: 2 }], folders: { ...folders, claimed: ['~/easels', '~/ramps'], moved: [] } }]).at(-1), '2 in ~/easels and ~/ramps: two cards claim each of them. Take each off one card.');
-  const gone = (conversations: number, many: number, ...named: string[]) => linesOf([{ ...doubt, stays: [{ why: 'gone', conversations }], folders: { ...folders, gone: { folders: named, many }, moved: [] } }]).at(-1);
+  assert.deepEqual(linesOf([{ ...doubt, stays: [{ why: 'moved', conversations: 5 }], folders: { ...folders, moved: [one, one, one, one] } }]).slice(2, -1), [...Array<string>(3).fill('1 went from ~/easels to ~/ramps. What was said in it from yesterday, 22:40, to today, 08:10, may belong to either.'), '2 more went from one project to another like that.']);
+  assert.equal(linesOf([{ ...doubt, stays: [{ why: 'claimed', conversations: 2 }], folders: { ...folders, claimed: ['~/easels', '~/ramps'], moved: [] } }]).at(-2), '2 in ~/easels and ~/ramps: two cards claim each of them. Take each off one card.');
+  const gone = (conversations: number, many: number, ...named: string[]) => linesOf([{ ...doubt, stays: [{ why: 'gone', conversations }], folders: { ...folders, gone: { folders: named, many }, moved: [] } }]).at(-2);
   assert.deepEqual([gone(1, 1, '~/plans'), gone(5, 2, '~/plans', '~/ropes'), gone(458, 448, '~/a', '~/b', '~/c')], [
     '1 in ~/plans: the folder is gone, so nobody can tell whose it is.', '5 in ~/plans and ~/ropes: these folders are gone, so nobody can tell whose they are.',
     '458 in ~/a, ~/b, ~/c and 445 more: these folders are gone, so nobody can tell whose they are.',
   ]);
   assert.deepEqual([1, 458].map((conversations) => linesOf([{ is: 'works', why: 'doubt', stays: [{ why: 'gone', conversations }] }])[1]), ['1: its folder is gone, so nobody can tell whose it is.', '458: their folders are gone, so nobody can tell whose they are.']);
-  // What nobody can settle yet waits for nobody.
-  const idle = { ...LEFT, heard: 'heard', trouble: { ...CALM, stays: [{ why: 'gone' as const, conversations: 1 }, { why: 'moved' as const, conversations: 1 }, { why: 'no-folder' as const, conversations: 1 }], gone: { folders: ['~/plans'], many: 1 }, moved: [{ ...one, conversation: 'one' }] } };
+  assert.equal(linesOf([{ ...doubt, stays: [{ why: 'gone', conversations: 1 }], folders: { ...folders, gone: { folders: ['~/plans'], many: 1 }, moved: [] } }]).at(-1), 'Say whose it is, or leave it here for good: records open waiting');
+  // What nobody can settle yet waits for nobody, and what the person left here is told no more.
+  const idle = { ...LEFT, heard: 'heard', trouble: { ...CALM, stays: [{ why: 'moved' as const, conversations: 1 }, { why: 'for-good' as const, conversations: 4 }], moved: [{ ...one, conversation: 'one' }] } };
   assert.deepEqual(troubles(idle).map(({ is }) => is), ['works']);
-  assert.deepEqual(linesOf(troubles(idle)), ['3 conversations stay on kestrel, because nobody knows whose they are.', '1 in ~/plans: the folder is gone, so nobody can tell whose it is.', '1 went from ~/easels to ~/ramps. What was said in it from yesterday, 22:40, to today, 08:10, may belong to either.', '1 without a folder.']);
-  assert.deepEqual(troubles({ ...idle, trouble: { ...idle.trouble, stays: [...idle.trouble.stays, { why: 'no-area', conversations: 1 }] } }).map(({ is }) => is), ['person']);
+  assert.deepEqual(linesOf(troubles(idle)), ['1 conversation stays on kestrel, because nobody knows whose it is.', '1 went from ~/easels to ~/ramps. What was said in it from yesterday, 22:40, to today, 08:10, may belong to either.']);
+  assert.deepEqual(linesOf(troubles(idle, false)).at(-1), 'Which folders these are, the person sees in a terminal of their own: records check');
+  assert.deepEqual(troubles({ ...idle, trouble: { ...CALM, stays: [{ why: 'for-good', conversations: 4 }] } }), []);
+  for (const why of ['gone', 'no-folder', 'no-area'] as const) assert.deepEqual(troubles({ ...idle, trouble: { ...idle.trouble, stays: [...idle.trouble.stays, { why, conversations: 1 }] } }).map(({ is }) => is), ['person']);
   assert.doesNotMatch(linesOf(troubles({ ...idle, trouble: { ...idle.trouble, ofNoArea: [{ folder: '~/sketches', conversations: 1 }], unsure: [{ folder: '~/plans', conversations: 1 }], claimed: [{ folder: '~/tools', conversations: 1 }] } }, false)).join(), /~/);
-  assert.deepEqual(linesOf(troubles({ ...idle, trouble: { ...CALM, stays: [{ why: 'no-folder', conversations: 1 }] } }, false)), ['1 conversation stays on kestrel, because nobody knows whose it is.', '1 without a folder.']);
+  assert.deepEqual(linesOf(troubles({ ...idle, trouble: { ...CALM, stays: [{ why: 'no-folder', conversations: 1 }] } }, false)), ['Waits for a person. 1 conversation stays on kestrel, because nobody knows whose it is.', '1 without a folder.', 'Which folders these are, the person sees in a terminal of their own, and settles it there: records open waiting']);
   // A name of a folder moves no cursor and colours no line.
   assert.doesNotMatch(many('~/a\u001b[31m')!, /\u001b/);
 });

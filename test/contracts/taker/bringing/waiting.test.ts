@@ -26,7 +26,7 @@ async function filled(waiting: Waiting, ...texts: string[]) {
 type Side = { waiting: Waiting; again(): Waiting };
 function contract(side: string, make: () => Side) {
   test(`${side} waiting: a new folder has nothing`, async () => {
-    assert.deepEqual(await make().waiting.all(), { copies: [], conversations: new Map(), aside: 0 });
+    assert.deepEqual(await make().waiting.all(), { copies: [], conversations: new Map(), words: new Map(), aside: 0 });
   });
   test(`${side} waiting: what was noted and what was put at the end of a copy are there after a new start, in the order in which they began`, async () => {
     const { waiting, again } = make();
@@ -37,8 +37,24 @@ function contract(side: string, make: () => Side) {
     await waiting.knows('one', { folder: '/work/returns' });
     await waiting.knows('one', { folder: '/work/returns', area: 'Halden' });
     const then = again();
-    assert.deepEqual(await then.all(), { copies: [noted, second], conversations: new Map([['one', { folder: '/work/returns', area: 'Halden' }]]), aside: 0 });
+    assert.deepEqual(await then.all(), { copies: [noted, second], conversations: new Map([['one', { folder: '/work/returns', area: 'Halden' }]]), words: new Map(), aside: 0 });
     assert.deepEqual([said(await then.read(first.number, 0)), said(await then.read(first.number, 10)), said(await then.read(second.number, 0))], ['When does ', 'the pilot start?', 'And the shelves?']);
+  });
+  test(`${side} waiting: the words of the person are there after a new start, the last one of each, and one that was taken back is not`, async () => {
+    const { waiting, again } = make();
+    const at = '2026-12-15T08:30:00.000Z';
+    assert.equal(await waiting.says(new Map([['one', { area: 'Studio', at }], ['two', { at }], ['three', { area: 'Studio', at }]])), 'said');
+    assert.equal(await waiting.says(new Map([['one', { at }], ['three', undefined], ['four', undefined]])), 'said');
+    assert.deepEqual((await again().all()).words, new Map([['one', { at }], ['two', { at }]]));
+  });
+  test(`${side} waiting: who reads beside the one that brings gets the same bytes, takes none from it, and keeps its own`, async () => {
+    const { waiting } = make();
+    const [first, second] = [await filled(waiting, 'abc', 'def'), await filled(waiting, 'xyz')];
+    const brings = await waiting.read(first.number, 1);
+    const beside = [await waiting.readBeside(second.number, 1), await waiting.readBeside(first.number, 4), await waiting.readBeside(first.number, 6)];
+    assert.equal(said(brings), 'bc');
+    await waiting.read(second.number, 0);
+    assert.deepEqual(beside.map(said), ['yz', 'ef', '']);
   });
   test(`${side} waiting: a copy is read from any byte on, as far as it was put there at once, and nothing comes at its end`, async () => {
     const { waiting } = make();
@@ -196,7 +212,7 @@ test('real waiting: a write for which the disk has no room changes nothing, and 
   const text = Array.from({ length: 40_000 }, (_, n) => Math.cos(n).toString(36)).join('');
   made.exec('pragma max_page_count = 10');
   assert.deepEqual([await waiting.keep({ ...copy, read: 3 + text.length }, bytes(text)), await waiting.keep({ ...NEW, read: text.length }, bytes(text)), await waiting.knows(text, {})], ['full', 'full', 'full']);
-  assert.deepEqual(await waiting.all(), { copies: [copy], conversations: new Map(), aside: 0 });
+  assert.deepEqual(await waiting.all(), { copies: [copy], conversations: new Map(), words: new Map(), aside: 0 });
   made.exec('pragma max_page_count = 100000');
   assert.equal(await waiting.keep({ ...copy, read: 3 + text.length }, bytes(text)), copy.number);
   assert.deepEqual([said(await waiting.read(copy.number, 1)), said(await waiting.read(copy.number, 3))], ['bc', text]);

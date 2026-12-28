@@ -1,35 +1,38 @@
 import { connect } from 'node:net';
 import { createInterface } from 'node:readline';
 import { fieldsOf, fromJson } from '../../../../both/json.ts';
-import { answerFrom } from '../../../../both/line/offers.ts';
+import { answerFrom, settledFrom, waitsFrom } from '../../../../both/line/offers.ts';
 import type { Clock } from '../../../../both/time/offers.ts';
 import { proposedFrom, waitingFrom } from '../../domain/older-told.ts';
-import type { OwnTaker } from '../../ports/own-taker.ts';
+import type { OwnTaker, Whose } from '../../ports/own-taker.ts';
 
 /** It answers out of its memory, so one that takes longer stands still. */
 const PATIENCE = 2_000;
+/** It looks into each conversation that waits, and there may be thousands. */
+const FOR_ALL = 2 * 60_000;
+
+function whoseFrom(text: string): Whose {
+  const { area, mayRead, refused, isNew, isUnread, away } = fieldsOf(fromJson(text));
+  const said = fieldsOf(refused).said === 'stranger' ? { said: 'stranger' as const } : answerFrom(JSON.stringify(refused ?? null), 0);
+  return { ...typeof area === 'string' ? { area } : {}, ...typeof mayRead === 'boolean' ? { mayRead } : {}, ...said ? { refused: said } : {}, ...isNew === true ? { isNew } : {}, ...isUnread === true ? { isUnread } : {}, ...typeof away === 'string' ? { away } : {} };
+}
 
 export function takerAt(path: string, clock: Clock): OwnTaker {
-  /** One line to it, and what it says to that, or nothing when none answers. */
-  const asked = (question: unknown) => new Promise<{ said: unknown } | undefined>((resolve) => {
+  const asks = <T>(question: object, patience: number, from: (text: string) => T | undefined) => new Promise<T | 'away'>((resolve) => {
     const line = connect(path, () => line.write(`${JSON.stringify(question)}\n`));
-    const stop = clock.later(PATIENCE, () => line.destroy());
-    const over = (said?: { said: unknown }) => {
+    const stop = clock.later(patience, () => line.destroy());
+    const over = (said: T | 'away') => {
       stop();
       resolve(said);
     };
-    line.on('error', () => { /* `close` follows */ }).on('close', () => over());
-    createInterface({ input: line }).on('error', () => { /* the same */ }).once('line', (text) => over({ said: fromJson(text) }));
+    line.on('error', () => { /* `close` follows */ }).on('close', () => over('away'));
+    createInterface({ input: line }).on('error', () => { /* the same */ }).once('line', (text) => over(from(text) ?? 'away'));
   });
   return {
-    whoseIs: async (names) => {
-      const answer = await asked(names);
-      if (!answer) return 'away';
-      const { area, mayRead, refused, isNew, isUnread, away } = fieldsOf(answer.said);
-      const said = fieldsOf(refused).said === 'stranger' ? { said: 'stranger' as const } : answerFrom(JSON.stringify(refused ?? null), 0);
-      return { ...typeof area === 'string' ? { area } : {}, ...typeof mayRead === 'boolean' ? { mayRead } : {}, ...said ? { refused: said } : {}, ...isNew === true ? { isNew } : {}, ...isUnread === true ? { isUnread } : {}, ...typeof away === 'string' ? { away } : {} };
-    },
-    waits: async (isWhole) => waitingFrom((await asked({ older: 'waits', isWhole }))?.said) ?? 'away',
-    proposes: async (lines) => proposedFrom((await asked({ older: 'proposes', lines }))?.said) ?? 'away',
+    whoseIs: (names) => asks(names, PATIENCE, whoseFrom),
+    whatWaits: () => asks({ waits: true }, FOR_ALL, waitsFrom),
+    settle: (settles) => asks({ settles }, PATIENCE, settledFrom),
+    waits: (isWhole) => asks({ older: 'waits', isWhole }, PATIENCE, (text) => waitingFrom(fromJson(text))),
+    proposes: (lines) => asks({ older: 'proposes', lines }, PATIENCE, (text) => proposedFrom(fromJson(text))),
   };
 }

@@ -3,5 +3,6 @@ export { addressAs, addressIn, joinedAs, joinedIn, type Address, type Joined } f
 export { ENDED, isBrought, LONGEST, linesOf, written, type FileOf, type FilePart, type ListsLine, type Reported, type Thing, type Told, type WriterLine } from './domain/lines.ts';
 export { answerFrom, areasFrom, areasOf, beatFrom, FINDS_ROOM, isDay, LONGEST_FILE, LONGEST_MESSAGE, marksFrom, messageFrom, MOST_THINGS, namedBy, orderFrom, partFrom, questionFrom, thingsFrom, TO_A_MESSAGE, troubleFrom, type Answer, type Answered, type Areas, type Brought, type ListsAsked, type Order, type Question, type Said, type Moved, type Opens, type Trouble, type Untaken } from './domain/messages.ts';
 export { leftIn, noteBefore, type Before, type Later, type Left, type Nobodys, type NotTaken, type Reached, type Rest, type TakersNote } from './domain/note.ts';
+export { askedFrom, settledFrom, waitsFrom, type Asked, type Settled, type Settles, type Waits, type WhatWaits } from './domain/waiting.ts';
 export type { Helper, HelperLines } from './ports/helper-lines.ts';
 export type { Heard, StoreLine } from './ports/store-line.ts';
