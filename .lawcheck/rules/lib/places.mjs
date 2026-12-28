@@ -15,9 +15,16 @@ const PHONE = /\+\d[\d ()-]{7,}\d/g;
 /** The people of the invented world, and names that stand for anybody. */
 const HOME = /(?:\/(?:Users|home)\/|\\Users\\)(?!(?:lena|you|name|user)\b)[\w.-]+/gi;
 
+/** The list itself names each of them. */
+const LIST = '.lawcheck/rules/lib/allowed.mjs';
+const isKnown = (place, path) => {
+  const { why, where = [''] } = KNOWN_PLACES[place] ?? {};
+  return !!why?.trim() && [LIST, ...where].some((beginning) => path.startsWith(beginning));
+};
+
 /** Every address, telephone number and home folder of a file that could be somebody's: { line, what }. */
 export const placesIn = (file) => file.lines.flatMap((text, index) => [
-  ...PATTERNS.flatMap((pattern) => [...text.matchAll(pattern)].filter(([whole, place]) => !NAMES.test(place) && !NUMBERS.test(place) && !PICTURE.test(whole) && !KNOWN_PLACES[place]?.trim()).map(([whole]) => whole)),
+  ...PATTERNS.flatMap((pattern) => [...text.matchAll(pattern)].filter(([whole, place]) => !NAMES.test(place) && !NUMBERS.test(place) && !PICTURE.test(whole) && !isKnown(place, file.path)).map(([whole]) => whole)),
   ...[...text.matchAll(PHONE)].map(([number]) => number).filter((number) => !/^\+1\d{3}55501\d\d$/.test(number.replace(/[ ()-]/g, ''))),
   ...[...text.matchAll(HOME)].map(([home]) => home),
 ].map((what) => ({ line: index + 1, what })));

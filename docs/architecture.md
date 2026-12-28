@@ -388,12 +388,17 @@ SQLite's own word search does the work. A text goes in with small letters and wi
 
 ### By meaning
 
-**A model turns a text into a row of numbers, and texts that mean the same get rows that are alike.** The model is bge-m3, one file of 1.2 GB. It reads Polish and English, may be passed on freely, and runs in the program of llama.cpp.
+**A model turns a text into a row of numbers, and texts that mean the same get rows that are alike.** The model is bge-m3 as F16, one file of 1.2 GB. It reads Polish and English, may be passed on freely, and runs in `llama-server`, the program of llama.cpp. None of this is built yet.
 
-- **What is counted.** A message is one text, and its first 6,000 characters count. A document is cut into parts of 1,500 characters that overlap by 200, each with the document's name in front.
-- **The store fetches the model once,** on the first day, and holds it to the checksum in the release. It calls nobody else.
+- **What is counted:** messages and documents. A message is one text, and its first 6,000 characters count. A document is cut into parts of 1,500 characters that overlap by 200, each with the document's name in front. A text that stands in an area more than once, such as a message that T3 and the agent's program both have, is counted there once.
+- **What words alone find:** what a program wrote, what an agent's program puts in by itself, and an agent's message of up to 80 characters.
+- **The release brings `llama-server`,** with its licence. The store starts it, with its log and its page for browsers switched off, because no text may stay there. It answers at a socket file. Where it cannot, it listens at 127.0.0.1 and asks for a key. The store makes that key anew at each start and hands it over in a file, because every program can read how another one was started.
+- **The store fetches the model once,** from Hugging Face, as soon as the index has everything and the file fits above the floor. The request names the file and holds nothing else. Hugging Face sends it on to a computer that holds its files, so both see the address of the store's computer. The store calls nobody else.
+- **A file of the person's takes its place,** with `meaning on <file>`. It is copied into `model/`. A file from either side counts only when its checksum is the one in the release. Else it is deleted there, and nothing is started.
+- **`meaning off` ends `llama-server`,** and its memory is free. The rows and the model stay, and a deletion takes its rows out as before.
 - **A port, `meaning-model`,** has one question: these texts, which numbers? A row says which file made it and from which text, by their checksums, and rows of two files are never compared.
-- **The store's computer counts,** the latest things first. A question goes before the counting. A small server counts less than one text in a second.
+- **The store's computer counts,** the latest things first. A small server counts less than one text in a second.
+- **The search by words never waits for it.** `llama-server` runs at the lowest priority. A question goes before the counting, and the counting is a step of the writer that comes after all others. It stops when less than 1 GB is free above the floor, so it never takes the last room from what comes in.
 - **The hours of counting** are the person's to set, for a store on a computer where people work. A question is answered at any hour. What waits for the evening is named in a line, and the answer still begins with `Looked through`.
 - **Rows can be brought in,** from the store's own computer only. An older archive that used the same model file hands over its rows, each with the checksum of its text, and the store takes those whose text waits to be counted.
 - **To compare** a question with 300,000 entries, the store first looks at one bit of each number and compares the best thousand in full. The rows are copied with the records, because to count them again takes days.
@@ -614,7 +619,7 @@ Its program is started and asked by the taker, like another tool. What it offers
 
 ## The code
 
-One repository, all in English, in TypeScript that Node runs as it is. Node brings SQLite and TLS. A release holds Node, pdf.js, which is the only package that ships, and the program of llama.cpp for its system, in one file with one checksum.
+One repository, all in English, in TypeScript that Node runs as it is. Node brings SQLite and TLS. A release holds Node, pdf.js, which is the only package that ships, and `llama-server` of llama.cpp for its system *(not built yet)*, each with its licence, in one file with one checksum. The script that packs it holds Node and `llama-server` to checksums that stand in the repository.
 
 ```
 src/<side>/<part>/

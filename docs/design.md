@@ -77,7 +77,8 @@ This is the newest text of the file. Older ones are in Git.
 There is more: --limit 10, or narrow with --who, --name, --source, --from, --to.
 ```
 
-- The two searches, by words and by meaning, give their results in turn, and no result stands twice.
+- The two searches, by words and by meaning, give their results in turn, and no result stands twice. Meaning adds results beside those by words, and often enough none of them helps.
+- By meaning only messages and documents are searched *(not built yet)*. What a program wrote, and an agent's message of up to 80 characters, is found by words alone.
 - All the words that you type have to stand, here and in `before-you-ask`. So two or three single words find much more than a sentence does. For another wording, ask again.
 - A short fixed list of little words, such as `the` and `not`, need not stand when you type others beside them. Texts that hold them too come first, and a line names those it did not look for.
 - The key at the end of a line opens the thing. `ha` is the sign of its store. `[records:from …]` names the keys, so that a deletion finds this copy too.
@@ -373,7 +374,13 @@ harbor>
 
 It closes with the window, or after 15 minutes without a word. `records open state` does one thing and closes. A line that the archive tells you to type works in both. These words are yours: `state`, `computers`, `copies`, `restore` and `waiting` (section 7), `apart` (8), `delete` and `move` (9), `keep` (10), `older` ([older-archive.md](older-archive.md)), `meaning`, and `read`, which opens any key.
 
-`meaning on` and `meaning off` switch the search by meaning. Harbor has to count each text for it once, and `meaning from 19:00 to 07:00` leaves that to the night. You can search by meaning at any hour.
+`meaning on` and `meaning off` switch the search by meaning *(not built yet)*. Off, it gives back its memory, about 1.5 GB. What was counted stays, and `meaning on` goes on from there. Harbor has to count each text once, and `meaning from 19:00 to 07:00` leaves that to the night. You can search by meaning at any hour. Counting goes behind all other work and stops before the disk gets short, so the search by words stays as it is.
+
+**The search by meaning needs a model,** one public file of 1.2 GB *(not built yet)*. Harbor fetches it once from Hugging Face, a public place for such files, as soon as everything is found by words. It keeps the file only when its checksum is the one in the release.
+
+- **Nothing of yours stands in that request,** neither a word nor a name. Hugging Face, and the computers that hold its files, see harbor's address on the internet. The store calls nobody else.
+- **To have nothing fetched,** type `meaning off` before that, or give harbor the same file yourself: `meaning on ~/Downloads/bge-m3.gguf`. It copies the file. Another one it refuses: `~/Downloads/bge-m3.gguf is not the file that this release needs, and nothing was changed. It needs bge-m3 as F16, with the checksum 5e1b…`
+- **When the file does not come,** the state says: `The model for the search by meaning has not come from Hugging Face since today, 09:12. harbor tries again each hour. With a file of your own: records open meaning on <file>`
 
 A word that changes something first shows what it will do, and your passphrase, typed again, is the yes. With two stores each has its own passphrase, and `records open --store mill` opens the other one. One question to both is not in the first release.
 
@@ -1130,7 +1137,8 @@ It begins now, the latest conversations first.
 T3 on harbor has 1,102 conversations with agents, 6 GB. 2 GB of it are pictures that agents' tools took.
 Claude Code and Copilot have 214 older ones that T3 does not know. They come in too, this once.
 All of it stays whole until you choose a time: records open keep
-Search by meaning fetches a model of 1.2 GB. Without it: records open meaning off
+Once all of it is found by words, the search by meaning fetches its model from Hugging Face, 1.2 GB, once.
+Nothing of yours goes there, but it sees the address of harbor. Without it: records open meaning off
 
 When harbor's disk breaks, everything on it is gone. Where should a copy go?
 A disk or a folder, or Enter for later:
@@ -1179,7 +1187,7 @@ The first line is `Looked at part of Halden, up to 15 December 2026, 09:28.` Eac
 - `index-again`: `The index is being made again. It knows everything from 3 November 2026 on.`
 - `damaged`: `Part of the week of 23 November 2026 cannot be read.`
 - `meaning-broken` (unless you ask by words only): `Searched by words alone: search by meaning does not answer.`
-- `meaning-behind` (more than an hour, or not yet at the older things): `By meaning only up to 3 December 2026. What came later was searched by words alone.` · `By meaning only from 3 November 2026 on. What is older was searched by words alone.`
+- `meaning-behind` (more than an hour, not yet at the older things, or nothing yet): `By meaning only up to 3 December 2026. What came later was searched by words alone.` · `By meaning only from 3 November 2026 on. What is older was searched by words alone.` · `Searched by words alone: nothing is counted by meaning yet.`
 
 ### Looked through, with a line: exit code 0, `"looked": "through"`
 

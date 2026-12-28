@@ -308,6 +308,8 @@ export const FAULTS = [
   { what: 'a document holds a telephone number that could be real', at: 'docs/handing-over.md', add: 'Call +44 7700 900123 when it breaks.', by: 'no-real-places' },
   { what: 'a document names a computer at home', at: 'docs/handing-over.md', add: 'Copy it with scp to attic.lan first.', by: 'no-real-places' },
   { what: 'the plugin names the home folder of whoever wrote it', at: 'plugin/start.sh', add: '/home/tomasz/.local/bin/records hello', by: 'no-real-places' },
+  { what: 'the store takes a program from the place that only the script of a release may name', at: PROGRAM, add: "export const from = 'https://nodejs.org/dist/';", by: 'no-real-places' },
+  { what: 'the taker names the place where a model lies', at: TAKER, add: "export const from = 'https://huggingface.co/';", by: 'no-real-places' },
   { what: 'a clean case holds an address that could be real', at: '.lawcheck/faults/clean.txt', add: 'https://a-place-nobody-registered.com', by: 'no-real-places' },
   { what: 'nothing: a document names a folder of the invented world', at: 'docs/handing-over.md', add: 'The card lies in /home/lena/.config/areas/, and the store answers at 192.0.2.10.' },
   { what: 'a comment is in Polish', at: PIECE, add: '/** Zwraca następny numer. */', by: 'english-only' },

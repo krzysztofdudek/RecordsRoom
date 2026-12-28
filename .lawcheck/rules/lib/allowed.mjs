@@ -43,10 +43,13 @@ export const ONE_PLACE = [
 /** Packages that ship, as 'package': 'the only folder that may import it'. */
 export const PACKAGES = { 'pdfjs-dist': 'src/taker/documents/adapters/document-text/' };
 
-/** Real places the repository knows by name, as 'host': 'why somebody has to name it'. */
+/**
+ * Real places the repository knows by name, as 'host': { why, where }. `why` says why somebody has to name it, and `where` holds
+ * the beginnings of the paths that may. Without `where` every file may.
+ */
 export const KNOWN_PLACES = {
-  'github.com': 'where this project and its neighbours are published',
-  'nodejs.org': 'where the script that packs a release takes Node',
+  'github.com': { why: 'where this project and its neighbours are published' },
+  'nodejs.org': { why: 'where the script that packs a release takes Node', where: ['install/'] },
 };
 
 /** The only places for words in another language, as 'path': 'why'. */
