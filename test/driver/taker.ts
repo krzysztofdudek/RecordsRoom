@@ -14,12 +14,12 @@ const SMALL = { args: ['--max-semi-space-size=1', '--max-old-space-size=192'], e
 /** Its minute lasts no longer than so many milliseconds. It brings nothing new before the cards have stood for one. */
 const quickOf = (minute: number) => `const { setTimeout: later } = globalThis; globalThis.setTimeout = (does, ms, ...more) => later(does, ms === 60000 ? ${minute} : ms, ...more);`;
 
-/** The shipped taker of the person whose home this is. Its store is looked for at this port. */
-export function startedTaker(home: string, port: number, minute?: number) {
+/** The shipped taker of the person whose home this is. Its store is looked for at this port. `first` is run before its own code. */
+export function startedTaker(home: string, port: number, minute?: number, first = '') {
   const path = join(home, '.local/share/records-room/note.json');
   const text = () => existsSync(path) ? readFileSync(path, 'utf8') : '';
   const before = text();
-  const program = spawn(process.execPath, [...SMALL.args, '--import', `data:text/javascript,${encodeURIComponent(`${minute === undefined ? '' : quickOf(minute)}${ENDS_WITH_US}`)}`, 'src/taker/programs/taker.ts', home, '127.0.0.1', `${port}`], { env: { ...process.env, ...SMALL.env }, stdio: ['pipe', 'ignore', 'pipe'] });
+  const program = spawn(process.execPath, [...SMALL.args, '--import', `data:text/javascript,${encodeURIComponent(`${minute === undefined ? '' : quickOf(minute)}${ENDS_WITH_US}${first}`)}`, 'src/taker/programs/taker.ts', home, '127.0.0.1', `${port}`], { env: { ...process.env, ...SMALL.env }, stdio: ['pipe', 'ignore', 'pipe'] });
   let log = '';
   program.stderr!.setEncoding('utf8').on('data', (part) => { log += part; });
   const gone = once(program, 'close');
@@ -27,6 +27,13 @@ export function startedTaker(home: string, port: number, minute?: number) {
   void gone.then(() => { ended = true; });
   return {
     pid: program.pid!,
+    /** It ended by itself, with this code. */
+    ends: async (within = HANGS_MS) => {
+      const hangs = setTimeout(() => program.kill('SIGKILL'), within);
+      const [code] = await gone as [number | null];
+      clearTimeout(hangs);
+      return code;
+    },
     /** What it wrote into its log until it ended, without the two lines in which Node warns of its own database. */
     log: async () => { await gone; return log.replace(/^\(.*\n/gm, ''); },
     /** What it notes at the end of its first look, or of the first one at which its note is like this. */

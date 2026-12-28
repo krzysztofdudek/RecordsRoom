@@ -17,10 +17,10 @@ const FLOOR = 1000;
 export type Looked = Stood & { at: string; whole: boolean };
 /** What of it outlives its programs: T3, its own folder and its note. */
 export type TakersThings = { t3: T3; disk: TakersDisk; note: NoteFile };
-type Given = { name: string; home: string; saved?: TakersThings; clock: Clock; cards: Record<string, unknown>; line: Pick<StoreLine, 'beat' | 'bring' | 'file'>; hangUp: () => void };
+type Given = { name: string; home: string; saved?: TakersThings; clock: Clock; cards: Record<string, unknown>; line: Pick<StoreLine, 'beat' | 'bring' | 'file'>; store?: () => { certificate: string } | { certificate: string; on: string }; hangUp: () => void };
 
-/** The taker of one computer, with the folder of the agent's program that it reads and a folder of its own. It runs from its first `start` on. */
-export function openTaker({ name, home, saved, clock, cards, line, hangUp }: Given) {
+/** The taker of one computer, with the folder of the agent's program that it reads and a folder of its own. `store` tells to which one its line leads. It runs from its first `start` on. */
+export function openTaker({ name, home, saved, clock, cards, line, store = () => ({ certificate: 'the store' }), hangUp }: Given) {
   const program = newProgram();
   const t3 = { ...newT3(), ...saved?.t3 };
   const t3Does = t3Program(t3, clock.now);
@@ -143,6 +143,8 @@ export function openTaker({ name, home, saved, clock, cards, line, hangUp }: Giv
       note: watched(lookedAt.note, mine, true),
       room: watched(roomOn(room), mine, true),
       line: watched(outside, mine),
+      store: store().certificate,
+      isJoined: 'on' in store(),
       floor: FLOOR,
     });
     whoseIs = taker.whoseIs;
@@ -183,6 +185,8 @@ export function openTaker({ name, home, saved, clock, cards, line, hangUp }: Giv
       /** Its folder is copied, and later put back as it was then. It has to be started again. */
       copiesFolder: () => { before = structuredClone(disk); },
       putsBack: () => { disk = structuredClone(before); },
+      /** Its note is as a release left it that knew only the store of its own computer, or it is lost. */
+      olderNote: (isLost = false) => { note.text = isLost ? undefined : JSON.stringify({ ...JSON.parse(note.text ?? '{}') as object, store: undefined }); },
       /** Nothing of its copy can be read when it is started again. */
       breaks: () => { disk = { ...newDisk(), aside: disk.aside + 1 }; },
       /** The computer is set up anew: the taker's folder is empty. */

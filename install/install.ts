@@ -2,7 +2,7 @@
 import { spawnSync } from 'node:child_process';
 import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
-import { homedir, hostname, userInfo } from 'node:os';
+import { homedir, hostname, networkInterfaces, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { connect } from 'node:tls';
@@ -17,6 +17,8 @@ const CARDS = join(home, '.config/areas');
 const UNITS = join(home, '.config/systemd/user');
 const [STORE, TAKER] = ['records-room.service', 'records-room-taker.service'];
 const PORT = 7373;
+/** The address of this computer at which its store answers the others. */
+const ADDRESS = join(OWN, 'archive/address.txt');
 /** How long a store may take until it answers. */
 const READY_MS = 2 * 60_000;
 /** A store that ended by itself so often ends the next time too. */
@@ -73,10 +75,10 @@ const linkTo = (name: string) => {
 };
 
 /** Whether the store of this computer answers, and no other program at its port. It opens its door only once its writer has read everything. */
-const answers = () => new Promise<boolean>((done) => {
+const answers = (host = '127.0.0.1') => new Promise<boolean>((done) => {
   const ca = readIf(join(OWN, 'store.pem'));
   if (!ca) return done(false);
-  const line = connect({ host: '127.0.0.1', port: PORT, ca, checkServerIdentity: () => undefined, minVersion: 'TLSv1.3', timeout: 5_000 });
+  const line = connect({ host, port: PORT, ca, checkServerIdentity: () => undefined, minVersion: 'TLSv1.3', timeout: 5_000 });
   const over = (said: boolean) => {
     line.destroy();
     done(said);
@@ -116,9 +118,12 @@ function lay(release: string, name: string) {
   renameSync(half, join(LIB, name));
 }
 
+/** Whether this computer brings to the archive of another one. `records join` writes that one's address before the certificate. */
+const isJoined = () => !/^(-----BEGIN |$)/.test(readIf(join(OWN, 'store.pem')) ?? '');
+
+const program = 'src/asker/programs/records.ts';
 /** What the person types for it. */
 function layCommand() {
-  const program = 'src/asker/programs/records.ts';
   if (!existsSync(join(LIB, 'current', program))) return 'records';
   const there = readIf(COMMAND);
   if (there !== undefined && !there.includes(MARK)) {
@@ -143,8 +148,8 @@ function nameComputer() {
 }
 
 /** The service that does not start, or nothing. */
-async function start(units: string[], name: string, isRenamed: boolean) {
-  let changed = isRenamed;
+async function start(units: string[], name: string, isOther: boolean) {
+  let changed = isOther;
   folder(UNITS);
   for (const unit of units) changed = put(join(UNITS, unit), readFileSync(join(LIB, 'current/linux', unit), 'utf8'), 0o644) || changed;
   must('daemon-reload');
@@ -159,11 +164,21 @@ async function start(units: string[], name: string, isRenamed: boolean) {
   return undefined;
 }
 
-async function install(asksStore: boolean) {
+/** An address that this computer has. The store listens nowhere else, and at no name, for a name may lead to another computer tomorrow. */
+function ownAddress(asked: string) {
+  const there = Object.values(networkInterfaces()).flatMap((all) => all ?? []).filter((one) => !one.internal && !one.address.startsWith('fe80:')).map((one) => one.address);
+  if (!there.includes(asked)) throw new Stop(`Nothing was changed: ${asked} is no address of this computer. It has: ${there.join(', ') || 'none that another computer reaches'}`);
+  return asked;
+}
+
+async function install(asksStore: boolean, address?: string) {
   const release = import.meta.dirname;
   const { version, sum } = JSON.parse(readFileSync(join(release, 'release.json'), 'utf8')) as { version: string; sum: string };
   const name = `${version}-${sum.slice(0, 12)}`;
-  const withStore = asksStore || existsSync(join(UNITS, STORE));
+  const [joined, had] = [isJoined(), existsSync(join(UNITS, STORE))];
+  if (joined && (asksStore || address !== undefined)) throw new Stop('Nothing was changed: this computer brings to the archive of another one, so it keeps none itself. Which one: records join');
+  const withStore = !joined && (asksStore || had);
+  if (address !== undefined && !withStore) throw new Stop('Nothing was changed: only the computer that keeps the archive has an address for the others. This makes it that one: sh install --store --address <address>');
   if (withStore && !isActive(STORE) && await isPortTaken()) throw new Stop(`Another program has port ${PORT}, on which the archive answers, so nothing was installed. Which one: ss -ltnp 'sport = :${PORT}'`);
   chmodSync(folder(OWN), 0o700);
   const started = JSON.parse(readIf(STARTED) || '{}') as { release?: string; on?: string };
@@ -176,8 +191,15 @@ async function install(asksStore: boolean) {
   const stays = await lingers();
   if (!systemctl('show-environment').ok) throw new Stop(`Records Room ${version} lies in ${LIB}. Nothing was started, because systemd here does not answer to this account while nobody is signed in.\n${LEAVE}`);
 
+  if (joined && had) {
+    must('--quiet', 'disable', '--now', STORE);
+    rmSync(join(UNITS, STORE));
+    say(`${here} kept an archive itself before it joined another one. That one is stopped and stays as it is, in ${join(OWN, 'archive')}`);
+  }
+  if (address !== undefined) folder(join(OWN, 'archive'));
+  const isMoved = address !== undefined && put(ADDRESS, `${address.includes(':') ? `[${address}]` : address}\n`);
   const units = [...withStore ? [STORE] : [], TAKER];
-  const failed = await start(units, name, started.on !== here);
+  const failed = await start(units, name, started.on !== here || isMoved);
   if (failed && before) {
     linkTo(before);
     const also = await start(units, before, true);
@@ -189,7 +211,8 @@ async function install(asksStore: boolean) {
   if (before) for (const old of readdirSync(LIB)) if (![name, before, 'current', 'started.json'].includes(old)) rmSync(join(LIB, old), { recursive: true });
 
   if (withStore) say(`Records Room ${version} runs on ${here}, under your name. Every program that runs under your name here, agents too,`, "can open the archive's files, with all areas. In a terminal of your own type:", `${command} open`);
-  else say(`Records Room ${version} runs on ${here}. Not joined yet. What is said here waits here until it is.`);
+  else say(`Records Room ${version} runs on ${here}.${joined ? '' : ' What is said here waits here until it has joined.'}`, run(join(LIB, 'current/node'), '--disable-warning=ExperimentalWarning', join(LIB, 'current', program), home, '127.0.0.1', `${PORT}`, here, 'join').said);
+  if (address !== undefined) say(await answers(address) ? `The archive answers other computers at ${address}. Only one whose key you add is let in.` : `The archive does not answer at ${address}, where another program may have port ${PORT}: ss -ltnp 'sport = :${PORT}'`);
   if (!stays) say('It starts when you sign in, and not with the computer, because this computer does not let you decide that.', LEAVE);
 }
 
@@ -212,13 +235,14 @@ const asked = process.argv.slice(2);
 const [how = ''] = asked;
 try {
   if (process.platform !== 'linux') throw new Stop('This release runs on Linux only.');
-  if (asked.length > 1 || !['', '--store', '--stop', '--remove'].includes(how)) throw new Stop('sh install [--store], sh install --stop, or sh install --remove');
+  const [, store, address] = /^(--store)?(?: ?--address (\S+))?$/.exec(asked.join(' ')) ?? [];
+  if (asked.length && !store && !address && !(asked.length === 1 && ['--stop', '--remove'].includes(how))) throw new Stop('sh install [--store] [--address <address>], sh install --stop, or sh install --remove');
   if (!isOwnHome) throw new Stop(`Nothing was changed: ${home} is not the home of ${userInfo().username}. Type it as whoever it is for.`);
   if (how === '--remove') remove();
   else if (how === '--stop') {
     stop();
     say('Records Room is stopped, also after a restart. This starts it again: sh install');
-  } else await install(how === '--store');
+  } else await install(store !== undefined, address === undefined ? undefined : ownAddress(address));
 } catch (error) {
   if (!(error instanceof Stop)) throw error;
   console.error(error.message);

@@ -1,5 +1,5 @@
 // Installs a release on a throwaway Linux computer, under an account without an administrator's rights. It needs Docker.
-//   node test/sizes/installing.ts
+//   node test/sizes/installing.ts [whole|changes|odd|withoutLeave|together]
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, cpSync, linkSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -58,11 +58,14 @@ async function computer(name: string) {
   };
   const isUp = () => until('the computer does not start', 'systemctl is-system-running', /running|degraded/);
   await isUp();
-  return { id, as, until, isUp, lena: (command: string) => as('lena', command), services: async () => (await as('lena', 'XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user show --property=ActiveState --property=MainPID --value records-room records-room-taker')).text.split(/\s+/) };
+  const lena = (command: string) => as('lena', command);
+  /** Typed in a window of her own, with her passphrase. */
+  const window = (word: string) => lena(`(sleep 3; printf 'crate on the quay\\r'; sleep 5) | script -qec '$HOME/.local/bin/records ${word}' /dev/null`);
+  return { id, as, until, isUp, lena, window, services: async () => (await as('lena', 'XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user show --property=ActiveState --property=MainPID --value records-room records-room-taker')).text.split(/\s+/) };
 }
 
 async function whole() {
-  const { id, as, until, isUp, lena, services } = await computer('harbor');
+  const { id, as, until, isUp, lena, window, services } = await computer('harbor');
   // Before the first start: a card, a message in T3, and a conversation of Claude Code that T3 does not know.
   await lena(`mkdir -p ~/.config/areas ~/.claude/projects/returns ~/.t3/userdata && cp /releases/Studio.json ~/.config/areas/ && cp /releases/one.jsonl ~/.claude/projects/returns/ && cp /releases/t3/* ~/.t3/userdata/`);
   const first = await lena('sh /releases/release/install --store');
@@ -86,7 +89,6 @@ async function whole() {
   await until('records does not say what is missing', '~/.local/bin/records find start', /has not set the archive up yet\. Tell them: records open/, 120_000);
   assert.equal((await lena(`ls ${OWN}/archive/areas`)).code, 2);
   assert.deepEqual([(await lena('CLAUDECODE=1 ~/.local/bin/records open')).code, (await lena('~/.local/bin/records open < /dev/null')).code], [4, 4]);
-  const window = (word: string) => lena(`(sleep 3; printf 'crate on the quay\\r'; sleep 5) | script -qec '$HOME/.local/bin/records ${word}' /dev/null`);
   const chosen = await window('open');
   console.log(chosen.text);
   assert.match(chosen.text, /This archive is new and empty\.[^]*Passphrase:[^]*It begins now/);
@@ -199,9 +201,57 @@ async function withoutLeave() {
   proved('where a computer does not let an account start services by itself, the installer says so and what to type');
 }
 
+/** One computer keeps the archive, one brings to it from the first day on, and one had an archive of its own before. */
+async function together() {
+  const [tern, gull, heron] = await Promise.all([computer('tern'), computer('gull'), computer('heron')]);
+  const [at, elsewhere] = [tern, gull].map(({ id }) => execFileSync('docker', ['inspect', '--format', '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}', id], { encoding: 'utf8' }).trim());
+  for (const { lena } of [tern, gull, heron]) assert.equal((await lena('mkdir -p ~/.config/areas ~/.t3/userdata && cp /releases/Halden.json ~/.config/areas/')).code, 0);
+  for (const { lena } of [gull, heron]) assert.equal((await lena('cp /releases/t3/* ~/.t3/userdata/')).code, 0);
+  assert.deepEqual((await Promise.all([tern, heron].map(({ lena }) => lena('sh /releases/release/install --store')))).map(({ code }) => code), [0, 0]);
+  assert.match((await tern.window('open')).text, /It begins now/);
+  const command = (text: string) => /: records (.*)$/m.exec(text)?.[1] ?? 'nothing';
+  const alone = await gull.lena('sh /releases/release/install');
+  console.log(alone.text);
+  assert.equal(alone.code, 0, alone.text);
+  assert.match(alone.text, /runs on gull\. What is said here waits here until it has joined\.\nNot joined yet\. /);
+  assert.deepEqual([(await gull.services())[1], (await gull.lena('ls ~/.config/systemd/user | grep records')).text], ['inactive', 'records-room-taker.service']);
+  proved('a computer without an archive starts what brings, and says what to type where the archive is');
+
+  const early = await tern.lena(`~/.local/bin/records ${command(alone.text)}`);
+  assert.match(early.text, /tern listens to nobody but itself yet/);
+  const wrong = await tern.lena(`sh ~/.local/lib/records-room/current/install --address ${elsewhere}`);
+  assert.deepEqual([wrong.code, wrong.text], [1, `Nothing was changed: ${elsewhere} is no address of this computer. It has: ${at}`]);
+  assert.equal((await gull.lena(`sh /releases/release/install --address ${elsewhere}`)).code, 1);
+  const listens = await tern.lena(`sh ~/.local/lib/records-room/current/install --address ${at}`);
+  assert.deepEqual([listens.code, listens.text.includes(`The archive answers other computers at ${at}. `)], [0, true], listens.text);
+  const [pid] = await tern.services();
+  assert.equal((await tern.lena(`sh ~/.local/lib/records-room/current/install --address ${at}`)).code, 0);
+  assert.equal((await tern.services())[0], pid);
+  assert.equal((await tern.lena("cat /proc/net/tcp /proc/net/tcp6 | grep -c ':1CCD 0*:0000 0A'")).text, '2');
+  proved('the archive listens at the one address that was named, which is one of its own, and nowhere else');
+
+  for (const { lena } of [gull, heron]) {
+    const added = await tern.lena(`~/.local/bin/records ${command((await lena('~/.local/bin/records join')).text)}`);
+    const joined = await lena(`~/.local/bin/records ${command(added.text)}`);
+    console.log(`${added.text}\n---\n${joined.text}`);
+    assert.match(joined.text, /belongs to the archive on tern now/);
+  }
+  proved('two lines let each of them in, with no restart of the archive');
+  const left = await heron.lena('sh /releases/newer/install');
+  console.log(left.text);
+  assert.match(left.text, /heron kept an archive itself before it joined another one\. [^]*runs on heron\.\nheron belongs to the archive on tern\.$/);
+  assert.deepEqual([(await heron.services())[1], (await heron.lena(`ls ~/.config/systemd/user | grep records; ls ${OWN}/archive/key.pem`)).text], ['inactive', `records-room-taker.service\n${OWN}/archive/key.pem`]);
+  assert.match((await heron.lena('sh /releases/newer/install --store')).text, /^Nothing was changed: this computer brings to the archive of another one/);
+  proved('one that kept an archive itself stops it, and leaves it where it is');
+  await Promise.all([gull, heron].map(({ until }) => until('records finds nothing', '~/.local/bin/records find start', /^Looked [^]*When does the pilot start\?/, 240_000)));
+  assert.equal((await tern.services())[0], pid);
+  proved('and `records find` answers on both, out of the one archive');
+}
+
 /** What Lena has before she installs anything. */
 function before() {
   writeFileSync(join(scratch, 'Studio.json'), JSON.stringify({ area: 1, name: 'Studio', agents_on: ['this computer'] }));
+  writeFileSync(join(scratch, 'Halden.json'), JSON.stringify({ area: 1, name: 'Halden', agents_on: ['gull', 'heron'], read_by: ['gull', 'heron'], recognise: { folders: ['/home/lena/returns'] } }));
   writeFileSync(join(scratch, 'one.jsonl'), `${JSON.stringify({ type: 'user', uuid: 'one', timestamp: '2026-12-15T08:30:00.000Z', cwd: '/home/lena/returns', message: { role: 'user', content: 'After the audit.' } })}\n`);
   const at = '2026-12-01T08:30:00.000Z';
   const t3 = openT3(join(scratch, 't3/statev2.sqlite'));
@@ -217,7 +267,10 @@ other('newer', '0.2.0', 'src/store/programs/store.ts', (text) => `${text}// newe
 other('broken', '0.3.0', 'src/store/programs/store.ts', (text) => `throw new Error('broken');\n${text}`);
 execFileSync('docker', ['build', '--quiet', '--tag', IMAGE, '-'], { input: LINUX, stdio: ['pipe', 'ignore', 'inherit'] });
 proved('packed');
-const ends = await Promise.allSettled([whole(), changes(), odd(), withoutLeave()]);
+const only = process.argv[2];
+const parts = [whole, changes, odd, withoutLeave, together].filter(({ name }) => only === undefined || name === only);
+assert.ok(parts.length);
+const ends = await Promise.allSettled(parts.map((part) => part()));
 for (const one of ends) if (one.status === 'rejected') {
   console.error(one.reason);
   process.exitCode = 1;

@@ -17,7 +17,7 @@ const [, , folder = '', full = ''] = process.argv;
 let now = '2026-09-01T00:00:00.000Z';
 const writer = await makeWriter({
   // The same secret in each archive, so that the same things have the same keys and two archives can be compared.
-  clock: { now: () => now, later: () => () => {} }, chance: { bytes: (length) => new Uint8Array(length) }, here: 'kestrel', cards: cardsIn(`${folder}/.config/areas`, 'kestrel'),
+  clock: { now: () => now, later: () => () => {} }, chance: { bytes: (length) => new Uint8Array(length) }, shown: '', here: 'kestrel', cards: cardsIn(`${folder}/.config/areas`, 'kestrel'),
   records: recordsIn(folder, full ? Number(full) : undefined), files: attachmentsIn(folder), register: registersIn(folder), places: placesIn(folder), orders: ordersIn(folder), tell: () => {},
   proof: { chosen: async () => ({ at: now, isAnew: false }) } as Proof, computers: { all: async () => ({}), note: async () => {} },
   index: wordsInto((area) => filesIn(`${folder}/areas/${area}`), { bytes: randomBytes }),

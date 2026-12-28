@@ -1,4 +1,4 @@
-import { openComputer, type Computer, type Things } from './computer.ts';
+import { openComputer, type Computer, type Stores, type Things } from './computer.ts';
 import type { Fate } from './ports/both/line/helper-lines.ts';
 import type { Break } from './ports/both/line/store-line.ts';
 import { seededChance } from './ports/both/time/chance.ts';
@@ -29,8 +29,9 @@ export async function openWorld({ firstDay, seed, computers }: World, first: Mov
     return one;
   };
 
+  const stores: Stores = new Map();
   const moves = new Map(Object.entries(computers).map(([name, computer]) => {
-    const on = openComputer(name, computer, time.clock(saved?.at ?? firstDay), seededChance(`${seed} ${name}`), saved?.computers[name]);
+    const on = openComputer(name, computer, time.clock(saved?.at ?? firstDay), seededChance(`${seed} ${name}`), stores, saved?.computers[name]);
     const made = async (what: unknown[], does: () => unknown) => {
       move(name, ...what as [string]);
       does();
@@ -59,7 +60,7 @@ export async function openWorld({ firstDay, seed, computers }: World, first: Mov
       breaks: (how: Break, from?: string, later?: number) => made(['breaks', how, ...from ? [from, ...later ? [later] : []] : []], () => on.breaks(how, from, later)),
       arrive: (from?: string) => made(['arrive', ...from ? [from] : []], () => on.arrive(from)),
       hangUp: (from?: string) => made(['hangUp', ...from ? [from] : []], () => on.hangUp(from)),
-      knock: (times: number, from?: string) => made(['knock', times, ...from ? [from] : []], () => on.knock(times, from)),
+      knock: (times: number, from?: string, address?: string) => made(['knock', times, ...address ? [from ?? '', address] : from ? [from] : []], () => on.knock(times, from, address)),
       say: (knock: number, path: string, text?: string, length?: number) => { move(name, 'say', knock, path, ...text === undefined ? [] : [text, ...length ? [length] : []]); return answered(on.say(knock, path, text, length)); },
       comes: (knock: number, text: string) => made(['comes', knock, text], () => on.comes(knock, text)),
       knocks: on.knocks,

@@ -4,8 +4,10 @@ import { areasFrom, beatFrom, FINDS_ROOM, LONGEST_MESSAGE, messageFrom, namedBy,
 import type { Clock } from '../../both/time/offers.ts';
 import type { Store } from '../app/store.ts';
 
-/** Lines open at once that have shown no key the store knows. When one more comes, the oldest of them goes. */
+/** Lines open at once that have shown no key the store knows. Those at the door for this computer alone are counted for themselves. When one more comes, the oldest goes, and at the door for others the oldest of the address that has the most. */
 const STRANGERS = 100;
+/** The same from one address, so that nobody there takes the place of another computer that is about to show its key. */
+const OF_AN_ADDRESS = 20;
 /** The same for the lines of one computer. */
 const OF_A_COMPUTER = 20;
 /** How long a line may take to show such a key. */
@@ -28,7 +30,8 @@ export function callsDoor({ store, clock, log }: { store: Store; clock: Clock; l
   let held = 0;
   /** The computers with a delivery under way: one each, also when its line has gone, so that nobody fills the row before the writer. */
   const bringing = new Set<string>();
-  const strangers = new Set<() => void>();
+  /** By the address from which they come. Those of the store's own computer have none. */
+  const strangers = new Map<string | undefined, Set<() => void>>();
   const known = new Map<string, Set<() => void>>();
   /** The line on which each computer said last what time it is there, how far its clock was ahead, and what trouble it has. */
   const beats = new Map<string, { line: number; ahead: number; trouble?: Trouble; end(): void }>();
@@ -79,18 +82,23 @@ export function callsDoor({ store, clock, log }: { store: Store; clock: Clock; l
 
   return {
     troubleOf: (computer: string) => beats.get(computer)?.trouble,
-    /** `end` closes the line. */
-    open: (end: () => void): OpenLine => {
+    /** `end` closes the line. `from` is the address at the other end, or nothing at the door for this computer alone. */
+    open: (end: () => void, from?: string): OpenLine => {
       const line = ++count;
-      let among = strangers;
+      const its = strangers.get(from) ?? new Set();
+      let among = its;
       let key: string | undefined;
       let busy = false;
       let over = false;
       let stop = () => {};
+      const goes = () => {
+        among.delete(leave);
+        if (!its.size && strangers.get(from) === its) strangers.delete(from);
+      };
       const closed = () => {
         over = true;
         stop();
-        among.delete(leave);
+        goes();
       };
       const leave = () => {
         closed();
@@ -102,11 +110,14 @@ export function callsDoor({ store, clock, log }: { store: Store; clock: Clock; l
       };
       /** `kept`: the line on which a computer says how it is, for one that asks is not worth more. */
       const join = (others: Set<() => void>, most: number, kept?: () => void) => {
-        among.delete(leave);
+        goes();
         among = others.add(leave);
         if (among.size > most) [...among].find((one) => one !== kept)!();
       };
-      join(strangers, STRANGERS);
+      join(its, from === undefined ? STRANGERS : OF_AN_ADDRESS);
+      strangers.set(from, its);
+      const others = [...strangers].flatMap(([at, all]) => at === undefined ? [] : [all]).toSorted((a, b) => b.size - a.size);
+      if (from !== undefined && others.reduce((so, { size }) => so + size, 0) > STRANGERS) [...others[0]!][0]!();
       within(TO_SHOW_A_KEY);
       return {
         closed,

@@ -1,5 +1,6 @@
 #!/bin/sh
 # From an unpacked release:  sh install [--store]   puts it on this computer, or a newer one in place of the one that is there
+#                            sh install --address <address>   lets other computers reach the archive here, at this address
 #                            sh install --stop      stops it, also after a restart, until it is installed again
 #                            sh install --remove    takes the programs away and leaves the archive
 here="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 1

@@ -298,6 +298,18 @@ test('of a thousand lines that show no key the oldest go, and a computer with a 
   assert.deepEqual((await kestrel.beat()).said, HEARD);
 });
 
+test('strangers from one address take no place from those of another, nor at the door for this computer alone', async () => {
+  const { kestrel } = await open();
+  // One line of a computer that is about to show its key, at each of the two doors, and then a flood.
+  await kestrel.knock(1, undefined, 'mill');
+  await kestrel.knock(1);
+  await kestrel.knock(1000, undefined, 'finch');
+  assert.deepEqual(kestrel.ended(), Array.from({ length: 980 }, (_, n) => n + 2));
+  // From many addresses there are no more than a hundred either, and the oldest of the one with the most goes first.
+  await kestrel.knock(200, undefined, 'each');
+  assert.deepEqual([kestrel.ended().length, kestrel.ended().includes(1), kestrel.ended().slice(980, 999)], [1101, false, Array.from({ length: 19 }, (_, n) => n + 982)]);
+});
+
 test('of too many lines of one computer the oldest goes, and those of another stay', async () => {
   const { kestrel } = await open();
   await kestrel.knock(1, 'kestrel');

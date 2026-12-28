@@ -1,9 +1,9 @@
 import { filesOf, restOf } from '../../../both/conversations/offers.ts';
 import { LONGEST_MESSAGE, type FileOf, type Rest } from '../../../both/line/offers.ts';
 import type { NotRead, SourceT3, Stamp, Thread } from '../../sources/offers.ts';
-import { begunThread, linesLeft, markOf, settled, stayOf, waitsOf, type Copy, type Noted } from '../domain/copy.ts';
+import { begunThread, isSpoiled, lostOf, markOf, settled, stayOf, type Copy, type Noted } from '../domain/copy.ts';
 import type { Waiting } from '../ports/waiting.ts';
-import { fetchFile } from './fetch.ts';
+import { fetchFile, nameOfFile } from './fetch.ts';
 import { keep, type Room, type Shelf } from './make-room.ts';
 
 /** So many bytes of rows are read at once, and so many rows. */
@@ -41,16 +41,16 @@ export async function lookAtT3({ t3, waiting, room, now, before, isOver }: Ports
   let rest: Rest | undefined;
   const take = async (thread: Thread): Promise<How> => {
     const mine = (copiesOf.get(thread.id) ?? []).map((number) => shelf.copies.get(number)!);
-    const isSpoiled = mine.some((one) => one.damaged && waitsOf(one));
+    const isAnew = mine.some(isSpoiled);
     const present = stayOf(thread);
     const { project, changes = 0 } = shelf.conversations.get(thread.id) ?? {};
     const seenIn = project === undefined ? undefined : stayOf({ id: thread.id, project });
-    const live = new Map(mine.filter(({ damaged }) => !damaged).map(({ conversation, number }) => [conversation, number]));
+    const live = new Map(mine.filter(({ damaged, lacks }) => !damaged && lacks === undefined).map(({ conversation, number }) => [conversation, number]));
     const liveOf = (conversation: string) => shelf.copies.get(live.get(conversation) ?? 0);
     const stamp = `${thread.time} ${thread.project}`;
     const young = `${stamp} once more`;
     const known = liveOf(present)?.stamp;
-    if ((seenIn ?? present) === present && known === stamp && !isSpoiled) return 'read';
+    if ((seenIn ?? present) === present && known === stamp && !isAnew) return 'read';
     if (!await room.fits()) return 'behind';
     const told = await t3.changes(thread.id, thread.project);
     if (typeof told === 'string') return told;
@@ -66,7 +66,7 @@ export async function lookAtT3({ t3, waiting, room, now, before, isOver }: Ports
       if (said !== undefined && earliest !== undefined && said < earliest) return from;
       return said !== undefined && latest !== undefined && said > latest ? present : amid;
     };
-    if (isSpoiled && await waiting.forget(thread.id) === 'full') return 'behind';
+    if (isAnew && await waiting.forget(thread.id) === 'full') return 'behind';
 
     const copyOf = (conversation: string): Copy => {
       const like = mine.findLast((one) => one.conversation === conversation);
@@ -139,7 +139,7 @@ export async function lookAtT3({ t3, waiting, room, now, before, isOver }: Ports
                 if (typeof its === 'string') return its;
                 sessions = [...its];
               }
-              const got = await fetchFile({ t3, waiting, room }, shelf, JSON.stringify([thread.id, id, file.path, file.at]), { ...file, ...file.is === 'result' ? { sessions } : {} });
+              const got = await fetchFile({ t3, waiting, room }, shelf, nameOfFile(thread.id, id, file), { ...file, ...file.is === 'result' ? { sessions } : {} });
               if (got === 'full') return 'behind';
               its.push(got);
             }
@@ -166,7 +166,7 @@ export async function lookAtT3({ t3, waiting, room, now, before, isOver }: Ports
     }
     const isYoung = !(Date.parse(now) - Date.parse(thread.time) >= MOMENT) && known !== young;
     if (!await put({ ...copyOf(present), stamp: awaits ? '' : isYoung ? young : stamp })) return 'behind';
-    for (const copy of mine) if (copy.damaged && waitsOf(copy)) await keep(waiting, shelf, settled(copy));
+    for (const copy of mine) if (isSpoiled(copy)) await keep(waiting, shelf, settled(copy));
     return 'read';
   };
 
@@ -174,15 +174,15 @@ export async function lookAtT3({ t3, waiting, room, now, before, isOver }: Ports
   let how: How = 'read';
   let not: NotRead | undefined;
   for (const thread of all.toSorted((a, b) => a.time < b.time ? 1 : -1)) {
-    if (thread.gone && copiesOf.get(thread.id)?.some((number) => shelf.copies.get(number)!.damaged)) continue;
+    if (thread.gone && copiesOf.get(thread.id)?.some((number) => shelf.copies.get(number)!.damaged || isSpoiled(shelf.copies.get(number)!))) continue;
     how = isOver() ? 'over' : await take(thread);
     // One thread that the disk does not give back keeps no other waiting.
     if (how === 'unreadable') not = how;
     else if (how !== 'read') break;
   }
   if (how === 'busy' || how === 'changed' || how === 'missing') not = how;
-  const lost = [...shelf.copies.values()].filter((one) => one.source === 't3' && one.damaged && threads.get(one.place)?.gone !== false);
-  return { ...not ? { not } : {}, ...rest ? { rest } : {}, threads, more: how === 'over', behind: how === 'behind', lost: lost.reduce((so, one) => so + (waitsOf(one) ? linesLeft(one) : 0), 0) };
+  const lost = [...shelf.copies.values()].filter((one) => one.source === 't3' && threads.get(one.place)?.gone !== false);
+  return { ...not ? { not } : {}, ...rest ? { rest } : {}, threads, more: how === 'over', behind: how === 'behind', lost: lost.reduce((so, one) => so + lostOf(one), 0) };
 }
 
 /** Whose a thread is, its folder tells, and each copy of it names that one. */

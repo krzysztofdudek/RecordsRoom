@@ -3,13 +3,14 @@ import { cardsIn } from '../../both/areas/adapters/card-files/folder.ts';
 import { stderrLog } from '../../both/faults/adapters/log/stderr.ts';
 import { keyIn } from '../../both/line/adapters/store-line/key.ts';
 import { tlsLine } from '../../both/line/adapters/store-line/tls.ts';
-import { certificateOf } from '../../both/line/offers.ts';
+import { certificateOf, joinedIn } from '../../both/line/offers.ts';
 import { roomAt } from '../../both/room/adapters/disk-room/statfs.ts';
 import { FLOOR } from '../../both/room/offers.ts';
 import { systemChance } from '../../both/time/adapters/chance/system.ts';
 import { systemClock } from '../../both/time/adapters/clock/system.ts';
 import { keepLooking, makeTaker } from '../app/taker.ts';
 import { askerDoor } from '../doors/asker.ts';
+import { sumOf } from '../bringing/offers.ts';
 import { noteIn } from '../bringing/adapters/note/file.ts';
 import { waitingIn } from '../bringing/adapters/waiting/sqlite.ts';
 import { sessionsIn } from '../sources/adapters/source-sessions/folder.ts';
@@ -28,7 +29,9 @@ const waiting = waitingIn(folder);
 const key = keyIn(folder, systemChance);
 const known = `${folder}/store.pem`;
 // Before the computer has joined, its own certificate stands for the store's. Nobody else has that key, so nobody hears anything.
-const store = existsSync(known) ? readFileSync(known, 'utf8') : certificateOf(key);
+const kept = () => existsSync(known) ? readFileSync(known, 'utf8') : certificateOf(key);
+const its = kept();
+const store = { host, port: Number(port), ...joinedIn(its) };
 // Without a name it copies all the same. Whoever names or joins the computer starts the taker again.
 const named = `${cards}/This computer.txt`;
 const here = existsSync(named) ? readFileSync(named, 'utf8').trim() : '';
@@ -42,9 +45,16 @@ const taker = await makeTaker({
   waiting,
   note: noteIn(folder),
   room: roomAt(folder),
-  line: tlsLine({ host, port: Number(port), key, store, clock: systemClock }),
+  line: tlsLine({ ...store, key, store: store.certificate, clock: systemClock }),
+  store: sumOf(Buffer.from(store.certificate)),
+  isJoined: 'on' in store,
   floor: FLOOR,
 });
 askerDoor(`${folder}/taker.sock`, taker.whoseIs, stderrLog).on('error', end);
 stderrLog.say('started');
-keepLooking(taker, systemClock, end);
+keepLooking({ round: async () => {
+  const more = await taker.round();
+  // It belongs to another store now. The system starts it anew, and then it speaks to that one.
+  if (kept() !== its) process.exit(0);
+  return more;
+} }, systemClock, end);

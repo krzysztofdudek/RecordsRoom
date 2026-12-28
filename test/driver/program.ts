@@ -2,6 +2,9 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
 
+/** Run before a program's own code, it has the clock stand so many days ahead there. */
+export const aheadBy = (days: number) => `const { now } = Date; Date.now = () => now() + ${days * 24 * 60 * 60_000}; globalThis.Date = new Proxy(Date, { construct: (of, given) => new of(...given.length ? given : [of.now()]) });`;
+
 /** A shipped program, started as the store starts it, with its folder as the person's home: lines in, lines out. `limit` is the biggest file it may write, in kilobytes, as only bash counts them everywhere. */
 export function started(path: string, folder: string, { env = {}, limit }: { env?: Record<string, string>; limit?: number } = {}) {
   const command = limit === undefined ? [process.execPath, path, folder] : ['bash', '-c', `ulimit -f ${limit}; exec "$0" "$@"`, process.execPath, path, folder];

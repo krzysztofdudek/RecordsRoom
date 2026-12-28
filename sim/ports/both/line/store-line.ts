@@ -4,7 +4,7 @@ import type { Heard, StoreLine } from '../../../../src/both/line/ports/store-lin
 import type { Clock } from '../../../../src/both/time/offers.ts';
 
 /** The store's end of the network. `end` closes a line from there. */
-export type StoreEnd = { open(end: () => void): { shows(key: string | undefined): void; message(path: string, length: number, read: () => Promise<{ text: string } | 'cut'>): Promise<{ said: Said; last: boolean } | null>; closed(): void } };
+export type StoreEnd = { open(end: () => void, from?: string): { shows(key: string | undefined): void; message(path: string, length: number, read: () => Promise<{ text: string } | 'cut'>): Promise<{ said: Said; last: boolean } | null>; closed(): void } };
 /**
  * What the network does to the next message. `refused`, `no way there` and `no such name`: no line opens. `wrong key`:
  * somebody else answers. `before`: cut in the middle of the message. `after`: cut in front of the answer. `half`: cut in the
@@ -13,8 +13,8 @@ export type StoreEnd = { open(end: () => void): { shows(key: string | undefined)
  */
 export type Break = 'refused' | 'no way there' | 'no such name' | 'wrong key' | 'before' | 'after' | 'half' | 'garbled' | 'lost' | 'slow';
 
-/** The network between one computer, which has this key, and the store. Every message is text on its way. */
-export function networkTo(store: StoreEnd, key: string | undefined, clock: Clock): StoreLine & { breaks(how: Break, later?: number): void; arrive(): void; close(): void } {
+/** The network between one computer, which has this key and this address, and the store. Every message is text on its way. */
+export function networkTo(store: StoreEnd, key: string | undefined, clock: Clock, from?: string): StoreLine & { breaks(how: Break, later?: number): void; arrive(): void; close(): void } {
   type Line = { at: ReturnType<StoreEnd['open']>; cut(): void; over: Promise<void>; open: boolean };
   let next: Break | undefined;
   /** So many messages go through before that. */
@@ -25,7 +25,7 @@ export function networkTo(store: StoreEnd, key: string | undefined, clock: Clock
 
   const opened = () => {
     const over = Promise.withResolvers<void>();
-    const line: Line = { at: store.open(() => line.cut()), over: over.promise, open: true, cut: () => {
+    const line: Line = { at: store.open(() => line.cut(), from), over: over.promise, open: true, cut: () => {
       line.open = false;
       over.resolve();
       if (kept === line) kept = undefined;

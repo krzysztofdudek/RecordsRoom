@@ -27,6 +27,10 @@ const FILE = 'src/store/records/adapters/records/file.ts';
 const PACK = 'src/store/records/adapters/records/pack.ts';
 const MESSAGES = 'src/both/line/domain/messages.ts';
 const LINE = 'src/both/line/adapters/store-line/tls.ts';
+const ADD = 'src/store/person/use-cases/add.ts';
+const JOIN = 'src/asker/asking/use-cases/join.ts';
+const CERTIFICATE = 'src/both/line/domain/certificate.ts';
+const TAKERS_NOTE = 'src/both/line/domain/note.ts';
 const OWN_KEY = 'src/both/line/adapters/store-line/key.ts';
 const CALLS = 'src/store/doors/calls.ts';
 const DOOR = 'src/store/doors/computers.ts';
@@ -318,12 +322,12 @@ export const FAULTS = [
   { what: 'at the door: the name in the certificate says who calls', at: DOOR, swap: ["return socket.getPeerX509Certificate()?.publicKey.export({ type: 'spki', format: 'der' }).toString('base64');", "return socket.getPeerX509Certificate()?.subject;"], by: 'the key that a computer proved' },
   { what: 'at the door: a line that nobody proves stays open', at: CALLS, swap: ['within(TO_SHOW_A_KEY);', ''], by: 'ended after ten seconds' },
   { what: 'at the door: a key nobody knows keeps a line open', at: CALLS, swap: ['if (over || !(\'computer\' in caller)) return;', 'if (over) return; if (!(\'computer\' in caller)) return within(TO_A_MESSAGE);'], by: 'ended after ten seconds' },
-  { what: 'at the door: any number of lines without a key', at: CALLS, swap: ['join(strangers, STRANGERS);', 'join(strangers, Infinity);'], by: 'of a thousand lines' },
+  { what: 'at the door: any number of lines without a key', at: CALLS, swap: ['from === undefined ? STRANGERS :', 'from === undefined ? Infinity :'], by: 'of a thousand lines' },
   { what: 'at the door: any number of lines of one computer', at: CALLS, swap: ['join(others, OF_A_COMPUTER, ', 'join(others, Infinity, '], by: 'of too many lines of one computer' },
   { what: 'at the door: the newest line goes and not the oldest', at: CALLS, swap: ['if (among.size > most) [...among].find((one) => one !== kept)!();', 'if (among.size > most) leave();'], by: 'of a thousand lines' },
-  { what: 'at the door: a closed line still counts', at: CALLS, swap: ['        stop();\n        among.delete(leave);\n', '        stop();\n'], by: 'a line that closed is counted no longer' },
-  { what: 'at the door: lines are not looked after by the shipped door', at: DOOR, swap: ['calls.open(() => socket.destroy())', 'calls.open(() => {})'], by: 'of too many lines that show no key' },
-  { what: 'at the door: a line is known only from its handshake on', at: DOOR, swap: ['    const line = calls.open(() => socket.destroy());\n    socket.once(\'close\', line.closed);\n    const secured = new TLSSocket(socket, { isServer: true, secureContext, requestCert: true, rejectUnauthorized: false });\n    lines.set(secured, line);\n    secured.on(\'error\', () => socket.destroy());\n    secured.once(\'secure\', () => {\n', '    const secured = new TLSSocket(socket, { isServer: true, secureContext, requestCert: true, rejectUnauthorized: false });\n    secured.on(\'error\', () => socket.destroy());\n    secured.once(\'secure\', () => {\n      const line = calls.open(() => socket.destroy());\n      socket.once(\'close\', line.closed);\n      lines.set(secured, line);\n'], by: 'of too many lines that show no key' },
+  { what: 'at the door: a closed line still counts', at: CALLS, swap: ['        stop();\n        goes();\n', '        stop();\n'], by: 'a line that closed is counted no longer' },
+  { what: 'at the door: lines are not looked after by the shipped door', at: DOOR, swap: ['calls.open(() => socket.destroy(), from)', 'calls.open(() => {})'], by: 'of too many lines that show no key' },
+  { what: 'at the door: a line is known only from its handshake on', at: DOOR, swap: ['    const line = calls.open(() => socket.destroy(), from);\n    socket.once(\'close\', line.closed);\n    const secured = new TLSSocket(socket, { isServer: true, secureContext, requestCert: true, rejectUnauthorized: false });\n    lines.set(secured, line);\n    secured.on(\'error\', () => socket.destroy());\n    secured.once(\'secure\', () => {\n', '    const secured = new TLSSocket(socket, { isServer: true, secureContext, requestCert: true, rejectUnauthorized: false });\n    secured.on(\'error\', () => socket.destroy());\n    secured.once(\'secure\', () => {\n      const line = calls.open(() => socket.destroy(), from);\n      socket.once(\'close\', line.closed);\n      lines.set(secured, line);\n'], by: 'of too many lines that show no key' },
   { what: 'at the door: lines are known by their address', at: DOOR, swap: ['const lines = new WeakMap<Duplex, OpenLine>();', 'const named = new Map<unknown, OpenLine>();\n  const lines = { get: (one: Duplex) => named.get((one as TLSSocket).remotePort), set: (one: TLSSocket, line: OpenLine) => { const name = one.remotePort; named.set(name, line); one.once(\'close\', () => named.delete(name)); } };'], by: 'two lines that look the same' },
   { what: 'at the door: a delivery may take for ever', at: CALLS, swap: ['          if (brings) bringing.add(caller.computer);\n', '          if (brings) bringing.add(caller.computer);\n          stop();\n'], by: 'a delivery that never ends' },
   { what: 'at the door: a delivery has only what is left of the quiet time', at: CALLS, swap: ['          within(TO_A_MESSAGE);\n          const named', '          const named'], by: 'a delivery that never ends' },
@@ -458,7 +462,7 @@ export const FAULTS = [
   { what: 'the taker: cards that have just changed decide', at: FOUND, swap: ["if (!stand) return 'not yet';", "if (!stand && !folder) return 'not yet';"], by: 'gone for a moment while somebody replaces it' },
   { what: 'the taker: its first look ever decides', at: TAKER, swap: ['stand: sumOfCards(all) === settled', 'stand: (settled ?? sumOfCards(all)) === sumOfCards(all)'], by: 'its first look ever decides nothing' },
   { what: 'the taker: after a start the cards of the last run are forgotten', at: TAKER, swap: ['let settled = last?.cards;', 'let settled: string | undefined;'], by: 'each line with its id' },
-  { what: 'the taker: two looks count however little time lies between them', at: TAKER, swap: ["cards: settled ?? '', upTo", "cards: before ?? '', upTo"], by: 'its first look ever decides nothing' },
+  { what: 'the taker: two looks count however little time lies between them', at: TAKER, swap: ["cards: settled ?? '',", "cards: before ?? '',"], by: 'its first look ever decides nothing' },
   { what: 'the taker: cards that stood before count while others were seen since', at: TAKER, swap: ['settled = sum === (before ?? settled) ? sum : undefined;', 'if (sum === (before ?? settled)) settled = sum;'], by: 'came a minute ago and is gone for a moment' },
   { what: 'the taker: cards that the disk lists in another order are others', at: TAKER, swap: [".toSorted().join('\\n')", ".join('\\n')"], by: 'lists in another order are the same cards' },
   { what: 'the taker: while the cards change nothing goes at all', at: FOUND, swap: ['if (area !== undefined && may(area)) return { area };', 'if (stand && area !== undefined && may(area)) return { area };'], by: 'goes on while the cards change' },
@@ -485,8 +489,8 @@ export const FAULTS = [
   { what: 'the taker: an empty line has an id', at: BRING, swap: ['if (!line.length) {', 'if (line.length < 0) {'], by: 'empty lines are no lines' },
   { what: 'the taker: one shut folder holds back every deleted file', at: LOOK, swap: ['if (files.length) for (const copy of open.values())', 'if (files.length && !shut.length) for (const copy of open.values())'], by: 'half a line of a deleted file is brought while' },
   { what: 'the taker: a folder whose name begins as a shut one is shut too', at: LOOK, swap: ['path.startsWith(`${one}/`)', 'path.startsWith(one)'], by: 'half a line of a deleted file is brought while' },
-  { what: 'the taker: a damaged copy whose file was written anew is told to nobody', at: LOOK, swap: ['    else lost += linesLeft(copy);', '    else if (isGone(copy.path)) lost += linesLeft(copy);'], by: 'of a damaged copy the lines are counted' },
-  { what: 'the taker: a damaged copy counts as one line', at: LOOK, swap: ['lost += linesLeft(copy);', 'lost += 1;'], by: 'of a damaged copy the lines are counted' },
+  { what: 'the taker: a damaged copy whose file was written anew is told to nobody', at: LOOK, swap: ['    else lost += lostOf(copy);', '    else if (isGone(copy.path)) lost += lostOf(copy);'], by: 'of a damaged copy the lines are counted' },
+  { what: 'the taker: a damaged copy counts as one line', at: LOOK, swap: ['lost += lostOf(copy);', 'lost += 1;'], by: 'of a damaged copy the lines are counted' },
   { what: 'the taker: a damaged copy is told although its file still has everything', at: LOOK, swap: ['if (!isGone(copy.path) && await stands(copy))', 'if (!isGone(copy.path) && !await stands(copy) && !copy.damaged)'], by: 'does not give back' },
   { what: 'the note: a full disk leaves the old one', at: NOTE, swap: ["written(path, 'r+',", "written(`${path}.none`, 'r+',"], by: 'real note: on a full disk it stands' },
   { what: 'the note: on a full disk the rest of a longer one stays', at: NOTE, swap: ["Buffer.concat([text, Buffer.alloc(Math.max(0, fstatSync(file).size - text.length), ' ')])", 'fstatSync(file).size ? text : text'], by: 'real note: on a full disk it stands' },
@@ -642,7 +646,7 @@ export const FAULTS = [
   { what: 'T3: a page that the disk does not give back is held by somebody', at: SOURCE_T3, swap: ["'busy' : 'unreadable';", "'busy' : 'busy';"], by: 'that the disk does not give back are unreadable' },
   { what: 'T3: the second page begins one row too late', at: SOURCE_T3, swap: ["> (${by.map(() => '?').join()})", "> (${by.map((_, m) => m ? \"? || '0'\" : '?').join()})"], by: 'every row of a thread is told once' },
   { what: 'T3: the rows of a thread are read, wherever it is by now', at: SOURCE_T3, swap: ["if (projectOf(file, thread) !== project) return 'busy';\n    const all", "if (projectOf(file, thread) === undefined) return 'busy';\n    const all"], by: 'in another project by now' },
-  { what: 'the look at T3: a thread is looked at when its time is a later one', at: LOOK_T3, swap: ['=== present && known === stamp && !isSpoiled', '=== present && known && known >= stamp && !isSpoiled'], by: 'also after the clock was set back' },
+  { what: 'the look at T3: a thread is looked at when its time is a later one', at: LOOK_T3, swap: ['=== present && known === stamp && !isAnew', '=== present && known && known >= stamp && !isAnew'], by: 'also after the clock was set back' },
   { what: 'the look at T3: each thread is read in each minute', at: LOOK_T3, swap: ["stamp: awaits ? '' : isYoung ? young : stamp })", "stamp: '' })"], by: 'a minute in which nothing happens reads no row' },
   { what: 'the look at T3: a second word in the same moment is lost', at: LOOK_T3, swap: ["awaits ? '' : isYoung ? young : stamp })", "awaits ? '' : isYoung ? stamp : stamp })"], by: 'two words in one moment' },
   { what: 'the look at T3: a row that is still written comes at once', at: LOOK_T3, swap: ['rows.filter(isAwaited)', 'rows.filter((one) => isAwaited(one) && false)'], by: 'a row that is still written waits' },
@@ -655,8 +659,8 @@ export const FAULTS = [
   { what: 'the look at T3: what was said meanwhile belongs to the project of now', at: LOOK_T3, swap: ['said > latest ? present : amid;', 'said > latest ? present : present;'], by: 'in neither area when the thread went in a way that nobody knows' },
   { what: 'the look at T3: that a thread went is not noted', at: LOOK_T3, swap: [`      shelf.conversations.set(thread.id, about);
 `, ''], by: 'in neither area when the thread went in a way that nobody knows' },
-  { what: 'the look at T3: a damaged copy is not read again', at: LOOK_T3, swap: ["if (isSpoiled && await waiting.forget(thread.id) === 'full') return 'behind';", ''], by: 'is read again from T3' },
-  { what: 'the look at T3: what stands nowhere any more is not told', at: LOOK_T3, swap: ['(waitsOf(one) ? linesLeft(one) : 0)', '0 * linesLeft(one)'], by: 'what T3 has no more is named' },
+  { what: 'the look at T3: a damaged copy is not read again', at: LOOK_T3, swap: ["if (isAnew && await waiting.forget(thread.id) === 'full') return 'behind';", ''], by: 'is read again from T3' },
+  { what: 'the look at T3: what stands nowhere any more is not told', at: LOOK_T3, swap: ['so + lostOf(one)', 'so + 0 * lostOf(one)'], by: 'what T3 has no more is named' },
   { what: 'the taker: T3 of another form is a quiet one', at: TAKER, swap: ["not === 'changed' || not === 'unreadable'", "not === 'unreadable'"], by: 'never called quiet' },
   { what: 'the taker: a T3 that is held for a moment is told', at: TAKER, swap: ["not === 'busy' && held >= HOUR", "not === 'busy'"], by: 'holds for an hour, and not before' },
   { what: 'the taker: words between two areas go to the second', at: FOUND, swap: [" || from.area !== to.area) return 'moved';", ") return 'moved';"], by: 'in neither area when the thread went in a way that nobody knows' },
@@ -912,4 +916,29 @@ export const FAULTS = [
   { what: 'apart: a number across two pieces of a file is none', at: ID_NUMBERS, swap: ['const text = plain(before + more);', 'const text = plain(more);'], by: 'an ID number is seen: a Polish number alone' },
   { what: 'apart: what a terminal puts between the words hides a number', at: ID_NUMBERS, swap: ['const plain = (text: string) => text.replace(SIGNS', 'const plain = (text: string) => text.replace(SIGNS, String).replace(/^$/'], by: 'in the colours of a terminal' },
   { what: 'apart: whoever keeps the areas does not know of what is kept apart', at: WEEKS, swap: ['? [sign, apartOf(sign)] : [sign]);', '? [sign] : [sign]);'], by: 'what is kept apart in an area is one of the areas' },
+  { what: 'joining: any computer lets another one in', at: ADD, swap: ['if (computer !== here) return', "if (computer === '') return"], by: 'FAILED only the computer that keeps the archive lets another one in' },
+  { what: 'joining: a second key takes the name of a computer', at: ADD, swap: ['if (!anew) return', 'if (anew === undefined && !name) return'], by: 'FAILED only the computer that keeps the archive lets another one in' },
+  { what: 'joining: a key that was taken back comes in again', at: ADD, swap: ['if (same?.takenBack !== undefined) return', 'if (same?.takenBack === null) return'], by: 'FAILED only the computer that keeps the archive lets another one in' },
+  { what: 'joining: a sign that changed on the way is not seen', at: CERTIFICATE, swap: ['if (!verify(null, heldOf(half), createPublicKey({ key: half, format: \'der\', type: \'spki\' }), signature)) return undefined;', 'void verify;'], by: 'FAILED a slip on the way changes nothing' },
+  { what: 'joining: a computer turns to a store that it never asked', at: JOIN, swap: ["await lineTo(to).order({ order: 'open', zone });", "zone === '' ? await lineTo(to).order({ order: 'open', zone }) : { said: 'answered' } as Heard;"], by: 'FAILED a slip on the way changes nothing' },
+  { what: 'joining: another store gets nothing of what the one before got', at: TAKER, swap: ['if (last?.store !== store && (', 'if (last?.store === \'\' && ('], by: 'FAILED a laptop that had an archive of its own' },
+  { what: 'joining: the note forgets to which store everything went', at: TAKERS_NOTE, swap: ["...typeof store === 'string' ? { store } : {}, ", ''], by: 'FAILED a laptop that had an archive of its own' },
+  { what: 'joining: another store is said to have what the one before had', at: TAKER, swap: ["heard: '', since: '', upTo: {} };", "heard: '', since: '' };"], by: 'FAILED a laptop that had an archive of its own' },
+  { what: 'joining: the files of a row do not go to another store', at: COPY, swap: ["copy.source === 't3' ? { again: true } : {}", '{}'], by: 'FAILED a laptop that had an archive of its own' },
+  { what: 'joining: a taker goes on with the store that it knew', at: 'src/taker/programs/taker.ts', swap: ['if (kept() !== its) process.exit(0);', ''], by: 'FAILED two laptops join a running store' },
+  { what: 'joining: the store does not listen at its address', at: 'src/store/programs/store.ts', swap: ['\nlistenThere();\n', '\nvoid listenThere;\n'], by: 'FAILED two laptops join a running store' },
+  { what: 'joining: the store listens at every address', at: 'src/store/programs/store.ts', swap: ['one?.address === named.host)', 'one?.address)'], by: 'FAILED at an address that is not one of its computer' },
+  { what: 'joining: the address is lost with the key', at: 'src/both/line/domain/joined.ts', swap: ['`${addressAs(address)} ${on}\\n${certificate}`', '`${address.host} ${on}\\n${certificate}`'], by: 'own-store: the one that was joined last counts' },
+  { what: 'joining: a note of an older release says nothing of the store', at: TAKER, swap: ['(isJoined || last?.store !== undefined)', '(last?.store !== undefined)'], by: 'FAILED a laptop with an archive of its own that was updated' },
+  { what: 'joining: every updated computer sends everything once more', at: TAKER, swap: ['(isJoined || last?.store !== undefined)', '(isJoined || last !== undefined)'], by: 'FAILED a laptop with an archive of its own that was updated' },
+  { what: 'joining: the shipped taker does not say that it has joined', at: 'src/taker/programs/taker.ts', swap: ["isJoined: 'on' in store,", "isJoined: !('certificate' in store),"], by: 'FAILED a laptop whose older release brought' },
+  { what: 'joining: what is left of a copy is not sent', at: COPY, swap: ['byte: copy.kept, lines: lacks }', 'byte: copy.read, lines: lacks }'], by: 'FAILED of what a laptop had partly let go' },
+  { what: 'joining: nobody hears what was let go', at: COPY, swap: ['(copy.lacks ?? 0) + ', ''], by: 'FAILED of what a laptop had partly let go' },
+  { what: 'joining: a copy that lacks something counts as whole', at: COPY, swap: ['copy.lacks !== undefined || ', ''], by: 'FAILED on a full disk a laptop turns to another store' },
+  { what: 'joining: a living key ends without the passphrase', at: ADD, swap: ["if (typed === undefined) return { ordered: 'asks for the passphrase', on: here };", "if (typed === undefined) typed = '';"], by: 'FAILED only the computer that keeps the archive lets another one in' },
+  { what: 'joining: any passphrase ends a living key', at: ADD, swap: ["if (said === 'no') return { ordered: 'wrong' };", ''], by: 'FAILED only the computer that keeps the archive lets another one in' },
+  { what: 'joining: a key gets another name without a word', at: ADD, swap: ['if (ends || before !== undefined) {', 'if (ends) {'], by: 'FAILED a key that harbor knows goes by another name' },
+  { what: 'at the door: one address takes the place of all others', at: CALLS, swap: ['from === undefined ? STRANGERS : OF_AN_ADDRESS', 'STRANGERS'], by: 'FAILED strangers from one address' },
+  { what: 'at the door: any number of addresses', at: CALLS, swap: ['size, 0) > STRANGERS)', 'size, 0) > Infinity)'], by: 'FAILED strangers from one address' },
+  { what: 'at the door: the shipped one tells no address', at: DOOR, swap: ["gone && (socket.remoteAddress ?? 'gone already')", 'undefined'], by: 'FAILED of the strangers at the address for others' },
 ];

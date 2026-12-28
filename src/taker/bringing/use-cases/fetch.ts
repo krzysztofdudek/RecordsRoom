@@ -12,8 +12,11 @@ export const PIECE = 384 * 1024;
 /** The copy of a file that has all of it. */
 export const heldFile = ({ files }: Shelf, sum: string) => [...files.values()].find((one) => one.whole && !one.damaged && !one.kept && one.place === sum);
 
+/** The same name for the same file of the same row. */
+export const nameOfFile = (thread: string, row: string, { path, at }: T3File) => JSON.stringify([thread, row, path, at]);
+
 type Ports = { t3: SourceT3; waiting: Waiting; room: Room };
-/** Takes a file that this row names into a copy of its own, once for each checksum, and says what the row can say of it. What was fetched for the row before stands, whatever became of the file since. `name` is the same for the same file of the same row. */
+/** Takes a file that this row names into a copy of its own, once for each checksum, and says what the row can say of it. What was fetched for the row before stands, whatever became of the file since. `name` is that of `nameOfFile`. */
 export async function fetchFile({ t3, waiting, room }: Ports, shelf: Shelf, name: string, file: T3File): Promise<FileOf | 'full'> {
   const { of } = file;
   const letGo = async (copy: Copy) => {

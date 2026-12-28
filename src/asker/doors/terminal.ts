@@ -1,11 +1,15 @@
 import type { Answer } from '../../both/line/offers.ts';
+import type { makeComputers } from '../app/computers.ts';
 import type { makeOpen } from '../app/open.ts';
 
 const HELP = `records find <word> <word>    search by single words: two or three find more than a sentence
 records read <key>            a result, and what stands around it: --before 5 --after 5, --whole, --exact
 records read --next <key>     what goes on with a page
 records open                  the state, and on the first day the choice of a passphrase: only the person, in a terminal of their own
-records passphrase            a new passphrase, on the computer that keeps the archive: only the person`;
+records passphrase            a new passphrase, on the computer that keeps the archive: only the person
+records join                  to which archive this computer belongs, and what to type there to let it in
+records join <computer> <address> <key>            turns this computer to the archive there
+records computers add <computer> <key> [--anew]    lets that computer in, on the computer that keeps the archive`;
 const COUNTS = new Set(['limit', 'before', 'after']);
 const PLAIN = new Set(['whole', 'exact']);
 const CAME = { done: 0, 'not-done': 1, person: 4 };
@@ -33,13 +37,25 @@ function questionIn([does, ...typed]: string[]): { question: object; isJson: boo
   return undefined;
 }
 
+/** What somebody typed so that a computer comes to an archive, or nothing when it is something else. */
+function joiningIn(computers: ReturnType<typeof makeComputers>, [does, ...typed]: string[]) {
+  const anew = typed.includes('--anew');
+  const [first, second, third, ...more] = typed.filter((one) => one !== '--anew');
+  if (does === 'join' && !typed.length) return computers.joined();
+  if (does === 'join' && !anew && first && second && third && !more.length) return computers.join(first, second, third);
+  if (does === 'computers' && first === 'add' && second && third && !more.length) return computers.add(second, third, anew);
+  return undefined;
+}
+
 /** A line in a terminal: what is printed, and the exit code. */
-export async function terminalDoor({ records, open }: { records: (question: object) => Promise<Answer>; open: ReturnType<typeof makeOpen> }, typed: string[]): Promise<{ code: number; text: string }> {
+export async function terminalDoor({ records, open, computers }: { records: (question: object) => Promise<Answer>; open: ReturnType<typeof makeOpen>; computers: ReturnType<typeof makeComputers> }, typed: string[]): Promise<{ code: number; text: string }> {
   const word = typed.join(' ');
   if (word === 'open' || word === 'open state' || word === 'passphrase') {
     const { came, lines } = await open(word === 'passphrase' ? word : 'open');
     return { code: CAME[came], text: lines.join('\n') };
   }
+  const joins = await joiningIn(computers, typed);
+  if (joins) return { code: CAME[joins.came], text: joins.lines.join('\n') };
   const asked = questionIn(typed);
   if (!asked) return { code: typed[0] === 'help' ? 0 : 2, text: HELP };
   const { lines, ...said } = await records(asked.question);

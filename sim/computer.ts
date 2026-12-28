@@ -1,7 +1,8 @@
+import { createHash } from 'node:crypto';
 import type { Chance } from '../src/both/time/ports/chance.ts';
 import type { Clock } from '../src/both/time/ports/clock.ts';
 import { signOf } from '../src/both/areas/offers.ts';
-import { written, type Brought, type Order, type Thing, type Trouble, type WriterLine } from '../src/both/line/offers.ts';
+import { addressAs, certificateOf, joinedIn, keyFrom, publicHalf, shownOf, written, type Address, type Brought, type Order, type Thing, type Trouble, type WriterLine } from '../src/both/line/offers.ts';
 import { apartOf } from '../src/store/records/domain/apart.ts';
 import { forget, proven } from '../src/store/search/offers.ts';
 import { makeReader } from '../src/store/app/reader.ts';
@@ -17,6 +18,8 @@ import { takerWith } from './ports/asker/asking/own-taker.ts';
 import { givenOn, type GivenFile } from './ports/store/handing/given.ts';
 import { ordersOn } from './ports/store/person/orders.ts';
 import { filesOn } from './ports/store/records/files.ts';
+import { ownStoreOn, type StoreFile } from './ports/asker/asking/own-store.ts';
+import { makeComputers } from '../src/asker/app/computers.ts';
 import { makeOpen } from '../src/asker/app/open.ts';
 import { makeRecords } from '../src/asker/app/records.ts';
 import { proofOn } from './ports/store/person/proof.ts';
@@ -32,19 +35,36 @@ import { registerOn } from './ports/store/records/register.ts';
 import { ALWAYS_REAL } from './real-only.ts';
 import { openTaker, type TakersThings } from './taker.ts';
 
-/** `keys` names the computers that have joined. `weighed`: of so many texts with a word a search finds the best, when it is not as many as in the program. `isNew`: nobody has chosen a passphrase. Else it is `the passphrase`. */
-export type Computer = { cards: Record<string, unknown>; keys: string[]; weighed?: number; isNew?: true };
+/** `keys` names the computers that have joined. `weighed`: of so many texts with a word a search finds the best, when it is not as many as in the program. `isNew`: nobody has chosen a passphrase. Else it is `the passphrase`. `at`: where other computers reach its store, and `keeps`: it has one that no other reaches. */
+export type Computer = { cards: Record<string, unknown>; keys: string[]; weighed?: number; isNew?: true; at?: string; keeps?: true };
 /** What of a computer outlives its programs. The index is made anew from the records. */
-export type Things = { disk: Disk; given: GivenFile; taker: TakersThings };
+export type Things = { disk: Disk; given: GivenFile; taker: TakersThings; own?: StoreFile };
+/** The stores that other computers reach, by their addresses: the certificate of each, and the line there from a computer. */
+export type Stores = Map<string, { certificate: string; from(computer: string): Promise<ReturnType<typeof networkTo>> }>;
+
+const made = new Map<string, string>();
+/** The same computer has the same key in each world. */
+const privateOf = (computer: string) => {
+  const key = made.get(computer) ?? keyFrom(createHash('sha256').update(computer).digest());
+  made.set(computer, key);
+  return key;
+};
+const halves = new Map<string, string>();
+const keyOf = (computer: string) => {
+  const half = halves.get(computer) ?? publicHalf(privateOf(computer));
+  halves.set(computer, half);
+  return half;
+};
+/** What this computer shows of its key. */
+export const shownBy = (computer: string) => shownOf(privateOf(computer));
 type Fault = { name: string; about: string; times: number | 'always' };
 
 /** One computer: its disk, its programs, and what may go wrong with each of them. */
-export function openComputer(name: string, { cards, keys, weighed, isNew }: Computer, clock: Clock & { set(to: string): void }, chance: Chance, saved?: Things) {
+export function openComputer(name: string, { cards, keys, weighed, isNew, at, keeps }: Computer, clock: Clock & { set(to: string): void }, chance: Chance, stores: Stores, saved?: Things) {
   const files = { ...cards };
   const [log, life]: string[][] = [[], []];
   const disk = { ...emptyDisk(), ...saved?.disk };
   if (!isNew) disk.passphrase ??= { shown: 'the passphrase', at: clock.now(), isAnew: false };
-  const keyOf = (computer: string) => `the key of ${computer}`;
   const orders = ordersOn(disk);
   for (const one of keys) void orders.give(one, keyOf(one));
   const given: GivenFile = saved?.given ?? new Map();
@@ -103,7 +123,7 @@ export function openComputer(name: string, { cards, keys, weighed, isNew }: Comp
       // As the door writes it to stdout.
       // The one before is gone, and the system gave up what it held.
       disk.held = false;
-      const writer = await makeWriter({ clock, chance, here: name, cards: cardsOf(files, name), records: recordsOn(disk), files: filesOn(disk), register: registerOn(disk), places: placesOn(disk), orders, proof: proofOn(disk, clock), computers: computersOn(disk), index: indexWriting(), tell: (told) => say(written({ told })) });
+      const writer = await makeWriter({ clock, chance, here: name, ...at === undefined ? {} : { at }, shown: shownBy(name), cards: cardsOf(files, name), records: recordsOn(disk), files: filesOn(disk), register: registerOn(disk), places: placesOn(disk), orders, proof: proofOn(disk, clock), computers: computersOn(disk), index: indexWriting(), tell: (told) => say(written({ told })) });
       await writer({ do: 'look' });
       return (line) => writer(line as WriterLine);
     }),
@@ -135,22 +155,49 @@ export function openComputer(name: string, { cards, keys, weighed, isNew }: Comp
   const atDoor = () => door ??= opened().then((store) => callsDoor({ store, clock, log: keptLog(log) }));
   const networks = new Map<string, ReturnType<typeof networkTo>>();
   const network = async (from: string) => {
-    const line = networks.get(from) ?? networkTo(await atDoor(), keyOf(from), clock);
+    const line = networks.get(from) ?? networkTo(await atDoor(), keyOf(from), clock, from === name ? undefined : from);
     networks.set(from, line);
     return line;
   };
-  const taker = openTaker({ name, home: '/ada', saved: saved?.taker, clock, cards: files, line: { beat: async (...given) => (await network(name)).beat(...given), bring: async (things) => (await network(name)).bring(things), file: async (part) => (await network(name)).file(part) }, hangUp: () => { networks.get(name)?.close(); } });
+  if (at !== undefined) stores.set(at, { certificate: certificateOf(privateOf(name)), from: network });
+  const own: StoreFile = saved?.own ?? (keeps || at !== undefined ? { text: certificateOf(privateOf(name)) } : {});
+  /** The line to the store at this address, which a computer knows by this certificate. */
+  const lineTo = async (from: string, to: Address & { certificate: string }) => {
+    const store = stores.get(addressAs(to));
+    if (store?.certificate === to.certificate) return store.from(from);
+    const said = { said: store ? 'stranger' as const : 'away' as const };
+    const nobody = async () => said;
+    return { beat: nobody, bring: nobody, file: nobody, ask: nobody, order: nobody, close: () => {} };
+  };
+  /** The line to the store that this computer belongs to: its own, until it joins another one. */
+  let spoken: { close(): void } | undefined;
+  const ownLine = async () => {
+    const to = joinedIn(own.text ?? '');
+    const line = 'host' in to ? await lineTo(name, to) : await network(name);
+    spoken = line;
+    return line;
+  };
+  const taker = openTaker({ name, home: '/ada', saved: saved?.taker, clock, cards: files, store: () => joinedIn(own.text ?? ''), line: { beat: async (...given) => (await ownLine()).beat(...given), bring: async (things) => (await ownLine()).bring(things), file: async (part) => (await ownLine()).file(part) }, hangUp: () => { spoken?.close(); } });
   const knocks: { line: OpenLine; came?: (text: string) => void }[] = [];
   const ended: number[] = [];
 
-  const recordsOf = async (who: Awaited<ReturnType<Caller['who']>>, zone = 'Europe/Berlin') => makeRecords({ clock, caller: callerWith(who), taker: takerWith(taker.whoseIs), store: await network(name), on: name, zone });
+  const onOwn = () => {
+    const to = joinedIn(own.text ?? '');
+    return 'on' in to ? to.on : name;
+  };
+  const computersOf = async (who: Awaited<ReturnType<Caller['who']>>, typed: string[] | undefined, shown: string[], from = name) => makeComputers({
+    caller: callerWith(who), terminal: terminalWith(typed, shown),
+    store: from === name ? await ownLine() : await network(from), on: name, zone: 'Europe/Berlin', here: from, shown: shownBy(from), ownStore: ownStoreOn(own),
+    lineTo: (to) => ({ order: async (order) => (await lineTo(from, to)).order(order) }),
+  });
+  const recordsOf = async (who: Awaited<ReturnType<Caller['who']>>, zone = 'Europe/Berlin') => makeRecords({ clock, caller: callerWith(who), taker: takerWith(taker.whoseIs), store: await ownLine(), on: onOwn(), zone });
   const openOf = async (who: Awaited<ReturnType<Caller['who']>>, typed: string[] | undefined, shown: string[], from = name) => makeOpen({ caller: callerWith(who), terminal: terminalWith(typed, shown), store: await network(from), on: name, zone: 'Europe/Berlin' });
   const heldIn = (sign: string) => (disk.areas.get(sign) ?? []).flatMap((part) => part.pieces.map((piece) => ({ ...piece, week: part.week, part: part.part, packed: part.packed, damaged: part.damaged })));
   const filesIn = (sign: string) => [...disk.files].flatMap(([name, { whole }]) => whole && name.startsWith(`${sign} `) ? [name.split(' ')[1]!] : []);
   return {
     log,
     life,
-    saves: (): Things => ({ disk: { ...disk, held: false, full: notFull() }, given, taker: taker.saves() }),
+    saves: (): Things => ({ disk: { ...disk, held: false, full: notFull() }, given, taker: taker.saves(), own }),
     /** The programs that somebody killed, each time that one died of it. */
     killed,
     now: clock.now,
@@ -168,18 +215,18 @@ export function openComputer(name: string, { cards, keys, weighed, isNew }: Comp
     beat: async (from = name, now = clock.now(), trouble?: Trouble, areas: Brought[] = Object.values(files).flatMap((card) => { const { name: area } = (card ?? {}) as { name?: unknown }; return typeof area === 'string' ? [{ area, upTo: now, waits: 0 }] : []; })) => (await network(from)).beat(now, trouble, areas),
     send: async (things: Thing[], from = name) => (await network(from)).bring(things),
     /** The person types a word at this computer, or at the one of this name. */
-    order: async (order: Order['order'], proof?: string, from = name) => (await network(from)).order({ order, zone: 'Europe/Berlin', ...proof === undefined ? {} : { proof } }),
+    order: async (order: Exclude<Order['order'], 'add'>, proof?: string, from = name) => (await network(from)).order({ order, zone: 'Europe/Berlin', ...proof === undefined ? {} : { proof } }),
     breaks: async (how: Break, from = name, later = 0) => (await network(from)).breaks(how, later),
     arrive: async (from = name) => (await network(from)).arrive(),
     hangUp: async (from = name) => (await network(from)).close(),
-    /** Opens so many lines that nobody of ours opens, and shows this computer's key on each, or none. */
-    knock: async (times: number, from?: string) => {
+    /** Opens so many lines that nobody of ours opens, and shows this computer's key on each, or none. They come from this address, or `each` from another one, or without one from this computer itself. */
+    knock: async (times: number, from?: string, address?: string) => {
       const at = await atDoor();
       for (let n = 0; n < times; n++) {
         const knock = knocks.length;
-        const line = at.open(() => { ended.push(knock); });
+        const line = at.open(() => { ended.push(knock); }, address === 'each' ? `wren ${n}` : address);
         knocks.push({ line });
-        if (from !== undefined) line.shows(keyOf(from));
+        if (from) line.shows(keyOf(from));
       }
     },
     knocks: () => knocks.length,
@@ -226,11 +273,11 @@ export function openComputer(name: string, { cards, keys, weighed, isNew }: Comp
     /** What `records` does for an agent in the conversation with these names. */
     records: async (conversations: { source: string; place: string }[], question: object, zone?: string) => (await recordsOf({ conversations }, zone))(question),
     /** The line that somebody types after `records`. */
-    types: async (who: Awaited<ReturnType<Caller['who']>>, ...typed: string[]) => terminalDoor({ records: await recordsOf(who), open: await openOf(who, undefined, []) }, typed),
+    types: async (who: Awaited<ReturnType<Caller['who']>>, ...typed: string[]) => terminalDoor({ records: await recordsOf(who), open: await openOf(who, undefined, []), computers: await computersOf(who, undefined, []) }, typed),
     /** The person types `records` and this word in a window of their own, or in this one, and then these lines, at this computer or at the one of this name. */
     opens: async (word: string, typed: string[] | undefined, { who = "nobody's", from = name }: { who?: Awaited<ReturnType<Caller['who']>>; from?: string } = {}) => {
       const shown: string[] = [];
-      const { code, text } = await terminalDoor({ records: await recordsOf(who), open: await openOf(who, typed, shown, from) }, word.split(' '));
+      const { code, text } = await terminalDoor({ records: await recordsOf(who), open: await openOf(who, typed, shown, from), computers: await computersOf(who, typed, shown, from) }, word.split(' '));
       return { code, shown: [...shown, ...text ? text.split('\n') : []] };
     },
     /** What the index has of a thing, also when no search finds it. */

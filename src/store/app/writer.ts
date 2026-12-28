@@ -1,13 +1,14 @@
-import { areaBroughtTo, mayBring, signOf, type CardFiles, type Cards, type MayBring } from '../../both/areas/offers.ts';
+import { areaBroughtTo, bringersOf, mayBring, mayRead, signOf, type CardFiles, type Cards, type MayBring } from '../../both/areas/offers.ts';
 import { ordered } from '../../both/answers/offers.ts';
 import type { Answered, FilePart, Said, Thing, Told, WriterLine } from '../../both/line/offers.ts';
 import type { Chance, Clock } from '../../both/time/offers.ts';
-import { order, type Orders, type Proof } from '../person/offers.ts';
+import { add, order, type Orders, type Proof } from '../person/offers.ts';
 import { stateOf, type Computers } from '../state/offers.ts';
 import { follower, hide } from '../search/offers.ts';
 import { callsApart, catchUp, isChanging, isKnown, letGo, placeSum, takeIn, takePart, thingSum, type Files, type Places, type Records, type Register, type Stands } from '../records/offers.ts';
 
-type Ports = { clock: Clock; chance: Chance; here: string; cards: CardFiles; records: Records; files: Files; register: Register; places: Places; orders: Orders; proof: Proof; computers: Computers; index: Parameters<typeof follower>[0]['index']; tell(said: Told): void };
+/** `at`: where other computers reach the store, and `shown` what it shows them of its key. */
+type Ports = { clock: Clock; chance: Chance; here: string; at?: string; shown: string; cards: CardFiles; records: Records; files: Files; register: Register; places: Places; orders: Orders; proof: Proof; computers: Computers; index: Parameters<typeof follower>[0]['index']; tell(said: Told): void };
 
 /** The writer reads the cards and the keys for each line, and tells the store what they say before it answers. */
 export async function makeWriter(ports: Ports) {
@@ -77,7 +78,11 @@ export async function makeWriter(ports: Ports) {
     if (line.do === 'heard') await ports.computers.note(line.computer, line.said);
     if (line.do === 'order') {
       const state = async (setAnew?: string) => stateOf({ on: ports.here, cards: read.cards, keys: await ports.orders.keys(), heard: await ports.computers.all(), setAnew });
-      const what = await order({ proof: ports.proof, here: ports.here, isEmpty: async () => !(await ports.records.areas()).length, state }, line.computer, line.order);
+      const rights = (name: string) => ({
+        brings: read.cards.map((card) => card.name).filter((area) => bringersOf(read.cards, area).includes(name)),
+        reads: read.cards.map((card) => card.name).filter((area) => mayRead(read.cards, name, area)),
+      });
+      const what = line.order.order === 'add' ? await add({ ...ports, now: ports.clock.now, rights }, line.computer, line.order) : await order({ proof: ports.proof, here: ports.here, isEmpty: async () => !(await ports.records.areas()).length, state }, line.computer, line.order);
       await tell();
       return ordered(what, ports.clock.now(), line.order.zone);
     }

@@ -68,8 +68,8 @@ test('the exit code says how far it looked, and that a question was typed wrong'
   })) assert.deepEqual(await types('find', 'pilot', ...typed.split(' ')), { code: 2, text: line });
   assert.deepEqual(await types('read', 'ha-0000000000', '--before', 'some'), { code: 2, text: 'A page is asked for with a key, or with --next, and with whole numbers of entries.' });
   const help = await types('help');
-  assert.deepEqual([help.code, help.text.split('\n').length], [0, 5]);
-  for (const typed of [[], ['find'], ['read'], ['read', 'one', 'two'], ['forget', 'all']]) assert.deepEqual(await types(...typed), { code: 2, text: help.text });
+  assert.deepEqual([help.code, help.text.split('\n').length], [0, 8]);
+  for (const typed of [[], ['find'], ['read'], ['read', 'one', 'two'], ['forget', 'all'], ['join', 'harbor'], ['computers'], ['computers', 'add', 'wren']]) assert.deepEqual(await types(...typed), { code: 2, text: help.text });
   const { looked, area, lines } = JSON.parse((await types('find', 'pilot', '--json')).text) as Record<string, unknown>;
   assert.deepEqual([looked, area, lines], ['through', 'Halden', undefined]);
   await kestrel.beat('mill', kestrel.now(), { ofNoArea: [], unsure: [], noFolder: 0, missing: [], tooLong: 0, unread: 0, t3: { why: 'changed' } });

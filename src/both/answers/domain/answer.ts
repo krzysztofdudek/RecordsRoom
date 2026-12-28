@@ -59,11 +59,20 @@ export type Page = {
 
 /** Each computer with a key, the areas that it brings for, and `at` which moment it spoke last. `setAnew`: since then another passphrase holds than the first one. */
 export type State = { on: string; computers: { name: string; areas: string[]; at?: string }[]; setAnew?: string };
-/** What came of a word of the person. `on`: the store's own computer. */
+/**
+ * What came of a word of the person. `on`: the store's own computer. `added`: the computer with this name may come, `key` is what the
+ * store shows of its own one, and `at` where others reach it, if they do. The cards let it bring into some areas, and read some.
+ */
 export type Ordered =
   | { ordered: 'asks for a first one'; isEmpty: boolean }
   | { ordered: 'asks for the passphrase'; on: string }
   | { ordered: 'begun' | 'set anew' | 'wrong' | 'nothing typed' | 'chosen already' }
   | { ordered: 'wait'; computer: string; until: string }
   | { ordered: 'not here'; on: string; isFirst: boolean }
+  | { ordered: 'added'; name: string; on: string; at?: string; key: string; brings: string[]; reads: string[] }
+  | { ordered: 'no whole key' }
+  | { ordered: 'this computer' | 'add there'; on: string; name: string }
+  | { ordered: 'another key'; on: string; name: string; key: string }
+  | { ordered: 'another name'; on: string; name: string; before: string; key: string }
+  | { ordered: 'key ended'; name: string; ended: string }
   | { ordered: 'state' } & State;

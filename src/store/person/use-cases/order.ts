@@ -6,7 +6,7 @@ import type { Proof } from '../ports/proof.ts';
 type Ports = { proof: Proof; here: string; isEmpty(): Promise<boolean>; state(setAnew?: string): Promise<State> };
 
 /** A word of the person, from the computer whose key it came with. Whoever types on the store's own computer could open the files anyway, so there a new passphrase needs no old one. */
-export async function order({ proof, here, isEmpty, state }: Ports, computer: string, { order: word, proof: shown }: Order): Promise<Ordered> {
+export async function order({ proof, here, isEmpty, state }: Ports, computer: string, { order: word, proof: shown }: Exclude<Order, { order: 'add' }>): Promise<Ordered> {
   const chosen = await proof.chosen();
   if (word === 'open' && chosen) {
     if (shown === undefined) return { ordered: 'asks for the passphrase', on: here };

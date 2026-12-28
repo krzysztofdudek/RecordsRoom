@@ -8,19 +8,25 @@ import type { Terminal } from '../ports/terminal.ts';
 type Ports = { caller: Caller; terminal: Terminal; store: Pick<StoreLine, 'order'>; on: string; zone: string };
 type Said = Ordered & { lines: string[] };
 /** `person`: only they can do this, and in another place. */
-type Done = { came: 'done' | 'not-done' | 'person'; lines: string[] };
+export type Done = { came: 'done' | 'not-done' | 'person'; lines: string[] };
 
 const AGENTS: Record<string, string> = { t3: 'T3 Code', 'claude-code': 'Claude Code' };
 const DONE = new Set<Ordered['ordered']>(['begun', 'set anew', 'state']);
 
-/** A word that only the person says. What proves it is typed here, and stands in no line, file or variable. */
-export async function order({ caller, terminal, store, on, zone }: Ports, word: 'open' | 'passphrase'): Promise<Done> {
+/** Why nobody types a passphrase here, or nothing when somebody can. `types` is what they type in a terminal of their own. */
+export async function notHere({ caller, terminal }: Pick<Ports, 'caller' | 'terminal'>, types: string): Promise<Done | undefined> {
   const who = await caller.who();
   if (who !== "nobody's") {
     const program = who === 'an agent' ? undefined : AGENTS[who.conversations.at(-1)!.source];
     return { came: 'person', lines: [`This terminal belongs to ${program ?? "an agent's program"}, and what you see here an agent reads. Open a terminal of your own.`] };
   }
-  if (!terminal.isThere()) return { came: 'person', lines: [`A passphrase is typed in a terminal, and this is none. Open one of your own, and type: records ${word}`] };
+  return terminal.isThere() ? undefined : { came: 'person', lines: [`A passphrase is typed in a terminal, and this is none. Open one of your own, and type: records ${types}`] };
+}
+
+/** A word that only the person says. What proves it is typed here, and stands in no line, file or variable. */
+export async function order({ caller, terminal, store, on, zone }: Ports, word: 'open' | 'passphrase'): Promise<Done> {
+  const not = await notHere({ caller, terminal }, word);
+  if (not) return not;
   const says = async (order: 'open' | 'choose' | 'passphrase', proof?: string) => {
     const heard = await store.order({ order, zone, ...proof === undefined ? {} : { proof } });
     return heard.said === 'answered' ? heard.answer as Said : nobody(why(heard, on), zone);

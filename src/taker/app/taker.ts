@@ -2,7 +2,7 @@ import { bringersOf, toldAs, type CardFiles, type Cards } from '../../both/areas
 import type { Brought, Heard, Moved, StoreLine, TakersNote, Thing, Trouble, Untaken } from '../../both/line/offers.ts';
 import type { DiskRoom } from '../../both/room/offers.ts';
 import type { Clock } from '../../both/time/offers.ts';
-import { areaFor, bring, eitherOf, fetchAgain, findFolders, heldFile, look, lookAtT3, roomFor, sendFiles, stayOf, sumOf, tellFolder, triesFrom, waitsOf, wantedOf, type Copy, type Look, type LookAtT3, type Note, type Seen, type Shelf, type Waiting } from '../bringing/offers.ts';
+import { areaFor, bring, eitherOf, fetchAgain, filesAgain, findFolders, heldFile, look, lookAtT3, roomFor, sendFiles, stayOf, sumOf, tellFolder, triesFrom, turnTo, waitsOf, wantedOf, type Copy, type Look, type LookAtT3, type Note, type Seen, type Shelf, type Waiting } from '../bringing/offers.ts';
 import type { SourceSessions, SourceT3, Thread } from '../sources/offers.ts';
 
 const MINUTE = 60_000;
@@ -14,22 +14,28 @@ const MOST_OF_FOLDERS = 16 * 1024;
 /** No day behind this one is told. Some have their program keep everything for a number of days that no calendar has. */
 const LAST_DAY = Date.parse('9999-12-31');
 
-/** `homes` are the names of the person's home folder. */
-type Ports = { clock: Clock; here: string; homes: string[]; cards: CardFiles; sessions: SourceSessions; t3: SourceT3; waiting: Waiting; note: Note; room: DiskRoom; line: Pick<StoreLine, 'beat' | 'bring' | 'file'>; floor: number };
+/** `homes` are the names of the person's home folder, and `store` tells the store at the other end of the line from any other. `isJoined`: that one is on another computer. */
+type Ports = { clock: Clock; here: string; homes: string[]; cards: CardFiles; sessions: SourceSessions; t3: SourceT3; waiting: Waiting; note: Note; room: DiskRoom; line: Pick<StoreLine, 'beat' | 'bring' | 'file'>; store: string; isJoined: boolean; floor: number };
 
 /** The same for the same cards, in whatever order the disk lists them. */
 export const sumOfCards = ({ cards, unread }: Cards) => sumOf(Buffer.from([...cards, ...unread].map((one) => JSON.stringify(one)).toSorted().join('\n')));
 
 /** The taker: what it does in each minute. */
-export async function makeTaker({ clock, here, homes, cards, sessions, t3, waiting, note, room, line, floor }: Ports) {
+export async function makeTaker({ clock, here, homes, cards, sessions, t3, waiting, note, room, line, store, isJoined, floor }: Ports) {
   const { copies, conversations, aside } = await waiting.all();
   const numbered = (files: boolean) => new Map(copies.filter(({ source }) => (source === 'file') === files).map((one) => [one.number, one]));
   const shelf: Shelf = { copies: numbered(false), files: numbered(true), fresh: new Set(), conversations };
   for (const one of shelf.copies.values()) tellFolder(shelf, one);
+  let last = await note.read();
+  let noted: string | undefined = store;
+  // A note that names no store is from a release that knew only the one of its own computer, or it was lost.
+  if (last?.store !== store && (isJoined || last?.store !== undefined)) {
+    if (!await turnTo(waiting, shelf)) noted = last?.store;
+    last = last && { ...last, heard: '', since: '', upTo: {} };
+  }
   const tries = triesFrom(shelf.copies.values(), clock.now());
   let held = 0;
   const looked = new Map<number, number>();
-  let last = await note.read();
   const upTo = { ...last?.upTo };
   /** Checksums of the cards: of those that stood for a minute, be it before this start, and of those at the look before, which has to be one of this run. */
   let settled = last?.cards;
@@ -177,7 +183,8 @@ export async function makeTaker({ clock, here, homes, cards, sessions, t3, waiti
     const { said } = await beat();
     let takes = said === 'heard';
     const bringAll = async (number: number) => {
-      let how = 'on';
+      const copy = shelf.copies.get(number)!;
+      let how: string = copy.again ? await filesAgain({ t3, waiting, room: space, isOver: () => over }, shelf, copy) : 'on';
       while (how === 'on' && !over) how = await bring({ seen, here, waiting, send }, shelf, tries, shelf.copies.get(number)!);
       takes = how !== 'stop';
     };
@@ -200,7 +207,7 @@ export async function makeTaker({ clock, here, homes, cards, sessions, t3, waiti
 
     const now = clock.now();
     const rest = newestRest(ofT3);
-    last = { heard: said, since: last?.heard === said ? last.since : now, cards: settled ?? '', upTo, ...seenAt === undefined ? {} : { t3: seenAt }, ...rest ? { rest } : {} };
+    last = { heard: said, since: last?.heard === said ? last.since : now, cards: settled ?? '', ...noted === undefined ? {} : { store: noted }, upTo, ...seenAt === undefined ? {} : { t3: seenAt }, ...rest ? { rest } : {} };
     const isAlone = ({ source, over, place, path }: Copy) => source === 't3' ? ofT3.threads !== undefined && ofT3.threads.get(place)?.gone !== false : over || found.there?.has(path) === false;
     const waits = (some: Copy[]) => some.reduce((so, one) => so + waitsOf(one), 0);
     const all = [...shelf.copies.values()];

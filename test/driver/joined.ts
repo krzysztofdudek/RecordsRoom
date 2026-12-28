@@ -5,14 +5,12 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { connect } from 'node:tls';
 import { hasChosen } from './person.ts';
-import { started } from './program.ts';
+import { aheadBy, started } from './program.ts';
 import { startedStore } from './store.ts';
 import { openT3 } from './t3.ts';
 import { startedTaker } from './taker.ts';
 
 const CARD = { area: 1, name: 'Halden', agents_on: ['kestrel'], recognise: { folders: ['/work/returns'] } };
-/** The clock of a program stands so many days ahead. */
-const aheadBy = (days: number) => `const { now } = Date; Date.now = () => now() + ${days * 24 * 60 * 60_000}; globalThis.Date = new Proxy(Date, { construct: (of, given) => new of(...given.length ? given : [of.now()]) });`;
 const moment = (n: number) => new Date(Date.parse('2026-12-15T08:30:00.000Z') + n * 60_000).toISOString();
 
 /** harbor with its archive and kestrel with T3, both below this folder. What lies there already stays. */

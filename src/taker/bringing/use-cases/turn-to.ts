@@ -1,0 +1,56 @@
+import { filesOf, tellsOf } from '../../../both/conversations/offers.ts';
+import type { FileOf } from '../../../both/line/offers.ts';
+import type { SourceT3 } from '../../sources/offers.ts';
+import { unsent, type Copy } from '../domain/copy.ts';
+import type { Waiting } from '../ports/waiting.ts';
+import { fetchFile, nameOfFile } from './fetch.ts';
+import { giveUp, keep, type Room, type Shelf } from './make-room.ts';
+import { linesOf } from './read-lines.ts';
+
+/** This computer brings to another store from now on, which has nothing of what the one before got. False when the disk had no room to note that of each copy. Then it holds for this run, and has to be done once more at the next start. */
+export async function turnTo(waiting: Waiting, shelf: Shelf) {
+  let isNoted = true;
+  for (const copy of [...shelf.copies.values()]) {
+    let lacks = 0;
+    if (copy.kept && !copy.damaged) {
+      lacks = copy.lines;
+      for await (const lines of linesOf(waiting, copy, copy.kept)) if (lines !== 'damaged') lacks -= lines.filter(({ from, length, next }) => next > from + length).length;
+    }
+    const next = unsent(copy, lacks);
+    if (next === copy || await keep(waiting, shelf, next) !== 'full') continue;
+    shelf.copies.set(copy.number, next);
+    isNoted = false;
+  }
+  return isNoted;
+}
+
+type Ports = { t3: SourceT3; waiting: Waiting; room: Room; isOver(): boolean };
+/** Looks up which files the rows of such a copy name, for that was forgotten once the row was in the store before. `later`: not all of them now. */
+export async function filesAgain({ t3, waiting, room, isOver }: Ports, shelf: Shelf, copy: Copy): Promise<'on' | 'later'> {
+  const files: NonNullable<Copy['files']> = [];
+  let sessions: string[] | undefined;
+  for await (const lines of linesOf(waiting, copy, copy.next.byte)) {
+    if (lines === 'damaged') {
+      await giveUp(waiting, shelf, copy);
+      return 'later';
+    }
+    for (const { from, text = '' } of lines) {
+      const all: FileOf[] = [];
+      for (const file of filesOf(text)) {
+        if (isOver()) return 'later';
+        if (file.is === 'result' && !sessions) {
+          const its = await t3.conversations(copy.place);
+          // A T3 that is gone names none any more. Any other may do so in a moment.
+          if (typeof its === 'string' && its !== 'missing') return 'later';
+          sessions = [...its];
+        }
+        const got = await fetchFile({ t3, waiting, room }, shelf, nameOfFile(copy.place, tellsOf('t3', text).id ?? '', file), { ...file, ...file.is === 'result' ? { sessions } : {} });
+        if (got === 'full') return 'later';
+        all.push(got);
+      }
+      if (all.length) files.push({ from, all });
+    }
+  }
+  const { again: _, ...about } = copy;
+  return await keep(waiting, shelf, { ...about, ...files.length ? { files } : {} }) === 'full' ? 'later' : 'on';
+}

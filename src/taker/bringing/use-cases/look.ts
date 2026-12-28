@@ -1,5 +1,5 @@
 import type { SessionFile, SourceSessions } from '../../sources/offers.ts';
-import { begun, CHECKED, linesLeft, settled, sumOf, waitsOf, type Copy } from '../domain/copy.ts';
+import { begun, CHECKED, isSpoiled, lostOf, settled, sumOf, waitsOf, type Copy } from '../domain/copy.ts';
 import type { Waiting } from '../ports/waiting.ts';
 import { keep, type Room, type Shelf } from './make-room.ts';
 
@@ -47,7 +47,7 @@ export async function look({ sessions, waiting, room, files: listed, known }: Po
     if (!behind.length && !shut.length && !missing && await waiting.knows(FIRST_DAY, {}) === 'known') shelf.conversations.set(FIRST_DAY, {});
   }
   const open = new Map(ours().filter(({ over }) => !over).map((one) => [one.path, one]));
-  const damaged = ours().filter((one) => one.damaged && waitsOf(one));
+  const damaged = ours().filter(isSpoiled);
   const last = newest();
   const wanted = files.filter(({ path }) => last.has(path) && !isDone(last.get(path)!));
 
@@ -115,7 +115,7 @@ export async function look({ sessions, waiting, room, files: listed, known }: Po
     // Not told before it is known.
     if (!isGone(copy.path) && !anew.get(copy.path)?.stamp) continue;
     if (!isGone(copy.path) && await stands(copy)) await keep(waiting, shelf, settled(copy));
-    else lost += linesLeft(copy);
+    else lost += lostOf(copy);
   }
   return { behind, unread, lost, missing, there };
 }

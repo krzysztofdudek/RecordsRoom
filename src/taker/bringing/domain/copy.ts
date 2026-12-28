@@ -27,6 +27,10 @@ export type Copy = {
   between?: { from: string; to: string; since: string; until: string; among?: string[] };
   /** What became of the files that a row names, by the first byte of its line, until the row is in the store. */
   files?: { from: number; all: FileOf[] }[];
+  /** It goes to another store than before, and nobody has looked yet which files its rows name. */
+  again?: true;
+  /** So many of its lines were let go before it went to another store. That one gets them only when the file or the thread still stands, from another copy. */
+  lacks?: number;
   /** This is the copy of such a file, and `place` its checksum once it is `whole`. It goes to the store in parts, each beside a row that names it. */
   file?: T3File;
 };
@@ -61,5 +65,15 @@ export function pending({ files, ...copy }: Copy): Copy {
   const all = files?.filter(({ from }) => from >= copy.next.byte || copy.left.some((one) => one.from === from));
   return { ...copy, ...all?.length ? { files: all } : {} };
 }
+/** As if nothing of it had been sent, for another store. What is left of one that was partly let go is sent too, and nothing more comes to it: while its file or its thread stands, another copy gets all of it. `lacks`: so many lines were let go. */
+export function unsent(copy: Copy, lacks = 0): Copy {
+  if (copy.source === 'file' || copy.damaged || !copy.next.byte && !copy.left.length) return copy;
+  const { files: _, whole, ...about } = copy;
+  return { ...about, next: { ...BEGINNING, byte: copy.kept, lines: lacks }, left: [], ...copy.source === 't3' ? { again: true } : {}, ...copy.kept ? { over: true, lacks } : whole ? { whole } : {} };
+}
+/** Something of it is in no copy here that can be read, so its file or its thread is read again while it stands. */
+export const isSpoiled = (copy: Copy) => copy.lacks !== undefined || copy.damaged === true && waitsOf(copy) > 0;
+/** So many of its lines stand nowhere else when that does not stand any more. */
+export const lostOf = (copy: Copy) => (copy.lacks ?? 0) + (copy.damaged && waitsOf(copy) ? linesLeft(copy) : 0);
 /** Nothing of it is waited for any more. */
-export const settled = ({ long: _, files: __, ...copy }: Copy): Copy => ({ ...copy, next: { ...copy.next, byte: copy.read, lines: copy.lines }, left: [] });
+export const settled = ({ long: _, files: __, lacks: ___, ...copy }: Copy): Copy => ({ ...copy, next: { ...copy.next, byte: copy.read, lines: copy.lines }, left: [] });

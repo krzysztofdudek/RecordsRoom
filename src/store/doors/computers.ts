@@ -1,9 +1,10 @@
 import { isUtf8 } from 'node:buffer';
 import { createServer as httpServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { createServer, type AddressInfo } from 'node:net';
+import { createServer, type AddressInfo, type Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
 import { createSecureContext, TLSSocket } from 'node:tls';
 import type { Log } from '../../both/faults/offers.ts';
+import type { Address } from '../../both/line/offers.ts';
 import type { Calls, OpenLine } from './calls.ts';
 
 /** The public half of the key that this end proved, whatever else its certificate says. */
@@ -30,7 +31,7 @@ async function textOf(message: IncomingMessage, length: number) {
 }
 
 /** Each computer makes its own certificate, so TLS cannot vouch for one. The key it proved says which computer calls, and nothing in the message does. */
-export function computersDoor(calls: Calls, keys: { key: string; cert: string }, port: number, log: Log) {
+export function computersDoor(calls: Calls, keys: { key: string; cert: string }, log: Log) {
   const lines = new WeakMap<Duplex, OpenLine>();
   /** The last answer of a line is written by hand, for Node would write it another way for some questions, and add the time. */
   const endWith = (line: Duplex, said: object) => {
@@ -56,8 +57,8 @@ export function computersDoor(calls: Calls, keys: { key: string; cert: string },
     .on('clientError', (_error, line) => none(line));
   const secureContext = createSecureContext({ ...keys, minVersion: 'TLSv1.3' });
   // From the first moment on, and not from the handshake: which line is older is known then, and half a handshake counts.
-  const server = createServer({ allowHalfOpen: true, noDelay: true }, (socket) => {
-    const line = calls.open(() => socket.destroy());
+  const answers = (socket: Socket, from?: string) => {
+    const line = calls.open(() => socket.destroy(), from);
     socket.once('close', line.closed);
     const secured = new TLSSocket(socket, { isServer: true, secureContext, requestCert: true, rejectUnauthorized: false });
     lines.set(secured, line);
@@ -66,6 +67,11 @@ export function computersDoor(calls: Calls, keys: { key: string; cert: string },
       line.shows(keyOf(secured));
       http.emit('connection', secured);
     });
-  });
-  server.listen(port, '127.0.0.1', () => log.say('started', (server.address() as AddressInfo).port));
+  };
+  /** Without `gone` it is the door for this computer alone, and a store that cannot listen there ends. */
+  return ({ host, port }: Address, gone?: () => void) => {
+    const server = createServer({ allowHalfOpen: true, noDelay: true }, (socket) => answers(socket, gone && (socket.remoteAddress ?? 'gone already')));
+    if (gone) server.once('error', gone);
+    server.listen(port, host, () => log.say('started', (server.address() as AddressInfo).port));
+  };
 }
