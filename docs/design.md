@@ -369,7 +369,7 @@ Passphrase for harbor:
 harbor>
 ```
 
-It closes with the window, or after 15 minutes without a word. `records open state` does one thing and closes. A line that the archive tells you to type works in both. These words are yours: `state`, `computers`, `copies` and `restore` (section 7), `apart` (8), `delete` and `move` (9), `keep` (10), `older` ([older-archive.md](older-archive.md)), `meaning`, and `read`, which opens any key.
+It closes with the window, or after 15 minutes without a word. `records open state` does one thing and closes. A line that the archive tells you to type works in both. These words are yours: `state`, `computers`, `copies`, `restore` and `waiting` (section 7), `apart` (8), `delete` and `move` (9), `keep` (10), `older` ([older-archive.md](older-archive.md)), `meaning`, and `read`, which opens any key.
 
 `meaning on` and `meaning off` switch the search by meaning. Harbor has to count each text for it once, and `meaning from 19:00 to 07:00` leaves that to the night. You can search by meaning at any hour.
 
@@ -479,17 +479,19 @@ DELETING
 STAYS THERE
   kestrel   12 conversations   of areas that do not come here, as the cards say
              2 conversations   two cards claim their folder
-             4 conversations   a card there may claim them, and nobody can tell
+             1 conversation    a card there may claim it, and nobody can tell
+             3 conversations   their folders are gone, so nobody can tell whose they are
              3 conversations   no card names their folder
              1 conversation    went from one area to another, and nobody can tell what was said in which
              1 conversation    without a folder, so nobody knows whose it is
-  Which folders these are, kestrel says itself, for all but the first line. Type there: records check
+           312 conversations   for good, by your word
+  Which folders these are, kestrel says itself, for all but the first line. Type there: records open waiting
 ```
 
 - **The first line asks nothing of you.** Such conversations are of a client who has an archive elsewhere, or none. If they should come after all, name kestrel under `agents_on` on the card of that area, on kestrel and on harbor. When they are of an area of your own, because the cards of the two computers differ, `records check` on kestrel says so.
 - **harbor hears these numbers and nothing more:** no word, and no name of a folder, an area or a conversation. The name of a folder may tell who a client is.
-- **Once a card is mended,** they come in by themselves.
-- **Agents hear only of the second, third and fifth line,** because such words may belong to their area (section 12, `left-out`).
+- **Once a card is mended,** they come in by themselves. For the rest you say on kestrel whose they are, or that they stay for good ("What waits, in one answer", below).
+- **Agents hear only of the second, third, fourth and sixth line,** because such words may belong to their area (section 12, `left-out`).
 
 An agent asks with `records list state`. It gets its own area, without numbers:
 
@@ -702,23 +704,24 @@ $ records check          (on kestrel)
 Waits for a person. 11 conversations stay on kestrel, because nobody knows whose they are.
 The cards are in ~/.config/areas
 2 in ~/studio/tools: two cards claim it. Take it off one of them.
-4 in ~/plans and ~/trials: a card may claim them, and nobody can tell. A card cannot be read, a place on it cannot be
-  looked up, or the folder is gone.
+1 in ~/trials: a card may claim it, and nobody can tell. A card cannot be read, or a place on it cannot be looked up.
+3 in ~/plans: the folder is gone, so nobody can tell whose they are.
 3 in ~/sketches: no card names it. Say on a card whose it is.
 1 went from ~/easels to ~/ramps. What was said in it today, from 08:52 to 11:07, may belong to either.
-  Say whose that is: records open move --waiting ha-4wnb7sg2xk <area>
 1 without a folder.
+Say whose they are, or leave them here for good: records open waiting
 ```
 
 A single one reads `1 conversation stays on kestrel, because nobody knows whose it is.` The lines below it say `it` of one folder and `them` of several:
 
 ```
 2 in ~/easels and ~/ramps: two cards claim each of them. Take each off one card.
+5 in ~/plans and ~/ropes: these folders are gone, so nobody can tell whose they are.
 3 in ~/sketches and ~/inks: no card names them. Say on a card whose they are.
 2 more went from one project to another like that.
 ```
 
-Of more than three folders it names the three with the most conversations, and then `and 4 more`. It does the same with those that went from one project to another. It names no area. What a card here keeps from this archive waits for nobody. Neither does what harbor does not let in of a client's area. Both are meant so, and neither stands here.
+Of more than three folders it names the three with the most conversations, and then `and 4 more`. It does the same with those that went from one project to another. It names no area. What a card here keeps from this archive waits for nobody. Neither does what harbor does not let in of a client's area, nor what you left here for good. All three are meant so, and none stands here.
 
 **An agent, a script and a timer read numbers and reasons, and no name of a folder.** What an agent reads comes to harbor with its conversation, and the name of a folder may tell who a client is. The names stand only where `records open` would run:
 
@@ -726,14 +729,15 @@ Of more than three folders it names the three with the most conversations, and t
 $ records check          (on kestrel, typed by an agent)
 Waits for a person. 11 conversations stay on kestrel, because nobody knows whose they are.
 2: two cards claim their folder.
-4: a card here may claim them, and nobody can tell.
+1: a card here may claim it, and nobody can tell.
+3: their folders are gone, so nobody can tell whose they are.
 3: no card names their folder.
 1 went from one project to another. What was said meanwhile may belong to either.
 1 without a folder.
-Which folders these are, the person sees in a terminal of their own: records check
+Which folders these are, the person sees in a terminal of their own, and settles it there: records open waiting
 ```
 
-The last line is left out when all of them are without a folder. Everything else, with the first word and the exit code, is the same for everybody.
+Everything else, with the first word and the exit code, is the same for everybody.
 
 **When the store is away for long,** the taker keeps what was said, with the files that go with it, and the person has to know. Long is three days, as for a silent computer. When there is no room for what waits, it is one hour. Suppose harbor has been off since 2 December:
 
@@ -752,8 +756,69 @@ Agents there pass it on: `The archive needs the person. Tell them: records check
 **Three words in these lines are not there yet:**
 
 - **`records update`** comes with the look for a newer release, below. Until then each line that names it ends with `Bring the newest release of Records Room to mill.`, to harbor, or to both.
-- **`records open move --waiting`** comes with deleting and moving (section 9). Until then its line is left out. Nobody can settle these conversations before that, nor one without a folder. So while no others stay, the first word is `Works.`, and the lines about them stand below it.
+- **`records open waiting`** is not built yet. Until then its line is left out for you. The state names `records check` in its place, and an agent reads `Which folders these are, the person sees in a terminal of their own: records check`, unless all of them are without a folder. Nobody can settle before that what lay in a folder that is gone, what has no folder, and what went from one project to another. So while no others stay, the first word is `Works.`, and the lines about them stand below it. The last of these three comes only with deleting and moving (section 9).
 - **`records t3 rest`** comes right after `records check`. Until then its line is left out.
+
+### What waits, in one answer
+
+*(not built yet)* Some of what stays lies in folders that will never stand on a card. Programs begin conversations in temporary folders, and an old project is thrown away with its folder. You settle these on the computer where they wait, because harbor knows neither their folders nor their words. Suppose old trials wait on kestrel too:
+
+```
+$ records open waiting          (on kestrel)
+Passphrase for harbor:
+318 conversations wait on kestrel, because nobody knows whose they are.
+
+1   312 folders in /tmp, all gone · 312 conversations, 3 March to 14 December 2026
+      1.1   run-5521    Rate this answer from 1 to 5.
+      1.2   run-5520    Rate this answer from 1 to 5.
+      1.3   till-test   Does the second receipt stay empty?
+      and 309 more: records open waiting 1
+2   ~/plans, gone · 3 conversations, 2 to 9 November 2026
+      2.1   Which of the two drawings is the newer one?
+      2.2   Set the date of the audit week on all plans.
+      2.3   Test
+3   ~/studio/tools, which two cards claim · 2 conversations, 4 December 2026
+      3.1   Why does the lamp order come twice?
+      3.2   Count the lamps once more.
+4   without a folder · 1 conversation, 12 October 2026
+      4.1   Which day is the fair?
+
+Give a folder to an area: records open waiting 2 Studio
+Leave something here for good: records open waiting 1 stay
+```
+
+Beside each folder or conversation stand its first words. More than three folders in one place stand as one line, and each number can be answered alone, down to a single conversation.
+
+**Several folders at once can only stay here.** In `/tmp` a client's work may lie beside your own, and no word lets all of it out. `records open waiting 1 Studio` says: `Nothing was noted. These are 312 folders, and a client's work may lie in one of them. Give one at a time, such as: records open waiting 1.3 Studio`. The same holds for what has no folder.
+
+**One folder goes to an area,** and before your yes you see every conversation in it, however many there are:
+
+```
+$ records open waiting 2 Studio          (on kestrel)
+Passphrase for harbor:
+These 3 conversations from ~/plans go to Studio, and all agents of Studio can find them then:
+  2 November    Claude Code   Which of the two drawings is the newer one?
+  4 November    Claude Code   Set the date of the audit week on all plans.
+  9 November    Copilot       Test
+Type the passphrase again to say yes, or press Enter to leave it:
+Noted. They come in within a few minutes.
+```
+
+**Leaving takes nothing away:**
+
+```
+$ records open waiting 1 stay          (on kestrel)
+Passphrase for harbor:
+These 312 conversations from /tmp stay on kestrel for good. harbor never gets them, and no agent finds them.
+Nothing is deleted. You can still give one of these folders to an area later.
+Type the passphrase again to say yes, or press Enter to leave it:
+Noted. Nobody is asked about them any more.
+```
+
+- **The yes holds for the conversations that you were shown,** and for what is said in them later. A new one in the same place waits for an answer of its own.
+- **What you left here** stands at the end of the list, with the day of your word, and can be answered again.
+- **An area counts only when harbor lets kestrel bring for it.** Else: `harbor does not let kestrel bring for Halden, so nothing was noted.`
+- **Temporary folders have no rule of their own.** A client's work may have run there too, so they wait like all others. One answer is enough for them: what was held outside T3 comes in on the first day alone, so there are no new ones each week.
 
 ### A newer release
 
@@ -1118,7 +1183,7 @@ The first line is `Looked at part of Halden, up to 15 December 2026, 09:28.` Eac
 - `common-word`: `The word "order" stands in very many texts. Only the latest 25,000 were weighed.`
 - `little-word`: `Not looked for, because they stand in nearly every text: the, not.`
 - `resting` (when a card names that computer for a source): `kestrel has been at rest since 14 December 2026. Teams, mail, calendar and meetings end there.`
-- `left-out`: `2 things that came could not be read. They are not searched.` · `12 things wait on kestrel, because the archive cannot take them yet.` · `Something said on mill waits for the person, because nobody knows whose it is.` (after a move, when two cards claim its folder, or when a card there may claim it, section 7; in each area that mill works for)
+- `left-out`: `2 things that came could not be read. They are not searched.` · `12 things wait on kestrel, because the archive cannot take them yet.` · `Something said on mill waits for the person, because nobody knows whose it is.` (after a move, when two cards claim its folder, when a card there may claim it, or when its folder is gone, section 7; in each area that mill works for, until the person has settled it)
 - `outside-t3` (when nothing holds the words): in the line `Left out:` as `5 conversations on mill since 10 December that were held outside T3 (not taken)`
 - `collection-ended`: `"Shop floor handbooks" ends on 9 December 2026. Its folder on mill is gone.`
 - `lost` (when nothing holds the words or the dates touch it): `Lost: what arose on harbor from 1 to 15 December 2026.`

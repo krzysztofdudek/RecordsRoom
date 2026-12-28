@@ -1,6 +1,8 @@
 # Records Room: handing something over
 
-**None of it is built yet.** For whoever builds a tool that has something for Records Room. The world and the sections are those of [design.md](design.md).
+**The way in is built.** The taker starts a tool, asks it with `items` and `file`, brings all its kinds to the store, and answers `kept` with `here`, `later` and `unreadable`. **The rest is not built yet:** `safe` is always 0, and `deleted` and `done` are empty, so a tool keeps all of its own. What came in is kept, and no search finds it. A thing that is `withdrawn` is kept like any other. Nothing answers `given` or `delete`.
+
+For whoever builds a tool that has something for Records Room. The world and the sections are those of [design.md](design.md).
 
 A tool only says what it has, and the taker on the same computer fetches it, also while the store is away. To be found, the tool puts one file into `~/.local/share/records-room/tools/`. The taker starts what it names and speaks with it, one call and one answer to a line:
 

@@ -2,7 +2,9 @@
 
 Somebody who already has an archive can bring all of it over. The first part is for them. The second part is for whoever builds the small program that hands the old one over. The world and the sections are those of [design.md](design.md).
 
-**None of it is built yet.**
+**The way in is built.** Once a card names the computer for the source `older`, all that the older archive offers comes in, each thing whole, into a folder of its own. What was kept apart there is kept apart here. What has no area waits, and 45 GiB stay free. **The rest is not built yet:** the command `older` with all its words, the search in what came, the comparison, and its place in the nightly copy.
+
+**What you had forgotten there is not heeded yet.** The list of it waits in the older archive and stops nothing. So a copy of such a thing that the older archive still offers would come in.
 
 Lena has an older archive on harbor, Cabinet. She put Records Room there on 3 September. The next evening:
 
