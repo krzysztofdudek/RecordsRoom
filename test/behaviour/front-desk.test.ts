@@ -118,6 +118,14 @@ test('words to the coordinator name no area, and beside a second card they wait 
   assert.deepEqual([two.held(), note(two.kestrel).trouble.desk, note(two.kestrel).desk?.since.slice(0, 4)], [[], { waits: 1 }, '2000']);
 });
 
+test('words to the coordinator that waited come in once the desk names their area', async () => {
+  const { gives, held, kestrel } = await open({ 'Halden.json': card('Halden'), 'Mill.json': { area: 1, name: 'Mill', agents_on: ['mill'] } });
+  await gives([WORDS]);
+  assert.deepEqual(held(), []);
+  await gives([{ ...WORDS, to: { ...WORDS.to, area: 'Halden' } }]);
+  assert.deepEqual([held().map(({ id }) => id), note(kestrel).trouble.desk], [['W1'], undefined]);
+});
+
 test('a desk that does not give its answers to this computer is told in one line, and nothing is broken', async () => {
   const { kestrel, world } = await open();
   await kestrel.taker('desk', { says: 'refused' });

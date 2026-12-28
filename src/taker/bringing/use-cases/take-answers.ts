@@ -13,7 +13,7 @@ const OPEN = 7 * DAY;
 /** `sent`: by its mark, what of each answer went to the store last since this start and is there, so that it does not go again each minute. */
 type Ports = { now: string; desk: SourceFrontDesk; seen(): Promise<Seen>; here: string; send(things: Thing[]): Promise<Heard>; isOver(): boolean; sent: Map<string, string> };
 
-/** Whose an answer is: the area that Front Desk names, when the card of that one has this computer bring answers. Words to the coordinator name none, so they have one only on a computer with a single card. */
+/** Whose an answer is: the area that Front Desk names, when the card of that one has this computer bring answers. Where it names none, as an older desk does for words to the coordinator, only a computer with a single card has one. */
 function areaFor({ cards: { cards, unread }, isTaken }: Seen, mine: string[], area: string | undefined) {
   const its = area === undefined ? cards.length === 1 && !unread.length ? mine[0] : undefined : mine.find((name) => name === area);
   return its !== undefined && isTaken(its, 'front-desk') ? its : undefined;
