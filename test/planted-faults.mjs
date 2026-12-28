@@ -62,6 +62,9 @@ const WAITING = 'src/taker/bringing/adapters/waiting/sqlite.ts';
 const NOTE = 'src/taker/bringing/adapters/note/file.ts';
 const TAKER = 'src/taker/app/taker.ts';
 const TAKES = 'src/taker/programs/taker.ts';
+const OFFERED = 'src/taker/sources/domain/offered.ts';
+const TOOLS = 'src/taker/sources/adapters/source-tools/programs.ts';
+const TAKE_OFFERED = 'src/taker/bringing/use-cases/take-offered.ts';
 const ENTRY = 'src/store/search/domain/entry.ts';
 const QUESTION = 'src/store/search/domain/question.ts';
 const WORDS = 'src/store/search/domain/words.ts';
@@ -886,10 +889,10 @@ export const FAULTS = [
   { what: 'files: the taker: what was fetched for a row is fetched again', at: FETCH, swap: ['if (one.whole && !one.damaged) {', 'if (one.whole && one.damaged) {'], by: 'what was fetched for a row stands' },
   { what: 'files: the taker: a file without room stops its row', at: FETCH, swap: ['if (!await room.fits()) return \'full\';', 'return \'full\';'], by: 'without room for a file its row goes and says so' },
   { what: 'files: the taker: at the floor no file goes', at: ROOM, swap: ['wanted.has(copy.place) ? 0 : copy.read', '0'], by: 'at the floor a file goes once its row is in the store' },
-  { what: 'files: the taker: a part of a file is sent from its beginning each time', at: SEND_FILES, swap: ['      from = upTo;\n', '      from = bytes ? upTo : 0;\n'], by: 'when the line breaks in the middle of a file' },
+  { what: 'files: the taker: a part of a file is sent from its beginning each time', at: SEND_FILES, swap: ['    from = upTo;\n', '    from = bytes ? upTo : 0;\n'], by: 'when the line breaks in the middle of a file' },
   { what: 'files: the taker: a file that the disk does not give back is gone at once', at: SEND_FILES, swap: ['const got = await again(file);', 'const got: FileOf | \'full\' = file.size < 0 ? await again(file) : { of: file.of, not: \'gone\' };'], by: 'the file is fetched once more while it stands' },
   { what: 'files: the taker: a row does not say what became of its files', at: BRING, swap: ['...unsure ? { unsure } : {}, ...files ? { files } : {}, ', '...unsure ? { unsure } : {}, '], by: 'come in with their row, within the minute' },
-  { what: 'files: the taker: files that wait are not among what waits', at: TAKER, swap: ['waits: waits(all) + inFiles', 'waits: waits(all) + 0 * inFiles'], by: 'when the line breaks in the middle of a file' },
+  { what: 'files: the taker: files that wait are not among what waits', at: TAKER, swap: ['waits: waits(copied) + inFiles', 'waits: waits(copied) + 0 * inFiles'], by: 'when the line breaks in the middle of a file' },
   { what: 'apart: sentence 8: the reader for agents opens what is kept apart', at: 'sim/computer.ts', swap: ['const files = indexOf(signOf(area));', 'const files = indexOf(apartOf(signOf(area)));'], by: 'FAILED sentence 8' },
   { what: 'apart: sentence 8: the reader for agents opens the keys of what is kept apart', at: 'sim/ports/store/records/reading.ts', swap: ["disk.registers.get(signOf(areaOf(leave)));", "disk.registers.get(`${signOf(areaOf(leave))}/apart`) ?? disk.registers.get(signOf(areaOf(leave)));"], by: 'FAILED sentence 8' },
   { what: 'apart: the shipped reader opens what is kept apart', at: 'src/store/programs/reader.ts', swap: ['wordsIn(filesIn(folder))', 'wordsIn(filesIn(`${folder}/apart`))'], by: 'no byte outside the folder for what is kept apart' },
@@ -930,7 +933,7 @@ export const FAULTS = [
   { what: 'joining: a computer turns to a store that it never asked', at: JOIN, swap: ["await lineTo(to).order({ order: 'open', zone });", "zone === '' ? await lineTo(to).order({ order: 'open', zone }) : { said: 'answered' } as Heard;"], by: 'FAILED a slip on the way changes nothing' },
   { what: 'joining: another store gets nothing of what the one before got', at: TAKER, swap: ['if (last?.store !== store && (', 'if (last?.store === \'\' && ('], by: 'FAILED a laptop that had an archive of its own' },
   { what: 'joining: the note forgets to which store everything went', at: TAKERS_NOTE, swap: ["...typeof store === 'string' ? { store } : {}, ", ''], by: 'FAILED a laptop that had an archive of its own' },
-  { what: 'joining: another store is said to have what the one before had', at: TAKER, swap: ["heard: '', since: '', brought: undefined, upTo: {}, life: undefined };", "heard: '', since: '', life: undefined };"], by: 'FAILED a laptop that had an archive of its own' },
+  { what: 'joining: another store is said to have what the one before had', at: TAKER, swap: ["heard: '', since: '', brought: undefined, upTo: {}, tools: {}, life: undefined };", "heard: '', since: '', tools: {}, life: undefined };"], by: 'FAILED a laptop that had an archive of its own' },
   { what: 'joining: the files of a row do not go to another store', at: COPY, swap: ["copy.source === 't3' ? { again: true } : {}", '{}'], by: 'FAILED a laptop that had an archive of its own' },
   { what: 'joining: a taker goes on with the store that it knew', at: 'src/taker/programs/taker.ts', swap: ['if (kept() !== its) process.exit(0);', ''], by: 'FAILED two laptops join a running store' },
   { what: 'joining: the store does not listen at its address', at: 'src/store/programs/store.ts', swap: ['\nlistenThere();\n', '\nvoid listenThere;\n'], by: 'FAILED two laptops join a running store' },
@@ -1039,7 +1042,7 @@ export const FAULTS = [
   { what: 'clients: a card that is gone takes what no other names', at: WHOSE, swap: ['only && !isGone ||', 'only ||'], by: 'goes on naming its places until a card of its name stands again' },
   { what: 'files: one that an agent chose goes along from wherever it lies', at: BRING, swap: ["all.push(may === 'yes' ? one", "all.push(may ? one"], by: 'a file that an agent chose goes only when it lies' },
   { what: 'files: one in a worktree is judged by that place alone', at: FOUND, swap: ['repositoryOf(dirname(real))', "repositoryOf('/')"], by: 'a file that an agent chose goes only when it lies' },
-  { what: 'files: one that is on its way goes to its end whatever comes', at: SEND_FILES, swap: ['      if (!await mayGo()) return \'over\';\n', ''], by: 'does not go on, and its row goes without it' },
+  { what: 'files: one that is on its way goes to its end whatever comes', at: SEND_FILES, swap: ['    if (!await mayGo()) return \'over\';\n', ''], by: 'does not go on, and its row goes without it' },
   { what: 'files: a row waits for ever for the file that may not go along', at: TAKER, swap: ["return 'without them'", "return 'not now'"], by: 'does not go on, and its row goes without it' },
   { what: 'titles: the row of a thread goes along with what it was given at a client\'s', at: BRING, swap: ["isCrossed && id.startsWith('threads/')", "isCrossed && id.startsWith('thread/')"], by: 'the title that a thread was given' },
   { what: 'titles: what a thread was given is not noted', at: LOOK_T3, swap: ['...given ? { given:', '...given && !given ? { given:'], by: 'the title that a thread was given' },
@@ -1111,4 +1114,36 @@ export const FAULTS = [
   { what: 'the asker: a T3 that nobody can read is the fault of a card', at: TAKER, swap: ["typeof threads === 'string' && (threads !== 'missing'", "typeof threads === 'number' && (threads !== 'missing'"], by: 'a T3 of another form breaks it, before all that waits' },
   { what: 'the asker: every conversation waits for T3', at: TAKER, swap: [" && (!copy || copy.source === 't3');", ';'], by: 'a T3 of another form breaks it, before all that waits' },
   { what: 'the command: whatever records check finds, it is well', at: 'src/asker/doors/terminal.ts', swap: ['return { code: HEALTH[is], text', "return { code: is === 'person' ? 0 : HEALTH[is], text"], by: 'where words wait because nobody knows whose they are, records check names their folders' },
+  { what: 'tools: the area that a tool names counts for nothing', at: TAKE_OFFERED, swap: ['if (area !== undefined) return all.includes(area) ? area : undefined;', ''], by: 'a thing goes into the area that it names' },
+  { what: 'tools: a thing goes into an area that takes no such things from here', at: TAKE_OFFERED, swap: ['all.includes(area) ? area : undefined', 'area'], by: 'a thing goes into the area that it names' },
+  { what: 'tools: one that fits two areas goes into the first', at: TAKE_OFFERED, swap: ['all.length === 1 && !unread.length', 'all.length'], by: 'a thing goes into the area that it names' },
+  { what: 'tools: a chat that stood in another area pulls a thing with it', at: TAKE_OFFERED, swap: ['...one.area === undefined ? {} : { moved: true }, ', ''], by: 'a thing goes into the area that it names' },
+  { what: 'tools: what waits is not tried again', at: TAKER, swap: ['const again = tries.look - (tried.get(name) ?? -HOUR) >= HOUR;', 'const again = false;'], by: 'what waits is tried again within an hour' },
+  { what: 'tools: what is kept apart comes in beside all else', at: OFFERED, swap: [' || apart !== undefined && apart !== false', ''], by: 'a kind that this release does not know' },
+  { what: 'tools: a kind that nobody knows is lost', at: OFFERED, swap: ['return { at, not: \'later\', ...area };', 'return { at, not: \'unreadable\', ...area };'], by: 'a kind that this release does not know' },
+  { what: 'tools: the tool does not hear what cannot be read', at: TAKE_OFFERED, swap: ['later: later.map(({ at }) => at), unreadable,', 'later: later.map(({ at }) => at), unreadable: [],'], by: 'a kind that this release does not know' },
+  { what: 'tools: a new counting is taken for the old one', at: TAKE_OFFERED, swap: ['if (reached && series !== reached.series) {', 'if (reached && series === \'\') {'], by: 'a tool that lost its counting' },
+  { what: 'tools: one bad tool holds up all others', at: TAKER, swap: ['takes = taken.how !== \'stop\';', 'takes = taken.how !== \'stop\' && taken.how !== \'broken\';'], by: 'holds up no other' },
+  { what: 'tools: nobody hears of a tool that cannot be read', at: TAKER, swap: ['broken += Number(taken.how === \'broken\');', ''], by: 'holds up no other' },
+  { what: 'tools: an area is said to be whole while a tool has more', at: TAKER, swap: ['if (ofTools.isOpen) for (const area of handedInto(now)) open.add(area);', ''], by: 'an area is as far as the last look' },
+  { what: 'tools: a tool is asked while a card is being replaced', at: TAKER, swap: ['for (const { name } of takes && mayAsk ? asked : [])', 'for (const { name } of takes ? asked : [])'], by: 'before the cards have stood for a minute' },
+  { what: 'tools: a tool is asked for which no card has a place', at: TAKER, swap: ['handedInto(whose).length ? all.filter', 'whose ? all.filter'], by: 'never asked for which no card has a place' },
+  { what: 'tools: an older archive comes in among all else', at: TAKER, swap: ['all.filter(({ older }) => !older)', 'all'], by: 'an older archive is not asked' },
+  { what: 'tools: a tool is asked without an end while nothing of it comes in', at: TAKE_OFFERED, swap: ['if (later.length > MOST_LATER) return { how: \'stuck\', reached };', ''], by: 'of which a thousand things wait' },
+  { what: 'tools: one thing that the store refuses is not looked for among the others', at: TAKE_OFFERED, swap: ['if (group.length === 1) {', 'if (group.length) {'], by: 'one thing that no message holds' },
+  { what: 'tools: a thing counts as here without its file', at: TAKE_OFFERED, swap: ['if (said === \'here\') continue;', 'if (said === \'here\' || said === \'no-file\') continue;'], by: 'a file comes in parts' },
+  { what: 'tools: what a broken line did not take counts as here', at: TAKE_OFFERED, swap: ['if (heard.said !== \'failed\' && heard.said !== \'too-long\' && heard.said !== \'no-message\') return \'stop\';', 'if (heard.said !== \'failed\' && heard.said !== \'too-long\' && heard.said !== \'no-message\') return undefined;'], by: 'when it breaks off in the middle nothing is lost' },
+  { what: 'tools: another store is said to have what a tool gave the one before', at: TAKER, swap: ['upTo: {}, tools: {}, life', 'upTo: {}, life'], by: 'a taker that goes over to another store' },
+  { what: 'tools: an archive that went back is said to have what a tool gave it since', at: TAKER, swap: ['[upTo, reached] = [{}, {}];', 'upTo = {};'], by: 'when the archive goes back to its copy, each tool' },
+  { what: 'tools: what a tool gave while the archive went back counts', at: TAKER, swap: ['its[name] = taken.reached;', 'reached[name] = taken.reached;'], by: 'while the archive went back counts as nothing' },
+  { what: 'tools: an area is whole before a tool gave everything again', at: TAKER, swap: [' || its !== reached;', ';'], by: 'while the archive went back counts as nothing' },
+  { what: 'tools: the note forgets how far a tool is', at: TAKERS_NOTE, swap: [', ...reached.length ? { tools: Object.fromEntries(reached) } : {}', ''], by: 'each look goes on where the one before stopped' },
+  { what: 'tools: a file that anybody may write starts a program', at: OFFERED, swap: [' && (mode & 0o022) === 0', ' && mode > 0'], by: 'that somebody else may have written starts nothing' },
+  { what: 'tools: a file of another account starts a program', at: OFFERED, swap: ['uid === account && ', 'uid + account >= 0 && '], by: 'that somebody else may have written starts nothing' },
+  { what: 'tools: nobody looks who may write the folder of the tools', at: TOOLS, swap: ['isOnlyOf(process.getuid!(), await stat(folder)) ? await readdir(folder)', 'await stat(folder) ? await readdir(folder)'], by: 'that somebody else may have written starts nothing' },
+  { what: 'tools: a link starts a program', at: TOOLS, swap: [' | constants.O_NOFOLLOW', ''], by: 'that somebody else may have written starts nothing' },
+  { what: 'tools: a tool is started through a shell', at: TOOLS, swap: ['{ stdio: [\'pipe\', \'pipe\', \'ignore\'] }', '{ stdio: [\'pipe\', \'pipe\', \'ignore\'], shell: true }'], by: 'a tool is started without a shell' },
+  { what: 'tools: a program is looked for by its name alone', at: OFFERED, swap: ['program?.startsWith(\'/\')', 'program'], by: 'names a program by its whole way' },
+  { what: 'tools: a tool that hangs is waited for without an end', at: TOOLS, swap: ['const waits = clock.later(HANGS, over);', 'const waits = () => {};'], by: 'one that says nothing for a minute is ended' },
+  { what: 'tools: the shipped taker looks for tools in another place', at: TAKES, swap: ['`${folder}/tools`', '`${folder}/tool`'], by: 'FAILED the shipped taker starts a tool' },
 ];

@@ -29,6 +29,14 @@ function contract(side: string, make: () => Side) {
     await note.write({ ...SAYS, clients });
     assert.deepEqual(await note.read(), { ...before, clients });
   });
+  test(`${side} note: how far each tool is stands there, with what waits of it, and one that cannot be read is asked from its beginning`, async () => {
+    const { note, text, put } = make();
+    const tools = { mail: { series: 'one', here: 41, later: [{ at: 7, area: 'Halden' }, { at: 9 }] }, chat: { series: 'b', here: 0, later: [] } };
+    await note.write({ ...SAYS, tools });
+    assert.deepEqual((await note.read())?.tools, tools);
+    put(text().replace('"here":41', '"here":"41"'));
+    assert.deepEqual((await note.read())?.tools, { chat: tools.chat });
+  });
   test(`${side} note: one that somebody else wrote over is as good as none, and gives way to the next`, async () => {
     const { note, text, put } = make();
     for (const other of ['', '{ "at":', 'null', '{ "heard": 7, "since": [] }']) {

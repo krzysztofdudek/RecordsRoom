@@ -6,7 +6,7 @@ import type { Left } from './copy.ts';
 export type Item = Left & { thing: Thing; size: number; calls: string[]; results: string[]; free: boolean };
 
 /** The most that stands around the text of a thing, in bytes. */
-const AROUND = 1000;
+export const AROUND = 1000;
 
 export function itemOf(at: Left, thing: Thing, free: boolean): Item {
   const parts = holdsOf(thing.source, thing.text)?.parts ?? [];
@@ -16,7 +16,7 @@ export function itemOf(at: Left, thing: Thing, free: boolean): Item {
 }
 
 /** Whether these may go with those. A short delivery always finds room at the store. A longer one holds a single line, with the commands that its results belong to. */
-export const fits = (all: Item[], more: Item[]) => !all.length || all.length + more.length <= MOST_THINGS && [...all, ...more].reduce((so, { size }) => so + size, 0) <= FINDS_ROOM;
+export const fits = (all: Pick<Item, 'size'>[], more: Pick<Item, 'size'>[]) => !all.length || all.length + more.length <= MOST_THINGS && [...all, ...more].reduce((so, { size }) => so + size, 0) <= FINDS_ROOM;
 
 /** Which of them go, and which stay until a result is there. A command goes with the first result to one of its calls. */
 export function parted(all: Item[]) {

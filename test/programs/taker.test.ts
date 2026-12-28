@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { createPublicKey } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { createHash, createPublicKey } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test, { after } from 'node:test';
 import { connect } from 'node:tls';
@@ -115,4 +115,24 @@ test('a second taker of the same person ends and says no word of why, and only t
   const second = takerOf(home);
   assert.equal(await second.log(), 'a call failed\n');
   assert.equal(statSync(own).mode & 0o777, 0o700);
+});
+
+test('the shipped taker starts a tool that put down its file, and brings what it offers with its file, once', async () => {
+  const { home, own } = newHome('tools');
+  writeFileSync(join(home, '.config/areas/Halden.json'), JSON.stringify({ ...JSON.parse(card), sources: [{ kind: 'mail', on: 'this computer' }] }));
+  const has = join(home, 'has.json');
+  const plan = 'The plan of the hall.';
+  const mail = { at: 4, from: 'halden-account', id: 'mail/1', version: 1, kind: 'mail', words: 'The one with the new doors.', files: [{ name: 'plan.txt', bytes: plan.length, sum: createHash('sha256').update(plan).digest('hex') }] };
+  writeFileSync(has, JSON.stringify({ series: 'one', items: [mail], files: { 'mail/1 plan.txt': plan } }));
+  mkdirSync(join(own, 'tools'), { recursive: true, mode: 0o755 });
+  writeFileSync(join(own, 'tools/office.json'), JSON.stringify({ tool: 'the office', start: [process.execPath, resolve('test/driver/tool.ts'), has] }), { mode: 0o644 });
+  hasChosen(home);
+  const store = await startedStore(home);
+  running.push(store);
+  const taker = takerOf(home, store.port, 200);
+  const { tools } = await taker.noted(undefined, (note) => note.tools !== undefined);
+  assert.deepEqual(tools, { office: { series: 'one', here: 4, later: [] } });
+  await taker.kill();
+  const asked = readFileSync(`${has}.asked`, 'utf8').trim().split('\n').map((one) => JSON.parse(one).call as string);
+  assert.deepEqual([asked[0], new Set(asked), asked.filter((one) => one === 'kept').length], ['items', new Set(['items', 'file', 'kept']), 1]);
 });

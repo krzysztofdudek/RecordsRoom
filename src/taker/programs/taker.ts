@@ -17,6 +17,7 @@ import { noteIn } from '../bringing/adapters/note/file.ts';
 import { waitingIn } from '../bringing/adapters/waiting/sqlite.ts';
 import { sessionsIn } from '../sources/adapters/source-sessions/folder.ts';
 import { t3At } from '../sources/adapters/source-t3/sqlite.ts';
+import { toolsIn } from '../sources/adapters/source-tools/programs.ts';
 
 withinLimits();
 const [, , home = '', host = '127.0.0.1', port = '7373'] = process.argv;
@@ -47,6 +48,7 @@ const taker = await makeTaker({
   repositories: repositoriesIn(homes),
   sessions: sessionsIn(`${home}/.claude/projects`, `${home}/.claude/settings.json`),
   t3: t3At(`${home}/.t3/userdata/statev2.sqlite`, `${home}/.claude/projects`),
+  tools: toolsIn(`${folder}/tools`, systemClock),
   waiting,
   note: noteIn(folder),
   room: roomAt(folder),
