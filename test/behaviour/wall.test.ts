@@ -3,7 +3,7 @@ import test from 'node:test';
 import { NOT_READABLE, cardsFrom, type Why } from '../../src/both/areas/domain/card.ts';
 import { areaBroughtTo, areaOf, clientsFrom, clientsOf, mayBring, mayRead, whose, withGone, type MayBring, type MayRead } from '../../src/both/areas/offers.ts';
 import { withFolders } from '../../src/both/areas/domain/whose.ts';
-import neighbours from '../saved-messages/house-rules-0.0.4.json' with { type: 'json' };
+import neighbours from '../saved-messages/house-rules-0.0.5.json' with { type: 'json' };
 
 const COMPUTERS = ['harbor', 'mill', 'kestrel', 'finch'];
 const halden = (more: object = {}) => ({ area: 1, name: 'Halden', agents_on: ['mill', 'kestrel'], ...more });
@@ -254,6 +254,12 @@ const BY_GIT: [string, unknown[], string, Parameters<typeof whose>[3], string][]
   ['a repository without an address in one on no card, in one of the person\'s own', [OWN(LENAS), CLIENT(MILLS)], '/work/plans/tool/part', inner(of('/work/plans/tool/part'), of('/work/plans/tool', 'https://mill.example/tool'), PLANS), 'nobody'],
   ['a repository on no card with a word of a client, in one of the person\'s own', [OWN(LENAS), CLIENT({ words: ['oakwood'] })], '/work/plans/oakwood', inner(of('/work/plans/oakwood', 'https://mill.example/oak'), PLANS), 'Studio'],
   ['a repository without an address with a word of a client, in one of the person\'s own', [OWN(LENAS), CLIENT({ words: ['oakwood'] })], '/work/plans/oakwood', inner(of('/work/plans/oakwood'), PLANS), 'Studio'],
+  // A client's folder or repository that wins only because one of the person's own further out does not count.
+  ['a repository without an address in one of the person\'s own, in a client\'s folder', [OWN(LENAS), CLIENT({ folders: ['/work'] })], '/work/plans/tool', inner(of('/work/plans/tool'), PLANS), 'two cards'],
+  ['a repository on no card in one of the person\'s own, in one of a client', [OWN(LENAS), CLIENT(MILLS)], '/work/easels/plans/tool', inner(of('/work/easels/plans/tool', 'https://mill.example/tool'), of('/work/easels/plans', 'https://git.halden.example/lena/plans'), EASELS), 'two cards'],
+  ['a repository without an address in one of the person\'s own that is a client\'s folder', [OWN(LENAS), CLIENT({ folders: ['/work/plans'] })], '/work/plans/tool', inner(of('/work/plans/tool'), PLANS), 'two cards'],
+  ['a repository without an address in a client\'s folder, in one of the person\'s own', [OWN(LENAS), CLIENT({ folders: ['/work/plans/oak'] })], '/work/plans/oak/tool', inner(of('/work/plans/oak/tool'), PLANS), 'Studio'],
+  ['the same in a client\'s folder, beside a torn card', [OWN(LENAS), CLIENT({ folders: ['/work'] }), undefined], '/work/plans/tool', inner(of('/work/plans/tool'), PLANS), 'unsure'],
   ['a repository without an address in one of the person\'s own, on a computer of a client', [OWN(LENAS), CLIENT({ computers: ['harbor'] })], '/work/plans/tool', inner(of('/work/plans/tool'), PLANS), 'Studio'],
   ['a repository without an address in one of the person\'s own, on a computer of another area of theirs', [OWN(LENAS), { ...studio(at({ computers: ['harbor'] }, { kind: 'own' })), name: 'Garden' }], '/work/plans/tool', inner(of('/work/plans/tool'), PLANS), 'Halden'],
   ['a folder with a word of a client in a repository of the person\'s own, and none in between', [OWN(LENAS), CLIENT({ words: ['oakwood'] })], '/work/plans/oakwood', PLANS, 'Halden'],
@@ -342,6 +348,7 @@ const KEPT_IN: [string, (one: Asked) => boolean, string, number][] = [
   ['nobody here asks the settings of ssh where a short name leads', ({ ssh }) => ssh !== undefined, 'unsure', 3],
   ['an address leads elsewhere than it reads', ({ addresses }) => addresses?.some((one) => one.includes('..')) ?? false, 'unsure', 1],
   ['a folder with a star has no certain place', ({ cards }) => cards.some((one) => /star/.test(one)), 'unsure', 1],
+  ['a client\'s folder wins only because the person\'s own repository around it does not count, so House Rules asks before it leaves', ({ by, inside = [] }) => by === 'folder' && inside.some(({ path, addresses = [] }) => path.startsWith('~/Saltmere/') && addresses.some((one) => one.includes('ida-morrow'))), 'two cards', 1],
 ];
 const ON = 'Laptop';
 /** What was asked about counts as the folder of a conversation. A repository begins beside the file that names it. */
@@ -364,5 +371,5 @@ test('whose: each question of House Rules has their answer, but for what the tak
     // `here: holds` says that this computer only keeps what is the area's. It keeps no conversation from its archive.
     if (one.agents_work_on_it_here !== undefined && !one.cards.includes('Theatre, only kept')) assert.equal(mayBring(all, one.computer ?? ON, one.whose!, 't3') !== null, one.agents_work_on_it_here, `${n}: ${one.path}`);
   }
-  assert.deepEqual([asked.length, kept], [100, KEPT_IN.map(([, , , times]) => times)]);
+  assert.deepEqual([asked.length, kept], [108, KEPT_IN.map(([, , , times]) => times)]);
 });

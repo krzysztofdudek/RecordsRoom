@@ -37,16 +37,15 @@ function beginsAs(diff: string) {
 export function filesOf(text: string): T3File[] {
   if (!/savedOutputPath|viewedImagePath|truncated for transport|attachments/.test(text)) return [];
   const { id, kept, updated_at, created_at, thread_id } = keptIn(text);
-  if (id.startsWith('messages/')) {
-    const all = Array.isArray(kept.attachments) ? kept.attachments.slice(0, MOST).map(fieldsOf) : [];
-    return all.flatMap((one): T3File[] => isText(one.id) ? [{
-      of: one.id.slice(0, 200).toWellFormed(), is: 'attached', path: one.id, at: String(created_at), thread: String(thread_id),
-      ...typeof one.sizeBytes === 'number' ? { size: one.sizeBytes } : {}, ...isText(one.name) ? { name: one.name } : {},
-    }] : []);
-  }
+  const attached = (all: unknown[], at: string) => all.slice(0, MOST).map(fieldsOf).flatMap((one): T3File[] => isText(one.id) ? [{
+    of: one.id.slice(0, 200).toWellFormed(), is: 'attached', path: one.id, at, thread: String(thread_id),
+    ...typeof one.sizeBytes === 'number' ? { size: one.sizeBytes } : {}, ...isText(one.name) ? { name: one.name } : {},
+  }] : []);
+  if (id.startsWith('messages/')) return attached(Array.isArray(kept.attachments) ? kept.attachments : [], String(created_at));
   if (!id.startsWith('turn_items/')) return [];
   const { savedOutputPath: result, viewedImagePath: picture, fileName: written, diffStr: diff, completedAt } = kept;
   const at = [completedAt, updated_at].filter(isText).toSorted()[0] ?? '';
+  if (kept.type === 'user_input_request') return attached(Object.values(fieldsOf(fieldsOf(kept.questionAnswer).attachmentsByQuestionId)).filter(Array.isArray).flat(), at);
   const begins = isText(diff) && diff.endsWith(CUT) ? { begins: beginsAs(diff) } : undefined;
   return [
     ...isText(result) ? [{ of: 'savedOutputPath', is: 'result' as const, path: result, at }] : [],

@@ -448,6 +448,22 @@
     { "cards": ["Own work", "Saltmere Museum"], "path": "~/Studio/Lamps/tool/a.js", "inside": [{"path": "~/Studio/Lamps/list.js", "addresses": ["git.example.org/somebody/lamps"]}, {"path": "~/Studio/Lamps/tool/a.js", "addresses": []}],
       "whose": "Own work", "by": "folder", "to": "ida-morrow.example", "leaves_without_a_question": false },
     { "cards": ["Own work", "Saltmere Museum"], "path": "~/Studio/Sketches/Door.md", "inside": [{"path": "~/Studio/Sketches/Door.md", "addresses": []}],
-      "whose": "Own work", "by": "folder", "to": "ida-morrow.example", "leaves_without_a_question": true }
+      "whose": "Own work", "by": "folder", "to": "ida-morrow.example", "leaves_without_a_question": true },
+    { "cards": ["Own work, with a repository", "Saltmere Museum"], "path": "~/Code/labels/Saltmere lamps/list.js", "inside": [{"path": "~/Code/labels/index.html", "addresses": ["git.example.org/ida-morrow/labels"]}, {"path": "~/Code/labels/Saltmere lamps/list.js", "addresses": ["git.example.org/somebody/lamps"]}],
+      "whose": "Saltmere Museum", "by": "word", "to": "ida-morrow.example", "leaves_without_a_question": false },
+    { "cards": ["Own work, with a repository", "Saltmere Museum"], "path": "~/Code/labels/Saltmere tool/a.js", "inside": [{"path": "~/Code/labels/index.html", "addresses": ["git.example.org/ida-morrow/labels"]}, {"path": "~/Code/labels/Saltmere tool/a.js", "addresses": []}],
+      "whose": "Saltmere Museum", "by": "word", "to": "ida-morrow.example", "leaves_without_a_question": false },
+    { "cards": ["Own work, with a repository", "Saltmere Museum"], "path": "~/Code/labels/lamps/list.js", "inside": [{"path": "~/Code/labels/index.html", "addresses": ["git.example.org/ida-morrow/labels"]}, {"path": "~/Code/labels/lamps/list.js", "addresses": ["git.example.org/somebody/lamps"]}],
+      "whose": null, "by": "nothing matches", "to": "ida-morrow.example", "leaves_without_a_question": false },
+    { "cards": ["Own work, with a repository", "Saltmere Museum"], "path": "~/Code/labels/lamps/tool/a.js", "inside": [{"path": "~/Code/labels/index.html", "addresses": ["git.example.org/ida-morrow/labels"]}, {"path": "~/Code/labels/lamps/list.js", "addresses": ["git.example.org/somebody/lamps"]}, {"path": "~/Code/labels/lamps/tool/a.js", "addresses": []}],
+      "whose": null, "by": "nothing matches", "to": "ida-morrow.example", "leaves_without_a_question": false },
+    { "cards": ["Own work, with a repository", "Saltmere Museum"], "path": "~/Code/labels/Saltmere/Plan.md", "inside": [{"path": "~/Code/labels/index.html", "addresses": ["git.example.org/ida-morrow/labels"]}, {"path": "~/Code/labels/Saltmere/Plan.md"}],
+      "whose": "Own work", "by": "repository", "to": "ida-morrow.example", "leaves_without_a_question": true },
+    { "cards": ["Own work, with a repository", "Saltmere Museum"], "path": "~/Code/labels", "inside": [{"path": "~/Code/labels/index.html", "addresses": ["git.example.org/ida-morrow/labels"]}, {"path": "~/Code/labels/Saltmere tool/a.js", "addresses": []}],
+      "whose": "Own work", "by": "repository", "to": "git.example.org/ida-morrow/labels", "leaves_without_a_question": true },
+    { "cards": ["Own work, with a repository", "Saltmere Museum"], "path": "~/Code/labels", "inside": [{"path": "~/Code/labels/index.html", "addresses": ["git.example.org/ida-morrow/labels"]}, {"path": "~/Code/labels/Saltmere tool/a.js", "addresses": []}],
+      "whose": "Own work", "by": "repository", "others_in_it": ["~/Code/labels/Saltmere tool"] },
+    { "cards": ["Own work, with a repository", "Saltmere Museum"], "path": "~/Saltmere/labels/Saltmere tool/a.js", "inside": [{"path": "~/Saltmere/labels/index.html", "addresses": ["git.example.org/ida-morrow/labels"]}, {"path": "~/Saltmere/labels/Saltmere tool/a.js", "addresses": []}],
+      "whose": "Saltmere Museum", "by": "folder", "to": "git.example.org/saltmere/plans", "leaves_without_a_question": false }
   ]
 }

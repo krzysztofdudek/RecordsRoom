@@ -12,6 +12,8 @@ const MOST = 100;
 /** A row that nobody finishes in this time comes as it is. */
 const HOUR = 60 * 60_000;
 const END = Buffer.from('\n');
+/** Raised by a release that reads more out of a row than the one before, so that each thread is looked at once more. Only its rows with another stamp come again. */
+const READS = 2;
 /** T3 may write once more in the moment that a time names. */
 const MOMENT = 1000;
 
@@ -47,7 +49,7 @@ export async function lookAtT3({ t3, waiting, room, layOf, now, before, isOver }
     const seenIn = project === undefined ? undefined : stayOf({ id: thread.id, project });
     const live = new Map(mine.filter(({ damaged, lacks }) => !damaged && lacks === undefined).map(({ conversation, number }) => [conversation, number]));
     const liveOf = (conversation: string) => shelf.copies.get(live.get(conversation) ?? 0);
-    const stamp = `${thread.time} ${thread.project}`;
+    const stamp = `${thread.time} ${thread.project} ${READS}`;
     const young = `${stamp} once more`;
     const known = liveOf(present)?.stamp;
     if ((seenIn ?? present) === present && known === stamp && !isAnew) return 'read';

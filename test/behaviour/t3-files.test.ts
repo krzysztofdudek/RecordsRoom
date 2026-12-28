@@ -32,6 +32,10 @@ const runs = (more: object = { savedOutputPath: REST }, id = 'runs') => ['entry'
 const writes = (diff = changeTo(WRITTEN), path = NOTES) => ['entry', 'one', 'writes', 'file_change', { fileName: path, operation: 'create', diffStr: diff }];
 const gives = (id = MINE, name = 'plan.png', size = PICTURE.length) => ['says', 'one', 'gives', 'Here is the plan.', { attachments: [{ type: 'image', id, name, mimeType: 'image/png', sizeBytes: size }] }];
 
+/** The same given in the question box of an agent. */
+const answers = (...given: Record<string, unknown>[]) => ['entry', 'one', 'box', 'user_input_request', { requestId: 'ask', questions: [{ id: 'which', question: 'Which plan?' }], questionAnswer: { answers: { which: 'This one.' }, attachmentsByQuestionId: Object.fromEntries(given.map((one, n) => [`q${n}`, [one]])) } }];
+const picture = (id = MINE, size = PICTURE.length) => ({ type: 'image', id, name: 'plan.png', mimeType: 'image/png', sizeBytes: size });
+
 type Act = unknown[];
 /** Kestrel with a thread in Halden and one in Studio. The taker has run for two minutes, so all of it is in the store, and then this happens at once. */
 async function open(...first: Act[]) {
@@ -306,4 +310,35 @@ test('killed at any step, the taker brings each file whole and once', async () =
     const { kills: _, ...one } = await fetched(death);
     assert.deepEqual(one, whole, `${death.how} ${death.at}`);
   }
+});
+
+test('what the person gave in a question box is fetched like what they gave with a message, for each question of the box', async () => {
+  const other = MINE.replace(/a1$/, 'a2');
+  const { minutes, said, files, takers } = await open(['file', `${ATTACHED}/${MINE}.png`, PICTURE], ['file', `${ATTACHED}/${other}.png`, `${PICTURE} Two.`], answers(picture(), picture(other, PICTURE.length + 5)));
+  await minutes();
+  assert.deepEqual([said('box'), files()], [[brought(MINE, PICTURE), brought(other, `${PICTURE} Two.`)], [PICTURE, `${PICTURE} Two.`].map(sumOf).toSorted()]);
+  assert.deepEqual([takers.note().waits, takers.faults], [0, []]);
+});
+
+test('of what was given in a question box the box says why it is not here, and what another thread was given is not fetched for it', async () => {
+  const { minutes, said, files } = await open(['file', `${ATTACHED}/${NOT_MINE}.png`, PICTURE], answers(picture(), picture(NOT_MINE)));
+  await minutes();
+  assert.deepEqual([said('box'), files()], [[{ of: MINE, not: 'gone' }, { of: NOT_MINE, not: 'elsewhere' }], []]);
+});
+
+test('a box that an earlier release brought without its files gets them once this release looks, though nobody touched the thread since', async () => {
+  const before = await open(answers(picture()));
+  await before.minutes();
+  assert.deepEqual(before.said('box'), [{ of: MINE, not: 'gone' }]);
+  const saved = before.world.saves();
+  const { t3, disk } = saved.computers.kestrel!.taker;
+  // As the earlier release noted the threads, and for a box with files another stamp.
+  for (const one of disk.copies.values()) one.about = one.about.replace(/("stamp":"[^" ]+ [^" ]+) [^"]*"/, '$1"');
+  for (const rows of disk.noted.values()) for (const [row, one] of rows) rows.set(row, { ...one, says: 'without files' });
+  t3.beside.at.set(`${ATTACHED}/${MINE}.png`, { bytes: Buffer.from(PICTURE, 'latin1'), changed: '2026-12-15T08:00:00.000Z' });
+  const world = await openWorld(THREADS, [], saved);
+  const kestrel = world.on('kestrel');
+  await kestrel.taker('start');
+  await world.pass(3 * MINUTE);
+  assert.deepEqual([kestrel.held('Halden').filter(({ id }) => id === 'turn_items/box').at(-1)?.files, kestrel.files('Halden'), kestrel.takers.faults], [[brought(MINE, PICTURE)], [sumOf(PICTURE)], []]);
 });

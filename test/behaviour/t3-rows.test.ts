@@ -105,6 +105,21 @@ test('an entry that repeats a message says nothing, and one of a tool has its co
   assert.deepEqual(saidIn(entry('proposed_plan', { markdown: 'First the audit.' })), [['an agent', 'First the audit.']]);
 });
 
+const SAYS: [string, string, Fields, [string, string][], string[]][] = [
+  ['a search in files', 'file_search', { pattern: 'refund.*pallet', results: [{ fileName: 'returns.ts', line: 7, preview: 'three shelves' }] }, [['an agent', 'refund.*pallet']], ['command', 'result']],
+  ['a search in files that found nothing', 'file_search', { pattern: 'forklift' }, [['an agent', 'forklift']], ['command']],
+  ['a handover from one program to another', 'handoff', { contextHandoffId: 'c', strategy: 'full_thread_summary', summary: 'User: When does the pilot start?', toModel: 'm', toProviderInstanceId: 'codex', toProviderThreadId: 'p', fromModelSelections: [], fromProviderInstanceIds: ['claude'], fromProviderThreadIds: ['q'] }, [['a program', 'User: When does the pilot start?']], ['words']],
+  ['a handover without a word', 'handoff', { contextHandoffId: 'c', strategy: 'manual_context', toProviderInstanceId: 'codex', toProviderThreadId: 'p', fromProviderInstanceIds: [], fromProviderThreadIds: [] }, [], ['words']],
+  ['a question for a link to a computer', 'link_request', { hint: 'the small server', reason: 'The audit runs there.', linkStatus: 'linked', requestedAccess: 'full', url: 'https://harbor.example', linkedAccess: 'full', linkedEnvironmentId: 'e', linkedLabel: 'harbor' }, [['an agent', 'The audit runs there.\nthe small server']], ['words']],
+  ['a link that did not come about', 'link_request', { reason: 'The audit runs there.', linkStatus: 'failed', failure: 'Ask for the link again.' }, [['an agent', 'The audit runs there.'], ['a program', 'Ask for the link again.']], ['words']],
+  ['a report to those who make T3', 'feedback_request', { feedbackStatus: 'sent', preview: { kind: 'bug', subject: 'The list jumps', expected: 'It stays.', actual: 'It jumps.', workaround: 'none', trace: null } }, [['an agent', 'The list jumps\nIt stays.\nIt jumps.\nnone']], ['words']],
+  ['a turn that somebody stopped', 'run_interrupt_request', { message: 'Stopped by an agent: too long', stoppedBy: { threadId: 'two' } }, [], []],
+];
+for (const [what, type, fields, says, parts] of SAYS) test(`an entry of T3 is known, and tells who wrote its words: ${what}`, () => {
+  const text = entry(type, fields);
+  assert.deepEqual([saidIn(text), holdsOf('t3', text), lineOf('t3', text)!.unread], [says, { parts: parts.map((is) => ({ is, id: 'a' })) }, undefined]);
+});
+
 /** A thread and a turn as T3 0.1.18 keeps them, with what no word can stand in. */
 const thread = (more: Fields = {}) => row('threads', { title: 'The pilot', branchPullRequest: { number: 7, title: 'Move the shelves' }, historyOrigin: 'native', ...more }, { title: 'The pilot' });
 const NEW: [string, unknown, true | undefined][] = [

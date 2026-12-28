@@ -132,7 +132,9 @@ function stampOf(table: Table, id: string, row: Columns): Stamp {
 
 const rowsIn = (t3: T3, isAsked: (row: Columns) => boolean = () => true) => (Object.keys(t3.tables) as Table[]).flatMap((table) => [...t3.tables[table]].filter(([, row]) => isAsked(row)).map(([id, row]) => {
   const back = ['messages', 'turn_items'].includes(table) && t3.tables.runs.get(String(row.run_id))?.status === 'rolled_back';
-  const { type, requestId } = JSON.parse(String(row.payload_json)) as Fields;
+  const { type, requestId, questionAnswer } = JSON.parse(String(row.payload_json)) as Fields;
+  const { attachmentsByQuestionId: given = {} } = (questionAnswer ?? {}) as { attachmentsByQuestionId?: object };
+  const hasFiles = table === 'turn_items' && type === 'user_input_request' && Object.keys(given).length > 0;
   const answer = table === 'turn_items' && type === 'user_input_request' ? t3.tables.messages.get(`${BOX_ANSWERED}${requestId}`) : undefined;
   const { createdBy, creationSource } = JSON.parse(String(answer?.payload_json ?? '{}')) as Fields;
   const answered = answer && { createdBy, creationSource };
@@ -140,7 +142,7 @@ const rowsIn = (t3: T3, isAsked: (row: Columns) => boolean = () => true) => (Obj
   const asked = t3.tables.runs.get(String(table === 'runtime_requests' ? t3.nodes.get(String(row.node_id)) : row.run_id))?.requested_at;
   const { startedAt } = JSON.parse(String(row.payload_json)) as Fields;
   const said = { threads: null, provider_threads: null, messages: asked ?? row.created_at, turn_items: asked ?? startedAt, subagents: asked ?? row.started_at, runs: row.requested_at, runtime_requests: asked }[table];
-  return { row, back, answered, ...typeof said === 'string' ? { said } : {}, ...one, stamp: `${one.stamp}${back ? ' back' : ''}${answered ? JSON.stringify(answered) : ''}` };
+  return { row, back, answered, ...typeof said === 'string' ? { said } : {}, ...one, stamp: `${one.stamp}${back ? ' back' : ''}${answered ? JSON.stringify(answered) : ''}${hasFiles ? ' files' : ''}` };
 }));
 /** All of T3 at one moment: each row with its thread and its text, and in which project each thread is. */
 export type Stood = { rows: Map<string, { thread: string; text: string; writing: boolean }>; projects: Map<string, string> };

@@ -115,7 +115,8 @@ function entryIn(turn: unknown, answered: unknown, entry: Fields, noted: Who): F
   const { id, type, messageId } = entry;
   const has = (...names: string[]) => names.some((name) => entry[name] !== undefined && entry[name] !== null);
   const parts = (...all: (Part['is'] | false)[]): Part[] => all.flatMap((is) => is ? [{ is, ...isText(id) ? { id } : {} }] : []);
-  const agents = (text: unknown): Said[] => isText(text) && text ? [{ who: 'an agent', text }] : [];
+  const saidBy = (who: Who, ...texts: unknown[]): Said[] => { const text = texts.filter((one) => isText(one) && one).join('\n'); return text ? [{ who, text }] : []; };
+  const agents = (...texts: unknown[]) => saidBy('an agent', ...texts);
   switch (type) {
     // The message has these words too.
     case 'user_message':
@@ -123,13 +124,21 @@ function entryIn(turn: unknown, answered: unknown, entry: Fields, noted: Who): F
     case 'user_input_request': return boxIn(turn, answered, entry, noted);
     case 'proposed_plan': return { said: agents(entry.markdown), parts: parts('words'), known: true };
     case 'handoff_request': return { said: agents(entry.continuationPrompt), parts: parts('words'), known: true };
-    case 'secret_request': return { said: agents([entry.label, entry.reason].filter(isText).join('\n')), parts: parts('words'), known: true };
+    case 'secret_request': return { said: agents(entry.label, entry.reason), parts: parts('words'), known: true };
+    case 'link_request': return { said: [...agents(entry.reason, entry.hint), ...saidBy('a program', entry.failure)], parts: parts('words'), known: true };
+    case 'feedback_request': {
+      const { subject, expected, actual, workaround } = fieldsOf(entry.preview);
+      return { said: agents(subject, expected, actual, workaround), parts: parts('words'), known: true };
+    }
+    // T3 puts it together from what was said in the thread before, the person's words too. They stand under who said them in their own rows.
+    case 'handoff': return { said: saidBy('a program', entry.summary), parts: parts('words'), known: true };
     case 'reasoning': return { said: [], parts: parts('thinking'), known: true };
+    case 'file_search':
     case 'command_execution':
     case 'dynamic_tool':
     case 'file_change':
     case 'subagent':
-    case 'web_search': return { said: [], parts: parts('command', has('output', 'diffStr', 'result', 'results') && 'result', has('viewedImagePath') && 'picture taken'), known: true };
+    case 'web_search': return { said: agents(entry.pattern), parts: parts('command', has('output', 'diffStr', 'result', 'results') && 'result', has('viewedImagePath') && 'picture taken'), known: true };
     default: return { said: [], parts: [], known: true };
   }
 }

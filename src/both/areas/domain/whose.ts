@@ -62,11 +62,14 @@ function byPlace({ cards, unread }: Cards, here: string, names: readonly string[
   const line = lines.findIndex((fits) => cards.some(fits));
   const fitting = cards.filter((one) => lines[line]?.(one));
   const card = fitting.length === 1 ? fitting[0] : line === 1 ? narrower(fitting.map((one) => ({ card: one, places: placesIn(one) }))) : undefined;
+  // The client's place wins only because one of the person's own, no wider than it, does not count.
+  const isHeld = line === 1 && card && !card.isOwn && repositories.some(({ root, addresses }) =>
+    cards.some(({ isOwn, shows }) => isOwn && shows && addresses.some((one) => isNamed(shows, one))) && !placesIn(card).some((one) => isInside(one, root)));
   const others = cards.filter((one) => one !== card);
   // Nobody can look at the place, and no card names it, so it may have been a client's.
   const isLost = !isSeen && (line < 0 || line === 3) && others.some(({ isOwn }) => !isOwn);
   const isUnsure = line !== 0 && (unread.length > 0 || isLost || others.some((one) => mayClaim(one, isKnown)));
-  return { line: line < 0 ? NOTHING : line, said: isUnsure ? 'unsure' : card ? { area: card.name } : fitting.length ? 'two cards' : 'nobody' };
+  return { line: line < 0 ? NOTHING : line, said: isUnsure ? 'unsure' : card && !isHeld ? { area: card.name } : fitting.length ? 'two cards' : 'nobody' };
 }
 
 /**
@@ -81,7 +84,8 @@ function byPlace({ cards, unread }: Cards, here: string, names: readonly string[
  * none does, one that lies in a client's folder makes it `unsure`. Else each name counts for
  * itself, and of a worktree also its place in the repository that it was made from. When two of them are named by different cards, it is nobody's.
  *
- * A repository of the person's own around another one names only what would else be nobody's or their own. A client's word, or a doubt, comes before it.
+ * A repository of the person's own around another one names only what would else be nobody's or their own. A client's word, or a doubt, comes before it,
+ * and a client's folder or repository that wins only by this is claimed by `two cards`.
  */
 export function whose(all: Cards, here: string, folders: readonly string[] | undefined, found: Found): { area: string } | 'nobody' | 'two cards' | 'unsure' {
   const { cards, unread } = all;

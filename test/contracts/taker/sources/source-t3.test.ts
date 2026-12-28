@@ -159,6 +159,13 @@ function contract(side: string, make: () => Side) {
     assert.deepEqual(await since(), [['messages/a', LATER], ['runs/c', AT], ['turn_items/b', AT]]);
     assert.deepEqual(read(await one.source.rows('one', 'returns', ['messages/a', 'turn_items/b'])).map(({ writing }) => writing).toSorted(), [AT, LATER]);
   });
+  test(`${side} source-t3: a box with files given in it has another stamp than an earlier release noted for it, and one without files has not`, async () => {
+    const one = make();
+    begin(one);
+    for (const [id, beside] of [['none', undefined], ['empty', {}], ['given', { which: [{ type: 'image', id: 'x' }] }]] as const) one.does.entry('one', id, 'user_input_request', { requestId: id, questions: [], questionAnswer: { answers: {}, ...beside === undefined ? {} : { attachmentsByQuestionId: beside } } });
+    one.does.entry('one', 'tool', 'dynamic_tool', { input: {}, questionAnswer: { attachmentsByQuestionId: { which: [1] } } });
+    assert.deepEqual([...await stampsOf(one.source, 'one')].filter(([, { stamp }]) => stamp.endsWith(' files')).map(([id]) => id), ['turn_items/given']);
+  });
   test(`${side} source-t3: a box has another stamp and says who answered it as soon as a message says that`, async () => {
     const one = make();
     const { does, source } = one;
