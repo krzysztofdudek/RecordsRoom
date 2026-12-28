@@ -1,8 +1,8 @@
 // Installs a release on a throwaway Linux computer, under an account without an administrator's rights. It needs Docker.
-//   node test/sizes/installing.ts [whole|changes|odd|withoutLeave|together]
+//   node test/sizes/installing.ts [all|whole|changes|odd|withoutLeave|together|updated] [<commit whose release is updated>]
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, linkSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { constants, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -134,7 +134,7 @@ async function whole() {
   const name = /records open restore "(.*)"/.exec(broken)?.[1];
   const back = await window(`open restore "${name}"`, 2);
   console.log(back.text);
-  assert.match(back.text, /Only what cannot be read goes back[^]*The archive goes back to the copy/);
+  assert.match(back.text, /Only what cannot be read goes back[^]*What cannot be read goes back to the copy/);
   await finds();
   const mended = await window('open');
   console.log(mended.text);
@@ -221,6 +221,37 @@ async function withoutLeave() {
   proved('where a computer does not let an account start services by itself, the installer says so and what to type');
 }
 
+/** The release of an earlier commit has an archive with something in it, and this one takes its place. */
+async function updated() {
+  const { until, lena, window, services } = await computer('finch');
+  await lena(`mkdir -p ~/.config/areas ~/.claude/projects/returns ~/.t3/userdata && cp /releases/Studio.json ~/.config/areas/ && cp /releases/one.jsonl ~/.claude/projects/returns/ && cp /releases/t3/* ~/.t3/userdata/`);
+  const first = await lena('sh /releases/before/install --store');
+  assert.equal(first.code, 0, first.text);
+  await until('the cards are not known', '~/.local/bin/records find start', /has not set the archive up yet/, 120_000);
+  assert.match((await window('open')).text, /It begins now/);
+  const old = await until('records finds nothing', '~/.local/bin/records find start', /^Looked through[^]*When does the pilot start\?/, 240_000);
+  console.log(old);
+  proved('the earlier release has an archive with something in it');
+
+  const kept = `cd ${OWN} && cat key.pem archive/key.pem | cksum; for one in archive/areas/*/records/2026-*.sqlite; do echo $one; done`;
+  const [was, [pid]] = [await lena(kept), await services()];
+  const update = await lena('sh /releases/release/install');
+  console.log(update.text);
+  assert.equal(update.code, 0, update.text);
+  const now = await services();
+  assert.deepEqual([now[1], now[3], now[0] === pid, (await lena(kept)).text], ['active', 'active', false, was.text]);
+  const found = await until('the new release does not answer', '~/.local/bin/records find start', /^Looked through[^]*When does the pilot start\?/, 120_000);
+  console.log(found);
+  const audit = await until('what a file of Claude Code said is gone', '~/.local/bin/records find audit', /After the audit\./);
+  assert.doesNotMatch(audit + found, /could not be read/);
+  proved(`after the update everything is found as before${/could not be read/.test(old) ? ', and what the earlier release could not read is read' : ''}`);
+  const state = await window('open');
+  console.log(state.text);
+  assert.match(state.text, /Passphrase for finch:[^]*COMPUTERS[^]*finch +Studio[^]*COPIES[^]*none yet/);
+  assert.equal((await services())[0], now[0]);
+  proved('the passphrase of before opens the state, nothing is asked anew, and there is no copy yet');
+}
+
 /** One computer keeps the archive, one brings to it from the first day on, and one had an archive of its own before. */
 async function together() {
   const [tern, gull, heron] = await Promise.all([computer('tern'), computer('gull'), computer('heron')]);
@@ -276,7 +307,7 @@ function before() {
   const at = '2026-12-01T08:30:00.000Z';
   const t3 = openT3(join(scratch, 't3/statev2.sqlite'));
   t3.project('returns', 'Returns', '/home/lena/returns');
-  t3.put('threads', { thread_id: 'thread', project_id: 'returns', title: 'The pilot', created_at: at, updated_at: at, payload_json: JSON.stringify({ id: 'thread', projectId: 'returns', title: 'The pilot' }) });
+  t3.put('threads', { thread_id: 'thread', project_id: 'returns', title: 'The pilot', created_at: at, updated_at: at, payload_json: JSON.stringify({ id: 'thread', projectId: 'returns', title: 'The pilot', historyOrigin: 'native', branchPullRequest: null }) });
   t3.put('messages', { message_id: 'asks', thread_id: 'thread', run_id: 'run-1', role: 'user', streaming: 0, created_at: at, updated_at: at, payload_json: JSON.stringify({ id: 'asks', role: 'user', text: 'When does the pilot start?', createdBy: 'user', creationSource: 'web' }) });
   t3.close();
 }
@@ -286,9 +317,15 @@ execFileSync(process.execPath, ['install/pack.mjs', join(scratch, 'release')], {
 other('newer', '0.2.0', 'src/store/programs/store.ts', (text) => `${text}// newer\n`);
 other('broken', '0.3.0', 'src/store/programs/store.ts', (text) => `throw new Error('broken');\n${text}`);
 execFileSync('docker', ['build', '--quiet', '--tag', IMAGE, '-'], { input: LINUX, stdio: ['pipe', 'ignore', 'inherit'] });
+const [, , only = 'all', commit] = process.argv;
+if (commit) {
+  const from = join(scratch, 'earlier');
+  mkdirSync(from);
+  execFileSync('tar', ['-x', '-C', from], { input: execFileSync('git', ['archive', commit], { maxBuffer: 1e9 }) });
+  execFileSync(process.execPath, [join(from, 'install/pack.mjs'), join(scratch, 'before')], { stdio: 'ignore' });
+}
 proved('packed');
-const only = process.argv[2];
-const parts = [whole, changes, odd, withoutLeave, together].filter(({ name }) => only === undefined || name === only);
+const parts = [whole, changes, odd, withoutLeave, together, ...commit ? [updated] : []].filter(({ name }) => only === 'all' || name === only);
 assert.ok(parts.length);
 const ends = await Promise.allSettled(parts.map((part) => part()));
 for (const one of ends) if (one.status === 'rejected') {
