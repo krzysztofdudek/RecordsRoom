@@ -5,8 +5,8 @@
 - the taker for Claude Code and for T3, with the files that T3 only names;
 - the store with the wall, the records, the index and the search by words, and with what goes apart for a Polish or a British ID number;
 - `records find`, `read`, `passphrase`, `join` and `computers add`, and of `records open` the first passphrase, a state that shows only the computers, the copies and what the cards newly give, the yes to these, and going back to a copy;
-- the installer for Linux, and further computers that bring to the store and ask it;
-- the nightly copy, held against the one before, and the way back to it. No taker hears `safe` yet, so each keeps its own copy of all that it brought;
+- the installer for Linux, on a Mac the installer for the taker and `records`, and further computers that bring to the store and ask it;
+- the nightly copy, held against the one before, and the way back to it, for the whole archive or for its own two files alone. Nothing reads the closed files anew each week yet, and no taker hears `safe` yet, so each keeps its own copy of all that it brought;
 - the simulator, with the part of the world that these need.
 
 What people and agents see stands in [design.md](design.md). What another tool offers stands in [handing-over.md](handing-over.md), and what an older archive offers in [older-archive.md](older-archive.md). This document says how the promises there are kept, in the same invented world: harbor is the small server that keeps the archive, mill the computer for Halden's work, kestrel Lena Brandt's laptop with the assistant, finch an old laptop.
@@ -171,7 +171,18 @@ The contract of `store-line` names each way in which a line can fail: refused, n
 
 `mayBring` also takes the row of a move, which lets one computer go on with one conversation. The wall reads no other field.
 
-The taker also reads `recognise` and `workspace_folder`. They say whose a new conversation is, and nothing about who may read it.
+The taker also reads `recognise`, `workspace_folder` and `kind`. They say whose a new conversation is, and nothing about who may read it. A card without `kind` is a client's, as House Rules sets it.
+
+**Whose a new conversation is** follows the order of House Rules, and the first line that fits decides:
+
+1. the area's own Workspace;
+2. a folder or a repository on a card;
+3. a word in the name of a folder;
+4. the only card, or the one that names this computer.
+
+**When two cards name a place on the second line, the narrower place wins if it stands on a client's card.** The place of a repository is the folder in which it lies. So a client's folder inside a folder or a repository of the person's own is the client's. All else that two cards claim on one line is nobody's, and the conversation waits: a place on the person's own card inside a client's folder, places of two clients, the same place on both cards, or a word that fits both.
+
+What the taker does until it knows repositories stands in "The taker".
 
 **Who may bring what** depends on the kind of source. "The taker" names each kind.
 
@@ -271,11 +282,11 @@ model/  copies/
 
 | File | In the nightly copy | When it is damaged or gone | What a deletion does there |
 |---|---|---|---|
-| `state.sqlite` | copied first | the night's takes its place, and the takers offer again what it does not know | nothing, it holds no words |
+| `state.sqlite` | copied first | the archive stands still until the person says yes ("Going back"). Then the night's takes its place, and the takers offer again what it does not know | nothing, it holds no words |
 | closed records, files, closed vectors | linked to their one copy | that copy takes its place, else the one on the second place | makes the file anew. An attachment goes when nothing names it any more |
 | open records, open vectors | copied | the night's takes its place, and the archive's life gets a new name, so the takers offer the rest again | closes the file, then makes it anew |
 | `given/` | copied | the night's takes its place. What is missing is still found by the line in the agent's own file | keeps its rows until the deletion is done, for copies that come late |
-| `orders.sqlite` | copied last | the night's takes its place, and the takers give back what came after it | notes the marks |
+| `orders.sqlite` | copied last | the same, and the takers give back the orders of their areas that came after it. The passphrase, the keys and the rights are those of the night | notes the marks |
 | `places.sqlite`, `register.sqlite` | not | made again from the records and the orders | takes the rows out, with the names |
 | `writer.sqlite` | not | made anew at the next start. Whoever takes it away while the store runs lets a second writer in | nothing, it holds no words |
 | `index.sqlite`, and one that is being made beside it | not | made again from the records | takes out entries, words and rows |
@@ -347,7 +358,7 @@ All of these, and every other sign of this kind, stand in one place, beside the 
 
 ### Room
 
-There is one floor: the free room that the computer's card asks for, or 10 GB without a card. An index of a new form is made only when it fits above the floor. Below the floor the store takes nothing in, and the computers keep what they have. Deleting and copying go on, because the floor is there for them. When other programs have taken that room too, a deletion waits before a file or the index is made anew, and the state says so. The forecast in the state comes from the last eight weeks.
+There is one floor: the free room that the computer's card asks for, or 10 GB without a card. An index of a new form is made only when it fits above the floor. Below the floor the store takes nothing in, and the computers keep what they have. Deleting goes on, because the floor is there for it. A copy is begun only when all that it has to copy fits above the floor, and it looks again before each step. When other programs have taken that room too, a deletion waits before a file or the index is made anew, and the state says so. The forecast in the state comes from the last eight weeks.
 
 ## The index
 
@@ -504,7 +515,7 @@ A file `copies.txt` in the folder of the archive may name another folder for thi
 3. The orders of the person are copied last. So a deletion from the minutes between is known when somebody goes back to this copy.
 4. Everything new is read back. `copy.json` is written at the very end, with the date, all checksums, and how many things of each area, computer and month there are. A folder without it does not count. After going back its checksums count, and not those of the state.
 5. **The new night is held against the one before.** Where it has fewer things, the state has to say what took them out: an order of the person, or the packing, which leaves out the earlier texts of a collection's file. It notes that with each file made anew. Without it the new night does not count, the one before stays, and `copies accept` shows what is missing before it asks for the passphrase.
-6. Only now the night before goes, and after it the closed files that nothing names any more. When a step before fails, the night before stays, and the state says so.
+6. Only now the night before goes, and after it the closed files that nothing names any more. When a step before fails, the night before stays, and the state says so. What was copied until then goes first, before anything is noted, because on a full disk no note could be written and no writer could start.
 
 What lies in `older/` is left out until somebody types `copies include`, because the older archive is its copy so far.
 
@@ -528,6 +539,8 @@ It holds what a night holds, of its latest day, and is held against the copy bef
 4. Each taker hands over its list of orders, and they are carried out before anything it brings. The state says up to when each list goes.
 5. The register and the places are made again, then the index. Until the first two are whole, `bring` gets `later`. Until the index is, answers say `Looked at part`.
 6. What nobody can bring again is written down as a loss, for good.
+
+**Its own two files alone.** Without `state.sqlite` or `orders.sqlite` the writer does not start. Missing, empty and damaged are the same, once something has come in. A stand-in speaks in the writer's place: it answers each delivery with `later` and each question with `broken`, and tells the person what cannot be read. `restore` then brings back only that file, and all else stays as it stands. For the orders it asks for the passphrase of the night, because no other can be read. A key that ended since the night counts again, and nobody can say which one that is, so the words before the yes say it in general. Once an hour the stand-in looks whether the file or a copy is there again. Without a copy anywhere nothing mends the archive yet.
 
 **On a new disk** this is done on the store's own computer, right after the store was installed there. The other computers trust only the key of the old store. The new store takes that key out of the copy first, with the keys of all computers. Within a minute those in touch call again and say what they know of orders, and only then the person is asked for the yes.
 

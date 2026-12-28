@@ -517,6 +517,11 @@ Today's copy lacks 3,120 things that the one of 14 December has, and nobody dele
   The older copies stay. See what is missing: records open copies accept
 Part of the week of 23 November 2026 cannot be read. The copy on "Blue" has it whole.
   Bring it back: records open restore 2026-11-23
+Part of the week of 23 November 2026 cannot be read. The copy on harbor has it whole.
+  To go back to that copy: records open restore "today, 03:10"
+Part of the week of 23 November 2026 cannot be read, and no copy on harbor has it.
+1 other file of the archive cannot be read, and no copy on harbor has it.
+What you ordered went back to the copy of today, 03:10. That was done today, 10:05. What could not be read stays beside it for a day.
 The archive went back to the copy of today, 03:10. That was done today, 10:05. The one that was replaced stays beside it for a day.
 harbor is full in about 8 weeks. Make room, or shorten earlier: records open keep
 The archive takes nothing in: the disk of harbor is full. The computers keep what they have.
@@ -685,7 +690,7 @@ Done. The first copy begins now.
 ```
 $ records open copies accept
 Passphrase for harbor:
-Today's copy, 03:10, lacks what the one of 14 December, 03:10, has:
+Today's copy, 03:10, lacks what the one of yesterday, 03:10, has:
   Halden   mill   November 2026   3,120 things
 
 To bring it back into the archive: records open restore "yesterday, 03:10"
@@ -718,6 +723,35 @@ Type the passphrase to go back, or press Enter to leave it:
 - Until everything is back, answers say `Looked at part`, and a key that does not open yet gets `No such key in what could be looked at`, like any other.
 - A loss, this one or that of finch, stands in the state for good. Answers name it (section 12, `lost`).
 - `restore "today, 03:10"` goes back to the nightly copy. The computers bring once more what came later, as far as they still have it. What you deleted, moved, put apart, shut out or chose since then stays as you left it, and so do your passphrase, the keys of your computers and what each may. The archive that was replaced stays beside it for a day.
+
+**Two files of its own the archive cannot go on without:** what it notes for itself, such as how far each computer has come, and what you ordered. When one of them cannot be read, the archive stands still, and nothing goes back by itself. `records open` says so without asking for the passphrase:
+
+```
+$ records open          (on harbor)
+Records Room on harbor · 15 December 2026, 10:02
+
+The archive stands still. What you ordered cannot be read: your passphrase, the keys of your computers and what each may.
+What was said lies in other files. Until this is mended nothing comes in and nobody gets an answer, and the computers keep what they have.
+  Bring it back from the copy of today, 03:10: records open restore "today, 03:10"
+  The passphrase is the one that you had then.
+
+$ records open restore "today, 03:10"
+Passphrase for harbor:
+The copy on harbor is of today, 03:10. Only what cannot be read goes back to that.
+  Stays           everything that came in.
+  Goes back       your passphrase, the keys of your computers and what each may.
+  Do once more    what you changed of these since then. A key that ended since then counts again.
+What cannot be read stays beside it for a day.
+
+Type the passphrase to go back, or press Enter to leave it:
+Passphrase for harbor:
+What cannot be read goes back to the copy of today, 03:10. The state says when it is done: records open
+```
+
+- For the other file the line is `The archive stands still. What the archive notes for itself cannot be read.` Your passphrase is the one you have, and nothing that you ordered goes back.
+- For both it is `The archive stands still. What the archive notes for itself cannot be read, and neither can what you ordered: your passphrase, the keys of your computers and what each may.`
+- Without a copy it ends with: `  No copy on harbor has it. If the copies lie on a disk that is away, connect it: the archive sees it within an hour.`
+- Agents read the line for `broken` (section 12) until the file is back. Then the computers bring what they kept.
 
 ## 8. Kept apart
 
@@ -911,6 +945,7 @@ Each begins with `Nobody could look:` and ends with `This does not mean there is
 - `store-away`: `the archive cannot be reached since 15 December 2026, 08:50.`
 - `late` (after 5 seconds): `the archive did not answer in time. Ask the same again, it goes on looking.`
 - `not-set-up`: `the person has not set the archive up yet. Tell them: records open.`
+- `broken` (section 7): `the archive stands still, because a file of its own cannot be read. Tell the person: records open.`
 - `no-index`: `the index is being made for the first time, 41% is done.`
 - `area-unknown`: `it is not known which area this conversation belongs to. The person names its folder on a card.` · `Records Room has just started here. Ask the same again in a minute.` · `this conversation was given to another area. Ask again in two minutes. If this line comes back, this computer may not ask there.`
 - `no-archive`: `the card of Halden names no archive.`
