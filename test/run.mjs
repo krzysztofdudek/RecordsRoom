@@ -29,6 +29,8 @@ const began = performance.now();
 const seconds = (ms) => `${(ms / 1000).toFixed(2)} s`;
 /** Set by test/planted.mjs alone: the words that a planted fault has to bring out. The run ends once they are said. */
 const wanted = process.env.PLANTED_BY;
+/** Set there too: on a slow computer the budget says nothing about a fault. */
+const hasBudget = !process.env.PLANTED_ANY_TIME;
 const slashed = (path) => path.split(sep).join('/');
 const found = (pattern) => globSync(pattern, { cwd: root }).map(slashed).sort();
 /** test/planted.mjs takes no verdict from a run that says this. */
@@ -99,6 +101,6 @@ const faults = [
   ...results.filter(({ busy }) => busy !== undefined).flatMap(({ files, tests }) => files.filter((file) => !tests.some((one) => one.file === join(root, file))).map((file) => `${file} holds no test`)),
   ...results.flatMap(({ left }) => left.map(({ name }) => `"${name}" is skipped or still to do, and none may be`)),
   ...below(['test', 'sim']).filter((file) => file.endsWith('.ts') && ONLY.test(readFileSync(join(root, file), 'utf8'))).map((file) => `${file} holds an "only", and it keeps the tests beside it from running`),
-  behaviour > BUDGET_MS && `the tests of behaviour took ${seconds(behaviour)} of processor time and may take ${seconds(BUDGET_MS)}`,
+  hasBudget && behaviour > BUDGET_MS && `the tests of behaviour took ${seconds(behaviour)} of processor time and may take ${seconds(BUDGET_MS)}`,
 ].filter(Boolean);
 if (faults.length || results.some(red)) end(faults);

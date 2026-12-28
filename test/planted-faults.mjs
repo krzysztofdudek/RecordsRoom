@@ -136,7 +136,7 @@ export const FAULTS = [
   { what: 'a test outside test/', at: 'planted.test.ts', add: test("test('a', () => {});"), by: 'is a test that no group runs' },
   { what: 'a test under the name spec', at: 'test/behaviour/planted.spec.ts', add: test("test('a', () => {});"), by: 'is a test that no group runs' },
   { what: 'NODE_OPTIONS leaves tests out', env: { NODE_OPTIONS: '--test-name-pattern=reading' }, by: 'NODE_OPTIONS' },
-  { what: 'the tests of behaviour take more than their budget', at: 'test/run.mjs', swap: ['BUDGET_MS = 30_000', 'BUDGET_MS = 1'], by: 'and may take' },
+  { what: 'the tests of behaviour take more than their budget', at: 'test/run.mjs', swap: ['BUDGET_MS = 30_000', 'BUDGET_MS = 1'], env: { PLANTED_ANY_TIME: '' }, by: 'and may take' },
   { what: 'a writer that died is not asked again', at: STORE, swap: ['return said === ENDED ? within(helpers.writer, line, STILL) : said;', 'return said;'], by: 'is started again' },
   { what: 'a reader that died is not asked again', at: STORE, swap: ['if (said === ENDED && !late) said = await within(reader, question, HELD);', ''], by: 'is started again' },
   { what: 'a thing is put aside without waiting for the next one', at: STORE, swap: ['doubted.set(one.sum, false);', 'putAside(one.sum);'], by: 'nothing is put aside' },

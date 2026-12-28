@@ -6,6 +6,7 @@
 // A run ends as soon as a failed test or a red group has said the words of the fault, and only then; without them it is
 // whole. The calm run is always whole. A test that failed with the words is enough, also when a later one would hang.
 // A run that the limit of time of test/run.mjs ended proves nothing. It is done once more, alone, after all others.
+// No run judges the budget of time, but for the one with the fault that asks for it.
 // The faults of the law are planted by .lawcheck/faults/run.mjs.
 import { spawn } from 'node:child_process';
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -56,7 +57,7 @@ function copy(n) {
 }
 
 const run = ({ project, temporary }, env) => new Promise((done, failed) => {
-  const child = spawn(process.execPath, ['test/run.mjs'], { cwd: project, detached: true, stdio: ['ignore', 'pipe', 'pipe', 'pipe'], env: { ...process.env, PLANTED_BY: '', TMPDIR: temporary, ...env } });
+  const child = spawn(process.execPath, ['test/run.mjs'], { cwd: project, detached: true, stdio: ['ignore', 'pipe', 'pipe', 'pipe'], env: { ...process.env, PLANTED_BY: '', PLANTED_ANY_TIME: 'yes', TMPDIR: temporary, ...env } });
   running.add(child);
   let stdout = '';
   let stderr = '';
