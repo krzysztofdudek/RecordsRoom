@@ -179,3 +179,30 @@ test('the shipped reader answers for the area it was started for', async () => {
   assert.deepEqual([n, answer?.area, answer?.reason], [1, 'Halden', 'not-allowed']);
   await reader.kill();
 });
+
+test('the shipped writer copies the archive in steps, in a folder that somebody named too, and never makes that one', async () => {
+  const on = archive();
+  const named = join(on, 'elsewhere');
+  const first = start('writer', {}, on);
+  first.say(take(1, 'one'));
+  await answer(first);
+  const night = async (program: ReturnType<typeof start>) => {
+    let said: unknown = 'more';
+    while (said === 'more') {
+      program.say({ n: 2, ask: { do: 'copy' } });
+      said = (await answer(program))?.answer;
+    }
+    return said;
+  };
+  assert.equal(typeof await night(first), 'number');
+  const copy = (place: string) => existsSync(place) ? readdirSync(place).filter((name) => name !== 'closed') : undefined;
+  const [made = ''] = copy(join(on, 'copies'))!;
+  assert.ok(['copy.json', 'state.sqlite', 'orders.sqlite', 'areas'].every((name) => existsSync(join(on, 'copies', made, name))));
+  await first.kill();
+  rmSync(join(on, 'state.sqlite'), { force: true });
+  cpSync(join(on, 'copies', made, 'state.sqlite'), join(on, 'state.sqlite'));
+  writeFileSync(join(on, 'copies.txt'), `${named}\n`);
+  const second = start('writer', {}, on);
+  assert.deepEqual([typeof await night(second), copy(named)], ['number', undefined]);
+  await second.kill();
+});

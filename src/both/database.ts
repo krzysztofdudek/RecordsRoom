@@ -61,6 +61,17 @@ export function shrink(file: DatabaseSync) {
   }
 }
 
+/** A second file with the same rows, those too that stand only in the journal, while others go on with the first. */
+export function copyInto(path: string, to: string) {
+  const file = openToWrite(path);
+  try {
+    file.prepare('vacuum into ?').run(to);
+  } finally {
+    file.close();
+  }
+  openToWrite(to).close();
+}
+
 /** Brings the journal into the file. Closing does that too, and says nothing when it fails. */
 export const settleJournal = (file: DatabaseSync) => file.exec('pragma wal_checkpoint(truncate)');
 

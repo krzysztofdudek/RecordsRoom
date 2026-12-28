@@ -15,8 +15,8 @@ export const MISSING = ['gone', 'like-a-key', 'too-long', 'elsewhere', 'no-room'
 export const isBrought = (file: FileOf): file is Extract<FileOf, { sum: string }> => 'sum' in file;
 /** Bytes of a file from there on, in base64. Without any it only asks how much of the file is there. */
 export type FilePart = { area: string; source: string; sum: string; size: number; from: number; bytes: string };
-/** What the store asks of the writer. `look`: the cards may have changed. `take`: one answer for each thing, once all of them are on the disk. `tidy`: pack what takes nothing in any more. `index`: read on for the search. `part`: put a part of a file to the others. `heard`: what a computer reported. `order`: a word of the person. */
-export type WriterLine = { do: 'look' } | { do: 'tidy' } | { do: 'index' } | { do: 'take'; computer: string; things: Thing[] } | { do: 'part'; computer: string; part: FilePart } | { do: 'heard'; computer: string; said: Reported } | { do: 'order'; computer: string; order: Order };
+/** What the store asks of the writer. `look`: the cards may have changed. `take`: one answer for each thing, once all of them are on the disk. `tidy`: pack what takes nothing in any more. `index`: read on for the search. `copy`: the next step of the copy of the night, if one is due. `part`: put a part of a file to the others. `heard`: what a computer reported. `order`: a word of the person. */
+export type WriterLine = { do: 'look' } | { do: 'tidy' } | { do: 'index' } | { do: 'copy' } | { do: 'take'; computer: string; things: Thing[] } | { do: 'part'; computer: string; part: FilePart } | { do: 'heard'; computer: string; said: Reported } | { do: 'order'; computer: string; order: Order };
 
 /** What the store keeps of a computer's beats. `at`: when it spoke last, and `refused` when nothing is taken from there. `areas`: of each area how far it is there, by the store's clock. `t3`: that cannot be read there. */
 export type Reported = { at?: string; refused?: true; t3?: { since?: string; changed?: true }; areas: Record<string, { upTo?: string; waits: number; inDoubt?: true }> };

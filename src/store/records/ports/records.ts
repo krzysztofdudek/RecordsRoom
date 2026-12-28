@@ -1,4 +1,5 @@
 import type { Chance } from '../../../both/time/offers.ts';
+import type { Count } from '../domain/count.ts';
 import type { Seal } from '../domain/key.ts';
 import type { Noted, Numbered, Piece, Read } from '../domain/piece.ts';
 
@@ -32,6 +33,8 @@ export type Records = {
   these(area: string, file: string, numbers: number[]): Promise<Numbered[]>;
   /** Writes the file anew without these, and it takes nothing in any more. What waits is settled first. False while somebody reads the old one, and then nothing changed. */
   remove(area: string, file: string, numbers: number[]): Promise<boolean>;
+  /** How many of each computer and month `remove` has taken out of this file. */
+  taken(area: string, file: string): Promise<Count[]>;
   /** Packs one file that takes nothing in any more, and says whether there was one. */
   tidy(now: string): Promise<boolean>;
 };

@@ -86,6 +86,10 @@ export async function makeStore({ clock, helpers }: { clock: Clock; helpers: Hel
   const tidy = () => { void toWriter(() => writer({ do: 'tidy' })).then((said) => { if (said === 'packed') tidy(); else clock.later(HOUR, tidy); }); };
   clock.later(HOUR, tidy);
 
+  /** The same for the copy of the night. The writer says how long until it is to be asked again. */
+  const copy = () => { void toWriter(() => writer({ do: 'copy' })).then((said) => { if (said === 'more') copy(); else clock.later(typeof said === 'number' ? said : HOUR, copy); }); };
+  clock.later(HOUR, copy);
+
   /** One step at a time, and what waits for the writer goes between two of them. */
   let indexing = false;
   const index = () => { void toWriter(() => writer({ do: 'index' })).then((said) => { if (said === 'more') index(); else if (said === 'done') indexing = false; else clock.later(PAUSE, index); }); };

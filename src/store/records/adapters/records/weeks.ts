@@ -4,13 +4,14 @@ import { isSign } from '../../../../both/areas/offers.ts';
 import { holdAlone, isShut, openToWrite } from '../../../../both/database.ts';
 import { fault } from '../../../../both/faults/offers.ts';
 import { apartOf } from '../../domain/apart.ts';
+import { monthOf, type Count } from '../../domain/count.ts';
 import { signFor, type Seal } from '../../domain/key.ts';
 import { numbersAfter } from '../../domain/numbers.ts';
 import { lastParts } from '../../domain/parts.ts';
 import { FULL, isClosed, weekOf } from '../../domain/week.ts';
 import type { Read } from '../../domain/piece.ts';
 import type { Records } from '../../ports/records.ts';
-import { aboutOf, highestIn, isDamaged, isWhole, make, notedFrom, opened, pieceFrom, reading, sealOf, settle, type File, type Row } from './file.ts';
+import { aboutOf, countedFrom, highestIn, isDamaged, isWhole, make, notedFrom, opened, pieceFrom, reading, sealOf, settle, type File, type Row } from './file.ts';
 import { linesAt, linesIn, pack } from './pack.ts';
 
 const NAME = /^((\d{4}-\d\d-\d\d)\.(\d+))\.sqlite$/;
@@ -60,7 +61,7 @@ export function recordsIn(archive: string, full: number = FULL): Records & { clo
   const pathOf = (area: string, name: string) => filesOf(area).find((one) => one.name === name)?.path;
 
   const state = openToWrite(`${folder}/state.sqlite`);
-  state.exec('create table if not exists numbers (upto integer primary key) strict; create table if not exists seal (sign text not null, secret text not null) strict');
+  state.exec('create table if not exists numbers (upto integer primary key) strict; create table if not exists seal (sign text not null, secret text not null) strict; create table if not exists taken (number integer primary key, area text not null, file text not null, computer text not null, month text not null) strict');
   let noted = (state.prepare('select coalesce(max(upto), 0) as n from numbers').get() as { n: number }).n;
   // An archive with areas and no noted row has lost its state, and would give numbers again.
   if (!noted && areasIn().some((area) => filesOf(area).length)) throw fault('records without their state');
@@ -215,8 +216,17 @@ export function recordsIn(archive: string, full: number = FULL): Records & { clo
       settleWaiting();
       const path = pathOf(area, name);
       for (const [key, held] of open) if (held.path === path) shut(key);
-      return path === undefined || orPassed(path, () => pack(path, new Set(numbers))) === true;
+      if (path === undefined) return true;
+      const gone = orPassed(path, () => reading(path, (file) => {
+        const about = file.prepare('select number, about from pieces where number = ?');
+        return numbers.flatMap((number) => about.all(number) as Pick<Row, 'number' | 'about'>[]).map((row) => ({ number: row.number, one: countedFrom(row) }));
+      }));
+      if (typeof gone === 'string' || orPassed(path, () => pack(path, new Set(numbers))) !== true) return false;
+      const note = state.prepare('insert into taken values (?, ?, ?, ?, ?) on conflict (number) do nothing');
+      for (const { number, one } of gone) note.run(number, area, name, one.computer, monthOf(one));
+      return true;
     },
+    taken: async (area, name) => (state.prepare('select computer, month, count(*) as things from taken where area = ? and file = ? group by computer, month').all(area, name) as Omit<Required<Count>, 'area'>[]).map((one) => ({ area, ...one })),
     tidy: async (now) => {
       for (const area of areasIn()) {
         for (const { path, week } of filesOf(area)) {

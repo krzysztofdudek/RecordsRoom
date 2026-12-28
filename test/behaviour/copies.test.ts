@@ -1,0 +1,137 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { openWorld, type World } from '../../sim/world.ts';
+
+type Opened = { code: number; shown: string[] };
+const [MINUTE, HOUR] = [60, 60 * 60];
+const DAY = 24 * HOUR;
+/** harbor keeps the archive, and mill brings to it. It is 09:30 there. */
+const WORLD: World = { firstDay: '2026-12-15T08:30:00.000Z', seed: '15', computers: { harbor: { keys: ['harbor', 'mill'], cards: { 'Halden.json': { area: 1, name: 'Halden', agents_on: ['harbor', 'mill'], read_by: ['harbor', 'mill'] } }, at: 'harbor.example' } } };
+const YES = 'the passphrase';
+const ASKS = 'Passphrase for harbor:';
+const said = (id: string, at = WORLD.firstDay) => ({ area: 'Halden', source: 'claude-code', place: 'returns', id, version: '1', said: at, text: JSON.stringify({ type: 'user', uuid: id, sessionId: 'returns', timestamp: at, message: { role: 'user', content: 'The poster needs another blue.' } }) });
+
+async function open(start = WORLD, saved?: Parameters<typeof openWorld>[2]) {
+  const world = await openWorld(start, [], saved);
+  const harbor = world.on('harbor');
+  const brings = async (...ids: string[]) => { assert.deepEqual((await harbor.bring(ids.map((id) => said(id)), 'mill')).said, ids.map(() => 'here')); };
+  const opens = async (word: string, ...typed: string[]) => (await harbor.opens(word, typed)).said as Opened;
+  /** What the state says of the copies, and what it says before its lists. */
+  const state = async () => {
+    const { shown } = await opens('open', YES);
+    const at = shown.indexOf('COPIES');
+    return { copies: shown.slice(at + 1), says: shown.slice(3, shown.findIndex((line) => line.startsWith('COMPUTERS'))).filter(Boolean) };
+  };
+  return { world, harbor, brings, opens, state };
+}
+const FIRST = '2026-12-15T09:30:00.000Z';
+const NIGHT = '2026-12-16T02:10:00.000Z';
+
+test('the first copy comes within an hour, and then one each night at ten past three, each in the place of the one before', async () => {
+  const { world, harbor, brings, state } = await open();
+  await brings('one');
+  assert.deepEqual(await state(), { copies: ['  on harbor   none yet'], says: [] });
+  await world.pass(HOUR + MINUTE);
+  assert.deepEqual(harbor.copy('Halden'), { at: FIRST, ids: ['one'] });
+  await brings('two');
+  await world.pass(16 * HOUR);
+  assert.equal(harbor.copy('Halden')?.at, FIRST);
+  await world.pass(HOUR);
+  assert.deepEqual(harbor.copy('Halden'), { at: NIGHT, ids: ['one', 'two'] });
+  assert.deepEqual(await state(), { copies: ['  on harbor   today, 03:10   read back, can be restored'], says: [] });
+});
+
+test('nothing is copied before the person has chosen a passphrase', async () => {
+  const { world, harbor, opens } = await open({ ...WORLD, computers: { harbor: { ...WORLD.computers.harbor!, isNew: true } } });
+  await world.pass(3 * HOUR);
+  assert.equal(harbor.copy('Halden'), undefined);
+  await opens('open', 'crate on the quay');
+  await world.pass(HOUR + MINUTE);
+  assert.ok(harbor.copy('Halden'));
+});
+
+test('a computer that slept over the night makes its copy within the hour after it woke', async () => {
+  const { world, brings, harbor } = await open();
+  await brings('one');
+  await world.pass(2 * HOUR);
+  await harbor.set('2026-12-18T07:00:00.000Z');
+  await world.pass(HOUR + MINUTE);
+  assert.ok(harbor.copy('Halden')!.at.startsWith('2026-12-18T0'), harbor.copy('Halden')!.at);
+});
+
+test('a writer that ends in the middle of a copy leaves the last one, and the next writer makes a new one', async () => {
+  const { world, harbor, brings } = await open();
+  await brings('one');
+  await world.pass(HOUR + MINUTE);
+  await brings('two');
+  await world.pass(16 * HOUR + 35 * MINUTE);
+  await harbor.fault('writer', '"copy"', 2);
+  await world.pass(10 * MINUTE);
+  assert.equal(harbor.copy('Halden')?.at, FIRST);
+  await world.pass(HOUR);
+  assert.deepEqual(harbor.copy('Halden'), { at: '2026-12-16T03:10:00.000Z', ids: ['one', 'two'] });
+  await brings('three');
+  await world.pass(DAY - HOUR - 10 * MINUTE);
+  await harbor.kill('writer', 'done');
+  await world.pass(20 * MINUTE);
+  assert.deepEqual([harbor.killed, harbor.copy('Halden')?.ids], [['writer'], ['one', 'two', 'three']]);
+});
+
+test('a copy that failed leaves the last one, the state says so, and it is tried again after an hour', async () => {
+  const { world, harbor, brings, state } = await open();
+  await brings('one');
+  await world.pass(HOUR + MINUTE);
+  await harbor.fill('copy', 1);
+  await world.pass(16 * HOUR + 50 * MINUTE);
+  assert.deepEqual((await state()).says, ["Today's copy, 03:10, failed: the disk of harbor is full. The one of 15 December, 10:30, stands."]);
+  assert.equal(harbor.copy('Halden')?.at, FIRST);
+  await world.pass(HOUR);
+  assert.deepEqual([(await state()).says, harbor.copy('Halden')?.at], [[], '2026-12-16T03:10:00.000Z']);
+  await harbor.unplug(true);
+  await world.pass(DAY);
+  assert.deepEqual((await state()).says, ["Today's copy, 04:10, failed: the folder for it is not there. The one of 16 December, 04:10, stands."]);
+});
+
+test('a copy that lacks something, with nobody who took it out, does not count until the person has seen what is missing and said yes', async () => {
+  const { world, harbor, brings, state, opens } = await open();
+  await brings('one', 'two');
+  await world.pass(HOUR + MINUTE);
+  await harbor.spoil('Halden', 'older');
+  await world.pass(17 * HOUR);
+  assert.deepEqual(harbor.copy('Halden'), { at: FIRST, ids: ['one', 'two'] });
+  const { says, copies } = await state();
+  assert.deepEqual(says, ["Today's copy lacks 1 thing that the one of 15 December has, and nobody deleted or shortened them.", '  The older copies stay. See what is missing: records open copies accept']);
+  assert.deepEqual(copies, ['  on harbor   yesterday, 10:30   read back, can be restored']);
+  const SHOWN = [ASKS, "Today's copy, 03:10, lacks this, and the one of 15 December, 10:30, has it:", '  Halden   mill   December 2026   1 thing', '', 'If it should not be missing, press Enter. The older copy stays then.', 'Type the passphrase again to let the new copy take its place, or press Enter to leave it:', ASKS];
+  assert.deepEqual(await opens('open copies accept', YES, ''), { code: 0, shown: SHOWN });
+  assert.equal(harbor.copy('Halden')?.at, FIRST);
+  assert.deepEqual(await opens('open copies accept', YES, YES), { code: 0, shown: [...SHOWN, 'The copy of today, 03:10, counts now. The older one is gone.'] });
+  assert.deepEqual([harbor.copy('Halden'), (await state()).says], [{ at: NIGHT, ids: ['one'] }, []]);
+  assert.deepEqual(await opens('open copies accept', YES), { code: 0, shown: [ASKS, 'No copy waits for your yes.'] });
+  await world.pass(DAY);
+  assert.equal(harbor.copy('Halden')?.at, '2026-12-17T02:10:00.000Z');
+});
+
+test('what the archive put apart itself is no loss', async () => {
+  const { world, harbor, brings } = await open();
+  const line = (id: string, content: unknown) => ({ ...said(id), text: JSON.stringify({ type: id === 'call' ? 'assistant' : 'user', uuid: id, sessionId: 'returns', timestamp: WORLD.firstDay, message: { role: id === 'call' ? 'assistant' : 'user', content } }) });
+  await brings('one');
+  await harbor.bring([line('call', [{ type: 'tool_use', id: 't1', name: 'Read', input: { file_path: '/returns/letter.txt' } }])], 'mill');
+  await world.pass(HOUR + MINUTE);
+  assert.deepEqual(harbor.copy('Halden')?.ids, ['one', 'call']);
+  await harbor.bring([line('back', [{ type: 'tool_result', tool_use_id: 't1', content: 'PESEL: 44051401359' }])], 'mill');
+  assert.equal(harbor.apart('Halden').held.length, 2);
+  await world.pass(17 * HOUR);
+  assert.deepEqual(harbor.copy('Halden'), { at: NIGHT, ids: ['one'] });
+});
+
+test('no agent lets a copy through, and the person does from any computer', async () => {
+  const { world, harbor, brings } = await open();
+  await brings('one', 'two');
+  await world.pass(HOUR + MINUTE);
+  await harbor.spoil('Halden', 'older');
+  await world.pass(17 * HOUR);
+  const { code } = (await harbor.opens('open copies accept', undefined, { who: 'an agent' as const })).said as Opened;
+  const other = (await harbor.opens('open copies accept', [YES, YES], { from: 'mill' })).said as Opened;
+  assert.deepEqual([code, other.code, other.shown.at(-1)], [4, 0, 'The copy of today, 03:10, counts now. The older one is gone.']);
+});

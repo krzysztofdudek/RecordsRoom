@@ -6,12 +6,15 @@ const HELP = `records find <word> <word>    search by single words: two or three
 records read <key>            a result, and what stands around it: --before 5 --after 5, --whole, --exact
 records read --next <key>     what goes on with a page
 records open                  the state, and on the first day the choice of a passphrase: only the person, in a terminal of their own
+records open copies accept    what the last copy lacks, and your yes to it: only the person
 records passphrase            a new passphrase, on the computer that keeps the archive: only the person
 records join                  to which archive this computer belongs, and what to type there to let it in
 records join <computer> <address> <key>            turns this computer to the archive there
 records computers add <computer> <key> [--anew]    lets that computer in, on the computer that keeps the archive`;
 const COUNTS = new Set(['limit', 'before', 'after']);
 const PLAIN = new Set(['whole', 'exact']);
+/** What only the person types, by its words. */
+const OPENS: Record<string, Parameters<ReturnType<typeof makeOpen>>[0]> = { open: 'open', 'open state': 'open', 'open copies accept': 'accept', passphrase: 'passphrase' };
 const CAME = { done: 0, 'not-done': 1, person: 4 };
 const CODES: Record<string, number> = { through: 0, nobody: 1, part: 3 };
 
@@ -50,8 +53,9 @@ function joiningIn(computers: ReturnType<typeof makeComputers>, [does, ...typed]
 /** A line in a terminal: what is printed, and the exit code. */
 export async function terminalDoor({ records, open, computers }: { records: (question: object) => Promise<Answer>; open: ReturnType<typeof makeOpen>; computers: ReturnType<typeof makeComputers> }, typed: string[]): Promise<{ code: number; text: string }> {
   const word = typed.join(' ');
-  if (word === 'open' || word === 'open state' || word === 'passphrase') {
-    const { came, lines } = await open(word === 'passphrase' ? word : 'open');
+  const opens = OPENS[word];
+  if (opens) {
+    const { came, lines } = await open(opens);
     return { code: CAME[came], text: lines.join('\n') };
   }
   const joins = await joiningIn(computers, typed);

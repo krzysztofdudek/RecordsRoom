@@ -57,10 +57,10 @@ export type Brought = { area: string; upTo?: string; waits: number; inDoubt?: tr
 
 const ORDERS = ['open', 'choose', 'passphrase'] as const;
 /**
- * A word of the person, with what proves it. `open` shows the state, `choose` sets the first passphrase and `passphrase` a new one. `allow` says yes to these rights, as they were shown. `zone` is that of the asker.
+ * A word of the person, with what proves it. `open` shows the state, `choose` sets the first passphrase and `passphrase` a new one. `allow` says yes to these rights, as they were shown. `accept` shows what the last copy lacks, and with `at` it says yes to the copy of that moment. `zone` is that of the asker.
  * `add` lets the computer of this name in, which shows this key. `anew`: another key of that computer counts no more, or this key gets another name, and that needs the proof.
  */
-export type Order = { zone: string } & ({ order: typeof ORDERS[number]; proof?: string } | { order: 'allow'; proof?: string; rights: Right[] } | { order: 'add'; name: string; key: string; anew?: true; proof?: string });
+export type Order = { zone: string } & ({ order: typeof ORDERS[number]; proof?: string } | { order: 'allow'; proof?: string; rights: Right[] } | { order: 'accept'; proof?: string; at?: string } | { order: 'add'; name: string; key: string; anew?: true; proof?: string });
 
 /** What the store says to a message. `taken` has one answer for each thing, `parts` how many bytes of a file are there from its beginning, `clock-off` the milliseconds by which that computer's clock is ahead, `key-taken-back` the moment of it. */
 export type Said = { said: 'taken'; things: Answered[] } | { said: 'parts'; upTo: number } | { said: 'answered'; answer: Answer } | { said: 'clock-off'; ahead: number } | { said: 'key-taken-back'; at: string } | { said: typeof OF_A_MESSAGE[number] };
@@ -160,11 +160,12 @@ const isRight = (one: unknown): one is Right => {
   const { area, computer, may, kind } = fieldsOf(one);
   return isField(area) && isField(computer) && (may === 'read' || may === 'bring') && (kind === undefined || isField(kind));
 };
-export function orderFrom({ order, proof, zone, name, key, anew, rights }: Record<string, unknown>): Order | null {
+export function orderFrom({ order, proof, zone, name, key, anew, rights, at }: Record<string, unknown>): Order | null {
   if (!isField(zone) || proof !== undefined && !isField(proof)) return null;
   const said = { zone, ...proof === undefined ? {} : { proof } };
   if (order === 'add') return isField(name) && name.trim() && isField(key) ? { order, name: name.trim(), key, ...anew === true ? { anew } : {}, ...said } : null;
   if (order === 'allow') return Array.isArray(rights) && rights.every(isRight) ? { order, rights: rights.map(({ area, computer, may, kind }) => ({ area, computer, may, ...kind === undefined ? {} : { kind } })), ...said } : null;
+  if (order === 'accept') return at === undefined || isField(at) ? { order, ...at === undefined ? {} : { at }, ...said } : null;
   return isOf(ORDERS, order) ? { order, ...said } : null;
 }
 

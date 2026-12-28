@@ -4,6 +4,7 @@ import { dirname } from 'node:path';
 import { isDamage, openToWrite, settleJournal } from '../../../../both/database.ts';
 import { fault } from '../../../../both/faults/offers.ts';
 import { fieldsOf, fromJson } from '../../../../both/json.ts';
+import type { Counted } from '../../domain/count.ts';
 import type { Noted, Numbered, Piece } from '../../domain/piece.ts';
 
 /** `line` is the text while the file takes in. A packed file holds it in a block, from `at` on. */
@@ -30,6 +31,9 @@ export function notedFrom({ number, about }: Pick<Row, 'number' | 'about'>, file
   const { source, place, id, version, computer, names, files, sum, came, key, within, holds } = fieldsOf(fromJson(about)) as Piece;
   return [source, place, id, version, computer, sum, came, key ?? '', within ?? '', ...names === undefined ? [] : Array.isArray(names) ? names : [names, null], ...files === undefined ? [] : Array.isArray(files) ? files.map((one) => fieldsOf(one).of) : [null], ...holds === undefined ? [] : Array.isArray(fieldsOf(holds).parts) ? holds.parts.map((one) => fieldsOf(one).id ?? '') : [null]].every((one) => typeof one === 'string') ? [{ source, place, id, version, computer, names, ...files === undefined ? {} : { files }, sum, came, key, within, ...holds === undefined ? {} : { holds }, number, file }] : [];
 }
+
+/** Only for a line that was held against its seal, or is about to go. */
+export const countedFrom = ({ about }: Pick<Row, 'about'>) => fieldsOf(fromJson(about)) as Counted;
 
 /** Whether work on a file failed because it is not what was written. A number too big for a number is damage too. */
 export const isDamaged = (error: unknown) => isDamage(error) || (error as { errcode?: number }).errcode === 1 || (error as Error).name === 'Fault' || (error as { code?: string }).code === 'ERR_OUT_OF_RANGE';

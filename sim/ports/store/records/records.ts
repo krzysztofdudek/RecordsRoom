@@ -1,5 +1,6 @@
 import type { Right } from '../../../../src/both/areas/offers.ts';
 import { fault } from '../../../../src/both/faults/offers.ts';
+import { countsOf } from '../../../../src/store/records/domain/count.ts';
 import { signFor, type Seal } from '../../../../src/store/records/domain/key.ts';
 import { numbersAfter } from '../../../../src/store/records/domain/numbers.ts';
 import { lastParts } from '../../../../src/store/records/domain/parts.ts';
@@ -7,14 +8,22 @@ import type { Numbered, Read } from '../../../../src/store/records/domain/piece.
 import { FULL, isClosed, weekOf } from '../../../../src/store/records/domain/week.ts';
 import type { Reported } from '../../../../src/both/line/offers.ts';
 import type { Key } from '../../../../src/store/person/offers.ts';
+import type { Held, Night, Tried } from '../../../../src/store/copies/domain/night.ts';
 import type { Records } from '../../../../src/store/records/ports/records.ts';
 import type { Chosen } from '../person/proof.ts';
 import type { Kept } from '../../../../src/store/records/ports/register.ts';
 
 /** Damaged in its last line, which shows only when it is read, or as a whole, or not to be opened. `chokes`: whoever reads its last line ends over it. */
 export type Part = { week: string; part: number; packed: boolean; pieces: Numbered[]; damaged?: 'a line' | 'whole' | 'shut' | 'chokes' };
+/** A night, with what of the disk it holds. */
+export type Snapshot = { night: Night; disk: Pick<Disk, 'noted' | 'areas' | 'files' | 'seal' | 'taken' | 'computers'> & Partial<Pick<Disk, 'keys' | 'passphrase' | 'rights'>> };
+/** `away`: the folder for them is not there. */
+export type Copies = { last?: Snapshot; other?: Snapshot; tried?: Tried; held?: Held; away?: true | undefined };
 /** What of the writer's disk outlives it, and what can go wrong with it. */
 export type Disk = {
+  /** How many of each computer and month were taken out of a file, by area and file. */
+  taken?: Map<string, { number: number; computer: string; said?: string; came: string }[]>;
+  copies?: Copies;
   noted: number;
   areas: Map<string, Part[]>;
   seal?: Seal;
@@ -32,10 +41,10 @@ export type Disk = {
   isRead?: boolean;
   /** A writer holds it. */
   held: boolean;
-  /** So many writes of each kind still fail: the disk is full. `note` is that of a number, `part` that of a part of a file, `file` the making of a file, `anew` the room for a second index, `opened` the opening of an index by a reader, `seen` its look for one, `given` its note of what it hands out. */
-  full: { note: number; part: number; file: number; records: number; register: number; places: number; index: number; anew: number; opened: number; seen: number; given: number };
+  /** So many writes of each kind still fail: the disk is full. `note` is that of a number, `part` that of a part of a file, `file` the making of a file, `anew` the room for a second index, `opened` the opening of an index by a reader, `seen` its look for one, `copy` that of a copy, `given` its note of what it hands out. */
+  full: { note: number; part: number; file: number; records: number; register: number; places: number; index: number; anew: number; opened: number; seen: number; given: number; copy: number };
 };
-export const notFull = () => ({ note: 0, part: 0, file: 0, records: 0, register: 0, places: 0, index: 0, anew: 0, opened: 0, seen: 0, given: 0 });
+export const notFull = () => ({ note: 0, part: 0, file: 0, records: 0, register: 0, places: 0, index: 0, anew: 0, opened: 0, seen: 0, given: 0, copy: 0 });
 export const emptyDisk = (): Disk => ({ noted: 0, areas: new Map(), registers: new Map(), places: { of: new Map(), upTo: new Map() }, keys: [], files: new Map(), computers: {}, held: false, full: notFull() });
 
 /** How often something was written that waits for the disk. */
@@ -157,10 +166,13 @@ export function recordsOn(disk: Disk, full: number = FULL): Records & { close():
       if (part.damaged) found.add(part);
       if (!whole(part) || disk.isRead) return false;
       writing(disk, 'file');
+      disk.taken ??= new Map();
+      disk.taken.set(`${area} ${name}`, [...disk.taken.get(`${area} ${name}`) ?? [], ...part.pieces.filter(({ number }) => numbers.includes(number)).map(({ number, computer, said, came }) => ({ number, computer, said, came }))]);
       part.pieces = part.pieces.filter(({ number }) => !numbers.includes(number));
       part.packed = part.pieces.length > 0;
       return true;
     },
+    taken: async (area, name) => countsOf(area, disk.taken?.get(`${area} ${name}`) ?? []),
     tidy: async (now) => {
       if (disk.isRead) return false;
       for (const part of [...disk.areas.values()].flat()) {

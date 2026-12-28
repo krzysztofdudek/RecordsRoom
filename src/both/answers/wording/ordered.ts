@@ -1,7 +1,7 @@
 import type { Right } from '../../areas/offers.ts';
-import type { Ordered, State } from '../domain/answer.ts';
+import type { Copies, Missing, NoCopy, Ordered, State } from '../domain/answer.ts';
 import { plain } from './fence.ts';
-import { recentIn, timesIn } from './times.ts';
+import { counted, dayOf, recentIn, timesIn } from './times.ts';
 
 /** What each computer may in each area, once for both. `does` names the area by `first`, and then as `it`. */
 function given(rights: Right[]) {
@@ -18,15 +18,50 @@ function given(rights: Right[]) {
   });
 }
 
-function stateLines({ on, computers, waits = [], setAnew }: State, now: string, zone: string) {
+/** Rows with their columns below each other. */
+function inColumns(rows: string[][]) {
+  const wide = (rows[0] ?? []).map((_, n) => Math.max(...rows.map((row) => row[n]!.length)) + 3);
+  return rows.map((row) => row.map((one, n) => one.padEnd(wide[n]!)).join('').trimEnd());
+}
+const WHY: Record<NoCopy, (on: string) => string> = { full: (on) => `the disk of ${on} is full`, failed: (on) => `a disk of ${on} could not be read or written`, away: () => 'the folder for it is not there' };
+const things = (n: number) => `${counted(n)} ${n === 1 ? 'thing' : 'things'}`;
+
+/** A copy by its night. */
+function copyWords(now: string, zone: string) {
+  const recent = recentIn(now, zone);
+  const [day, time] = [(at: string) => timesIn(zone).day(at).replace(timesIn(zone).day(now).slice(-5), ''), (at: string) => timesIn(zone).time(at)];
+  const isToday = (at: string) => recent(at).startsWith('today');
+  return { recent, day, dated: (at: string) => `${day(at)}, ${time(at)}`, named: (at: string) => isToday(at) ? "Today's copy" : `The copy of ${day(at)}`, time };
+}
+
+/** What is wrong with the copies, as it stands above the lists of the state. */
+function copyTroubles({ at, failed, lacks, unread }: Copies, on: string, now: string, zone: string) {
+  const { day, dated, named, time } = copyWords(now, zone);
+  return [
+    ...failed ? [`${named(failed.at)}, ${time(failed.at)}, failed: ${WHY[failed.why](on)}. ${at === undefined ? 'There is no other one.' : `The one of ${dated(at)}, stands.`}`] : [],
+    ...lacks ? [`${named(lacks.at)} lacks ${things(lacks.things)} that the one of ${day(lacks.before)} has, and nobody deleted or shortened them.`, '  The older copies stay. See what is missing: records open copies accept'] : [],
+    ...unread.map((week) => `Part of the week of ${dayOf(week)} cannot be read. The copy on ${on} has it whole.`),
+  ];
+}
+
+function missingLines({ on, at, before, missing }: Extract<Ordered, { ordered: 'lacks' }>, now: string, zone: string) {
+  const { dated, named, time } = copyWords(now, zone);
+  const nameOf = ({ area, apart }: Missing) => `${area === undefined ? `an area without a card on ${plain(on)}` : plain(area)}${apart ? ', kept apart' : ''}`;
+  const rows = missing.map((one) => [`  ${nameOf(one)}`, one.computer === undefined ? 'files that things name' : plain(one.computer), one.month === undefined ? '' : dayOf(`${one.month}-01`).slice(2), things(one.things)]);
+  return [`${named(at)}, ${time(at)}, lacks this, and the one of ${dated(before)}, has it:`, ...inColumns(rows)];
+}
+
+function stateLines({ on, computers, waits = [], setAnew, copies }: State, now: string, zone: string) {
   const recent = recentIn(now, zone);
   const rows = [['COMPUTERS', 'works for', 'last word'], ...computers.map(({ name, areas, at }) => [`  ${plain(name)}`, areas.map(plain).join(', ') || 'no area', at === undefined ? 'none yet' : recent(at)])];
-  const [first, second] = [0, 1].map((n) => Math.max(...rows.map((row) => row[n]!.length)) + 3) as [number, number];
+  const troubles = copies ? copyTroubles(copies, plain(on), now, zone) : [];
   return [
     `Records Room on ${plain(on)} · ${timesIn(zone).full(now)}`, '',
     ...setAnew === undefined ? [] : [`A new passphrase was set ${recent(setAnew)}.`, ''],
     ...waits.length ? ['WAITS FOR YOU', ...given(waits).map(({ area, computer, does }, n) => `  ${n + 1}  The card of ${area} on ${plain(on)} now lets ${computer} ${does('it')}. That waits for your yes.`), ''] : [],
-    ...rows.map(([a = '', b = '', c = '']) => `${a.padEnd(first)}${b.padEnd(second)}${c}`),
+    ...troubles.length ? [...troubles, ''] : [],
+    ...inColumns(rows),
+    ...copies ? ['', 'COPIES', ...inColumns([[`  on ${plain(on)}`, ...copies.at === undefined ? ['none yet', ''] : [recent(copies.at), 'read back, can be restored']]])] : [],
   ];
 }
 
@@ -61,6 +96,10 @@ function linesOf(what: Ordered, now: string, zone: string): string[] {
     case 'chosen already': return ['Somebody has chosen a passphrase already. A new one is set here with: records passphrase'];
     case 'added': return addedLines(what);
     case 'allowed': return what.rights.length ? given(what.rights).map(({ area, computer, does }) => `${computer} may ${does(area)} now.`) : [`The cards on ${plain(what.on)} have changed meanwhile, and nothing was allowed. Look once more: records open`];
+    case 'lacks': return missingLines(what, now, zone);
+    case 'accepted': return [`The copy of ${recentIn(now, zone)(what.at)}, counts now. The older one is gone.`];
+    case 'not accepted': return [`Nothing was changed: ${WHY[what.why](plain(what.on))}.`];
+    case 'no copy waits': return ['No copy waits for your yes.'];
     case 'no whole key': return ['That is no whole key. Copy the whole line once more.'];
     case 'this computer': return [`${plain(what.on)} keeps the archive itself and has its key already. Give the name and the key of the other computer.`];
     case 'another key': return [`${plain(what.name)} has another key here, so nothing was changed. If ${plain(what.name)} was set up anew, that key has to end, and it never counts again. ${personTypes(what)}`];

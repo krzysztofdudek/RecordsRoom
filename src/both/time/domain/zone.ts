@@ -45,9 +45,9 @@ const wallOf = (at: number, zone: string) => {
 };
 /** The day on which that moment lies there, as `2026-12-14`. */
 export const dayIn = (at: string, zone: string) => new Date(wallOf(Date.parse(at), zone)).toISOString().slice(0, 10);
-/** When a day begins there. Twice, for the clocks may have been changed between the guess and the day. */
-export function beginningOf(day: string, zone: string) {
-  const wanted = Date.parse(`${day}T00:00:00Z`);
+/** When a day begins there, or when it is this time of it. Twice, for the clocks may have been changed between the guess and the day. */
+export function beginningOf(day: string, zone: string, time = '00:00') {
+  const wanted = Date.parse(`${day}T${time}:00Z`);
   const near = (at: number) => wanted - (wallOf(at, zone) - Math.floor(at / 1000) * 1000);
   return near(near(wanted));
 }

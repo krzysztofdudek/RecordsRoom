@@ -59,11 +59,19 @@ export type Page = {
   from: string; to: string; first: number; last: number; of: number; asked: number; next?: string; keys: string[]; entries: Entry[];
 };
 
+/** Why a copy failed. `away`: the folder that somebody named for the copies is not there. */
+export type NoCopy = 'full' | 'failed' | 'away';
+/** So many things that a copy lacks: those that this computer brought, said in that month, or without the two files that things name. Without a name no card names the area any more. `apart`: they are kept apart in it. */
+export type Missing = { area?: string; apart?: true; computer?: string; month?: string; things: number };
+/** The copies on the store's own disk. `at`: the one that counts, by the moment it was begun. `lacks`: the last one has so many things less than it, and waits. `unread`: the weeks, by their Mondays, of which only the copy is whole. */
+export type Copies = { at?: string; failed?: { at: string; why: NoCopy }; lacks?: { at: string; before: string; things: number }; unread: string[] };
+
 /** Each computer with a key, the areas that it brings for, and `at` which moment it spoke last. `waits`: what the cards newly give, which counts once the person said yes. A store of an earlier release does not say it. `setAnew`: since then another passphrase holds than the first one. */
-export type State = { on: string; computers: { name: string; areas: string[]; at?: string }[]; waits?: Right[]; setAnew?: string };
+export type State = { on: string; computers: { name: string; areas: string[]; at?: string }[]; waits?: Right[]; setAnew?: string; copies?: Copies };
 /**
  * What came of a word of the person. `on`: the store's own computer. `added`: the computer with this name may come, `key` is what the
  * store shows of its own one, and `at` where others reach it, if they do. The cards let it bring into some areas, and read some, and what `waits` counts not yet.
+ * `lacks`: what the copy that waits does not have, and the one `before` it has. `accepted`: it counts now.
  * `allowed`: these rights count now, of those that the person was shown.
  */
 export type Ordered =
@@ -74,6 +82,10 @@ export type Ordered =
   | { ordered: 'not here'; on: string; isFirst: boolean }
   | { ordered: 'added'; name: string; on: string; at?: string; key: string; brings: string[]; reads: string[]; waits: Right[] }
   | { ordered: 'allowed'; on: string; rights: Right[] }
+  | { ordered: 'lacks'; on: string; at: string; before: string; missing: Missing[] }
+  | { ordered: 'accepted'; at: string }
+  | { ordered: 'not accepted'; on: string; why: NoCopy }
+  | { ordered: 'no copy waits' }
   | { ordered: 'no whole key' }
   | { ordered: 'this computer' | 'add there'; on: string; name: string }
   | { ordered: 'another key'; on: string; name: string; key: string }

@@ -1,0 +1,59 @@
+import { beginningOf, dayIn } from '../../../both/time/offers.ts';
+import type { Count } from '../../records/offers.ts';
+
+/**
+ * One file of a night. `once`: it never changes, and lies there by its checksum. `seen`: by which its original is known again
+ * without being read. `counts`: what it holds, and `gone` what was taken out of it for a reason. `older`: the original cannot be read, so this is what the night before had of it.
+ */
+export type Kept = { path: string; sum: string; size: number; once?: true; seen?: string; older?: true; records?: { area: string; file: string }; counts?: Count[]; gone?: Count[] };
+/** `at`: when it was begun, so it has everything that was here by then. */
+export type Night = { at: string; files: Kept[] };
+/** `away`: the folder that somebody named for the copies is not there. */
+export type Failure = 'full' | 'failed' | 'away';
+/** What became of the last night. `begun`: nobody was there to say. */
+export type Tried = { at: string; how: 'begun' | 'good' | 'lacks' | Failure };
+/** The last night that counted, and what it held. This stands beside the archive, so that a copy whose listing is gone too does not pass for the first one. */
+export type Held = { at: string; counts: Count[] };
+
+const HOUR = 60 * 60_000;
+const AT = '03:10';
+const DAY = 24 * HOUR;
+
+/** The last ten past three before this moment, and the next one. */
+function nightsAround(now: string, zone: string) {
+  const at = Date.parse(now);
+  const [before, today, after] = [-DAY, 0, DAY].map((ms) => beginningOf(dayIn(new Date(at + ms).toISOString(), zone), zone, AT)) as [number, number, number];
+  return today <= at ? { last: today, next: after } : { last: before, next: today };
+}
+/** How long until the next copy, or nothing when one is due. One that failed is tried again after an hour, and one that lacks something with the next night. */
+export function untilNight(tried: Tried | undefined, now: string, zone: string) {
+  const { last, next } = nightsAround(now, zone);
+  // An hour at most, for a computer that slept counts no time.
+  const wait = Math.min(HOUR, next - Date.parse(now));
+  if (!tried || tried.how === 'begun') return undefined;
+  const at = Date.parse(tried.at);
+  // The clock may have been set back.
+  if (at > Date.parse(now) || at < last) return undefined;
+  if (tried.how === 'good' || tried.how === 'lacks') return wait;
+  const again = at + HOUR - Date.parse(now);
+  return again > 0 ? Math.min(again, wait) : undefined;
+}
+
+const keyOf = ({ area, computer, month }: Count) => JSON.stringify([area, computer, month]);
+/** All that some files hold, put together. What was taken out for a reason counts as if it were there. */
+export function totalOf(files: Pick<Kept, 'counts' | 'gone'>[]) {
+  const all = new Map<string, Count>();
+  for (const one of files.flatMap(({ counts = [], gone = [] }) => [...counts, ...gone])) {
+    const before = all.get(keyOf(one));
+    all.set(keyOf(one), before ? { ...before, things: before.things + one.things } : one);
+  }
+  return [...all.values()];
+}
+/** What the one before held and this one does not. */
+export function lacking(before: Count[], now: Count[]) {
+  const there = new Map(now.map((one) => [keyOf(one), one.things]));
+  return before.flatMap((one) => {
+    const things = one.things - (there.get(keyOf(one)) ?? 0);
+    return things > 0 ? [{ ...one, things }] : [];
+  });
+}

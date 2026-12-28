@@ -74,6 +74,8 @@ export async function openWorld({ firstDay, seed, computers }: World, first: Mov
       places: on.places,
       /** So many writes of this kind fail, for the disk is full, or so many times a reader finds the index as it is while the writer puts a new one in its place. */
       fill: (what: Parameters<typeof on.fill>[0], times: number) => made(['fill', what, times], () => on.fill(what, times)),
+      copy: on.copy,
+      unplug: (isAway: boolean) => made(['unplug', isAway], () => on.unplug(isAway)),
       /** What a deletion takes out of the index, and that nothing of it was found any more. */
       forget: (area: string, numbers: number[]) => { move(name, 'forget', area, numbers); return on.forget(area, numbers); },
       proven: (area: string, numbers: number[]) => { move(name, 'proven', area, numbers); return on.proven(area, numbers); },

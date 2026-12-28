@@ -12,7 +12,9 @@ type Said = Ordered & { lines: string[] };
 export type Done = { came: 'done' | 'not-done' | 'person'; lines: string[] };
 
 const AGENTS: Record<string, string> = { t3: 'T3 Code', 'claude-code': 'Claude Code' };
-const DONE = new Set<Ordered['ordered']>(['begun', 'set anew', 'state', 'allowed']);
+const DONE = new Set<Ordered['ordered']>(['begun', 'set anew', 'state', 'allowed', 'accepted', 'no copy waits']);
+/** What the person types behind `records` for each. */
+const TYPES = { open: 'open', passphrase: 'passphrase', accept: 'open copies accept' };
 
 /** Why nobody types a passphrase here, or nothing when somebody can. `types` is what they type in a terminal of their own. */
 export async function notHere({ caller, terminal }: Pick<Ports, 'caller' | 'terminal'>, types: string): Promise<Done | undefined> {
@@ -25,21 +27,21 @@ export async function notHere({ caller, terminal }: Pick<Ports, 'caller' | 'term
 }
 
 /** A word that only the person says. What proves it is typed here, and stands in no line, file or variable. */
-export async function order({ caller, terminal, store, on, zone }: Ports, word: 'open' | 'passphrase'): Promise<Done> {
-  const not = await notHere({ caller, terminal }, word);
+export async function order({ caller, terminal, store, on, zone }: Ports, word: keyof typeof TYPES): Promise<Done> {
+  const not = await notHere({ caller, terminal }, TYPES[word]);
   if (not) return not;
   const tells = async (order: Order) => {
     const heard = await store.order(order);
     return heard.said === 'answered' ? heard.answer as Said : unanswered(why(heard, on), zone);
   };
-  const says = (order: 'open' | 'choose' | 'passphrase', proof?: string) => tells({ order, zone, ...proof === undefined ? {} : { proof } });
+  const says = (order: 'open' | 'choose' | 'passphrase' | 'accept', proof?: string) => tells({ order, zone, ...proof === undefined ? {} : { proof } });
   /** The passphrase, typed again, is the yes to what was shown, and to nothing that came after it. */
-  const asksYes = async (rights: Right[], at: string): Promise<Done> => {
-    terminal.shows(['', 'If a card gives too much, change the card first.', 'Type the passphrase again to allow all that the cards newly give, or press Enter to leave it:']);
+  const asksYes = async (at: string, question: string[], to: { order: 'allow'; rights: Right[] } | { order: 'accept'; at: string }): Promise<Done> => {
+    terminal.shows(['', ...question]);
     for (;;) {
       const typed = await terminal.asksHidden(`Passphrase for ${at}:`);
       if (!typed?.trim()) return { came: 'done', lines: [] };
-      const said = await tells({ order: 'allow', zone, proof: typed, rights });
+      const said = await tells({ ...to, zone, proof: typed });
       if (!('ordered' in said) || said.ordered !== 'wrong') return { came: 'ordered' in said && DONE.has(said.ordered) ? 'done' : 'not-done', lines: said.lines };
       terminal.shows(said.lines);
     }
@@ -49,7 +51,11 @@ export async function order({ caller, terminal, store, on, zone }: Ports, word: 
   while ('ordered' in said) {
     if (said.ordered === 'state' && said.waits?.length) {
       terminal.shows(said.lines);
-      return asksYes(said.waits, said.on);
+      return asksYes(said.on, ['If a card gives too much, change the card first.', 'Type the passphrase again to allow all that the cards newly give, or press Enter to leave it:'], { order: 'allow', rights: said.waits });
+    }
+    if (said.ordered === 'lacks') {
+      terminal.shows(said.lines);
+      return asksYes(said.on, ['If it should not be missing, press Enter. The older copy stays then.', 'Type the passphrase again to let the new copy take its place, or press Enter to leave it:'], { order: 'accept', at: said.at });
     }
     const isFirst = said.ordered === 'asks for a first one';
     if (!isFirst && said.ordered !== 'asks for the passphrase') return { came: DONE.has(said.ordered) ? 'done' : said.ordered === 'not here' ? 'person' : 'not-done', lines: said.lines };
@@ -59,7 +65,7 @@ export async function order({ caller, terminal, store, on, zone }: Ports, word: 
     const typed = await terminal.asksHidden(said.ordered === 'asks for the passphrase' ? `Passphrase for ${said.on}:` : isNew ? 'New passphrase:' : 'Passphrase:');
     if (typed === undefined) return { came: 'not-done', lines: [] };
     const asked = said;
-    said = await says(isNew ? 'passphrase' : isFirst ? 'choose' : 'open', typed);
+    said = await says(isNew ? 'passphrase' : isFirst ? 'choose' : word === 'accept' ? word : 'open', typed);
     if ('ordered' in said && (said.ordered === 'wrong' || said.ordered === 'nothing typed')) {
       terminal.shows(said.lines);
       said = asked;

@@ -16,6 +16,7 @@ import { helpersOf, type Fate, type Start } from './ports/both/line/helper-lines
 import { networkTo, type Break } from './ports/both/line/store-line.ts';
 import { takerWith } from './ports/asker/asking/own-taker.ts';
 import { givenOn, type GivenFile } from './ports/store/handing/given.ts';
+import { copiesOn } from './ports/store/copies/night-copy.ts';
 import { ordersOn } from './ports/store/person/orders.ts';
 import { filesOn } from './ports/store/records/files.ts';
 import { ownStoreOn, type StoreFile } from './ports/asker/asking/own-store.ts';
@@ -123,7 +124,7 @@ export function openComputer(name: string, { cards, keys, weighed, isNew, at, ke
       // As the door writes it to stdout.
       // The one before is gone, and the system gave up what it held.
       disk.held = false;
-      const writer = await makeWriter({ clock, chance, here: name, ...at === undefined ? {} : { at }, shown: shownBy(name), cards: cardsOf(files, name), records: recordsOn(disk), files: filesOn(disk), register: registerOn(disk), places: placesOn(disk), orders, proof: proofOn(disk, clock), computers: computersOn(disk), index: indexWriting(), tell: (told) => say(written({ told })) });
+      const writer = await makeWriter({ clock, chance, here: name, ...at === undefined ? {} : { at }, shown: shownBy(name), cards: cardsOf(files, name), records: recordsOn(disk), files: filesOn(disk), register: registerOn(disk), places: placesOn(disk), orders, proof: proofOn(disk, clock), computers: computersOn(disk), index: indexWriting(), copy: copiesOn(disk), zone: 'Europe/Berlin', tell: (told) => say(written({ told })) });
       await writer({ do: 'look' });
       return (line) => writer(line as WriterLine);
     }),
@@ -251,6 +252,10 @@ export function openComputer(name: string, { cards, keys, weighed, isNew, at, ke
     apart: (area: string) => ({ held: heldIn(apartOf(signOf(area))), files: filesIn(apartOf(signOf(area))) }),
     places: () => Object.fromEntries(disk.places.of),
     fill: (what: keyof Disk['full'], times: number) => { disk.full[what] = times; },
+    /** The copy that counts: when it was begun, and the ids that it holds of an area. */
+    copy: (area: string) => { const last = disk.copies?.last; return last && { at: last.night.at, ids: (last.disk.areas.get(signOf(area)) ?? []).flatMap(({ pieces }) => pieces).map(({ id }) => id) }; },
+    /** The folder that somebody named for the copies is away, or there again. */
+    unplug: (isAway: boolean) => { (disk.copies ??= {}).away = isAway || undefined; },
     /** What a deletion does to the index. */
     forget: (area: string, numbers: number[]) => forget(indexWriting(), signOf(area), numbers),
     proven: (area: string, numbers: number[]) => proven(indexWriting(), signOf(area), numbers),
