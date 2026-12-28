@@ -9,7 +9,7 @@ export function ordersIn(folder: string): Orders & { close(): void } {
   return {
     keys: async () => (file.prepare('select name, key, takenback from keys order by rowid').all() as { name: string; key: string; takenback: string | null }[])
       .map(({ name, key, takenback }): Key => takenback === null ? { name, key } : { name, key, takenBack: takenback }),
-    give: async (name, key) => { file.prepare('insert or ignore into keys values (?, ?, null)').run(key, name); },
+    give: async (name, key) => { file.prepare('insert into keys values (?, ?, null) on conflict (key) do update set name = excluded.name').run(key, name); },
     takeBack: async (name, at) => { file.prepare('update keys set takenback = ? where name = ? and takenback is null').run(at, name); },
     close: () => file.close(),
   };

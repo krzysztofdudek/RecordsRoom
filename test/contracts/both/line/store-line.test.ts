@@ -281,9 +281,9 @@ test('real store-line: the same key gives the same certificate, and another key 
 
 test('real store-line: with the shipped store a delivery sent twice is here twice and stands once, also after a kill', async () => {
   const folder = join(scratch, 'archive');
-  mkdirSync(join(folder, 'cards'), { recursive: true });
-  writeFileSync(join(folder, 'cards/This computer.txt'), 'kestrel\n');
-  writeFileSync(join(folder, 'cards/Halden.json'), JSON.stringify({ area: 1, name: 'Halden', agents_on: ['this computer'] }));
+  mkdirSync(join(folder, '.config/areas'), { recursive: true });
+  writeFileSync(join(folder, '.config/areas/This computer.txt'), 'kestrel\n');
+  writeFileSync(join(folder, '.config/areas/Halden.json'), JSON.stringify({ area: 1, name: 'Halden', agents_on: ['this computer'] }));
   const orders = ordersIn(folder);
   await orders.give('kestrel', publicHalf(kestrel));
   orders.close();

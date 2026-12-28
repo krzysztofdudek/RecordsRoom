@@ -11,14 +11,14 @@ const AT = '2026-12-15T08:30:00.000Z';
 
 /** `open` is a writer's start on the same disk. */
 function contract(side: string, make: () => () => Orders) {
-  test(`${side} orders: a key is known by its computer, also after a start, and stands once`, async () => {
+  test(`${side} orders: a key is known by its computer, also after a start, and stands once, by its last name`, async () => {
     const open = make();
     const first = open();
     assert.deepEqual(await first.keys(), []);
     await first.give('kestrel', 'one');
     await first.give('mill', 'two');
     await first.give('finch', 'one');
-    assert.deepEqual(await open().keys(), [{ name: 'kestrel', key: 'one' }, { name: 'mill', key: 'two' }]);
+    assert.deepEqual(await open().keys(), [{ name: 'finch', key: 'one' }, { name: 'mill', key: 'two' }]);
   });
   test(`${side} orders: a key that was taken back stays so, with its first day, also when it is given again`, async () => {
     const open = make();

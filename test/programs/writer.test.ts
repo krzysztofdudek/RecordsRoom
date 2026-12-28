@@ -10,9 +10,9 @@ const made: string[] = [];
 const archive = () => {
   const folder = mkdtempSync(join(tmpdir(), 'programs-'));
   made.push(folder);
-  mkdirSync(join(folder, 'cards'));
-  writeFileSync(join(folder, 'cards/This computer.txt'), 'kestrel\n');
-  writeFileSync(join(folder, 'cards/Halden.json'), JSON.stringify({ area: 1, name: 'Halden', agents_on: ['this computer'] }));
+  mkdirSync(join(folder, '.config/areas'), { recursive: true });
+  writeFileSync(join(folder, '.config/areas/This computer.txt'), 'kestrel\n');
+  writeFileSync(join(folder, '.config/areas/Halden.json'), JSON.stringify({ area: 1, name: 'Halden', agents_on: ['this computer'] }));
   return folder;
 };
 const folder = archive();

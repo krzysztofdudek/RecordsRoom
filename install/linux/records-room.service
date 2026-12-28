@@ -1,0 +1,12 @@
+[Unit]
+Description=Records Room, the archive
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=%h/.local/lib/records-room/current/node --disable-warning=ExperimentalWarning %h/.local/lib/records-room/current/src/store/programs/store.ts %h/.local/share/records-room/archive
+Restart=always
+RestartSec=5
+UMask=0077
+
+[Install]
+WantedBy=default.target

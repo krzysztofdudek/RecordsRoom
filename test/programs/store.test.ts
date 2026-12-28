@@ -26,9 +26,9 @@ const scratch = mkdtempSync(join(tmpdir(), 'store-'));
 /** The folder of a store that knows two computers and has nothing yet. */
 function archive(name: string) {
   const folder = join(scratch, name);
-  mkdirSync(join(folder, 'cards'), { recursive: true });
-  writeFileSync(join(folder, 'cards/This computer.txt'), 'kestrel\n');
-  writeFileSync(join(folder, 'cards/Halden.json'), JSON.stringify({ area: 1, name: 'Halden', agents_on: ['this computer', 'finch'] }));
+  mkdirSync(join(folder, '.config/areas'), { recursive: true });
+  writeFileSync(join(folder, '.config/areas/This computer.txt'), 'kestrel\n');
+  writeFileSync(join(folder, '.config/areas/Halden.json'), JSON.stringify({ area: 1, name: 'Halden', agents_on: ['this computer', 'finch'] }));
   const orders = new DatabaseSync(join(folder, 'orders.sqlite'));
   orders.exec('create table keys (key text primary key, name text not null, takenback text) strict');
   for (const [shown, name, takenBack] of [[KESTREL, 'kestrel', null], [FINCH, 'finch', '2026-12-15T08:34:00.000Z']] as const) orders.prepare('insert into keys values (?, ?, ?)').run(publicHalf(shown), name, takenBack);

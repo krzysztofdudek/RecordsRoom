@@ -24,8 +24,8 @@ export const NOT_READABLE: unique symbol = Symbol('a file that could not be open
 const HERE = 'this computer';
 const OWNER = 'owner';
 /** What each computer brings for itself. All else comes from the one computer that `sources` names. */
-export const ITS_OWN: ReadonlySet<string> = new Set(['claude-code', 'codex', 'copilot', 't3', 'documents']);
-export const KINDS: ReadonlySet<string> = new Set([...ITS_OWN, 'workspace', 'board', 'teams', 'mail', 'calendar', 'meetings', 'assistant', 'older']);
+export const ITS_OWN: ReadonlySet<string> = new Set(['claude-code', 'codex', 'copilot', 't3', 'documents', 'collection', 'front-desk']);
+export const KINDS: ReadonlySet<string> = new Set([...ITS_OWN, 'workspace', 'teams', 'mail', 'calendar', 'meetings', 'assistant', 'older']);
 
 const isName = (said: unknown): said is string => typeof said === 'string' && said !== '';
 const isSource = (said: unknown): said is { kind: string; on: string } => isName(fieldsOf(said).kind) && isName(fieldsOf(said).on);

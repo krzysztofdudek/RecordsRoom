@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { cardsIn } from '../../both/areas/adapters/card-files/folder.ts';
-import type { WriterLine } from '../../both/line/offers.ts';
+import { keyIn } from '../../both/line/adapters/store-line/key.ts';
+import { publicHalf, type WriterLine } from '../../both/line/offers.ts';
 import { systemChance } from '../../both/time/adapters/chance/system.ts';
 import { systemClock } from '../../both/time/adapters/clock/system.ts';
 import { makeWriter } from '../app/writer.ts';
@@ -14,13 +16,17 @@ import { filesIn } from '../search/adapters/index/files.ts';
 import { wordsInto } from '../search/adapters/index-writing/words.ts';
 
 const [, , folder = ''] = process.argv;
+const cards = `${homedir()}/.config/areas`;
 
 await linesDoor(async () => {
-  const here = readFileSync(`${folder}/cards/This computer.txt`, 'utf8').trim();
+  const here = readFileSync(`${cards}/This computer.txt`, 'utf8').trim();
   // The records first: they hold the folder against a second writer.
   const records = recordsIn(folder);
+  const orders = ordersIn(folder);
+  // This computer needs nobody to join it: whoever starts the store could open the files anyway.
+  await orders.give(here, publicHalf(keyIn(`${homedir()}/.local/share/records-room`, systemChance)));
   const index = wordsInto((area) => filesIn(`${folder}/areas/${area}`), systemChance);
-  const writer = await makeWriter({ clock: systemClock, chance: systemChance, here, cards: cardsIn(`${folder}/cards`, here), records, files: attachmentsIn(folder), register: registersIn(folder), places: placesIn(folder), orders: ordersIn(folder), index, tell: tellStore });
+  const writer = await makeWriter({ clock: systemClock, chance: systemChance, here, cards: cardsIn(cards, here), records, files: attachmentsIn(folder), register: registersIn(folder), places: placesIn(folder), orders, index, tell: tellStore });
   await writer({ do: 'look' });
   return (line) => writer(line as WriterLine);
 });

@@ -27,7 +27,7 @@ const scratch = mkdtempSync(join(tmpdir(), 'taker-size-'));
 
 const measured = await Promise.all(KINDS.map(async ({ what, long, picture, most, file = false }, at) => {
   const [home, archive] = [join(scratch, `home ${at}`), join(scratch, `archive ${at}`)];
-  for (const folder of [join(home, '.config/areas'), join(archive, 'cards')]) {
+  for (const folder of [join(home, '.config/areas'), join(archive, '.config/areas')]) {
     mkdirSync(folder, { recursive: true });
     writeFileSync(join(folder, 'This computer.txt'), 'kestrel\n');
     writeFileSync(join(folder, 'Halden.json'), JSON.stringify({ area: 1, name: 'Halden', agents_on: ['this computer'] }));

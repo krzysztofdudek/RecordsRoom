@@ -1,4 +1,4 @@
-export { certificateOf } from './domain/certificate.ts';
+export { certificateOf, publicHalf } from './domain/certificate.ts';
 export { ENDED, isBrought, LONGEST, linesOf, written, type FileOf, type FilePart, type Thing, type Told, type WriterLine } from './domain/lines.ts';
 export { areasFrom, beatFrom, FINDS_ROOM, LONGEST_FILE, LONGEST_MESSAGE, messageFrom, MOST_THINGS, namedBy, partFrom, questionFrom, thingsFrom, TO_A_MESSAGE, troubleFrom, type Answer, type Answered, type Brought, type Question, type Said, type Moved, type Trouble, type Untaken } from './domain/messages.ts';
 export { noteBefore, type Before, type Rest, type TakersNote } from './domain/note.ts';

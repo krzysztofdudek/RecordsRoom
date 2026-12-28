@@ -28,8 +28,8 @@ const WORDS = ['refund', 'refunds', 'audit', 'forklift', 'scanner', 'shelves', '
 const rare = (n: number) => createHash('sha256').update(`rare ${seed} ${n}`).digest('hex').replace(/\d/g, (digit) => 'ghijklmnop'[Number(digit)]!).slice(0, 9);
 
 const folder = mkdtempSync(join(tmpdir(), 'grown-'));
-mkdirSync(join(folder, 'cards'));
-writeFileSync(join(folder, 'cards/Halden.json'), JSON.stringify({ area: 1, name: 'Halden', agents_on: ['this computer'], sources: [{ kind: 'workspace', on: 'this computer' }] }));
+mkdirSync(join(folder, '.config/areas'), { recursive: true });
+writeFileSync(join(folder, '.config/areas/Halden.json'), JSON.stringify({ area: 1, name: 'Halden', agents_on: ['this computer'], sources: [{ kind: 'workspace', on: 'this computer' }] }));
 const area = () => readdirSync(join(folder, 'areas'))[0]!;
 const at = () => join(folder, 'areas', area());
 
