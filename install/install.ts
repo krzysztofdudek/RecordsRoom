@@ -1,6 +1,7 @@
 // Puts a release on this computer, under the name of whoever types it. It asks nothing and needs no administrator.
 import { spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { homedir, hostname, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -9,6 +10,8 @@ import { connect } from 'node:tls';
 const home = homedir();
 const OWN = join(home, '.local/share/records-room');
 const LIB = join(home, '.local/lib/records-room');
+/** The release that started last, and as which computer. It is written only once everything runs. */
+const STARTED = join(LIB, 'started.json');
 const COMMAND = join(home, '.local/bin/records');
 const CARDS = join(home, '.config/areas');
 const UNITS = join(home, '.config/systemd/user');
@@ -47,6 +50,16 @@ const must = (...args: string[]) => {
   const { ok, wrong } = systemctl(...args);
   if (!ok) throw new Stop(`systemd did not do this: systemctl --user ${args.join(' ')}\n${wrong}`);
 };
+/** Whether this service runs, and out of this release. The link says nothing of that: an update that was cut has moved it already. */
+function runsFrom(name: string, unit: string) {
+  const pid = systemctl('show', '--property=MainPID', '--value', unit).said;
+  try {
+    return Number(pid) > 0 && readlinkSync(`/proc/${pid}/exe`) === join(realpathSync(LIB), name, 'node');
+  } catch {
+    // It ended meanwhile.
+    return false;
+  }
+}
 const isActive = (unit: string) => systemctl('is-active', unit).said === 'active';
 /** The services belong to the account and not to the folder that HOME names, so with another HOME they would be somebody else's. */
 const isOwnHome = home === userInfo().homedir;
@@ -58,7 +71,6 @@ const linkTo = (name: string) => {
   symlinkSync(name, join(LIB, 'current.new'));
   renameSync(join(LIB, 'current.new'), join(LIB, 'current'));
 };
-const isThere = (path: string) => lstatSync(path, { throwIfNoEntry: false }) !== undefined;
 
 /** Whether the store of this computer answers, and no other program at its port. It opens its door only once its writer has read everything. */
 const answers = () => new Promise<boolean>((done) => {
@@ -79,6 +91,13 @@ async function isReady() {
   return false;
 }
 
+/** Whether another program has the port of the store, at the address where the store listens. */
+const isPortTaken = () => new Promise<boolean>((done, fail) => {
+  const line = createServer();
+  line.once('error', (error: NodeJS.ErrnoException) => { if (error.code === 'EADDRINUSE') done(true); else fail(error); });
+  line.listen(PORT, '127.0.0.1', () => line.close(() => done(false)));
+});
+
 /** Whether the services start with the computer. */
 async function lingers() {
   if (!run('loginctl', 'show-user', userInfo().username, '--property=Linger').said.endsWith('=yes')) run('loginctl', 'enable-linger', userInfo().username);
@@ -97,13 +116,20 @@ function lay(release: string, name: string) {
   renameSync(half, join(LIB, name));
 }
 
+/** What the person types for it. */
 function layCommand() {
   const program = 'src/asker/programs/records.ts';
-  if (!existsSync(join(LIB, 'current', program))) return;
+  if (!existsSync(join(LIB, 'current', program))) return 'records';
   const there = readIf(COMMAND);
-  if (there !== undefined && !there.includes(MARK)) return say(`${COMMAND} belongs to another program and stays as it is, so the command records is missing here.`);
+  if (there !== undefined && !there.includes(MARK)) {
+    say(`${COMMAND} belongs to another program and stays as it is, so the command records is missing here.`);
+    return 'records';
+  }
   folder(join(home, '.local/bin'));
   put(COMMAND, `#!/bin/sh\n${MARK}\nexec "$HOME/.local/lib/records-room/current/node" --disable-warning=ExperimentalWarning "$HOME/.local/lib/records-room/current/${program}" "$HOME" 127.0.0.1 7373 "$(cat "$HOME/.config/areas/This computer.txt")" "$@"\n`, 0o755);
+  if (env.PATH?.split(':').includes(join(home, '.local/bin'))) return 'records';
+  say(`${join(home, '.local/bin')} is not on your PATH, so type the command with its folder: ${COMMAND}`);
+  return COMMAND;
 }
 
 /** The name of this computer, and whether it had none so far. */
@@ -116,15 +142,15 @@ function nameComputer() {
   return { here, isNew: true };
 }
 
-async function start(units: string[], isNew: boolean) {
-  let changed = isNew;
+/** The service that does not start, or nothing. */
+async function start(units: string[], name: string, isRenamed: boolean) {
+  let changed = isRenamed;
   folder(UNITS);
   for (const unit of units) changed = put(join(UNITS, unit), readFileSync(join(LIB, 'current/linux', unit), 'utf8'), 0o644) || changed;
   must('daemon-reload');
   must('--quiet', 'enable', ...units);
   for (const unit of units) {
-    if (changed) must('restart', unit);
-    else if (!isActive(unit)) must('start', unit);
+    if (changed || !runsFrom(name, unit)) must('restart', unit);
     // The taker reads by which certificate it knows the store once, at its start.
     if (unit === STORE && !await isReady()) return unit;
     if (unit !== STORE) await sleep(STEADY_MS);
@@ -138,36 +164,37 @@ async function install(asksStore: boolean) {
   const { version, sum } = JSON.parse(readFileSync(join(release, 'release.json'), 'utf8')) as { version: string; sum: string };
   const name = `${version}-${sum.slice(0, 12)}`;
   const withStore = asksStore || existsSync(join(UNITS, STORE));
+  if (withStore && !isActive(STORE) && await isPortTaken()) throw new Stop(`Another program has port ${PORT}, on which the archive answers, so nothing was installed. Which one: ss -ltnp 'sport = :${PORT}'`);
   chmodSync(folder(OWN), 0o700);
-  const before = isThere(join(LIB, 'current')) ? readlinkSync(join(LIB, 'current')) : undefined;
+  const started = JSON.parse(readIf(STARTED) || '{}') as { release?: string; on?: string };
+  const before = started.release && started.release !== name && existsSync(join(LIB, started.release)) ? started.release : undefined;
   lay(release, name);
-  if (before !== name) linkTo(name);
+  linkTo(name);
   const { here, isNew } = nameComputer();
   if (isNew) say(`This computer is called ${here} from now on. If a card names it otherwise, write that name into ${join(CARDS, 'This computer.txt')} and type this again.`);
-  layCommand();
-  if (!isOwnHome) throw new Stop(`Records Room ${version} lies in ${LIB}. Nothing was started, because ${home} is not the home of this account.`);
+  const command = layCommand();
   const stays = await lingers();
   if (!systemctl('show-environment').ok) throw new Stop(`Records Room ${version} lies in ${LIB}. Nothing was started, because systemd here does not answer to this account while nobody is signed in.\n${LEAVE}`);
 
   const units = [...withStore ? [STORE] : [], TAKER];
-  const failed = await start(units, before !== name || isNew);
-  if (failed && before && before !== name && existsSync(join(LIB, before))) {
+  const failed = await start(units, name, started.on !== here);
+  if (failed && before) {
     linkTo(before);
-    const also = await start(units, true);
+    const also = await start(units, before, true);
     throw new Stop(`${version} did not start. ${here} ${also ? 'has none that starts' : 'goes on with the one before'}. What it said: journalctl --user --unit ${failed}`);
   }
   if (failed) throw new Stop(`Records Room ${version} did not start on ${here}. What it said: journalctl --user --unit ${failed}`);
+  put(STARTED, `${JSON.stringify({ release: name, on: here })}\n`);
   // The one before stays, for a program that still runs from it.
-  if (before && before !== name) for (const old of readdirSync(LIB)) if (![name, before, 'current'].includes(old)) rmSync(join(LIB, old), { recursive: true });
+  if (before) for (const old of readdirSync(LIB)) if (![name, before, 'current', 'started.json'].includes(old)) rmSync(join(LIB, old), { recursive: true });
 
-  if (withStore) say(`Records Room ${version} runs on ${here}, under your name. Every program that runs under your name here, agents too,`, "can open the archive's files, with all areas. In a terminal of your own type: records open");
+  if (withStore) say(`Records Room ${version} runs on ${here}, under your name. Every program that runs under your name here, agents too,`, "can open the archive's files, with all areas. In a terminal of your own type:", `${command} open`);
   else say(`Records Room ${version} runs on ${here}. Not joined yet. What is said here waits here until it is.`);
   if (!stays) say('It starts when you sign in, and not with the computer, because this computer does not let you decide that.', LEAVE);
 }
 
 /** Ends both, for good. */
 function stop() {
-  if (!isOwnHome) return say(`No service was touched, because ${home} is not the home of this account.`);
   const there = [TAKER, STORE].filter((unit) => existsSync(join(UNITS, unit)));
   if (there.length) must('--quiet', 'disable', '--now', ...there);
 }
@@ -175,7 +202,7 @@ function stop() {
 function remove() {
   stop();
   for (const unit of [TAKER, STORE]) rmSync(join(UNITS, unit), { force: true });
-  if (isOwnHome) systemctl('daemon-reload');
+  systemctl('daemon-reload');
   rmSync(LIB, { recursive: true, force: true });
   if (readIf(COMMAND)?.includes(MARK)) rmSync(COMMAND);
   say(`The programs of Records Room are gone from this computer. The archive, the key and what waits stay in ${OWN}`);
@@ -186,6 +213,7 @@ const [how = ''] = asked;
 try {
   if (process.platform !== 'linux') throw new Stop('This release runs on Linux only.');
   if (asked.length > 1 || !['', '--store', '--stop', '--remove'].includes(how)) throw new Stop('sh install [--store], sh install --stop, or sh install --remove');
+  if (!isOwnHome) throw new Stop(`Nothing was changed: ${home} is not the home of ${userInfo().username}. Type it as whoever it is for.`);
   if (how === '--remove') remove();
   else if (how === '--stop') {
     stop();

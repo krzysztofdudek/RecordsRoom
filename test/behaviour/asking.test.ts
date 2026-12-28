@@ -180,14 +180,14 @@ test('an area into which nothing came yet was looked through once each of its co
   const { kestrel, find } = await open(true);
   const brought = [{ area: 'Halden', upTo: NOW, waits: 0 }];
   const NOTHING = 'Nothing in what could be looked at holds this word: forklift.';
-  const unread = async () => { const { looked, lines } = await find('forklift'); assert.deepEqual([looked, lines.includes(NOTHING)], ['part', true]); return lines.filter((one) => one.startsWith('Conversations on')); };
+  const unread = async () => { const { looked, lines } = await find('forklift'); assert.deepEqual([looked, lines.includes(NOTHING)], ['part', true]); return lines.filter((one) => /^(Conversations on|What was said on) /.test(one)); };
   const [KESTREL, MILL] = ['Conversations on kestrel are not read.', 'Conversations on mill are not read.'];
   assert.deepEqual(await unread(), [KESTREL, MILL]);
   await kestrel.beat('kestrel', NOW, CALM, brought);
   assert.deepEqual(await unread(), [MILL]);
   // In its first minute a taker trusts no card yet, so it names no area.
   await kestrel.beat('mill', NOW, CALM, []);
-  assert.deepEqual(await unread(), [MILL]);
+  assert.deepEqual(await unread(), ['What was said on mill before 15 December 2026 is still being read.']);
   await kestrel.beat('mill', NOW, CALM, brought);
   const { looked, results, lines } = await find('forklift');
   assert.deepEqual([looked, results, lines], ['through', [], ['Looked through Halden up to 15 December 2026, 09:30.', 'Nothing here holds this word: forklift.', 'Left out: what commands printed (kept, not searched).']]);

@@ -33,6 +33,7 @@ for (const [why, line] of [
 for (const [gap, line] of [
   [{ reason: 'not-brought', computer: 'mill', since: at(15, '07:05') }, 'Nothing has come from mill since 15 December 2026, 07:05, and it should have.'],
   [{ reason: 't3-unread', computer: 'mill', since: at(15, '08:40'), changed: true }, 'Conversations on mill are not read since 15 December 2026, 08:40. T3 there changed its form.'],
+  [{ reason: 'filling', computer: 'mill', before: at(2, '09:30') }, 'What was said on mill before 2 December 2026 is still being read.'],
   [{ reason: 'not-searched-yet', since: at(15, '07:10') }, 'What came since 15 December 2026, 07:10 is not searched yet.'],
   [{ reason: 'index-again', from: '2026-11-03' }, 'The index is being made again. It knows everything from 3 November 2026 on.'],
   [{ reason: 'damaged', week: '2026-11-23' }, 'Part of the week of 23 November 2026 cannot be read.'],

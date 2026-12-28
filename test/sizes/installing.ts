@@ -139,6 +139,42 @@ async function changes() {
   proved('taken away it leaves the archive and the key, and goes on with them when it comes back');
 }
 
+/** What the first update must not get wrong, and what is said before anything is written. */
+async function odd() {
+  const { as, lena, services } = await computer('kestrel');
+  const lib = '~/.local/lib/records-room';
+  const nothing = async () => assert.equal((await as('root', 'ls -A /home/lena/.local /home/lena/.config 2>/dev/null')).text, '');
+  const foreign = await as('root', 'HOME=/home/lena sh /releases/release/install --store');
+  assert.deepEqual([foreign.code, foreign.text], [1, 'Nothing was changed: /home/lena is not the home of root. Type it as whoever it is for.']);
+  await nothing();
+  await lena(`(/releases/release/node -e "require('net').createServer().listen(7373)" & echo $! > /tmp/other) > /dev/null 2>&1; sleep 1`);
+  const taken = await lena('sh /releases/release/install --store');
+  assert.deepEqual([taken.code, /^Another program has port 7373/.test(taken.text)], [1, true], taken.text);
+  await nothing();
+  await lena('kill $(cat /tmp/other)');
+  proved('nothing is written for another account, nor when the port is taken, and both are named');
+
+  const first = await lena('sh /releases/release/install --store');
+  assert.equal(first.code, 0, first.text);
+  assert.match(first.text, /\/home\/lena\/\.local\/bin is not on your PATH[^]*\/home\/lena\/\.local\/bin\/records open$/);
+  assert.doesNotMatch((await lena('PATH="$HOME/.local/bin:$PATH" sh /releases/release/install --store')).text, /PATH/);
+  const running = async () => {
+    const [store, , taker] = await services();
+    return (await lena(`readlink /proc/${store}/exe /proc/${taker}/exe`)).text.split('\n').map((path) => path.split('/').at(-2)!.split('-')[0]);
+  };
+  /** Ends the installer in the moment after it moved the link. */
+  const cut = (release: string, version: string) => lena(`sh /releases/${release}/install & pid=$!; until readlink ${lib}/current | grep -q '^${version}-'; do :; done; kill -9 $pid`);
+  await cut('newer', '0.2.0');
+  assert.deepEqual([(await lena(`readlink ${lib}/current`)).text.split('-')[0], await running()], ['0.2.0', ['0.1.0', '0.1.0']]);
+  assert.equal((await lena('sh /releases/newer/install')).code, 0);
+  assert.deepEqual(await running(), ['0.2.0', '0.2.0']);
+  proved('an update that was cut is carried out the next time');
+  await cut('broken', '0.3.0');
+  const broken = await lena('sh /releases/broken/install');
+  assert.deepEqual([broken.code, /0\.3\.0 did not start\. kestrel goes on with the one before/.test(broken.text), await running()], [1, true, ['0.2.0', '0.2.0']], broken.text);
+  proved('and one that was cut and does not start still gives way to the one that ran');
+}
+
 async function withoutLeave() {
   const { as, lena } = await computer('mill');
   await as('root', 'systemctl mask --now polkit; rm -f /usr/share/polkit-1/actions/org.freedesktop.login1.policy');
@@ -170,7 +206,7 @@ try {
   other('broken', '0.3.0', 'src/store/programs/store.ts', (text) => `throw new Error('broken');\n${text}`);
   execFileSync('docker', ['build', '--quiet', '--tag', IMAGE, '-'], { input: LINUX, stdio: ['pipe', 'ignore', 'inherit'] });
   proved('packed');
-  const ends = await Promise.allSettled([whole(), changes(), withoutLeave()]);
+  const ends = await Promise.allSettled([whole(), changes(), odd(), withoutLeave()]);
   for (const one of ends) if (one.status === 'rejected') {
     console.error(one.reason);
     process.exitCode = 1;

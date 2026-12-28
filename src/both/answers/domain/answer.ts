@@ -15,10 +15,11 @@ export type Reason =
   | { reason: 'too-old'; on?: string }
   | { reason: 'failed'; here?: true };
 
-/** Why an answer looked at a part only. `from`: the day from which on the index knows everything. `week`: its Monday. */
+/** Why an answer looked at a part only. `from`: the day from which on the index knows everything. `week`: its Monday. `filling`: its first look is not over, and what came `before` that moment is on its way. */
 export type Gap =
   | { reason: 'not-brought'; computer: string; since: string }
   | { reason: 't3-unread'; computer: string; since?: string; changed?: true }
+  | { reason: 'filling'; computer: string; before: string }
   | { reason: 'not-searched-yet'; since: string }
   | { reason: 'index-again'; from: string }
   | { reason: 'damaged'; week: string };
