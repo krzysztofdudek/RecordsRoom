@@ -8,5 +8,5 @@ const WORD = /\b(nie|jest|oraz|przez|tylko|dla|czy|gdy|gdzie|kiedy|teraz|zawsze|
 
 export const check = ({ files: [file] }) => file.path === SELF || OTHER_LANGUAGE[file.path]?.trim() ? [] : file.lines.flatMap((line, index) => {
   const [found] = LETTER.exec(line.normalize('NFC')) ?? WORD.exec(line) ?? [];
-  return found ? [{ line: index + 1, message: `has "${found}", and everything here is in English. An invented text for the search stands in ${Object.keys(OTHER_LANGUAGE).join(', ')}; a letter that the code itself needs is written by its number, such as \\u0142` }] : [];
+  return found ? [{ line: index + 1, message: `has "${found}", and everything here is in English. An invented text in another language stands in sim/worlds/polish.ts and nowhere else; a letter that the code itself needs is written by its number, such as \\u0142` }] : [];
 });

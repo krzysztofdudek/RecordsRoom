@@ -1,6 +1,7 @@
 import { child, textIn, walk } from './lib/tree.mjs';
 
-const EMPTY = /^(\[\s*\]|\{\s*\}|''|""|``|null|undefined|false|0|\(\{\s*\}\))$/;
+/** An object with an empty list in it says that there is nothing, just as an empty list does. */
+const EMPTY = /^(\[\s*\]|\(?\{\s*\}\)?|\(?\{[^{}]*:\s*\[\s*\][^{}]*\}\)?|''|""|``|null|undefined|false|0)$/;
 
 export async function check({ files: [file] }) {
   const { root } = await file.tree();

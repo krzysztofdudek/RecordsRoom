@@ -62,8 +62,8 @@ export type Cards = { cards: Card[]; unread: { file: string; area: string; why: 
 /** Stands in place of a file that could not be opened. A file that holds no JSON stands as `undefined`. */
 export const NOT_READABLE: unique symbol = Symbol('a file that could not be opened');
 /** What each computer in `agents_on` brings for itself. All else comes from the one computer that `sources` names. */
-export const ITS_OWN: ReadonlySet<string> = new Set(['claude-code', 'codex', 'copilot', 't3', 'documents']);
-export const KINDS: ReadonlySet<string> = new Set([...ITS_OWN, 'workspace', 'board', 'teams', 'mail', 'calendar', 'meetings', 'assistant', 'older']);
+export const ITS_OWN: ReadonlySet<string> = new Set(['claude-code', 'codex', 'copilot', 't3', 'documents', 'collection', 'front-desk']);
+export const KINDS: ReadonlySet<string> = new Set([...ITS_OWN, 'workspace', 'teams', 'mail', 'calendar', 'meetings', 'assistant', 'older']);
 const HERE = 'this computer';
 const OWNER = 'owner';
 const isName = (said: unknown): said is string => typeof said === 'string' && said !== '';
@@ -389,6 +389,16 @@ export async function takeIn({ records, clock }: { records: Records; clock: Cloc
 export type { Piece } from './domain/piece.ts';
 export type { Records } from './ports/records.ts';
 export { takeIn } from './use-cases/take-in.ts';
+=== src/store/person/borrowed/signed-checker.mjs
+// Stands here for the file that a neighbour publishes for other programs.
+import { createPublicKey, verify } from 'node:crypto';
+export const checkAnswer = (said, signature, key) => ({ word: verify(null, Buffer.from(said), createPublicKey(key), Buffer.from(signature, 'base64url')) ? 'good' : 'wrong-signature' });
+=== src/store/person/borrowed/signed-checker.d.mts
+export const checkAnswer: (said: string, signature: string, key: string) => { word: string };
+=== src/store/person/domain/signed.ts
+import { checkAnswer } from '../borrowed/signed-checker.mjs';
+/** Whether the archive itself may say `the person, signed`. */
+export const isSigned = (said: string, signature: string, key: string) => checkAnswer(said, signature, key).word === 'good';
 === src/store/search/ports/index.ts
 import type { Outside } from '../../../both/answers/offers.ts';
 export type Index = { find(words: string[]): Promise<{ key: string; title: Outside; text: Outside }[]> };
@@ -622,24 +632,23 @@ const here = readFileSync(`${cards}/This computer.txt`, 'utf8').trim();
 await makeTaker({ cards: cardsIn(cards, here), sessions: sessionsIn(sessions), line: tlsLine(host, 7373, held('key.pem'), held('store.pem')) }).look();
 === install/linux/records-room.service
 [Service]
-User=records
-StateDirectory=records-room
-StateDirectoryMode=0700
-ExecStart=/opt/records-room/install/start /var/lib/records-room
-=== install/linux/records-room-update.socket
-# `records update` calls here. The installer puts in the account of the person.
-[Socket]
-ListenStream=/run/records-room-update
-SocketUser=@person@
-SocketMode=0600
-Accept=yes
-MaxConnections=1
+ExecStart=%h/.local/lib/records-room/current/node %h/.local/lib/records-room/current/src/store/programs/store.ts %h/.local/share/records-room/archive
+Restart=always
 [Install]
-WantedBy=sockets.target
-=== install/linux/records-room-update@.service
-[Service]
-ExecStart=/opt/records-room/install/update
-StandardInput=socket
+WantedBy=default.target
+=== plugin/start.sh
+#!/bin/sh
+# An agent's program runs this when a session starts. A computer that belongs to no archive hears nothing.
+[ -e "$HOME/.local/share/records-room/store.pem" ] || exit 0
+said="$("$HOME/.local/bin/records" hello 2>/dev/null & asked=$!; (sleep 2; kill "$asked") >/dev/null 2>&1 & wait "$asked")" ||
+  said="This computer has an archive, Records Room, but its command gives no answer. Ask the person, and tell them: records check"
+[ -z "$said" ] || printf '%s\n' "$said"
+=== plugin/skills/records-room/SKILL.md
+---
+name: records-room
+description: The archive of what was said and written at work. Use it before you ask the person anything.
+---
+Before you ask: records before-you-ask "<your question>" --words <two or three single words of it>
 === sim/ports/both/faults/log.ts
 import type { Log } from '../../../../src/both/faults/ports/log.ts';
 /** Keeps every line, so that a world can look for words in the log. */

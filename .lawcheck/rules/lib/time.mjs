@@ -26,6 +26,10 @@ export async function timeIn(file) {
   const say = (line, kind, what) => out.set(line, { line, kind, what });
   for (const { line, name } of await sourcesOf(file)) if (name && /^(node:)?timers(\/promises)?$/.test(name)) say(line, 'timer', `imports ${name}`);
   for (const { node, parent } of walk(root)) {
+    if (['new_expression', 'call_expression'].includes(node.type) && /\bIntl\.DateTimeFormat$/.test(text(child(node, 'constructor') ?? child(node, 'function')))) {
+      const [, how] = child(node, 'arguments')?.children.filter((one) => one.named) ?? [];
+      if (!how || (how.type === 'object' && !/\btimeZone\b|\.\.\./.test(text(how)))) say(node.line, 'clock', 'takes the day of this machine, because DateTimeFormat was given no timeZone');
+    }
     if (!NAMED.has(node.type)) continue;
     const name = text(node);
     // A socket has a `setTimeout` of its own. The machine's comes alone or from `window`.

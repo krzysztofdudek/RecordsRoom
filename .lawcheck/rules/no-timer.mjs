@@ -1,5 +1,5 @@
 /** Nothing in install/ starts by the clock. A release comes in when somebody asks for it, and the programs look at their own clock. */
-const CLOCK = /^\s*\[Timer\]|^\s*On(Calendar|ActiveSec|BootSec|StartupSec|UnitActiveSec|UnitInactiveSec)\s*=|<key>Start(Interval|CalendarInterval)<\/key>|\bcrontab\b|\/etc\/cron/m;
+const CLOCK = /^\s*\[Timer\]|^\s*On(Calendar|ActiveSec|BootSec|StartupSec|UnitActiveSec|UnitInactiveSec)\s*=|<key>Start(Interval|CalendarInterval)<\/key>|\bsystemd-run\b.*\s--on-[a-z]+|\bcrontab\b|\/etc\/cron/m;
 
 export function check({ files: [file] }) {
   const [found] = CLOCK.exec(file.text) ?? [];

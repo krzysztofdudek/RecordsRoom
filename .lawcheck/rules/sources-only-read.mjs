@@ -1,6 +1,9 @@
-import { child, namesFromOutside, textIn, walk } from './lib/tree.mjs';
+import { child, namesFromOutside, takenFrom, textIn, walk } from './lib/tree.mjs';
 
 const WRITES = /^(write|writev|writeFile|appendFile|createWriteStream|rm|rmdir|unlink|rename|truncate|ftruncate|mkdir|mkdtemp|copyFile|cp|chmod|chown|utimes|lutimes|futimes|link|symlink|openToWrite)(Sync)?$/;
+/** Of the file that opens our own databases. All else in it writes, or puts an empty file in the place of a damaged one. */
+const DATABASE = 'src/both/database.ts';
+const ONLY_READS = /^(openToRead|is[A-Z]\w*)$/;
 const OPENS = /(^|\.)open(Sync)?$/;
 /** What Git may be asked for in a folder that somebody works in. `status` would write its index. */
 const ASKS = /^(cat-file|diff-tree|log|ls-files|ls-tree|rev-list|rev-parse|show)$/;
@@ -9,6 +12,7 @@ export async function check({ files: [file] }) {
   const { root } = await file.tree();
   const text = textIn(file);
   const out = new Map((await namesFromOutside(file)).filter(({ module, name }) => /^(node:)?fs(\/promises)?$/.test(module) && WRITES.test(name)).map(({ line, name }) => [line, name]));
+  for (const name of await takenFrom(file, (path) => path === DATABASE)) if (!ONLY_READS.test(name)) out.set(file.lines.findIndex((line) => line.includes(name)) + 1, name);
   for (const { node } of walk(root)) {
     if (node.type !== 'call_expression') continue;
     const called = child(node, 'function');

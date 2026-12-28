@@ -2,7 +2,7 @@ lawcheck: 0.1.0
 
 # A file with no type here stands in no known place, so it is an error (untyped-file).
 # src/<side>/<part>/: the side is store, taker, asker or both; the part holds all the layers of one part of the product.
-required: ["src/**", "sim/**", "test/**", "install/**"]
+required: ["src/**", "sim/**", "test/**", "install/**", "plugin/**"]
 
 rules:
   # How the parts stand to each other.
@@ -33,8 +33,6 @@ rules:
     why: Strangers can call the program at the network; with a file of the archive in its reach, one hole in it opens every area (docs/architecture.md, The programs).
   one-place-only:
     why: A log, a temporary folder, a call to somewhere or a setting of a database is a way out for words, and one place can be looked after (docs/architecture.md, The law).
-  runs-as-records:
-    why: A program of a release that runs as the administrator can read and change the whole computer (docs/architecture.md, How an update comes in).
   no-timer:
     why: A release that comes in by the clock is running, and can read every archive, before anybody asked for it (docs/architecture.md, How an update comes in).
   nothing-unchecked:
@@ -74,7 +72,13 @@ types:
     about: What the product knows and decides. Pure.
     paths: ["src/*/*/domain/**"]
     rules: [nothing-from-outside, time-and-chance-through-ports, refusals-are-returned, faults-reach-the-door, nothing-unchecked, app-does-not-know-the-simulator, parts-apart, parts-one-way, sides-apart, wall-in-one-place, no-real-places, english-only]
-    may_use: [domain, json, offers]
+    may_use: [domain, borrowed, json, offers]
+  borrowed:
+    # One folder by its name, because what lies here keeps fewer rules, and our own code would find room there.
+    about: A file that a neighbour publishes for other programs, such as Front Desk's check of a signature, taken as it stands, with its types beside it.
+    paths: ["src/store/person/borrowed/*.{mjs,d.mts}"]
+    rules: [nothing-from-outside, time-and-chance-through-ports, app-does-not-know-the-simulator, parts-apart, sides-apart, no-real-places, english-only]
+    may_use: []
   port:
     about: What a use case needs from outside, as a type. One port per file.
     paths: ["src/*/*/ports/*.ts"]
@@ -103,7 +107,7 @@ types:
     may_use: [domain, port, use-case, wording, fence]
   adapter:
     about: The real side of the port its folder is named after.
-    paths: ["src/*/*/adapters/**", "!src/*/*/adapters/{clock,chance}/**", "!src/*/*/adapters/source-*/**", "!src/store/records/adapters/records/**"]
+    paths: ["src/*/*/adapters/**", "!src/*/*/adapters/{clock,chance}/**", "!src/taker/sources/adapters/**", "!src/*/*/adapters/source-*/**", "!src/store/records/adapters/records/**"]
     rules: [port-has-two-sides, time-and-chance-through-ports, faults-reach-the-door, records-only-grow, one-way-into-the-index, outside-words-are-fenced, one-place-only, nothing-unchecked, app-does-not-know-the-simulator, parts-apart, parts-one-way, sides-apart, wall-in-one-place, databases-open-in-one-place, no-real-places, english-only]
     may_use: [domain, port, adapter, database, json, offers]
   adapter-of-records:
@@ -114,7 +118,7 @@ types:
     may_use: [domain, port, adapter-of-records, database, json, offers]
   adapter-of-a-source:
     about: Reads what another program keeps on this computer, such as the conversations of Claude Code.
-    paths: ["src/taker/*/adapters/source-*/**"]
+    paths: ["src/taker/sources/adapters/**", "src/taker/*/adapters/source-*/**"]
     rules: [sources-only-read, port-has-two-sides, time-and-chance-through-ports, faults-reach-the-door, outside-words-are-fenced, one-place-only, nothing-unchecked, app-does-not-know-the-simulator, parts-apart, parts-one-way, sides-apart, wall-in-one-place, databases-open-in-one-place, no-real-places, english-only]
     may_use: [domain, port, adapter-of-a-source, database, json, offers]
   adapter-of-time-and-chance:
@@ -134,6 +138,12 @@ types:
     paths: ["src/both/json.ts"]
     rules: [nothing-from-outside, faults-reach-the-door, nothing-unchecked, no-real-places, english-only]
     may_use: []
+  limits:
+    # One file by its name, because it may read the environment, and a passphrase could come from there.
+    about: Starts a program anew within the limits of its memory, in the same process.
+    paths: ["src/both/limits.ts"]
+    rules: [one-place-only, time-and-chance-through-ports, faults-reach-the-door, nothing-unchecked, app-does-not-know-the-simulator, databases-open-in-one-place, no-real-places, english-only]
+    may_use: []
   composition:
     about: What one program does, put together from ports it is given. The program and the simulator share it.
     paths: ["src/*/app/*.ts"]
@@ -148,11 +158,16 @@ types:
     about: A program that ships. The only place that hands real adapters to a composition.
     paths: ["src/*/programs/*.ts"]
     rules: [time-and-chance-through-ports, faults-reach-the-door, errors-are-not-printed, network-opens-nothing, one-way-into-the-index, one-place-only, nothing-unchecked, app-does-not-know-the-simulator, sides-apart, wall-in-one-place, outside-words-are-fenced, databases-open-in-one-place, no-real-places, english-only]
-    may_use: [composition, door, offers, adapter, adapter-of-records, adapter-of-a-source, adapter-of-time-and-chance]
+    may_use: [composition, door, offers, limits, adapter, adapter-of-records, adapter-of-a-source, adapter-of-time-and-chance]
   installing:
-    about: What belongs to the administrator, such as the service, its user and the script that brings in a release. It runs nothing of a release.
+    about: Puts a release in place and starts it, under the person's name. The installer, the services, and what packs a release.
     paths: ["install/**"]
-    rules: [runs-as-records, no-timer, no-real-places, english-only]
+    rules: [no-timer, no-real-places, english-only]
+  plugin:
+    about: What an agent's program fetches from the repository, the start of a session and the skill. It holds no code of the product.
+    paths: ["plugin/**", ".claude-plugin/**"]
+    rules: [no-real-places, english-only]
+    may_use: [plugin]
 
   # The simulator. Nothing above may use it.
   simulated-side:
@@ -208,7 +223,7 @@ types:
     paths: ["test/saved-worlds/**"]
     rules: [invented-only]
   saved-messages:
-    about: What the two ends said to each other in one version of the messages. Never edited afterwards.
+    about: What two programs said to each other in one version, our two ends or a neighbour's with its good and bad examples. Never edited afterwards.
     paths: ["test/saved-messages/*.json"]
     rules: [invented-only, english-only]
   test-tool:

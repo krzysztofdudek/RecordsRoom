@@ -1,3 +1,4 @@
 #!/bin/sh
 [ -x node_modules/.bin/lawcheck ] || { echo "No Lawcheck here: run npm ci, then commit again." >&2; exit 1; }
-exec node_modules/.bin/lawcheck check --base origin/main
+# The whole check takes a few seconds. A look at the change alone does not see a contract that was deleted.
+exec node_modules/.bin/lawcheck check --full --strict
