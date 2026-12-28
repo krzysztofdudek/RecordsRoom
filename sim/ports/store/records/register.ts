@@ -50,6 +50,18 @@ export function registerOn(disk: Disk): Register {
       if (isHeld) waiting.set(area, added);
       else write(area, added);
     },
+    filesOf: async (area, within) => [...new Set([of(area).pieces, waiting.get(area)?.pieces ?? new Map<number, Omit<Kept, 'number'>>()].flatMap((all) => [...all.values()].filter((one) => one.within === within).map(({ file }) => file)))],
+    highestIn: async (area, file, without) => Math.max(0, ...[...of(area).pieces].flatMap(([number, one]) => one.file === file && !without.includes(number) ? [number] : [])),
+    remove: async (area, file, gone, upTo) => {
+      writing(disk, 'register');
+      const register = of(area);
+      for (const { number, sums } of gone) {
+        register.pieces.delete(number);
+        for (const sum of sums) if (gone.some((one) => one.number === register.sums.get(sum))) register.sums.delete(sum);
+      }
+      register.files[file] = upTo;
+      disk.registers.set(area, register);
+    },
     files: async (area) => filesOf(area),
     isMade: async (area) => !disk.registers.get(area)?.isMaking,
     clear: async (area, damaged = []) => { const { pieces, computers } = of(area); disk.registers.set(area, { computers, sums: new Map(), files: {}, pieces: new Map([...pieces].filter(([, { file }]) => damaged.includes(file))), isMaking: true }); },

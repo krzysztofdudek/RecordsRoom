@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto';
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readSync, renameSync, rmSync, statSync, writeSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { apartOf } from '../../domain/apart.ts';
+import { idNumbers } from '../../domain/id-numbers.ts';
 import type { Files } from '../../ports/files.ts';
 
 const STEP = 1024 * 1024;
@@ -11,11 +14,19 @@ function on<T>(path: string, flags: string, work: (file: number) => T) {
     closeSync(file);
   }
 }
-const sumIn = (path: string) => on(path, 'r', (file) => {
+/** The checksum of a file, and whether an ID number stands in it. One sign for each byte is enough for digits and Latin letters. */
+const lookedThrough = (path: string) => on(path, 'r', (file) => {
   const sum = createHash('sha256');
+  const numbers = idNumbers();
   const room = Buffer.allocUnsafe(STEP);
-  for (let size = readSync(file, room); size; size = readSync(file, room)) sum.update(room.subarray(0, size));
-  return sum.digest('hex');
+  let size = readSync(file, room);
+  do {
+    sum.update(room.subarray(0, size));
+    const text = room.toString('latin1', 0, size);
+    size = size && readSync(file, room);
+    numbers.take(text, !size);
+  } while (size);
+  return { sum: sum.digest('hex'), holds: numbers.found() };
 });
 
 /** `archive` is the whole of it. */
@@ -24,9 +35,9 @@ export function attachmentsIn(archive: string): Files {
   return {
     has: async (area, sum) => existsSync(`${folderOf(area)}/${sum}`),
     put: async (area, { sum, size, from, bytes }) => {
-      const folder = folderOf(area);
-      const [whole, part] = [`${folder}/${sum}`, `${folder}/${sum}.part`];
-      if (existsSync(whole)) return size;
+      const folder = folderOf(apartOf(area));
+      if ([area, apartOf(area)].some((one) => existsSync(`${folderOf(one)}/${sum}`))) return size;
+      const part = `${folder}/${sum}.part`;
       const came = existsSync(part) ? statSync(part).size : 0;
       // A writer may have been stopped with all of it there, before it looked at the checksum or gave it its name.
       if (came !== size || !size) {
@@ -38,12 +49,15 @@ export function attachmentsIn(archive: string): Files {
         });
         if (came + bytes.length < size) return came + bytes.length;
       }
-      if (sumIn(part) !== sum) {
+      const found = lookedThrough(part);
+      if (found.sum !== sum) {
         rmSync(part);
         return 0;
       }
-      renameSync(part, whole);
-      for (const one of [folder, `${archive}/areas/${area}`]) on(one, 'r', fsyncSync);
+      const own = found.holds ? folder : folderOf(area);
+      mkdirSync(own, { recursive: true, mode: 0o700 });
+      renameSync(part, `${own}/${sum}`);
+      for (const one of [own, dirname(own), folder, dirname(folder), `${archive}/areas/${area}`]) on(one, 'r', fsyncSync);
       return size;
     },
   };

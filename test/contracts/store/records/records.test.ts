@@ -101,6 +101,41 @@ function contract(side: string, make: () => Side) {
     assert.deepEqual(all.slice(0, 2), before);
     assert.deepEqual(all.map((one) => one.id), ['one', 'two', 'late']);
   });
+  on('gives the pieces with one of these calls, takes them out for good, and what comes later opens the next part', async (_at, open) => {
+    const records = open();
+    const file = `${WEEK}.1`;
+    const calls = (...ids: string[]) => ({ holds: { parts: ids.map((id) => ({ is: 'command' as const, id })) } });
+    for (const [id, more] of Object.entries({ one: {}, two: calls('call-1'), three: calls('call-2', 'call-3'), four: { holds: { parts: [{ is: 'words' as const }] } } })) await records.add(A1, piece(id, more));
+    const found = async (...ids: string[]) => (await records.withCalls(A1, file, ids)).map(({ id }) => id);
+    assert.deepEqual([await found('call-1'), await found('call-3', 'call-1'), await found('call-4'), await records.withCalls(A1, 'none.1', ['call-1'])], [['two'], ['two', 'three'], [], []]);
+    assert.equal(await records.remove(A1, file, [2, 9]), true);
+    assert.equal(await records.remove(A1, 'none.1', [2]), true);
+    assert.deepEqual([await found('call-1'), (await records.add(A1, piece('five'))).valueOf()], [[], { number: 5, file: `${WEEK}.2` }]);
+    records.close();
+    const again = open();
+    assert.deepEqual((await allIn(again, A1)).map(({ id, number }) => [id, number]), [['one', 1], ['three', 3], ['four', 4], ['five', 5]]);
+    assert.deepEqual(await again.remove(A1, file, [1]), true);
+    assert.deepEqual((await allIn(again, A1)).map(({ id }) => id), ['three', 'four', 'five']);
+  });
+  on('takes out what still waited, and a file of which everything goes is not named again', async (_at, open) => {
+    const records = open();
+    const all = { holds: { parts: [{ is: 'command' as const, id: 'call-1' }] } };
+    await records.hold();
+    const { file } = await records.add(A1, piece('one', all)) as { file: string };
+    assert.equal((await records.withCalls(A1, file, ['call-1'])).length, 1);
+    assert.equal(await records.remove(A1, file, [1]), true);
+    await records.settle();
+    assert.deepEqual(await allIn(records, A1), []);
+    assert.deepEqual(await records.add(A1, piece('two')), { number: 2, file: `${WEEK}.2` });
+  });
+  on('what is kept apart in an area is one of the areas, also after a start', async (_at, open) => {
+    const records = open();
+    await records.add(A1, piece('one'));
+    await records.add(`${A1}/apart`, piece('two'));
+    records.close();
+    const again = open();
+    assert.deepEqual([(await again.areas()).toSorted(), (await allIn(again, A1)).length, (await allIn(again, `${A1}/apart`)).map(({ id }) => id)], [[A1, `${A1}/apart`], 1, ['two']]);
+  });
   on('a quiet day closes a week also before it is packed', async (at, open) => {
     const records = open();
     await records.add(A1, piece('one'));

@@ -13,6 +13,12 @@ export type Register = {
   hold(): Promise<void>;
   /** When this returns, all that was added is on the disk. */
   settle(): Promise<void>;
+  /** In which files something of this conversation stands, by its key. */
+  filesOf(area: string, within: string): Promise<string[]>;
+  /** The highest number that was noted in this file but for these, or 0. */
+  highestIn(area: string, file: string, without: number[]): Promise<number>;
+  /** Forgets these pieces of a file, whose highest number is this one then. */
+  remove(area: string, file: string, gone: { number: number; sums: string[] }[], upTo: number): Promise<void>;
   files(area: string): Promise<Record<string, number>>;
   /** Nobody stopped in the middle of making it. */
   isMade(area: string): Promise<boolean>;

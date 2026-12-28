@@ -2,6 +2,7 @@ import type { Chance } from '../src/both/time/ports/chance.ts';
 import type { Clock } from '../src/both/time/ports/clock.ts';
 import { signOf } from '../src/both/areas/offers.ts';
 import { written, type Brought, type Order, type Thing, type Trouble, type WriterLine } from '../src/both/line/offers.ts';
+import { apartOf } from '../src/store/records/domain/apart.ts';
 import { forget, proven } from '../src/store/search/offers.ts';
 import { makeReader } from '../src/store/app/reader.ts';
 import { makeStore } from '../src/store/app/store.ts';
@@ -102,8 +103,8 @@ export function openComputer(name: string, { cards, keys, weighed, isNew }: Comp
       // As the door writes it to stdout.
       // The one before is gone, and the system gave up what it held.
       disk.held = false;
-      const places = placesOn(disk);
-      const writer = await makeWriter({ clock, chance, here: name, cards: cardsOf(files, name), records: recordsOn(disk), files: filesOn(disk), register: registerOn(disk), places: { ...places, of: (sum) => { stir(); return places.of(sum); } }, orders, proof: proofOn(disk, clock), computers: computersOn(disk), index: indexWriting(), tell: (told) => say(written({ told })) });
+      const [places, register] = [placesOn(disk), registerOn(disk)];
+      const writer = await makeWriter({ clock, chance, here: name, cards: cardsOf(files, name), records: recordsOn(disk), files: filesOn(disk), register: { ...register, numberOf: (...given) => { stir(); return register.numberOf(...given); } }, places: { ...places, of: (sum) => { stir(); return places.of(sum); } }, orders, proof: proofOn(disk, clock), computers: computersOn(disk), index: indexWriting(), tell: (told) => say(written({ told })) });
       await writer({ do: 'look' });
       return (line) => writer(line as WriterLine);
     }),
@@ -146,6 +147,8 @@ export function openComputer(name: string, { cards, keys, weighed, isNew }: Comp
 
   const recordsOf = async (who: Awaited<ReturnType<Caller['who']>>, zone = 'Europe/Berlin') => makeRecords({ clock, caller: callerWith(who), taker: takerWith(taker.whoseIs), store: await network(name), on: name, zone });
   const openOf = async (who: Awaited<ReturnType<Caller['who']>>, typed: string[] | undefined, shown: string[], from = name) => makeOpen({ caller: callerWith(who), terminal: terminalWith(typed, shown), store: await network(from), on: name, zone: 'Europe/Berlin' });
+  const heldIn = (sign: string) => (disk.areas.get(sign) ?? []).flatMap((part) => part.pieces.map((piece) => ({ ...piece, week: part.week, part: part.part, packed: part.packed, damaged: part.damaged })));
+  const filesIn = (sign: string) => [...disk.files].flatMap(([name, { whole }]) => whole && name.startsWith(`${sign} `) ? [name.split(' ')[1]!] : []);
   return {
     log,
     life,
@@ -196,9 +199,11 @@ export function openComputer(name: string, { cards, keys, weighed, isNew }: Comp
     /** How often its disk was waited for. */
     writes: () => writes.get(disk) ?? 0,
     /** The pieces of an area, as they lie on the disk. */
-    held: (area: string) => (disk.areas.get(signOf(area)) ?? []).flatMap((part) => part.pieces.map((piece) => ({ ...piece, week: part.week, part: part.part, packed: part.packed, damaged: part.damaged }))),
+    held: (area: string) => heldIn(signOf(area)),
     /** The checksums of the whole files of an area. */
-    files: (area: string) => [...disk.files].flatMap(([name, { whole }]) => whole && name.startsWith(`${signOf(area)} `) ? [name.split(' ')[1]!] : []),
+    files: (area: string) => filesIn(signOf(area)),
+    /** The pieces and the files that are kept apart in an area. */
+    apart: (area: string) => ({ held: heldIn(apartOf(signOf(area))), files: filesIn(apartOf(signOf(area))) }),
     places: () => Object.fromEntries(disk.places.of),
     fill: (what: keyof Disk['full'], times: number) => { disk.full[what] = times; },
     /** What a deletion does to the index. */

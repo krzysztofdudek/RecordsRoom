@@ -1,11 +1,11 @@
-import { areaBroughtTo, mayBring, signOf, type CardFiles, type Cards } from '../../both/areas/offers.ts';
+import { areaBroughtTo, mayBring, signOf, type CardFiles, type Cards, type MayBring } from '../../both/areas/offers.ts';
 import { ordered } from '../../both/answers/offers.ts';
 import type { Answered, FilePart, Said, Thing, Told, WriterLine } from '../../both/line/offers.ts';
 import type { Chance, Clock } from '../../both/time/offers.ts';
 import { order, type Orders, type Proof } from '../person/offers.ts';
 import { stateOf, type Computers } from '../state/offers.ts';
-import { follower } from '../search/offers.ts';
-import { catchUp, isChanging, placeSum, takeIn, takePart, thingSum, type Files, type Places, type Records, type Register, type Stands } from '../records/offers.ts';
+import { follower, hide } from '../search/offers.ts';
+import { callsApart, catchUp, isChanging, isKnown, letGo, placeSum, takeIn, takePart, thingSum, type Files, type Places, type Records, type Register, type Stands } from '../records/offers.ts';
 
 type Ports = { clock: Clock; chance: Chance; here: string; cards: CardFiles; records: Records; files: Files; register: Register; places: Places; orders: Orders; proof: Proof; computers: Computers; index: Parameters<typeof follower>[0]['index']; tell(said: Told): void };
 
@@ -13,17 +13,18 @@ type Ports = { clock: Clock; chance: Chance; here: string; cards: CardFiles; rec
 export async function makeWriter(ports: Ports) {
   await catchUp(ports);
   const follow = follower(ports);
+  const gone = { ...ports, hide: (area: string, file: string, numbers: number[], upTo: number) => hide(ports.index, area, file, numbers, upTo) };
 
   /** In which of its areas a conversation has this thing already, for a word stays where it was said. The one that the thing names comes first: another computer may have brought the same id for the others. */
   const knownIn = async (brought: Stands[], thing: Thing) => {
     const said = signOf(thing.area);
     const inOrder = [...brought.filter(({ area }) => area === said), ...brought.filter(({ area }) => area !== said)];
-    if (brought.length > 1 || thing.moved || thing.unsure) for (const { area } of isChanging(thing.source) ? inOrder : []) if (await ports.register.numberOf(area, thingSum(thing)) !== undefined) return area;
+    if (brought.length > 1 || thing.moved || thing.unsure) for (const { area } of isChanging(thing.source) ? inOrder : []) if (await isKnown(ports.register, area, thingSum(thing))) return area;
     return undefined;
   };
 
   /** A known place decides, whatever the thing says, unless its computer saw it go to another area. One that another computer brought first takes nothing for another area. */
-  const take = async ({ cards }: Cards, computer: string, thing: Thing): Promise<Answered> => {
+  const take = async ({ cards }: Cards, computer: string, thing: Thing, isWithApart: ReturnType<typeof callsApart>): Promise<Answered & { apart?: MayBring }> => {
     const all = await ports.places.of(placeSum(thing));
     // Whether a thing is here, a computer hears only of what it brought itself. Else an id would tell what lies in another area.
     const brought = all.filter((one) => one.computer === computer);
@@ -41,19 +42,23 @@ export async function makeWriter(ports: Ports) {
     if (thing.unsure && known === undefined) return { said: 'unsure' };
     const leave = leaveFor(known ?? goesOn);
     if (!leave) return { said: 'not-allowed' };
-    const answer = await takeIn(ports, leave, computer, thing);
+    const taken = await takeIn(ports, leave, computer, thing, isWithApart);
+    const answer = taken === 'apart' ? 'here' : taken;
     if (answer === 'no-file') return { said: answer, area: areaBroughtTo(leave) };
     const next = leaveFor(goesOn);
-    return answer === 'here' && next ? { said: answer, area: areaBroughtTo(next) } : { said: answer };
+    return { said: answer, ...answer === 'here' && next ? { area: areaBroughtTo(next) } : {}, ...taken === 'apart' ? { apart: leave } : {} };
   };
 
   /** What came together is settled together, and answered after that. The register comes last, for it says that the others are complete. A fault ends this program before anything was answered. */
   const takeAll = async (read: Cards, computer: string, things: Thing[]) => {
     const all = things.length > 1 ? [ports.records, ports.places, ports.register] : [];
     for (const one of all) await one.hold();
-    const answers: Answered[] = [];
-    for (const thing of things) answers.push(await take(read, computer, thing));
+    const isWithApart = callsApart(things);
+    const taken = [];
+    for (const thing of things) taken.push(await take(read, computer, thing, isWithApart));
     for (const one of all) await one.settle();
+    const answers: Answered[] = [];
+    for (const [n, { apart, ...answer }] of taken.entries()) answers.push(!apart || await letGo(gone, apart, things[n]!) ? answer : { said: 'later' });
     return answers;
   };
 

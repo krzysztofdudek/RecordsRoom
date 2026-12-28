@@ -49,11 +49,23 @@ function contract(side: string, make: () => { open(): Files; left(area: string, 
     const none = createHash('sha256').digest('hex');
     assert.deepEqual([await files.put('a1', { sum: none, size: 0, from: 0, bytes: new Uint8Array() }), await files.has('a1', none)], [0, true]);
   });
+  test(`${side} files: one with the ID number of a person stays apart, wherever the number stands in it and however its parts were cut, and whoever brings it hears nothing of that`, async () => {
+    const STEP = 1024 * 1024;
+    const before = (length: number) => `${'Shelf after shelf. '.repeat(length / 19 + 1).slice(0, length - 1)} `;
+    for (const [text, cut] of [['Lena, 44051401359', 9], [`${before(STEP - 5)}44051401359 it is`, STEP - 3], [`PESEL: ${before(2 * STEP)}4 4 0 5 1 4 0 1 3 5 9`, 100]] as const) {
+      const files = make().open();
+      const bytes = Buffer.from(text);
+      const one = { sum: createHash('sha256').update(bytes).digest('hex'), size: bytes.length };
+      assert.equal(await files.put('a1', { ...one, from: 0, bytes: bytes.subarray(0, cut) }), cut);
+      assert.equal(await files.put('a1', { ...one, from: cut, bytes: bytes.subarray(cut) }), bytes.length);
+      assert.deepEqual([await files.has('a1', one.sum), await files.has('a1/apart', one.sum), await files.put('a1', { ...one, from: 0, bytes })], [false, true, bytes.length]);
+    }
+  });
 }
 
 contract('simulated', () => {
   const disk = emptyDisk();
-  return { open: () => filesOn(disk), left: (area, bytes) => { disk.files.set(`${area} ${sum}`, { bytes, whole: false }); } };
+  return { open: () => filesOn(disk), left: (area, bytes) => { disk.files.set(`${area}/apart ${sum}`, { bytes, whole: false }); } };
 });
 
 const scratch = mkdtempSync(join(tmpdir(), 'files-'));
@@ -63,8 +75,8 @@ contract('real', () => {
   return {
     open: () => attachmentsIn(folder),
     left: (area, bytes) => {
-      mkdirSync(join(folder, 'areas', area, 'files'), { recursive: true });
-      writeFileSync(join(folder, 'areas', area, 'files', `${sum}.part`), bytes);
+      mkdirSync(join(folder, 'areas', area, 'apart/files'), { recursive: true });
+      writeFileSync(join(folder, 'areas', area, 'apart/files', `${sum}.part`), bytes);
     },
   };
 });
@@ -74,4 +86,5 @@ test('real files: only the owner reads one, and it stands under its checksum as 
   await attachmentsIn(folder).put('a1', part(0, 99));
   const its = join(folder, 'areas/a1/files');
   assert.deepEqual([readdirSync(its), readFileSync(join(its, sum)), statSync(join(its, sum)).mode & 0o777, statSync(its).mode & 0o777], [[sum], WHOLE, 0o600, 0o700]);
+  assert.deepEqual(readdirSync(join(folder, 'areas/a1/apart/files')), []);
 });

@@ -24,6 +24,8 @@ export type Disk = {
   files: Map<string, { bytes: Uint8Array; whole: boolean }>;
   passphrase?: Chosen;
   computers: Record<string, Reported>;
+  /** Somebody reads the records just now, so no file of them is written anew. */
+  isRead?: boolean;
   /** A writer holds it. */
   held: boolean;
   /** So many writes of each kind still fail: the disk is full. `note` is that of a number, `part` that of a part of a file, `file` the making of a file, `anew` the room for a second index, `opened` the opening of an index by a reader, `seen` its look for one, `given` its note of what it hands out. */
@@ -138,7 +140,25 @@ export function recordsOn(disk: Disk, full: number = FULL): Records & { close():
     files: async (area) => Object.fromEntries((disk.areas.get(area) ?? []).filter((part) => whole(part) || part.damaged === 'shut').map((part) => [nameOf(part), part.damaged === 'shut' ? Infinity : highest(part)])),
     expect: async (area, files) => { for (const [name, number] of Object.entries(files)) last.saw(area, name, number); },
     areas: async () => [...disk.areas.keys()],
+    withCalls: async (area, name, ids) => {
+      settleWaiting();
+      const part = partOf(area, name);
+      const pieces = part && whole(part) ? part.pieces.filter((one) => !part.damaged || one !== part.pieces.at(-1)) : [];
+      return structuredClone(pieces.filter(({ holds }) => holds?.parts.some(({ id }) => id !== undefined && ids.includes(id))));
+    },
+    remove: async (area, name, numbers) => {
+      settleWaiting();
+      const part = partOf(area, name);
+      if (!part) return true;
+      if (part.damaged) found.add(part);
+      if (!whole(part) || disk.isRead) return false;
+      writing(disk, 'file');
+      part.pieces = part.pieces.filter(({ number }) => !numbers.includes(number));
+      part.packed = part.pieces.length > 0;
+      return true;
+    },
     tidy: async (now) => {
+      if (disk.isRead) return false;
       for (const part of [...disk.areas.values()].flat()) {
         if (!whole(part) || part.packed || !closedAt(part, now, full)) continue;
         if (part.damaged) {

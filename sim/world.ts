@@ -86,6 +86,7 @@ export async function openWorld({ firstDay, seed, computers }: World, first: Mov
       joins: (computer: string, key?: string) => made(['joins', computer, ...key ? [key] : []], () => on.joins(computer, key)),
       takeBack: (computer: string) => made(['takeBack', computer], () => on.takeBack(computer)),
       held: on.held,
+      apart: on.apart,
       writes: on.writes,
       files: on.files,
       places: on.places,

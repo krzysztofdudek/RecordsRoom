@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test, { after } from 'node:test';
+import { zstdDecompressSync } from 'node:zlib';
 import { asks, started } from '../driver/program.ts';
 import { hasChosen } from '../driver/person.ts';
 
@@ -125,4 +127,43 @@ test('an index with damaged bytes, which only the reader sees, is told by it, an
   assert.equal(await index(writer), 'done');
   assert.deepEqual(await find('forklift'), ['two']);
   await writer.kill();
+});
+
+test('no byte outside the folder for what is kept apart holds an ID number, nor the command that brought it an index and an hour before', async () => {
+  const [ID, COMMAND] = ['44051401359', 'cat wrenlocker.csv'];
+  const own = mkdtempSync(join(folder, 'apart-'));
+  cpSync(join(folder, '.config/areas'), join(own, '.config/areas'), { recursive: true });
+  hasChosen(own);
+  const line = (id: string, role: string, block: object) => ({ area: 'Halden', source: 'claude-code', place: 'returns', id, version: '1', said: '2026-12-10T08:00:00.000Z', text: JSON.stringify({ type: role, uuid: id, message: { role, id, content: [block] } }) });
+  const bytes = Buffer.from(`Lena Brandt,${ID}`);
+  const sum = createHash('sha256').update(bytes).digest('hex');
+  const rest = { ...line('rest', 'user', { type: 'tool_result', tool_use_id: 'c3', content: 'See the file.' }), files: [{ of: 'rest', sum, size: bytes.length }] };
+  const deliver = async (writer: ReturnType<typeof start>, ...things: object[]) => assert.deepEqual(await writer.ask({ do: 'take', computer: 'kestrel', things }), things.map(() => ({ said: 'here', area: 'Halden' })));
+  const first = start('writer', own);
+  await deliver(first, line('asks', 'user', { type: 'text', text: 'Who drives the forklift?' }), line('lists', 'assistant', { type: 'tool_use', id: 'c2', name: 'Bash', input: { command: COMMAND } }));
+  await index(first);
+  await first.kill();
+  const writer = start('writer', own);
+  assert.deepEqual(await writer.ask({ do: 'part', computer: 'kestrel', part: { area: 'Halden', source: 'claude-code', sum, size: bytes.length, from: 0, bytes: bytes.toString('base64') } }), { said: 'parts', upTo: bytes.length });
+  await deliver(writer, line('listed', 'user', { type: 'tool_result', tool_use_id: 'c2', content: `Lena Brandt,${ID}` }), rest);
+  await index(writer);
+  const at = join(own, 'areas', readdirSync(join(own, 'areas'))[0]!);
+  const reader = start('reader', at, { AREA: 'Halden' });
+  const { results } = await reader.ask(asks('Halden', { words: ['wrenlocker'] })) as { results: unknown[] };
+  assert.deepEqual(results, []);
+  await reader.kill();
+  await writer.kill();
+  /** What was packed lies there pressed together. */
+  const unpacked = (path: string) => {
+    if (!/records\/[^/]*\.sqlite$/.test(path)) return [];
+    const file = new DatabaseSync(path, { readOnly: true });
+    const blocks = file.prepare('select bytes from blocks').all() as { bytes: Uint8Array }[];
+    file.close();
+    return blocks.map((one) => zstdDecompressSync(one.bytes));
+  };
+  const holding = (what: string) => readdirSync(own, { recursive: true, withFileTypes: true }).filter((one) => one.isFile()).map((one) => join(one.parentPath, one.name)).filter((path) => [readFileSync(path), ...unpacked(path)].some((all) => all.includes(what))).map((path) => path.slice(at.length + 1));
+  const [numbers, commands] = [holding(ID), holding(COMMAND)];
+  assert.ok(numbers.length > 1 && numbers.includes(`apart/files/${sum}`) && commands.length, String([numbers, commands]));
+  assert.deepEqual([...numbers, ...commands, ...holding('wrenlocker')].filter((path) => !path.startsWith('apart/')), []);
+  assert.ok(holding('forklift').some((path) => path.startsWith('records/')));
 });

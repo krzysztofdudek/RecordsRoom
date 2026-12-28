@@ -3,6 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { isSign } from '../../../../both/areas/offers.ts';
 import { holdAlone, isShut, openToWrite } from '../../../../both/database.ts';
 import { fault } from '../../../../both/faults/offers.ts';
+import { apartOf } from '../../domain/apart.ts';
 import { signFor, type Seal } from '../../domain/key.ts';
 import { numbersAfter } from '../../domain/numbers.ts';
 import { lastParts } from '../../domain/parts.ts';
@@ -10,7 +11,7 @@ import { FULL, isClosed, weekOf } from '../../domain/week.ts';
 import type { Read } from '../../domain/piece.ts';
 import type { Records } from '../../ports/records.ts';
 import { aboutOf, highestIn, isDamaged, isWhole, make, notedFrom, opened, pieceFrom, reading, sealOf, settle, type File, type Row } from './file.ts';
-import { linesIn, pack } from './pack.ts';
+import { linesAt, linesIn, pack } from './pack.ts';
 
 const NAME = /^((\d{4}-\d\d-\d\d)\.(\d+))\.sqlite$/;
 /** So many files stay open. One conversation goes on in one week, and only an old archive comes in for many at once. */
@@ -49,7 +50,7 @@ export function recordsIn(archive: string, full: number = FULL): Records & { clo
     }
   };
 
-  const areasIn = () => namesIn(`${folder}/areas`).filter(isSign);
+  const areasIn = () => namesIn(`${folder}/areas`).filter(isSign).flatMap((sign) => existsSync(`${folder}/areas/${apartOf(sign)}`) ? [sign, apartOf(sign)] : [sign]);
   const folderOf = (area: string) => `${folder}/areas/${area}/records`;
   const filesOf = (area: string) => namesIn(folderOf(area)).flatMap((file) => {
     const [, name, week, part] = NAME.exec(file) ?? [];
@@ -204,6 +205,22 @@ export function recordsIn(archive: string, full: number = FULL): Records & { clo
     })),
     expect: async (area, files) => { for (const [name, number] of Object.entries(files)) last.saw(area, name, number); },
     areas: async () => areasIn(),
+    withCalls: async (area, name, ids) => {
+      settleWaiting();
+      const path = pathOf(area, name);
+      const found = path === undefined ? [] : orPassed(path, () => reading(path, (file) => {
+        const holding = file.prepare('select number from pieces where instr(about, ?) order by number');
+        const numbers = [...new Set(ids.flatMap((id) => holding.all(JSON.stringify(id)).map(({ number }) => number as number)))];
+        return [...linesAt(file, numbers)].flatMap(([row, line]) => isWhole(row, line) ? [pieceFrom(row, line)] : []);
+      }));
+      return typeof found === 'string' ? [] : found.filter(({ holds }) => holds?.parts.some(({ id }) => id !== undefined && ids.includes(id)));
+    },
+    remove: async (area, name, numbers) => {
+      settleWaiting();
+      const path = pathOf(area, name);
+      for (const [key, held] of open) if (held.path === path) shut(key);
+      return path === undefined || orPassed(path, () => pack(path, new Set(numbers))) === true;
+    },
     tidy: async (now) => {
       for (const area of areasIn()) {
         for (const { path, week } of filesOf(area)) {

@@ -1,10 +1,13 @@
-/** The files that pieces name, each once in its area, under its checksum. They come in parts, and what came outlives a stop. */
+/**
+ * The files that pieces name, each once in its area, under its checksum. They come in parts, and what came outlives a stop. All
+ * parts lie in the folder of the area for what is kept apart. Only a whole file that was looked through and holds no ID number goes to the area.
+ */
 export type Files = {
-  /** Whether all of it is there. */
+  /** Whether all of it is there. An area does not tell of one that is kept apart. */
   has(area: string, sum: string): Promise<boolean>;
   /**
    * Puts these bytes behind those that are there, when they begin where those end, and says how many are there now from the
-   * beginning: all of them only when they give the checksum. When they do not, none of them stays.
+   * beginning: all of them only when they give the checksum, kept apart or not. When they do not, none of them stays.
    */
   put(area: string, part: { sum: string; size: number; from: number; bytes: Uint8Array }): Promise<number>;
 };

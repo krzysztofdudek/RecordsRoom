@@ -44,7 +44,7 @@ export function* piecesIn(file: File): Generator<[Numbered, Row]> {
   for (const [row, line] of linesIn(file)) yield [pieceFrom(row, line), row];
 }
 
-function fill(old: File, fresh: File) {
+function fill(old: File, fresh: File, without: ReadonlySet<number>) {
   const put = fresh.prepare('insert into pieces values (?, ?, ?, ?, ?, null, ?, ?)');
   let held: Buffer[] = [];
   let size = 0;
@@ -58,6 +58,7 @@ function fill(old: File, fresh: File) {
   };
   fresh.exec('begin');
   for (const [piece, row] of piecesIn(old)) {
+    if (without.has(piece.number)) continue;
     const line = Buffer.from(piece.text);
     if (size + line.length > BLOCK) press();
     put.run(row.number, row.seal, row.about, row.came, row.size, block, size);
@@ -68,11 +69,12 @@ function fill(old: File, fresh: File) {
   fresh.exec('commit');
 }
 
-/** Every piece of the old one is in the new one, read back from its file. */
-function compare(old: File, path: string) {
+/** Every piece of the old one that stays is in the new one, read back from its file. */
+function compare(old: File, path: string, without: ReadonlySet<number>) {
   reading(path, (fresh) => {
     const read = piecesIn(fresh);
     for (const [piece] of piecesIn(old)) {
+      if (without.has(piece.number)) continue;
       const other = read.next().value?.[0];
       if (!other || other.number !== piece.number || other.text !== piece.text) throw fault('a damaged file of the records');
     }
@@ -80,13 +82,13 @@ function compare(old: File, path: string) {
   });
 }
 
-/** Writes the packed file beside the old one and gives it the old name. Killed anywhere, one whole file stands. False when somebody reads the old one: another time. */
-export function pack(path: string) {
+/** Writes the packed file, `without` some numbers, beside the old one and gives it the old name. Killed anywhere, one whole file stands. False when somebody reads the old one: another time. */
+export function pack(path: string, without: ReadonlySet<number> = new Set()) {
   const beside = `${path}.packed`;
   const old = opened(path);
   try {
-    make(beside, (fresh) => fill(old, fresh));
-    compare(old, beside);
+    make(beside, (fresh) => fill(old, fresh, without));
+    compare(old, beside, without);
   } catch (error) {
     for (const name of [beside, `${beside}.new`]) forget(name);
     throw error;

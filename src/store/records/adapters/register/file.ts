@@ -49,6 +49,18 @@ export function registersIn(folder: string): Register & { close(): void } {
     },
     hold,
     settle,
+    filesOf: async (area, within) => of(area).prepare('select distinct file from kept where within = ?').all(within).map(({ file }) => String(file)),
+    highestIn: async (area, name, without) => (of(area).prepare('select coalesce(max(number), 0) as n from kept where file = ? and number not in (select value from json_each(?))').get(name, JSON.stringify(without)) as { n: number }).n,
+    remove: async (area, name, gone, upTo) => {
+      const file = of(area);
+      const numbers = JSON.stringify(gone.map(({ number }) => number));
+      begin(file);
+      file.prepare('delete from kept where number in (select value from json_each(?))').run(numbers);
+      const forget = file.prepare('delete from things where sum = ? and number in (select value from json_each(?))');
+      for (const sum of gone.flatMap(({ sums }) => sums)) forget.run(sum, numbers);
+      file.prepare('update reach set number = ? where name = ?').run(upTo, name);
+      end(file);
+    },
     files: async (area) => Object.fromEntries((of(area).prepare('select name, number from reach').all() as { name: string; number: number }[]).map(({ name, number }) => [name, number])),
     isMade: async (area) => !of(area).prepare('select 1 from making').get(),
     clear: async (area, damaged = []) => {

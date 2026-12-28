@@ -1,4 +1,5 @@
 import { keyOf, type Seal } from '../domain/key.ts';
+import { areaAround } from '../domain/apart.ts';
 import { isFile, nameSum, placeSum, sumsOf, wordsSum, type Noted } from '../domain/piece.ts';
 import type { Places } from '../ports/places.ts';
 import type { Register } from '../ports/register.ts';
@@ -7,11 +8,13 @@ import type { Register } from '../ports/register.ts';
 export const firstKeys = (seal: Seal, { source, place, id, sum }: Pick<Noted, 'source' | 'place' | 'id' | 'sum'>) =>
   isFile(source) ? { key: keyOf(seal, source, place, id, sum) } : { key: keyOf(seal, source, place, id), within: keyOf(seal, source, place) };
 
+/** All by which the register finds it. */
+export const sumsIn = (one: Pick<Noted, 'source' | 'place' | 'id' | 'version' | 'names' | 'files' | 'sum'>) => [...Object.values(sumsOf(one)).flat(), ...(one.names ?? []).map(nameSum), ...isFile(one.source) ? [wordsSum(one)] : []];
+
 /** Notes what is in the records. The register comes last, for it says that both are complete. A piece of an earlier release has no key, and gets the one that it would have had. */
 export async function keep({ places, register }: { places: Places; register: Register }, seal: Seal, area: string, all: Noted[], isMore = false) {
-  await places.add(area, all.map((one) => ({ sum: placeSum(one), computer: one.computer, number: one.number })));
-  const sums = (one: Noted) => [...Object.values(sumsOf(one)).flat(), ...(one.names ?? []).map(nameSum), ...isFile(one.source) ? [wordsSum(one)] : []];
-  await register.add(area, all.flatMap((one) => sums(one).map((sum) => ({ sum, number: one.number, file: one.file }))), all.map((one) => {
+  await places.add(areaAround(area), all.map((one) => ({ sum: placeSum(one), computer: one.computer, number: one.number })));
+  await register.add(area, all.flatMap((one) => sumsIn(one).map((sum) => ({ sum, number: one.number, file: one.file }))), all.map((one) => {
     const { number, file, came, computer, key, within } = one;
     return { number, file, came, computer, ...key === undefined ? firstKeys(seal, one) : { key, ...within === undefined ? {} : { within } } };
   }), isMore);
