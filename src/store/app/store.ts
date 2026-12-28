@@ -87,8 +87,26 @@ export async function makeStore({ clock, helpers }: { clock: Clock; helpers: Hel
   clock.later(HOUR, tidy);
 
   /** The same for the copy of the night. The writer says how long until it is to be asked again. */
-  const copy = () => { void toWriter(() => writer({ do: 'copy' })).then((said) => { if (said === 'more') copy(); else clock.later(typeof said === 'number' ? said : HOUR, copy); }); };
-  clock.later(HOUR, copy);
+  let isCopying = false;
+  const copy = () => {
+    isCopying = true;
+    void toWriter(async () => {
+      const said = await writer({ do: 'copy' });
+      if (said === 'back') await anew();
+      return said;
+    }).then((said) => {
+      if (said === 'more' || said === 'back') return copy();
+      isCopying = false;
+      awaited = clock.later(typeof said === 'number' ? said : HOUR, copy);
+    });
+  };
+  let awaited = clock.later(HOUR, copy);
+  /** The person waits for it. */
+  const copyNow = () => {
+    if (isCopying) return;
+    awaited();
+    copy();
+  };
 
   /** One step at a time, and what waits for the writer goes between two of them. */
   let indexing = false;
@@ -108,6 +126,16 @@ export async function makeStore({ clock, helpers }: { clock: Clock; helpers: Hel
   /** Answers that came too late, or are still being looked for, by who asks and what. */
   const late = new Map<string, Promise<Answer | NoAnswer>>();
   const readings = new Map<string, Reading>();
+  /** Other files stand in the place of the archive once the writer has started again. Whatever was known of the ones before is forgotten, and no program holds them open. */
+  const anew = async () => {
+    helpers.writer.end();
+    await writer({ do: 'look' });
+    for (const { reader } of readings.values()) reader?.end();
+    late.clear();
+    beats.clear();
+    for (const [name, said] of Object.entries(known.heard)) beats.set(name, said);
+    indexSoon();
+  };
   const readingOf = (area: string) => {
     const reading = readings.get(area) ?? { turn: inTurn(), open: 0 };
     readings.set(area, reading);
@@ -116,6 +144,7 @@ export async function makeStore({ clock, helpers }: { clock: Clock; helpers: Hel
 
   return {
     callerOf,
+    life: () => known.life,
     cardsChanged: () => toWriter(() => writer({ do: 'look' })),
     /** One answer for each thing, or why this key brings nothing. Whatever is `failed` or `later` is brought again. */
     bring: async (key: string | undefined, things: Thing[]): Promise<Answered[] | Refused> => {
@@ -202,6 +231,7 @@ export async function makeStore({ clock, helpers }: { clock: Clock; helpers: Hel
     /** A word of the person, which the writer looks at. */
     order: async (computer: string, order: Order): Promise<Answer | 'failed'> => {
       const said = await toWriter(() => writer({ do: 'order', computer, order }));
+      if (order.order === 'restore' && order.at !== undefined) copyNow();
       return said === ENDED ? 'failed' : said as Answer;
     },
     /** Whoever hears `late` may ask the same again, and gets what was found meanwhile. */

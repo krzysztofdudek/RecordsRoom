@@ -1,84 +1,29 @@
-import { createHash } from 'node:crypto';
-import { closeSync, existsSync, fsyncSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { existsSync, fsyncSync, linkSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { isSign } from '../../../../both/areas/offers.ts';
-import { copyInto, isClosed, isDamage, isFromTheFile, isFull, openToWrite } from '../../../../both/database.ts';
-import { fieldsOf, fromJson } from '../../../../both/json.ts';
+import { copyInto, isClosed, isDamage, isFull, openToWrite } from '../../../../both/database.ts';
+import { fromJson } from '../../../../both/json.ts';
 import { apartOf, type Count } from '../../../records/offers.ts';
-import type { Failure, Held, Kept, Night, Tried } from '../../domain/night.ts';
+import type { Kept, Noted } from '../../domain/night.ts';
 import type { NightCopy } from '../../ports/night-copy.ts';
+import { BYTES, CLOSED, copyFlushed, FILES, LISTING, listing, namesIn, on, ORDERS, orFailure, settle, summed, TAKEN, takenIn } from './bytes.ts';
 
-const STEP = 1024 * 1024;
-/** One step ends after so many bytes, or files. */
-const BYTES = 64 * STEP;
-const FILES = 500;
 /** What stands beside the areas and cannot be made again. The orders come last. */
 const FIRST = ['state.sqlite', 'key.pem', 'address.txt'];
-const ORDERS = 'orders.sqlite';
-const LISTING = 'copy.json';
-/** The one that is being made, or waits for a word. The others are called by the number the counter had, with a letter when one before had the same. */
+/** The one that is being made, or waits for a word. */
 const OTHER = 'new';
-const TAKEN = /^\d+[a-z]?$/;
-const namesIn = (folder: string) => existsSync(folder) ? readdirSync(folder).toSorted() : [];
-const sumOf = (text: string) => createHash('sha256').update(text).digest('hex');
-
-function on<T>(path: string, flags: string, work: (file: number) => T) {
-  const file = openSync(path, flags, 0o600);
-  try {
-    return work(file);
-  } finally {
-    closeSync(file);
-  }
-}
-const settle = (path: string) => on(path, 'r', fsyncSync);
-
-/** The checksum of a file, which is copied on the way when `to` is given. */
-function summed(path: string, to?: number) {
-  return on(path, 'r', (file) => {
-    const sum = createHash('sha256');
-    const room = Buffer.allocUnsafe(STEP);
-    for (let size = readSync(file, room); size; size = readSync(file, room)) {
-      const bytes = room.subarray(0, size);
-      sum.update(bytes);
-      if (to !== undefined) for (let at = 0; at < size;) at += writeSync(to, bytes, at);
-    }
-    return sum.digest('hex');
-  });
-}
 
 type Look = (path: string, area: string) => { packed: boolean; counts: Count[]; unread: number } | 'damaged';
 type Wanted = { path: string; area: string; is: 'records' | 'given' | 'files'; name: string };
 
 /** `archive` is the whole of it, and `place` the folder of the copies, which has to be there. `look` reads a file of the records through. */
 export function copiesIn(archive: string, place: string, look: Look): NightCopy & { close(): void } {
-  const [closed, other] = [`${place}/closed`, `${place}/${OTHER}`];
+  const [closed, other] = [`${place}/${CLOSED}`, `${place}/${OTHER}`];
   mkdirSync(archive, { recursive: true, mode: 0o700 });
   const state = openToWrite(`${archive}/state.sqlite`);
   state.exec('create table if not exists nights (what text primary key, said text not null) strict');
   /** What could not be noted, for the disk was full. It holds until this program ends. */
   const unsaid: Record<string, unknown> = {};
-
-  /** A listing whose own checksum is not right is none. */
-  const listingOf = (name: string): Night | undefined => {
-    const path = `${place}/${name}/${LISTING}`;
-    if (!existsSync(path)) return undefined;
-    const { sum, night } = fieldsOf(fromJson(readFileSync(path, 'utf8')));
-    return night && sum === sumOf(JSON.stringify(night)) ? night as Night : undefined;
-  };
-  const taken = () => namesIn(place).filter((name) => TAKEN.test(name))
-    .flatMap((name) => { const night = listingOf(name); return night ? [{ name, night }] : []; }).toSorted((a, b) => a.night.at < b.night.at ? 1 : -1);
-
-  /** What only the disk or a file can cause is told, and the copy that counts stays. */
-  const orFailure = <T>(work: () => T): T | Failure => {
-    if (!existsSync(place)) return 'away';
-    try {
-      return work();
-    } catch (error) {
-      if (isFull(error)) return 'full';
-      if (!isFromTheFile(error) && (error as { syscall?: string }).syscall === undefined) throw error;
-      return 'failed';
-    }
-  };
 
   let before = new Map<string, Kept>();
   let last: string | undefined;
@@ -108,11 +53,7 @@ export function copiesIn(archive: string, place: string, look: Look): NightCopy 
   /** Copied once under its checksum, and read back. Nothing when what was read back is not what was read. */
   const once = (path: string, wanted?: string) => {
     const half = `${closed}/${OTHER}`;
-    const sum = on(half, 'w', (file) => {
-      const sum = summed(`${archive}/${path}`, file);
-      fsyncSync(file);
-      return sum;
-    });
+    const sum = copyFlushed(`${archive}/${path}`, half);
     if (wanted !== undefined && sum !== wanted || summed(half) !== sum) return undefined;
     renameSync(half, `${closed}/${sum}`);
     return { path, sum, size: statSync(`${closed}/${sum}`).size, once: true as const };
@@ -123,7 +64,7 @@ export function copiesIn(archive: string, place: string, look: Look): NightCopy 
     if (!one || last === undefined) return [];
     if (!one.once) {
       const to = into(path);
-      const sum = on(to, 'w', (file) => summed(`${place}/${last}/${path}`, file));
+      const sum = copyFlushed(`${place}/${last}/${path}`, to);
       return sum === one.sum && keptAt(path, to).sum === sum ? [{ ...one, older: true }] : [];
     }
     return isThere(one) ? [linked({ ...one, older: true, seen: undefined })] : [];
@@ -177,24 +118,24 @@ export function copiesIn(archive: string, place: string, look: Look): NightCopy 
   }
 
   return {
-    last: async () => taken()[0]?.night,
-    other: async () => listingOf(OTHER),
-    begin: async () => orFailure(() => {
+    last: async () => takenIn(place)[0]?.night,
+    other: async () => listing.of(other),
+    begin: async () => orFailure(place, () => {
       rmSync(other, { recursive: true, force: true });
       mkdirSync(closed, { recursive: true, mode: 0o700 });
       mkdirSync(other, { mode: 0o700 });
-      const [one] = taken();
+      const [one] = takenIn(place);
       last = one?.name;
       before = new Map(one?.night.files.map((file) => [file.path, file]));
       left = wanted();
       return FIRST.filter((name) => existsSync(`${archive}/${name}`)).map((name) => {
         if (name.endsWith('.sqlite')) return keptAt(name, copied(name));
         const to = into(name);
-        on(to, 'w', (file) => summed(`${archive}/${name}`, file));
+        copyFlushed(`${archive}/${name}`, to);
         return keptAt(name, to);
       });
     }),
-    more: async () => orFailure(() => {
+    more: async () => orFailure(place, () => {
       const files: Kept[] = [];
       for (let [bytes, looked] = [0, 0]; bytes < BYTES && looked < FILES; looked++) {
         const next = left?.next().value as Wanted | undefined;
@@ -205,20 +146,20 @@ export function copiesIn(archive: string, place: string, look: Look): NightCopy 
       }
       return files;
     }),
-    end: async (night) => orFailure(() => {
+    end: async (night) => orFailure(place, () => {
       const files = [...night.files, ...existsSync(`${archive}/${ORDERS}`) ? [keptAt(ORDERS, copied(ORDERS))] : []];
       const made = { ...night, files };
       for (const folder of new Set([closed, ...files.map(({ path }) => dirname(`${other}/${path}`))])) settle(folder);
       on(`${other}/${LISTING}.half`, 'w', (file) => {
-        writeFileSync(file, JSON.stringify({ sum: sumOf(JSON.stringify(made)), night: made }));
+        writeFileSync(file, listing.text(made));
         fsyncSync(file);
       });
       renameSync(`${other}/${LISTING}.half`, `${other}/${LISTING}`);
       settle(other);
       return made;
     }),
-    take: async () => orFailure(() => {
-      const night = listingOf(OTHER);
+    take: async () => orFailure(place, () => {
+      const night = listing.of(other);
       if (!night) return 'failed';
       const { n } = state.prepare('select coalesce(max(upto), 0) as n from numbers').get() as { n: number };
       const name = ['', ...'bcdefgh'].map((letter) => `${n}${letter}`).find((one) => !existsSync(`${place}/${one}`))!;
@@ -231,7 +172,7 @@ export function copiesIn(archive: string, place: string, look: Look): NightCopy 
     }),
     noted: async () => {
       const rows = state.prepare('select what, said from nights').all() as { what: string; said: string }[];
-      return { ...Object.fromEntries(rows.map(({ what, said }) => [what, fromJson(said)])), ...unsaid } as { tried?: Tried; held?: Held };
+      return { ...Object.fromEntries(rows.map(({ what, said }) => [what, fromJson(said)])), ...unsaid } as Noted;
     },
     note: async (what) => {
       for (const [name, said] of Object.entries(what)) {

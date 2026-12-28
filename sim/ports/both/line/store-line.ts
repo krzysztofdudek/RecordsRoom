@@ -78,7 +78,7 @@ export function networkTo(store: StoreEnd, key: string | undefined, clock: Clock
     return mine;
   };
   return {
-    beat: (now, trouble, areas) => inTurn(pathOf('beat'), beatOf(now, trouble, areas), 0),
+    beat: (now, trouble, areas, life) => inTurn(pathOf('beat'), beatOf(now, trouble, areas, life), 0),
     ask: (question) => inTurn(pathOf('ask'), askOf(question), 0),
     order: (order) => inTurn(pathOf('order'), orderOf(order), 0),
     bring: (things: Thing[]) => inTurn(pathOf('bring'), deliveryOf(things), things.length),

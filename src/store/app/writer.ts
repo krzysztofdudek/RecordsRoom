@@ -1,9 +1,10 @@
 import { areaBroughtTo, bringersOf, mayBring, mayRead, signOf, type CardFiles, type Cards, type MayBring } from '../../both/areas/offers.ts';
-import { ordered, type Missing, type Ordered } from '../../both/answers/offers.ts';
+import { ordered, recentIn, type Missing, type Ordered } from '../../both/answers/offers.ts';
 import type { Answered, FilePart, Said, Thing, Told, WriterLine } from '../../both/line/offers.ts';
+import type { DiskRoom } from '../../both/room/offers.ts';
 import type { Chance, Clock } from '../../both/time/offers.ts';
 import { add, order, rightsIn, type Orders, type Proof } from '../person/offers.ts';
-import { accept, copiesOf, lacks, nightly, type NightCopy } from '../copies/offers.ts';
+import { accept, copiesOf, lacks, nightly, restore, type NightCopy, type WayBack } from '../copies/offers.ts';
 import { stateOf, type Computers } from '../state/offers.ts';
 import { follower, hide } from '../search/offers.ts';
 import { areaAround, callsApart, catchUp, isChanging, isKnown, letGo, placeSum, takeIn, takePart, thingSum, type Count, type Files, type Places, type Records, type Register, type Stands } from '../records/offers.ts';
@@ -11,7 +12,7 @@ import { areaAround, callsApart, catchUp, isChanging, isKnown, letGo, placeSum, 
 /** So long nobody asks for a copy again while there is no passphrase. */
 const HOUR = 60 * 60_000;
 /** `zone`: in which the night is one. `at`: where other computers reach the store, and `shown` what it shows them of its key. */
-type Ports = { clock: Clock; chance: Chance; here: string; at?: string; shown: string; cards: CardFiles; records: Records; files: Files; register: Register; places: Places; orders: Orders; proof: Proof; computers: Computers; copy: NightCopy; zone: string; index: Parameters<typeof follower>[0]['index']; tell(said: Told): void };
+type Ports = { clock: Clock; chance: Chance; here: string; at?: string; shown: string; cards: CardFiles; records: Records; files: Files; register: Register; places: Places; orders: Orders; proof: Proof; computers: Computers; copy: NightCopy; way: WayBack; room: DiskRoom; zone: string; index: Parameters<typeof follower>[0]['index']; tell(said: Told): void };
 
 /** The writer reads the cards and the keys for each line, counts of the cards what the person has let count, and tells the store what they say before it answers. */
 export async function makeWriter(ports: Ports) {
@@ -80,7 +81,8 @@ export async function makeWriter(ports: Ports) {
       // Until then nobody gets anything, and the cards of the first day are those that stand when the passphrase is chosen.
       const { cards, waits } = isSetUp ? await rights.count(read) : { cards: read.cards, waits: [] };
       const counts = { ...read, cards };
-      ports.tell({ ...counts, computers: await ports.orders.keys(), heard: await ports.computers.all(), isSetUp });
+      const { life } = await ports.copy.noted();
+      ports.tell({ ...counts, computers: await ports.orders.keys(), heard: await ports.computers.all(), isSetUp, ...life === undefined ? {} : { life } });
       return { counts, waits, isSetUp };
     };
     if (line.do === 'heard') await ports.computers.note(line.computer, line.said);
@@ -99,13 +101,20 @@ export async function makeWriter(ports: Ports) {
         }
         return lack ? { ordered: 'lacks', on, at: lack.at, before: lack.before, missing: lack.missing.map(missing) } : { ordered: 'no copy waits' };
       };
+      const goes = async (copy: string, at?: string): Promise<Ordered> => {
+        const [on, last] = [ports.here, await ports.copy.last()];
+        if (last && at === last.at && await restore(ports, at)) return { ordered: 'goes back', at };
+        if (!last || recentIn(ports.clock.now(), line.order.zone)(last.at) !== copy.trim()) return { ordered: 'no such copy', on, ...last ? { at: last.at } : {} };
+        const keys = new Set((await ports.orders.keys()).flatMap(({ name, takenBack }) => takenBack === undefined ? [name] : []));
+        return { ordered: 'may go back', on, at: last.at, brings: [...new Set(cards.flatMap(({ name }) => bringersOf(cards, name)))].filter((name) => keys.has(name)) };
+      };
       const state = async (setAnew?: string) => stateOf({ copies: await copiesOf(ports), on: ports.here, cards, waits, keys: await ports.orders.keys(), heard: await ports.computers.all(), setAnew });
       const rightsOf = (name: string) => ({
         brings: cards.map((card) => card.name).filter((area) => bringersOf(cards, area).includes(name)),
         reads: cards.map((card) => card.name).filter((area) => mayRead(cards, name, area)),
         waits: waits.filter(({ computer }) => computer === name),
       });
-      const what = line.order.order === 'add' ? await add({ ...ports, now: ports.clock.now, rights: rightsOf }, line.computer, line.order) : await order({ proof: ports.proof, here: ports.here, isEmpty: async () => !(await ports.records.areas()).length, state, allow: (shown) => rights.allow(read, shown), accept: lets }, line.computer, line.order);
+      const what = line.order.order === 'add' ? await add({ ...ports, now: ports.clock.now, rights: rightsOf }, line.computer, line.order) : await order({ proof: ports.proof, here: ports.here, isEmpty: async () => !(await ports.records.areas()).length, state, allow: (shown) => rights.allow(read, shown), accept: lets, restore: goes }, line.computer, line.order);
       await tell();
       return ordered(what, ports.clock.now(), line.order.zone);
     }

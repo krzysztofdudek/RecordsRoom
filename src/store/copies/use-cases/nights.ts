@@ -1,14 +1,21 @@
-import type { Clock } from '../../../both/time/offers.ts';
+import type { DiskRoom } from '../../../both/room/offers.ts';
+import type { Chance, Clock } from '../../../both/time/offers.ts';
 import type { Records } from '../../records/offers.ts';
-import { lacking, totalOf, untilNight, type Failure, type Kept, type Night, type Tried } from '../domain/night.ts';
+import { lacking, totalOf, untilNight, type Back, type Failure, type Kept, type Night, type Tried } from '../domain/night.ts';
 import type { NightCopy } from '../ports/night-copy.ts';
+import type { WayBack } from '../ports/way-back.ts';
 
-type Ports = { copy: NightCopy; records: Pick<Records, 'taken'>; clock: Clock; zone: string };
+type Ports = { copy: NightCopy; way: WayBack; room: DiskRoom; records: Pick<Records, 'taken'>; clock: Clock; chance: Chance; zone: string };
+/** So long the archive that was replaced stays. */
+const DAY = 24 * 60 * 60_000;
+const isRecent = ({ at }: Back, now: string) => Math.abs(Date.parse(now) - Date.parse(at)) < DAY;
 const isFailure = (said: unknown): said is Failure => typeof said === 'string';
 
-/** One step of the copy of tonight at a time, for deliveries wait meanwhile. `more`: there is another one. Else it says how long until the next. */
-export function nightly({ copy, records, clock, zone }: Ports) {
+/** One step of the copy of tonight at a time, for deliveries wait meanwhile. `more`: there is another one. `back`: the archive went back to a copy, and this program has to start anew to see it. Else it says how long until the next. */
+export function nightly({ copy, way, room, records, clock, chance, zone }: Ports) {
   let night: Night | undefined;
+  /** The copy to which the archive is going back. */
+  let laid: Night | undefined;
   const wait = async () => untilNight((await copy.noted()).tried, clock.now(), zone) ?? 0;
   const ends = async (tried: Tried) => {
     night = undefined;
@@ -21,8 +28,35 @@ export function nightly({ copy, records, clock, zone }: Ports) {
     for (const one of files) all.push(one.records ? { ...one, gone: await records.taken(one.records.area, one.records.file) } : one);
     return all;
   };
-  return async (): Promise<'more' | number> => {
+  const goes = async (back: Back): Promise<'more' | 'back' | number> => {
+    const not = async (how: Back['how']) => {
+      laid = undefined;
+      await way.drop();
+      await copy.note({ back: { ...back, how } });
+      return wait();
+    };
+    if (!laid) {
+      night = undefined;
+      const last = await copy.last();
+      if (last?.at !== back.to) return not('failed');
+      if (await room.free() < last.files.reduce((so, { size }) => so + size, 0)) return not('full');
+      const failed = await way.begin(last);
+      if (failed) return not(failed);
+      laid = last;
+      return 'more';
+    }
+    const said = await way.more();
+    if (said === 'more') return said;
+    if (said !== 'done') return not(said);
+    const { at, files } = laid;
+    const failed = await way.ready({ tried: { at, how: 'good' }, held: { at, counts: totalOf(files) }, back: { to: at, at: clock.now(), how: 'done' }, life: Buffer.from(chance.bytes(8)).toString('hex') });
+    return failed ? not(failed) : 'back';
+  };
+  return async (): Promise<'more' | 'back' | number> => {
+    const { back } = await copy.noted();
+    if (back?.how === 'asked') return goes(back);
     if (!night) {
+      if (back?.how === 'done' && !isRecent(back, clock.now())) await way.drop();
       const at = clock.now();
       const due = untilNight((await copy.noted()).tried, at, zone);
       if (due !== undefined) return due;
@@ -69,14 +103,22 @@ export async function accept({ copy }: Pick<Ports, 'copy'>, at: string): Promise
   return 'taken';
 }
 
+/** From now on the archive goes back to the copy of that moment. False when that is not the one that counts. */
+export async function restore({ copy, clock }: Pick<Ports, 'copy' | 'clock'>, to: string) {
+  if ((await copy.last())?.at !== to) return false;
+  await copy.note({ back: { to, at: clock.now(), how: 'asked' } });
+  return true;
+}
+
 /** For the state. `at`: the copy that counts. */
-export async function copiesOf({ copy }: Pick<Ports, 'copy'>) {
-  const [last, { tried }, lack] = [await copy.last(), await copy.noted(), await lacks({ copy })];
+export async function copiesOf({ copy, clock }: Pick<Ports, 'copy' | 'clock'>) {
+  const [last, { tried, back }, lack] = [await copy.last(), await copy.noted(), await lacks({ copy })];
   const failed = tried && ['full', 'failed', 'away'].includes(tried.how) ? { at: tried.at, why: tried.how as Failure } : undefined;
   return {
     ...last ? { at: last.at } : {},
     ...failed ? { failed } : {},
     ...lack ? { lacks: { at: lack.at, before: lack.before, things: lack.missing.reduce((so, { things }) => so + things, 0) } } : {},
+    ...back && (back.how === 'asked' || isRecent(back, clock.now())) ? { back } : {},
     unread: last?.files.flatMap(({ older, records }) => older && records ? [records.file.slice(0, 10)] : []) ?? [],
   };
 }

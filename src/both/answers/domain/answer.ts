@@ -63,8 +63,8 @@ export type Page = {
 export type NoCopy = 'full' | 'failed' | 'away';
 /** So many things that a copy lacks: those that this computer brought, said in that month, or without the two files that things name. Without a name no card names the area any more. `apart`: they are kept apart in it. */
 export type Missing = { area?: string; apart?: true; computer?: string; month?: string; things: number };
-/** The copies on the store's own disk. `at`: the one that counts, by the moment it was begun. `lacks`: the last one has so many things less than it, and waits. `unread`: the weeks, by their Mondays, of which only the copy is whole. */
-export type Copies = { at?: string; failed?: { at: string; why: NoCopy }; lacks?: { at: string; before: string; things: number }; unread: string[] };
+/** The copies on the store's own disk. `at`: the one that counts, by the moment it was begun. `lacks`: the last one has so many things less than it, and waits. `back`: the archive goes back to the copy of a moment, `at` which moment that was asked for, failed or was done. `unread`: the weeks, by their Mondays, of which only the copy is whole. */
+export type Copies = { at?: string; failed?: { at: string; why: NoCopy }; lacks?: { at: string; before: string; things: number }; back?: { to: string; at: string; how: 'asked' | 'done' | 'damaged' | NoCopy }; unread: string[] };
 
 /** Each computer with a key, the areas that it brings for, and `at` which moment it spoke last. `waits`: what the cards newly give, which counts once the person said yes. A store of an earlier release does not say it. `setAnew`: since then another passphrase holds than the first one. */
 export type State = { on: string; computers: { name: string; areas: string[]; at?: string }[]; waits?: Right[]; setAnew?: string; copies?: Copies };
@@ -72,6 +72,7 @@ export type State = { on: string; computers: { name: string; areas: string[]; at
  * What came of a word of the person. `on`: the store's own computer. `added`: the computer with this name may come, `key` is what the
  * store shows of its own one, and `at` where others reach it, if they do. The cards let it bring into some areas, and read some, and what `waits` counts not yet.
  * `lacks`: what the copy that waits does not have, and the one `before` it has. `accepted`: it counts now.
+ * `may go back`: the archive can go back to this copy, and these computers bring what came later. `no such copy`: the one there is has another moment.
  * `allowed`: these rights count now, of those that the person was shown.
  */
 export type Ordered =
@@ -86,6 +87,9 @@ export type Ordered =
   | { ordered: 'accepted'; at: string }
   | { ordered: 'not accepted'; on: string; why: NoCopy }
   | { ordered: 'no copy waits' }
+  | { ordered: 'may go back'; on: string; at: string; brings: string[] }
+  | { ordered: 'goes back'; at: string }
+  | { ordered: 'no such copy'; on: string; at?: string }
   | { ordered: 'no whole key' }
   | { ordered: 'this computer' | 'add there'; on: string; name: string }
   | { ordered: 'another key'; on: string; name: string; key: string }

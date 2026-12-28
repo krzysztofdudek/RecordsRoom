@@ -60,13 +60,16 @@ export function callsDoor({ store, clock, log }: { store: Store; clock: Clock; l
       const [ahead, trouble] = [moment - Date.parse(clock.now()), troubleFrom(fields)];
       beats.set(computer, { line, ahead, trouble, end });
       const { why, since } = trouble?.t3 ?? {};
-      store.heard(computer, { ahead, isOff: Math.abs(ahead) > FAR, areas: areasFrom(fields), ...why ? { t3: { ...since === undefined ? {} : { since }, ...why === 'changed' ? { changed: true } : {} } } : {} });
+      store.heard(computer, { ahead, isOff: Math.abs(ahead) > FAR, areas: areasFrom(fields, store.life()), ...why ? { t3: { ...since === undefined ? {} : { since }, ...why === 'changed' ? { changed: true } : {} } } : {} });
     }
     const beat = beats.get(computer);
     // A newer line spoke while this came in. A late copy of an older text would become the newest one of its file.
     if (beat?.line !== line) return { said: { said: 'beat-first' }, last: false };
     if (Math.abs(beat.ahead) > FAR) return { said: { said: 'clock-off', ahead: beat.ahead }, last: false };
-    if (name === 'beat') return { said: { said: 'heard' }, last: false };
+    if (name === 'beat') {
+      const life = store.life();
+      return { said: { said: 'heard', ...life === undefined ? {} : { life } }, last: false };
+    }
     if (name === 'file') {
       const part = partFrom(fields);
       const said = part ? await store.file(key, part) : { said: 'no-message' as const };

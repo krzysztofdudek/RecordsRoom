@@ -8,8 +8,8 @@ export type Heard = Said | { said: 'away' | 'stranger' };
  * one opens a new line, and what is still under way on the old one is no longer taken.
  */
 export type StoreLine = {
-  /** Opens each line: `bring` and `file` are answered with `beat-first` until it was heard. */
-  beat(now: string, trouble?: Trouble, areas?: Brought[]): Promise<Heard>;
+  /** `life` is the one of the archive for which `areas` counts. Opens each line: `bring` and `file` are answered with `beat-first` until it was heard. */
+  beat(now: string, trouble?: Trouble, areas?: Brought[], life?: string): Promise<Heard>;
   bring(things: Thing[]): Promise<Heard>;
   file(part: FilePart): Promise<Heard>;
   /** Needs no beat before it. */

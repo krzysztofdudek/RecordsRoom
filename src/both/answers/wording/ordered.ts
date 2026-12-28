@@ -35,9 +35,13 @@ function copyWords(now: string, zone: string) {
 }
 
 /** What is wrong with the copies, as it stands above the lists of the state. */
-function copyTroubles({ at, failed, lacks, unread }: Copies, on: string, now: string, zone: string) {
-  const { day, dated, named, time } = copyWords(now, zone);
+function copyTroubles({ at, failed, lacks, back, unread }: Copies, on: string, now: string, zone: string) {
+  const { recent, day, dated, named, time } = copyWords(now, zone);
+  const goes = ({ to, at, how }: NonNullable<Copies['back']>) => how === 'asked' ? `The archive goes back to the copy of ${recent(to)}. Until that is done it stays as it is.`
+    : how === 'done' ? `The archive went back to the copy of ${recent(to)}. That was done ${recent(at)}. The one that was replaced stays beside it for a day.`
+      : `The archive did not go back to the copy of ${recent(to)}: ${how === 'damaged' ? 'a file of the copy is damaged' : WHY[how](on)}. Nothing was changed.`;
   return [
+    ...back ? [goes(back)] : [],
     ...failed ? [`${named(failed.at)}, ${time(failed.at)}, failed: ${WHY[failed.why](on)}. ${at === undefined ? 'There is no other one.' : `The one of ${dated(at)}, stands.`}`] : [],
     ...lacks ? [`${named(lacks.at)} lacks ${things(lacks.things)} that the one of ${day(lacks.before)} has, and nobody deleted or shortened them.`, '  The older copies stay. See what is missing: records open copies accept'] : [],
     ...unread.map((week) => `Part of the week of ${dayOf(week)} cannot be read. The copy on ${on} has it whole.`),
@@ -99,6 +103,9 @@ function linesOf(what: Ordered, now: string, zone: string): string[] {
     case 'lacks': return missingLines(what, now, zone);
     case 'accepted': return [`The copy of ${recentIn(now, zone)(what.at)}, counts now. The older one is gone.`];
     case 'not accepted': return [`Nothing was changed: ${WHY[what.why](plain(what.on))}.`];
+    case 'may go back': return [`The copy on ${plain(what.on)} is of ${recentIn(now, zone)(what.at)}. The archive goes back to that.`, ...what.brings.length ? [`  Comes again     what ${what.brings.map(plain).join(' and ')} brought later.`] : [], '  Stays           what you chose since then, and which computers may come.', 'The archive that is replaced stays beside it for a day.'];
+    case 'goes back': return [`The archive goes back to the copy of ${recentIn(now, zone)(what.at)}, now. The state says when it is done: records open`];
+    case 'no such copy': return [...what.at === undefined ? [`There is no copy on ${plain(what.on)} yet.`] : [`The copy on ${plain(what.on)} is of ${recentIn(now, zone)(what.at)}. To go back to it type: records open restore "${recentIn(now, zone)(what.at)}"`]];
     case 'no copy waits': return ['No copy waits for your yes.'];
     case 'no whole key': return ['That is no whole key. Copy the whole line once more.'];
     case 'this computer': return [`${plain(what.on)} keeps the archive itself and has its key already. Give the name and the key of the other computer.`];

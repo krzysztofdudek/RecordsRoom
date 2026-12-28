@@ -17,6 +17,8 @@ import { networkTo, type Break } from './ports/both/line/store-line.ts';
 import { takerWith } from './ports/asker/asking/own-taker.ts';
 import { givenOn, type GivenFile } from './ports/store/handing/given.ts';
 import { copiesOn } from './ports/store/copies/night-copy.ts';
+import { goBackOn, wayBackOn } from './ports/store/copies/way-back.ts';
+import { roomOn } from './ports/both/room/disk-room.ts';
 import { ordersOn } from './ports/store/person/orders.ts';
 import { filesOn } from './ports/store/records/files.ts';
 import { ownStoreOn, type StoreFile } from './ports/asker/asking/own-store.ts';
@@ -87,6 +89,8 @@ export function openComputer(name: string, { cards, keys, weighed, isNew, at, ke
     const fits = <T extends unknown[], R>(what: 'index' | 'anew', work: (...given: T) => Promise<R>) => async (...given: T) => fails(what) ? 'full' as const : work(...given);
     return { ...index, add: fits('index', index.add), anew: fits('anew', index.anew) };
   };
+  /** Of the store's own disk. */
+  const room = { size: Infinity, used: () => 0 };
   const kills = new Map<string, Fate>();
   const killed: string[] = [];
   const holds = new Map<string, PromiseWithResolvers<void>>();
@@ -124,7 +128,8 @@ export function openComputer(name: string, { cards, keys, weighed, isNew, at, ke
       // As the door writes it to stdout.
       // The one before is gone, and the system gave up what it held.
       disk.held = false;
-      const writer = await makeWriter({ clock, chance, here: name, ...at === undefined ? {} : { at }, shown: shownBy(name), cards: cardsOf(files, name), records: recordsOn(disk), files: filesOn(disk), register: registerOn(disk), places: placesOn(disk), orders, proof: proofOn(disk, clock), computers: computersOn(disk), index: indexWriting(), copy: copiesOn(disk), zone: 'Europe/Berlin', tell: (told) => say(written({ told })) });
+      if (goBackOn(disk)) for (const files of indexes.values()) files.forms().forEach(files.remove);
+      const writer = await makeWriter({ clock, chance, here: name, ...at === undefined ? {} : { at }, shown: shownBy(name), cards: cardsOf(files, name), records: recordsOn(disk), files: filesOn(disk), register: registerOn(disk), places: placesOn(disk), orders, proof: proofOn(disk, clock), computers: computersOn(disk), index: indexWriting(), copy: copiesOn(disk), way: wayBackOn(disk), room: roomOn(room), zone: 'Europe/Berlin', tell: (told) => say(written({ told })) });
       await writer({ do: 'look' });
       return (line) => writer(line as WriterLine);
     }),
@@ -216,7 +221,7 @@ export function openComputer(name: string, { cards, keys, weighed, isNew, at, ke
     beat: async (from = name, now = clock.now(), trouble?: Trouble, areas: Brought[] = Object.values(files).flatMap((card) => { const { name: area } = (card ?? {}) as { name?: unknown }; return typeof area === 'string' ? [{ area, upTo: now, waits: 0 }] : []; })) => (await network(from)).beat(now, trouble, areas),
     send: async (things: Thing[], from = name) => (await network(from)).bring(things),
     /** The person types a word at this computer, or at the one of this name. */
-    order: async (order: Exclude<Order['order'], 'add'>, proof?: string, from = name, rights: Right[] = []) => (await network(from)).order({ ...order === 'allow' ? { order, rights } : { order }, zone: 'Europe/Berlin', ...proof === undefined ? {} : { proof } }),
+    order: async (order: Exclude<Order['order'], 'add' | 'restore'>, proof?: string, from = name, rights: Right[] = []) => (await network(from)).order({ ...order === 'allow' ? { order, rights } : { order }, zone: 'Europe/Berlin', ...proof === undefined ? {} : { proof } }),
     breaks: async (how: Break, from = name, later = 0) => (await network(from)).breaks(how, later),
     arrive: async (from = name) => (await network(from)).arrive(),
     hangUp: async (from = name) => (await network(from)).close(),
@@ -254,6 +259,12 @@ export function openComputer(name: string, { cards, keys, weighed, isNew, at, ke
     fill: (what: keyof Disk['full'], times: number) => { disk.full[what] = times; },
     /** The copy that counts: when it was begun, and the ids that it holds of an area. */
     copy: (area: string) => { const last = disk.copies?.last; return last && { at: last.night.at, ids: (last.disk.areas.get(signOf(area)) ?? []).flatMap(({ pieces }) => pieces).map(({ id }) => id) }; },
+    /** What of an area the archive had that was replaced. */
+    replaced: (area: string) => disk.copies?.replaced?.areas.get(signOf(area))?.flatMap(({ pieces }) => pieces).map(({ id }) => id),
+    /** So many bytes are free on the disk of the store. */
+    storeHas: (bytes: number) => { room.size = bytes; },
+    /** A file of the copy that counts is no longer what was written. */
+    spoilCopy: () => { disk.copies!.last!.damaged = true; },
     /** The folder that somebody named for the copies is away, or there again. */
     unplug: (isAway: boolean) => { (disk.copies ??= {}).away = isAway || undefined; },
     /** What a deletion does to the index. */

@@ -14,6 +14,10 @@ export type Failure = 'full' | 'failed' | 'away';
 export type Tried = { at: string; how: 'begun' | 'good' | 'lacks' | Failure };
 /** The last night that counted, and what it held. This stands beside the archive, so that a copy whose listing is gone too does not pass for the first one. */
 export type Held = { at: string; counts: Count[] };
+/** Going back to the copy of a moment, `at` which moment somebody asked for that, or it was done. `damaged`: a file of the copy is not what was written. */
+export type Back = { to: string; at: string; how: 'asked' | 'done' | 'damaged' | Failure };
+/** `life`: another name than before says that the archive went back, so it may hold less than it said. It has none before that. */
+export type Noted = { tried?: Tried; held?: Held; back?: Back; life?: string };
 
 const HOUR = 60 * 60_000;
 const AT = '03:10';

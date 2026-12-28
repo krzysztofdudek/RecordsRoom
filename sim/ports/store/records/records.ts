@@ -8,7 +8,7 @@ import type { Numbered, Read } from '../../../../src/store/records/domain/piece.
 import { FULL, isClosed, weekOf } from '../../../../src/store/records/domain/week.ts';
 import type { Reported } from '../../../../src/both/line/offers.ts';
 import type { Key } from '../../../../src/store/person/offers.ts';
-import type { Held, Night, Tried } from '../../../../src/store/copies/domain/night.ts';
+import type { Night, Noted } from '../../../../src/store/copies/domain/night.ts';
 import type { Records } from '../../../../src/store/records/ports/records.ts';
 import type { Chosen } from '../person/proof.ts';
 import type { Kept } from '../../../../src/store/records/ports/register.ts';
@@ -17,8 +17,8 @@ import type { Kept } from '../../../../src/store/records/ports/register.ts';
 export type Part = { week: string; part: number; packed: boolean; pieces: Numbered[]; damaged?: 'a line' | 'whole' | 'shut' | 'chokes' };
 /** A night, with what of the disk it holds. */
 export type Snapshot = { night: Night; disk: Pick<Disk, 'noted' | 'areas' | 'files' | 'seal' | 'taken' | 'computers'> & Partial<Pick<Disk, 'keys' | 'passphrase' | 'rights'>> };
-/** `away`: the folder for them is not there. */
-export type Copies = { last?: Snapshot; other?: Snapshot; tried?: Tried; held?: Held; away?: true | undefined };
+/** `away`: the folder for them is not there. `laid` beside the archive to take its place, which it does once it is `noted`, and `replaced` by it. */
+export type Copies = Noted & { last?: Snapshot & { damaged?: true }; other?: Snapshot; laid?: { disk: Snapshot['disk']; noted?: Noted } | undefined; replaced?: Pick<Disk, 'areas' | 'files'> | undefined; away?: true | undefined };
 /** What of the writer's disk outlives it, and what can go wrong with it. */
 export type Disk = {
   /** How many of each computer and month were taken out of a file, by area and file. */

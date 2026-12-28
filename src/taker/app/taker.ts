@@ -31,12 +31,15 @@ export async function makeTaker({ clock, here, homes, cards, sessions, t3, waiti
   // A note that names no store is from a release that knew only the one of its own computer, or it was lost.
   if (last?.store !== store && (isJoined || last?.store !== undefined)) {
     if (!await turnTo(waiting, shelf)) noted = last?.store;
-    last = last && { ...last, heard: '', since: '', upTo: {} };
+    last = last && { ...last, heard: '', since: '', upTo: {}, life: undefined };
   }
+  let life = last?.life;
+  /** The same as in the note, unless what follows from it could not be noted. */
+  let notedLife = life;
   const tries = triesFrom(shelf.copies.values(), clock.now());
   let held = 0;
   const looked = new Map<number, number>();
-  const upTo = { ...last?.upTo };
+  let upTo = { ...last?.upTo };
   /** Checksums of the cards: of those that stood for a minute, be it before this start, and of those at the look before, which has to be one of this run. */
   let settled = last?.cards;
   let before: string | undefined;
@@ -168,7 +171,16 @@ export async function makeTaker({ clock, here, homes, cards, sessions, t3, waiti
     // What of T3 is told as trouble holds up no other source. One that is gone may have had words that no look saw.
     const at = found.behind.length ? undefined : trouble.t3 && trouble.t3.why !== 'missing' || ofT3.not === 'missing' && !trouble.t3 ? tries.now : seenAt;
     const brought = broughtBy(whose, at);
-    const beat = () => line.beat(clock.now(), trouble, brought);
+    const beat = async () => {
+      const heard = await line.beat(clock.now(), trouble, brought, life);
+      if (heard.said === 'heard' && heard.life !== life) {
+        // The archive went back to a copy, and nobody here knows what it still has.
+        life = heard.life;
+        upTo = {};
+        if (await turnTo(waiting, shelf)) notedLife = life;
+      }
+      return heard;
+    };
     /** The line may have broken since the beat, and a new one hears a beat first. */
     const afterABeat = async (say: () => Promise<Heard>) => {
       const heard = await say();
@@ -207,7 +219,7 @@ export async function makeTaker({ clock, here, homes, cards, sessions, t3, waiti
 
     const now = clock.now();
     const rest = newestRest(ofT3);
-    last = { heard: said, since: last?.heard === said ? last.since : now, cards: settled ?? '', ...noted === undefined ? {} : { store: noted }, upTo, ...seenAt === undefined ? {} : { t3: seenAt }, ...rest ? { rest } : {} };
+    last = { heard: said, since: last?.heard === said ? last.since : now, cards: settled ?? '', ...noted === undefined ? {} : { store: noted }, ...notedLife === undefined ? {} : { life: notedLife }, upTo, ...seenAt === undefined ? {} : { t3: seenAt }, ...rest ? { rest } : {} };
     const isAlone = ({ source, over, place, path }: Copy) => source === 't3' ? ofT3.threads !== undefined && ofT3.threads.get(place)?.gone !== false : over || found.there?.has(path) === false;
     const waits = (some: Copy[]) => some.reduce((so, one) => so + waitsOf(one), 0);
     const all = [...shelf.copies.values()];

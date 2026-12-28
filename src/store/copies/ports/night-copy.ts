@@ -1,4 +1,4 @@
-import type { Failure, Held, Kept, Night, Tried } from '../domain/night.ts';
+import type { Failure, Kept, Night, Noted } from '../domain/night.ts';
 
 /**
  * The copies of the whole archive, in a folder of their own. One counts, and one more is being made or waits for a word of the
@@ -18,6 +18,7 @@ export type NightCopy = {
   /** The one that was made counts from now on. The one before goes, and with it the files that nothing names any more. */
   take(): Promise<Failure | undefined>;
   /** Stands beside the archive, and not with the copies. */
-  noted(): Promise<{ tried?: Tried; held?: Held }>;
-  note(what: { tried: Tried } | { held: Held }): Promise<void>;
+  noted(): Promise<Noted>;
+  /** In the place of what stood there under the same name. */
+  note(what: Noted): Promise<void>;
 };

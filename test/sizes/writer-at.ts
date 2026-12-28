@@ -5,6 +5,7 @@ import { cardsIn } from '../../src/both/areas/adapters/card-files/folder.ts';
 import type { WriterLine } from '../../src/both/line/offers.ts';
 import { makeWriter } from '../../src/store/app/writer.ts';
 import { copiesIn } from '../../src/store/copies/adapters/night-copy/folder.ts';
+import { wayBackIn } from '../../src/store/copies/adapters/way-back/folder.ts';
 import { ordersIn } from '../../src/store/person/adapters/orders/file.ts';
 import type { Proof } from '../../src/store/person/offers.ts';
 import { attachmentsIn } from '../../src/store/records/adapters/files/folder.ts';
@@ -22,7 +23,7 @@ const writer = await makeWriter({
   clock: { now: () => now, later: () => () => {} }, chance: { bytes: (length) => new Uint8Array(length) }, shown: '', here: 'kestrel', cards: cardsIn(`${folder}/.config/areas`, 'kestrel'),
   records: recordsIn(folder, full ? Number(full) : undefined), files: attachmentsIn(folder), register: registersIn(folder), places: placesIn(folder), orders: ordersIn(folder), tell: () => {},
   proof: { chosen: async () => ({ at: now, isAnew: false }) } as Proof, computers: { all: async () => ({}), note: async () => {} },
-  copy: copiesIn(folder, `${folder}/copies`, lookThrough), zone: 'UTC',
+  copy: copiesIn(folder, `${folder}/copies`, lookThrough), way: wayBackIn(folder, `${folder}/copies`), room: { free: async () => Infinity }, zone: 'UTC',
   index: wordsInto((area) => filesIn(`${folder}/areas/${area}`), { bytes: randomBytes }),
 });
 for await (const text of createInterface({ input: process.stdin })) {
