@@ -91,7 +91,8 @@ async function lyingAt({ namesOf, repositoryOf }: Pick<Seen, 'namesOf' | 'reposi
 export async function layOf(seen: Pick<Seen, 'namesOf' | 'repositoryOf'>, path: string): Promise<Lay | undefined> {
   const { names, found } = await lyingAt(seen, path);
   if (found === 'gone' || found === 'unknown') return undefined;
-  return { names, found: found === 'none' ? found : { ...found, addresses: found.addresses.map((one) => one.replace(/:\/\/[^/@]*@/, '://')) } };
+  const bare = <T extends { addresses: readonly string[] }>(one: T) => ({ ...one, addresses: one.addresses.map((address) => address.replace(/:\/\/[^/@]*@/, '://')) });
+  return { names, found: found === 'none' ? found : { ...bare(found), ...found.around ? { around: found.around.map(bare) } : {} } };
 }
 /**
  * Whether the file of this name may go along with a row of this area. A row is no leave for a file that lies at another one's. What was

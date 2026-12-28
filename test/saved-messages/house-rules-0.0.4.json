@@ -59,7 +59,7 @@
       "name": "Print shop",
       "kind": "own",
       "here": "works for",
-      "lead": "Print shop • Lead",
+      "lead": "Print shop \u2022 Lead",
       "recognise": {
         "computers": ["Cellar"],
         "folders": ["~/Print shop/**"],
@@ -79,7 +79,7 @@
       "name": "Marl Street Theatre",
       "kind": "client",
       "here": "holds",
-      "lead": "Marl Street Theatre • Lead",
+      "lead": "Marl Street Theatre \u2022 Lead",
       "recognise": {
         "folders": ["~/Marl Street Theatre/**"],
         "words": ["Marl Street"]
@@ -119,7 +119,7 @@
       "name": "Marl Street Theatre",
       "kind": "client",
       "here": "holds",
-      "lead": "Marl Street Theatre • Lead",
+      "lead": "Marl Street Theatre \u2022 Lead",
       "recognise": {
         "folders": ["~/Marl Street Theatre/**"],
         "words": ["Marl Street"]
@@ -144,7 +144,7 @@
       "area": 1,
       "name": "Marl Street Theatre",
       "kind": "client",
-      "lead": "Marl Street Theatre • Lead",
+      "lead": "Marl Street Theatre \u2022 Lead",
       "recognise": {
         "computers": ["Cellar"],
         "words": ["Poster"],
@@ -239,7 +239,7 @@
       "area": 1,
       "name": "Marl Street Theatre",
       "kind": "client",
-      "lead": "Marl Street Theatre • Lead",
+      "lead": "Marl Street Theatre \u2022 Lead",
       "recognise": {
         "folders": ["~/Saltmere/Stage/**", "~/Studio/Hall/Stage/**"],
         "words": ["Marl Street"]
@@ -418,6 +418,36 @@
     { "cards": ["Own work", "Museum, inside her folders", "unreadable"], "path": "~/Studio/Hall/Plan.md",
       "whose": null, "by": "two cards", "to": "git.example.org/saltmere/plans", "leaves_without_a_question": false },
     { "cards": ["Own work", "Museum, a star in a folder"], "path": "~/Studio/Site/Hall/Plan.md",
-      "whose": null, "by": "two cards", "to": "ida-morrow.example", "leaves_without_a_question": false }
+      "whose": null, "by": "two cards", "to": "ida-morrow.example", "leaves_without_a_question": false },
+    { "cards": ["Own work", "Saltmere Museum"], "path": "~/Studio/Visitor page/tool/Plan.md", "inside": [{"path": "~/Studio/Visitor page/index.html", "addresses": ["git.example.org/saltmere/visitor-page"]}, {"path": "~/Studio/Visitor page/tool/Plan.md", "addresses": []}],
+      "whose": "Saltmere Museum", "by": "repository", "to": "ida-morrow.example", "leaves_without_a_question": false },
+    { "cards": ["Own work", "Saltmere Museum"], "path": "~/Studio/Visitor page/tool/Plan.md", "inside": [{"path": "~/Studio/Visitor page/index.html", "addresses": ["git.example.org/saltmere/visitor-page"]}, {"path": "~/Studio/Visitor page/tool/Plan.md", "addresses": []}],
+      "whose": "Saltmere Museum", "by": "repository", "to": "git.example.org/saltmere/visitor-page", "leaves_without_a_question": false },
+    { "cards": ["Own work", "Saltmere Museum"], "path": "~/Studio/Site/Plan.md", "leads_to": "~/Studio/Visitor page/tool/Plan.md", "inside": [{"path": "~/Studio/Visitor page/index.html", "addresses": ["git.example.org/saltmere/visitor-page"]}, {"path": "~/Studio/Visitor page/tool/Plan.md", "addresses": []}],
+      "whose": "Saltmere Museum", "by": "repository", "to": "ida-morrow.example", "leaves_without_a_question": false },
+    { "cards": ["Own work", "Saltmere Museum"], "path": "~/Studio", "inside": [{"path": "~/Studio/Site/index.html"}, {"path": "~/Studio/Visitor page/index.html", "addresses": ["git.example.org/saltmere/visitor-page"]}, {"path": "~/Studio/Visitor page/tool/Plan.md", "addresses": []}],
+      "whose": "Own work", "by": "folder", "others_in_it": ["~/Studio/Visitor page", "~/Studio/Visitor page/tool"] },
+    { "cards": ["Own work", "Saltmere Museum"], "path": "~/Studio/Visitor page/lamps/list.js", "inside": [{"path": "~/Studio/Visitor page/index.html", "addresses": ["git.example.org/saltmere/visitor-page"]}, {"path": "~/Studio/Visitor page/lamps/list.js", "addresses": ["git.example.org/somebody/lamps"]}],
+      "whose": "Saltmere Museum", "by": "repository", "to": "ida-morrow.example", "leaves_without_a_question": false },
+    { "cards": ["Own work", "Saltmere Museum"], "path": "~/Studio/Visitor page/lamps/tool/a.js", "inside": [{"path": "~/Studio/Visitor page/index.html", "addresses": ["git.example.org/saltmere/visitor-page"]}, {"path": "~/Studio/Visitor page/lamps/list.js", "addresses": ["git.example.org/somebody/lamps"]}, {"path": "~/Studio/Visitor page/lamps/tool/a.js", "addresses": []}],
+      "whose": "Saltmere Museum", "by": "repository", "to": "ida-morrow.example", "leaves_without_a_question": false },
+    { "cards": ["Own work", "Saltmere Museum"], "path": "~/Code/visitor-page/tool/Plan.md", "inside": [{"path": "~/Code/visitor-page/index.html", "addresses": ["git.example.org/saltmere/visitor-page"]}, {"path": "~/Code/visitor-page/tool/Plan.md", "addresses": []}],
+      "whose": "Saltmere Museum", "by": "repository", "to": "git.example.org/saltmere/plans", "leaves_without_a_question": false },
+    { "cards": ["Own work", "Saltmere Museum", "unreadable, misspelt"], "path": "~/Studio/Visitor page/tool/Plan.md", "inside": [{"path": "~/Studio/Visitor page/index.html", "addresses": ["git.example.org/saltmere/visitor-page"]}, {"path": "~/Studio/Visitor page/tool/Plan.md", "addresses": []}],
+      "whose": null, "by": "two cards", "to": "ida-morrow.example", "leaves_without_a_question": false },
+    { "cards": ["Own work, with a repository", "Saltmere Museum"], "path": "~/Code/visitor-page/labels/index.html", "inside": [{"path": "~/Code/visitor-page/index.html", "addresses": ["git.example.org/saltmere/visitor-page"]}, {"path": "~/Code/visitor-page/labels/index.html", "addresses": ["git.example.org/ida-morrow/labels"]}],
+      "whose": null, "by": "two cards", "to": "git.example.org/ida-morrow/labels", "leaves_without_a_question": false },
+    { "cards": ["Own work", "Saltmere Museum"], "path": "~/Saltmere/tool/Plan.md", "inside": [{"path": "~/Saltmere/tool/Plan.md", "addresses": []}],
+      "whose": "Saltmere Museum", "by": "folder", "to": "git.example.org/saltmere/plans", "leaves_without_a_question": true },
+    { "cards": ["Own work", "Saltmere Museum"], "path": "~/Saltmere/lamps/list.js", "inside": [{"path": "~/Saltmere/lamps/list.js", "addresses": ["git.example.org/somebody/lamps"]}],
+      "whose": "Saltmere Museum", "by": "folder", "to": "git.example.org/saltmere/plans", "leaves_without_a_question": false },
+    { "cards": ["Own work", "Museum, inside her folders"], "path": "~/Studio/Hall/tool/Plan.md", "inside": [{"path": "~/Studio/Hall/tool/Plan.md", "addresses": []}],
+      "whose": "Saltmere Museum", "by": "folder", "to": "ida-morrow.example", "leaves_without_a_question": false },
+    { "cards": ["Own work, with a repository", "Saltmere Museum"], "path": "~/Code/labels/tool/a.js", "inside": [{"path": "~/Code/labels/index.html", "addresses": ["git.example.org/ida-morrow/labels"]}, {"path": "~/Code/labels/tool/a.js", "addresses": []}],
+      "whose": "Own work", "by": "repository", "to": "ida-morrow.example", "leaves_without_a_question": false },
+    { "cards": ["Own work", "Saltmere Museum"], "path": "~/Studio/Lamps/tool/a.js", "inside": [{"path": "~/Studio/Lamps/list.js", "addresses": ["git.example.org/somebody/lamps"]}, {"path": "~/Studio/Lamps/tool/a.js", "addresses": []}],
+      "whose": "Own work", "by": "folder", "to": "ida-morrow.example", "leaves_without_a_question": false },
+    { "cards": ["Own work", "Saltmere Museum"], "path": "~/Studio/Sketches/Door.md", "inside": [{"path": "~/Studio/Sketches/Door.md", "addresses": []}],
+      "whose": "Own work", "by": "folder", "to": "ida-morrow.example", "leaves_without_a_question": true }
   ]
 }

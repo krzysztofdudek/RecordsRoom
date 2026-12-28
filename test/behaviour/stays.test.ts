@@ -222,6 +222,43 @@ test('of a worktree the place in its repository counts, and what is gone and on 
   assert.deepEqual((note().trouble as { unsure: unknown[] }).unsure, [{ folder: '/copies/three', conversations: 1 }]);
 });
 
+test('what was said in a repository inside one of a client\'s stays, whatever address it has, and a file from there does not go along', async () => {
+  const cards = { 'Halden.json': { ...OWN, recognise: { ...OWN.recognise, folders: ['/work'] } }, 'Studio.json': { ...CLIENT, recognise: { repositories: ['git.studio.example/*'] } } };
+  const all = await laptop(cards);
+  const { does, t3, looksAt, minutes, harbor, note } = all;
+  await does('repository', '/work/oak', ['https://git.studio.example/oak']);
+  for (const [root, addresses] of [['/work/oak/tool', []], ['/work/oak/lamps', ['https://mill.example/lamps']], ['/work/oak/plans', PLANS], ['/work/plans/tool', []], ['/work/tool', []]] as const) await does('repository', root, addresses);
+  await does('worktree', '/desk/copy', '/work/oak/tool');
+  const theirs = ['/work/oak', '/work/oak/tool/shelves', '/work/oak/lamps', '/work/oak/plans', '/desk/copy/shelves'];
+  for (const [n, folder] of theirs.entries()) await does('writes', `theirs-${n}/${n}.jsonl`, secret(`${n}`, folder));
+  for (const [id, folder] of [['inner', '/work/plans/tool'], ['alone', '/work/tool/shelves']] as const) await does('writes', `ours-${id}/${id}.jsonl`, line(id, folder));
+  await t3('project', 'tool', '/work/oak/tool', 'Secret tool');
+  await t3('thread', 'two', 'tool', 'The secret oak');
+  await t3('says', 'two', 'secret', 'The oak is secret.');
+  await t3('thread', 'one', 'plans', 'The ramps');
+  await does('links', '/work/plans/linked', '/work/oak/tool');
+  await t3('file', '/work/plans/linked/hall.png', DRAWN);
+  await looksAt('/work/plans/linked/hall.png', 'looks');
+  await does('start');
+  await minutes(4);
+  isQuiet(all, ['inner', 'alone', 'turn_items/looks']);
+  assert.deepEqual(harbor.held('Halden').find(({ id }) => id === 'turn_items/looks')?.files, [{ of: 'viewedImagePath', not: 'elsewhere' }]);
+  assert.deepEqual([harbor.files('Halden').length, (note().trouble as { unsure: unknown[] }).unsure], [0, []]);
+});
+
+test('what a client\'s card names by a word stays, also in a clone inside a repository of the person\'s own and in a worktree of it', async () => {
+  const all = await laptop({ 'Halden.json': HALDEN, 'Studio.json': { ...CLIENT, recognise: { words: ['timber'] } } });
+  const { does, minutes, note } = all;
+  for (const [root, addresses] of [['/work/plans/timber', ['https://mill.example/oak']], ['/work/plans/tool', []], ['/work/plans/lamps', ['https://mill.example/lamps']]] as const) await does('repository', root, addresses);
+  for (const [root, main] of [['/copies/lathe', '/work/plans/timber'], ['/copies/timber', '/work/plans/tool'], ['/copies/tool', '/work/plans/tool']]) await does('worktree', root, main);
+  for (const [n, folder] of ['/work/plans/timber', '/work/plans/timber/shelves', '/copies/lathe', '/copies/timber', '/work/plans/lamps'].entries()) await does('writes', `theirs-${n}/${n}.jsonl`, secret(`${n}`, folder));
+  for (const [id, folder] of [['alone', '/work/plans/tool'], ['copy', '/copies/tool'], ['plain', '/work/plans/shelves/timber']] as const) await does('writes', `ours-${id}/${id}.jsonl`, line(id, folder));
+  await does('start');
+  await minutes(4);
+  isQuiet(all, ['alone', 'copy', 'plain']);
+  assert.deepEqual((note().trouble as { ofNoArea: unknown[] }).ofNoArea, [{ folder: '/work/plans/lamps', conversations: 1 }]);
+});
+
 test('a file that an agent chose goes only when it lies at the place of the row\'s own area, by whatever way it is named', async () => {
   const all = await laptop();
   const { does, t3, looksAt, minutes, harbor, takers } = all;

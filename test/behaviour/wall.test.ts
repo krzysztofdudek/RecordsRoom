@@ -3,7 +3,7 @@ import test from 'node:test';
 import { NOT_READABLE, cardsFrom, type Why } from '../../src/both/areas/domain/card.ts';
 import { areaBroughtTo, areaOf, clientsFrom, clientsOf, mayBring, mayRead, whose, withGone, type MayBring, type MayRead } from '../../src/both/areas/offers.ts';
 import { withFolders } from '../../src/both/areas/domain/whose.ts';
-import neighbours from '../saved-messages/house-rules-0.0.3.json' with { type: 'json' };
+import neighbours from '../saved-messages/house-rules-0.0.4.json' with { type: 'json' };
 
 const COMPUTERS = ['harbor', 'mill', 'kestrel', 'finch'];
 const halden = (more: object = {}) => ({ area: 1, name: 'Halden', agents_on: ['mill', 'kestrel'], ...more });
@@ -190,6 +190,11 @@ const OWN = (recognise: object, more: object = {}) => halden(at(recognise, { kin
 const CLIENT = (recognise: object, more: object = {}) => studio(at(recognise, more));
 const of = (root: string, ...addresses: string[]) => ({ root, addresses });
 const LENAS = { repositories: ['git.halden.example/lena/*'] };
+const MILLS = { repositories: ['git.halden.example/mill/*'] };
+/** A repository in others, the innermost first. */
+const inner = (one: ReturnType<typeof of>, ...around: ReturnType<typeof of>[]) => ({ ...one, around });
+const EASELS = of('/work/easels', 'https://git.halden.example/mill/easels');
+const PLANS = of('/work/plans', 'https://git.halden.example/lena/plans');
 const BY_GIT: [string, unknown[], string, Parameters<typeof whose>[3], string][] = [
   ['a repository on a card, beside one known by words', [OWN(LENAS), CLIENT({ words: ['easels'] })], '/work/plans', of('/work/plans', 'https://git.halden.example/lena/plans.git'), 'Halden'],
   ['a word, in a repository that no card names', [OWN(LENAS), CLIENT({ words: ['easels'] })], '/work/easels', of('/work/easels', 'https://git.halden.example/mill/easels'), 'Studio'],
@@ -219,6 +224,24 @@ const BY_GIT: [string, unknown[], string, Parameters<typeof whose>[3], string][]
   ['two clients, one in the other', [halden(at({ folders: ['/work'] })), CLIENT({ folders: ['/work/easels'] })], '/work/easels', 'none', 'two cards'],
   ['a client\'s folder in one of the person\'s own, beside a third that names it too', [OWN({ folders: ['/work'] }), CLIENT({ folders: ['/work/easels'] }), { ...studio(at({ folders: ['/work'] }, { kind: 'own' })), name: 'Garden' }], '/work/easels', 'none', 'two cards'],
   ['a client\'s folder in a repository of the person\'s own, beside a torn card', [OWN(LENAS), CLIENT({ folders: ['/work/plans/easels'] }), undefined], '/work/plans/easels', of('/work/plans', 'https://git.halden.example/lena/plans'), 'unsure'],
+  // One repository in another. What stands in a client's is the client's.
+  ['a repository without an address in one of a client, in a folder of the person\'s own', [OWN({ folders: ['/work'] }), CLIENT(MILLS)], '/work/easels/tool/oak', inner(of('/work/easels/tool'), EASELS), 'Studio'],
+  ['a repository on no card in one of a client, in a folder of the person\'s own', [OWN({ folders: ['/work'] }), CLIENT(MILLS)], '/work/easels/tool', inner(of('/work/easels/tool', 'https://mill.example/tool'), EASELS), 'Studio'],
+  ['a repository of a client two further out, beside a computer of the person\'s own', [OWN({ computers: ['harbor'] }), CLIENT(MILLS)], '/work/easels/tool/part', inner(of('/work/easels/tool/part'), of('/work/easels/tool', 'https://mill.example/tool'), EASELS), 'Studio'],
+  ['a repository of the person\'s own in one of a client', [OWN(LENAS), CLIENT(MILLS)], '/work/easels/plans', inner(of('/work/easels/plans', 'https://git.halden.example/lena/plans'), EASELS), 'two cards'],
+  ['a repository of a client in one of the person\'s own', [OWN(LENAS), CLIENT(MILLS)], '/work/plans/easels', inner(of('/work/plans/easels', 'https://git.halden.example/mill/easels'), of('/work/plans', 'https://git.halden.example/lena/plans')), 'Studio'],
+  ['a repository of a client in one of the person\'s own, in one of the client again', [OWN(LENAS), CLIENT(MILLS)], '/work/easels/plans/oak', inner(of('/work/easels/plans/oak', 'https://git.halden.example/mill/oak'), of('/work/easels/plans', 'https://git.halden.example/lena/plans'), EASELS), 'Studio'],
+  ['a repository without an address in one of the person\'s own', [OWN(LENAS), CLIENT(MILLS)], '/work/plans/tool', inner(of('/work/plans/tool'), of('/work/plans', 'https://git.halden.example/lena/plans')), 'Halden'],
+  // One of the person's own around another counts only for what would else be nobody's or theirs.
+  ['a repository on no card in one of the person\'s own', [OWN(LENAS), CLIENT(MILLS)], '/work/plans/tool', inner(of('/work/plans/tool', 'https://mill.example/tool'), PLANS), 'nobody'],
+  ['a repository without an address in one on no card, in one of the person\'s own', [OWN(LENAS), CLIENT(MILLS)], '/work/plans/tool/part', inner(of('/work/plans/tool/part'), of('/work/plans/tool', 'https://mill.example/tool'), PLANS), 'nobody'],
+  ['a repository on no card with a word of a client, in one of the person\'s own', [OWN(LENAS), CLIENT({ words: ['oakwood'] })], '/work/plans/oakwood', inner(of('/work/plans/oakwood', 'https://mill.example/oak'), PLANS), 'Studio'],
+  ['a repository without an address with a word of a client, in one of the person\'s own', [OWN(LENAS), CLIENT({ words: ['oakwood'] })], '/work/plans/oakwood', inner(of('/work/plans/oakwood'), PLANS), 'Studio'],
+  ['a repository without an address in one of the person\'s own, on a computer of a client', [OWN(LENAS), CLIENT({ computers: ['harbor'] })], '/work/plans/tool', inner(of('/work/plans/tool'), PLANS), 'Studio'],
+  ['a repository without an address in one of the person\'s own, on a computer of another area of theirs', [OWN(LENAS), { ...studio(at({ computers: ['harbor'] }, { kind: 'own' })), name: 'Garden' }], '/work/plans/tool', inner(of('/work/plans/tool'), PLANS), 'Halden'],
+  ['a folder with a word of a client in a repository of the person\'s own, and none in between', [OWN(LENAS), CLIENT({ words: ['oakwood'] })], '/work/plans/oakwood', PLANS, 'Halden'],
+  ['a repository without an address, in a folder of the person\'s own', [OWN({ folders: ['/work'] }), CLIENT(MILLS)], '/work/tool', of('/work/tool'), 'Halden'],
+  ['a repository in one whose address leads to a name that only ssh knows', [OWN({ folders: ['/work'] }), CLIENT(MILLS)], '/work/easels/tool', inner(of('/work/easels/tool'), of('/work/easels', 'halden:mill/easels')), 'unsure'],
   // The folder is gone, and only its name tells.
   ['a folder that is gone, whose way names a repository on a card', [OWN(LENAS), CLIENT({ words: ['easels'] })], '/ada/git.halden.example/lena/plans/shelves', 'gone', 'Halden'],
   ['a folder that is gone, below a person with a dot in the name', [OWN(LENAS), CLIENT({ words: ['easels'] })], '/disk/ada.l/repos/git.halden.example/Lena/my.plans/shelves', 'gone', 'Halden'],
@@ -260,13 +283,19 @@ test('whose: a folder with two names is judged by the place where it really stan
 /** What Git says of a folder in a worktree of the repository in the second folder. */
 const copyOf = (root: string, also: string) => ({ root, addresses: ['https://git.halden.example/wren/plans'], also: [also] });
 const MAC = { folders: ['/work/plans'], computers: ['harbor'] };
-const BY_ITS_MAIN: [string, unknown[], string, ReturnType<typeof copyOf>, string][] = [
+const BY_ITS_MAIN: [string, unknown[], string, Parameters<typeof whose>[3], string][] = [
   ['of a client\'s clone, beside its folder', [OWN(MAC), CLIENT({ folders: ['/work/easels'] })], '/copies/oak/shelves', copyOf('/copies/oak', '/work/easels/oak/shelves'), 'Studio'],
   ['of the person\'s own repository, at the folder of a client in it', [OWN(MAC), CLIENT({ folders: ['/work/plans/easels'] })], '/copies/plans/easels', copyOf('/copies/plans', '/work/plans/easels'), 'Studio'],
   ['of the person\'s own repository, beside the folder of a client in it', [OWN(MAC), CLIENT({ folders: ['/work/plans/easels'] })], '/copies/plans/shelves', copyOf('/copies/plans', '/work/plans/shelves'), 'Halden'],
   ['of a client\'s clone, in a folder of the person\'s own', [OWN(MAC), CLIENT({ folders: ['/work/easels'] })], '/work/plans/copies/oak', copyOf('/work/plans/copies/oak', '/work/easels/oak'), 'two cards'],
   ['of the person\'s own repository, in a client\'s folder', [OWN(MAC), CLIENT({ folders: ['/work/easels'] })], '/work/easels/plans', copyOf('/work/easels/plans', '/work/plans'), 'two cards'],
   ['with a word of one, of a repository with a word of the other', [OWN({ words: ['plans'] }), CLIENT({ words: ['easels'] })], '/copies/plans', copyOf('/copies/plans', '/copies/easels'), 'two cards'],
+  ['of a repository without an address that lies in one of a client', [OWN({ folders: ['/copies'] }), CLIENT(MILLS)], '/copies/tool/oak', { ...inner(of('/copies/tool'), of('/work/easels/tool'), EASELS), also: ['/work/easels/tool/oak'] }, 'two cards'],
+  ['with a word of a client, of a repository without an address in one of the person\'s own', [OWN(LENAS), CLIENT({ words: ['oakwood'] })], '/copies/oakwood', { ...inner(of('/copies/oakwood'), of('/work/plans/tool'), PLANS), also: ['/work/plans/tool'] }, 'Studio'],
+  ['in a repository of the person\'s own, of one without an address with a word of a client', [OWN(LENAS), CLIENT({ words: ['oakwood'] })], '/work/plans/tool', { ...inner(of('/work/plans/tool'), PLANS, of('/copies/oakwood')), also: ['/copies/oakwood'] }, 'Studio'],
+  ['of a repository without an address in one of the person\'s own, with no word', [OWN(LENAS), CLIENT({ words: ['oakwood'] })], '/copies/tool', { ...inner(of('/copies/tool'), of('/work/plans/tool'), PLANS), also: ['/work/plans/tool'] }, 'Halden'],
+  ['of the same, in a folder on no card', [OWN(MAC), CLIENT(MILLS)], '/copies/tool/oak', { ...inner(of('/copies/tool'), of('/work/easels/tool'), EASELS), also: ['/work/easels/tool/oak'] }, 'Studio'],
+  ['of the person\'s own repository, at a repository of a client in it', [OWN(LENAS), CLIENT(MILLS)], '/copies/plans/easels', { ...inner(of('/copies/plans/easels', 'https://git.halden.example/mill/easels'), of('/copies/plans', 'https://git.halden.example/lena/plans'), of('/work/plans', 'https://git.halden.example/lena/plans')), also: ['/work/plans/easels'] }, 'Studio'],
 ];
 for (const [what, files, folder, git, area] of BY_ITS_MAIN) test(`whose: a worktree ${what}`, () => { assert.deepEqual(whose(read(files), 'harbor', [folder], git), isWord(area)); });
 
@@ -292,7 +321,7 @@ type Place = { path: string; addresses?: string[] };
 type Asked = Place & { cards: (keyof typeof neighbours.cards)[]; computer?: string; leads_to?: string; whose: string | null; by: string; agents_work_on_it_here?: boolean; ssh?: object; inside?: Place[] };
 /** Where the taker keeps something in for a reason that House Rules leaves to the person, or to the place where a thing goes. */
 const KEPT_IN: [string, (one: Asked) => boolean, string, number][] = [
-  ['a card cannot be read, and may claim it too', ({ cards }) => cards.some((one) => /unreadable/.test(one)), 'unsure', 5],
+  ['a card cannot be read, and may claim it too', ({ cards }) => cards.some((one) => /unreadable/.test(one)), 'unsure', 6],
   ['nobody here asks the settings of ssh where a short name leads', ({ ssh }) => ssh !== undefined, 'unsure', 3],
   ['an address leads elsewhere than it reads', ({ addresses }) => addresses?.some((one) => one.includes('..')) ?? false, 'unsure', 1],
   ['a folder with a star has no certain place', ({ cards }) => cards.some((one) => /star/.test(one)), 'unsure', 1],
@@ -303,8 +332,8 @@ function askedHere({ cards, computer = ON, path, leads_to = path, addresses, ins
   const at = (one: string) => one.replace('~', '/ada');
   const all = withFolders(cardsFrom(Object.fromEntries(cards.map((one, n) => [`${n}.json`, neighbours.cards[one]])), computer), '/ada', (one) => [one]);
   const roots = [{ path, addresses }, ...inside].flatMap((one) => one.addresses ? [{ root: at(one.path).replace(/\/[^/]*$/, ''), addresses: one.addresses }] : []);
-  const repository = roots.filter(({ root }) => `${at(leads_to)}/`.startsWith(`${root}/`)).toSorted((a, b) => b.root.length - a.root.length)[0];
-  return { all: all.cards, said: whose(all, computer, [at(path), at(leads_to)], repository ?? 'none') };
+  const [nearest, ...around] = roots.filter(({ root }) => `${at(leads_to)}/`.startsWith(`${root}/`)).toSorted((a, b) => b.root.length - a.root.length);
+  return { all: all.cards, said: whose(all, computer, [at(path), at(leads_to)], nearest ? { ...nearest, around } : 'none') };
 }
 /** Their file, with the one letter that is not of the English alphabet written by its number. */
 test('whose: each question of House Rules has their answer, but for what the taker keeps in', () => {
@@ -318,5 +347,5 @@ test('whose: each question of House Rules has their answer, but for what the tak
     // `here: holds` says that this computer only keeps what is the area's. It keeps no conversation from its archive.
     if (one.agents_work_on_it_here !== undefined && !one.cards.includes('Theatre, only kept')) assert.equal(mayBring(all, one.computer ?? ON, one.whose!, 't3') !== null, one.agents_work_on_it_here, `${n}: ${one.path}`);
   }
-  assert.deepEqual([asked.length, kept], [85, KEPT_IN.map(([, , , times]) => times)]);
+  assert.deepEqual([asked.length, kept], [100, KEPT_IN.map(([, , , times]) => times)]);
 });

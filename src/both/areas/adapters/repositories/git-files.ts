@@ -3,7 +3,7 @@ import { lstat, open, realpath, stat } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { addressesIn } from '../../domain/git-config.ts';
 import { macAsks } from '../../domain/mac-asks.ts';
-import type { Repositories, Repository } from '../../ports/repositories.ts';
+import type { Repositories, Root } from '../../ports/repositories.ts';
 
 /** No settings of Git are longer, in bytes. */
 const LONGEST = 1024 * 1024;
@@ -55,16 +55,20 @@ export function repositoriesIn(homes: readonly string[], isMac = process.platfor
         if (!folder.startsWith('/') || isMac && macAsks(folder)) return 'unknown';
         const facts = await ifThere(() => stat(folder));
         if (!facts) return 'gone';
-        let nearest: Repository | undefined;
-        const also: string[] = [];
-        // What lies in a repository inside a worktree stands there too.
-        for (let root = folder; root !== '/' && !homes.includes(root); root = dirname(root)) {
-          if (!await ifThere(() => lstat(join(root, '.git')))) continue;
-          const { addresses, main } = await readAt(root);
-          nearest ??= { root, addresses };
-          if (main !== undefined) also.push(join(main, folder.slice(root.length)));
+        const all: Root[] = [];
+        // What lies in a repository inside a worktree stands in the other place too, and there others may be around it.
+        const places = [{ place: folder, from: folder }];
+        for (const { place, from } of places) {
+          for (let root = from; root !== '/' && !homes.includes(root) && !all.some((one) => one.root === root); root = dirname(root)) {
+            if (!await ifThere(() => lstat(join(root, '.git')))) continue;
+            const { addresses, main } = await readAt(root);
+            all.push({ root, addresses });
+            if (main !== undefined) places.push({ place: join(main, place.slice(root.length)), from: main });
+          }
         }
-        return nearest ? { ...nearest, ...also.length ? { also } : {} } : 'none';
+        const [nearest, ...around] = all;
+        const also = places.slice(1).map(({ place }) => place);
+        return nearest ? { ...nearest, ...around.length ? { around } : {}, ...also.length ? { also } : {} } : 'none';
       } catch (error) {
         if (error !== HIDDEN && !codeOf(error)) throw error;
         return 'unknown';

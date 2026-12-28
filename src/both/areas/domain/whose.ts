@@ -1,5 +1,5 @@
 import type { Card, Cards, Shows } from './card.ts';
-import { comparedBy, names as isNamed, type Found, type Repository } from './repository.ts';
+import { comparedBy, names as isNamed, type Found, type Root } from './repository.ts';
 
 /** Capitals and marks make no difference: a disk may keep a name in another spelling than the one on the card. */
 const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -41,13 +41,17 @@ function narrower(all: Named[]): Card | undefined {
 /** What one place says: the line that fits first, as House Rules sets them, and whose it is by that. */
 type Says = { line: number; said: { area: string } | 'nobody' | 'two cards' | 'unsure' };
 const NOTHING = 4;
-/** `names`: the names of one place, and `repository` the one in which it lies. */
-function byPlace({ cards, unread }: Cards, here: string, names: readonly string[], repository: Repository | undefined, isKnown: boolean, isSeen: boolean): Says {
+/**
+ * `names`: the names of one place, and `repositories` all in which it lies. A client's card names it by each of them: what stands in a client's repository
+ * is the client's, also in one of its own. The person's own card names it by the innermost, and with `isFar` by one further out in which none with an address lies around the place.
+ */
+function byPlace({ cards, unread }: Cards, here: string, names: readonly string[], repositories: readonly Root[], isKnown: boolean, isSeen: boolean, isFar: boolean): Says {
   const only = cards.filter(({ isGone }) => !isGone).length === 1;
   const at = names.map(plain);
-  const placesIn = ({ shows = NONE }: Card) => [
+  const isBehind = (root: string) => repositories.some((one) => isInside(one.root, root) && (!isFar || one.addresses.length > 0));
+  const placesIn = ({ shows = NONE, isOwn }: Card) => [
     ...shows.folders.filter((one) => at.some((name) => lies(name, one))),
-    ...repository?.addresses.some((one) => isNamed(shows, one)) ? [repository.root] : [],
+    ...repositories.filter(({ root, addresses }) => addresses.some((one) => isNamed(shows, one)) && !(isOwn && isBehind(root))).map(({ root }) => root),
   ];
   const lines: ((card: Card) => boolean)[] = [
     ({ shows = NONE }) => shows.workspace.some((one) => at.some((name) => lies(name, one))),
@@ -76,6 +80,8 @@ function byPlace({ cards, unread }: Cards, here: string, names: readonly string[
  * A name that only leads there says nothing, once it is known where the folder really stands and a card names that place. When
  * none does, one that lies in a client's folder makes it `unsure`. Else each name counts for
  * itself, and of a worktree also its place in the repository that it was made from. When two of them are named by different cards, it is nobody's.
+ *
+ * A repository of the person's own around another one names only what would else be nobody's or their own. A client's word, or a doubt, comes before it.
  */
 export function whose(all: Cards, here: string, folders: readonly string[] | undefined, found: Found): { area: string } | 'nobody' | 'two cards' | 'unsure' {
   const { cards, unread } = all;
@@ -83,17 +89,24 @@ export function whose(all: Cards, here: string, folders: readonly string[] | und
   if (!folders) return cards.filter(({ isGone }) => !isGone).length === 1 && !unread.length ? { area: cards.find(({ isGone }) => !isGone)!.name } : 'nobody';
   const real = folders.at(-1) ?? '';
   const isSeen = found !== 'gone' && found !== 'unknown';
-  const { repository, isKnown } = comparedBy(found, real, cards.flatMap(({ shows }) => shows ?? []));
+  const { repositories, isKnown } = comparedBy(found, real, cards.flatMap(({ shows }) => shows ?? []));
   const also = isSeen && found !== 'none' ? found.also ?? [] : [];
-  const below = repository ? real.slice(repository.root.length) : '';
-  const [first, ...rest] = [
-    ...(isSeen ? [real] : [...new Set(folders)]).map((one) => byPlace(all, here, [one], repository, isKnown, isSeen)),
-    ...also.map((one) => byPlace(all, here, [one], repository && { ...repository, root: one.endsWith(below) ? one.slice(0, one.length - below.length) : one }, isKnown, isSeen)),
-  ].toSorted((a, b) => a.line - b.line);
-  if (!first) return 'nobody';
-  const isSame = ({ said }: Says) => JSON.stringify(said) === JSON.stringify(first.said);
-  const isIn = (card: Card) => !card.isOwn && !(typeof first.said === 'object' && first.said.area === card.name) && placesOf(card).some((place) => folders.some((name) => lies(plain(name), place)));
-  if (isSeen && first.line > 1 && cards.some(isIn)) return 'unsure';
-  const differs = rest.filter((one) => (one.line <= 1 || one.line === first.line) && !isSame(one));
-  return differs.length ? [first, ...differs].some(({ said }) => said === 'unsure') ? 'unsure' : 'two cards' : first.said;
+  const around = (place: string) => repositories.filter(({ root }) => lies(plain(place), root));
+  // A repository inside a worktree is not in the other place, and counts there as if it were.
+  const moved = (place: string) => around(real).flatMap(({ root, addresses }) => place.endsWith(real.slice(root.length)) ? [{ root: place.slice(0, place.length - real.length + root.length), addresses }] : []);
+  const judged = (isFar: boolean): Says['said'] => {
+    const [first, ...rest] = [
+      ...(isSeen ? [real] : [...new Set(folders)]).map((one) => byPlace(all, here, [one], around(real), isKnown, isSeen, isFar)),
+      ...also.map((one) => byPlace(all, here, [one], [...around(one), ...moved(one)], isKnown, isSeen, isFar)),
+    ].toSorted((a, b) => a.line - b.line);
+    if (!first) return 'nobody';
+    const isSame = ({ said }: Says) => JSON.stringify(said) === JSON.stringify(first.said);
+    const isIn = (card: Card) => !card.isOwn && !(typeof first.said === 'object' && first.said.area === card.name) && placesOf(card).some((place) => folders.some((name) => lies(plain(name), place)));
+    if (isSeen && first.line > 1 && cards.some(isIn)) return 'unsure';
+    const differs = rest.filter((one) => (one.line <= 1 || one.line === first.line) && !isSame(one));
+    return differs.length ? [first, ...differs].some(({ said }) => said === 'unsure') ? 'unsure' : 'two cards' : first.said;
+  };
+  const near = judged(false);
+  const isOwns = typeof near === 'object' && cards.some(({ name, isOwn }) => isOwn && name === near.area);
+  return near === 'nobody' || isOwns ? judged(true) : near;
 }
