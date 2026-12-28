@@ -49,6 +49,16 @@ test('a thing over which the writer ends twice is put aside when the next one go
   assert.equal(kestrel.life.length, before, 'the writer is not asked again');
 });
 
+test('what was put aside does not end the writer again when it comes with others', async () => {
+  const { kestrel } = await open();
+  await kestrel.fault('writer', 'poison', 'always');
+  await kestrel.bring([note('poison'), note('two')]);
+  const ends = () => of(kestrel.life, 'writer').filter((one) => one === 'ended').length;
+  const before = ends();
+  assert.deepEqual((await kestrel.bring([note('poison'), note('three'), note('four')])).said, ['aside', 'here', 'here']);
+  assert.equal(ends(), before);
+});
+
 test('two bad things side by side are both put aside, and the next one may come with the next delivery', async () => {
   const { kestrel } = await open();
   await kestrel.fault('writer', 'poison', 'always');

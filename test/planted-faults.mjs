@@ -770,7 +770,7 @@ export const FAULTS = [
   { what: 'a name longer than a page never ends', at: 'src/store/answering/use-cases/read-page.ts', swap: ['titleOf(outside(on))', 'outside(on)'], by: 'a name longer than a page' },
   { what: 'a delivery: its things go to the disk one by one', at: STORE, swap: ['if (sound.length > 1 && ', 'if (sound.length < 0 && '], by: 'a hundred things of one delivery' },
   { what: 'a delivery: one thing over which the writer ends takes the others down', at: STORE, swap: ['if (said !== ENDED) {', 'if (said === ENDED) return answers();\n            {'], by: 'a thing over which the writer ends twice' },
-  { what: 'a delivery: what was put aside goes to the writer with the others', at: STORE, swap: ['const sound = all.filter(({ sum }) => !aside.has(sum));', 'const sound = all;'], by: 'what was put aside' },
+  { what: 'a delivery: what was put aside goes to the writer with the others', at: STORE, swap: ['const sound = all.filter(({ sum }) => !aside.has(sum));', 'const sound = all;'], by: 'what was put aside does not end the writer again' },
   { what: 'a delivery: here is said before it is settled', at: WRITER, swap: ['for (const one of all) await one.settle();', ''], by: 'said to be here' },
   { what: 'a delivery: two files wait at once, and one is forgotten', at: WEEKS, swap: ['if (waiting !== held.file) settleWaiting();', ''], by: 'a stop before they are settled' },
   { what: 'a delivery: a file that is full is closed over what waits in it', at: WEEKS, swap: ['if (open.get(key)?.file === waiting) settleWaiting();', ''], by: 'pieces that are held' },
