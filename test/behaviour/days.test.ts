@@ -71,6 +71,13 @@ test('a day with a broken line, a clock an hour ahead and then set back, a kille
   happened(counts, { 'a delivery was cut': 3, 'a text was changed at an earlier time than before': 1, 'said after the clock went back': 2, 'the clock was set back': 1, 'the writer was killed': 1, 'the disk of the store was full': 1, 'the disk of the laptop was full': 1, 'something could not be read': 1, 'put aside, and then changed': 1 });
 });
 
+test('after a clock was set back no answer says that it looked through what is still on its way', async () => {
+  const { act, evening } = await openDay(DAYS, 'register 121');
+  await act('setsClock', -HOUR / 4);
+  for (let times = 0; times < 2; times++) await act('fillsStore', 'register');
+  holds((await evening()).wrong);
+});
+
 test('the same moves leave the same archive, and with other clocks all of it but the times', async () => {
   const { act, evening, world } = await openDay(DAYS, 'clocks');
   await act('answers');

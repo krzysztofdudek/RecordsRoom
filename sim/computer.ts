@@ -185,9 +185,9 @@ export function openComputer(name: string, { cards, keys }: Computer, clock: Clo
     /** Gives this computer its key, or the one of this name. */
     joins: async (computer: string, key = computer) => { await orders.give(computer, keyOf(key)); await (await opened()).cardsChanged(); },
     takeBack: async (computer: string) => { await orders.takeBack(computer, clock.now()); await (await opened()).cardsChanged(); },
-    /** The pieces of an area, as they lie on the disk. */
     /** How often its disk was waited for. */
     writes: () => writes.get(disk) ?? 0,
+    /** The pieces of an area, as they lie on the disk. */
     held: (area: string) => (disk.areas.get(signOf(area)) ?? []).flatMap((part) => part.pieces.map((piece) => ({ ...piece, week: part.week, part: part.part, packed: part.packed, damaged: part.damaged }))),
     /** The checksums of the whole files of an area. */
     files: (area: string) => [...disk.files].flatMap(([name, { whole }]) => whole && name.startsWith(`${signOf(area)} `) ? [name.split(' ')[1]!] : []),

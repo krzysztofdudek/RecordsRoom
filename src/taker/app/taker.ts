@@ -108,7 +108,9 @@ export async function makeTaker({ clock, here, homes, cards, sessions, t3, waiti
       if (held) stuck.set(whose.area, (stuck.get(whose.area) ?? 0) + held);
     }
     return now.cards.cards.map(({ name }) => name).filter((name) => bringersOf(now.cards.cards, name).includes(here)).map((area) => {
-      if (isKnown && !open.has(area) && at! > (upTo[area] ?? '')) upTo[area] = at!;
+      // The clock was set back. What came since has times before the one noted here, and nobody knows how far back it went.
+      if (tries.now < (upTo[area] ?? '')) upTo[area] = new Date(Date.parse(tries.now) - 1).toISOString();
+      if (isKnown && !open.has(area) && at! <= tries.now && at! > (upTo[area] ?? '')) upTo[area] = at!;
       return { area, ...upTo[area] === undefined ? {} : { upTo: upTo[area] }, waits: stuck.get(area) ?? 0, ...inDoubt ? { inDoubt } : {} };
     });
   };
