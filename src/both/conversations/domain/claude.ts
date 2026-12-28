@@ -1,5 +1,5 @@
 import { fieldsOf, fromJson } from '../../json.ts';
-import { ATTACHMENTS, BLOCKS, FILE, IN_A_RESULT, LINES, MESSAGES, NAMED_FILE, SOURCE, USAGE, fits, type Form } from './claude-forms.ts';
+import { ATTACHMENTS, BLOCKS, FILE, IN_A_RESULT, LINES, MESSAGES, NAMED_FILE, SOURCE, TASK, USAGE, fits, hides, mayHoldWords, type Form } from './claude-forms.ts';
 import type { Kind, Line, Part } from './holds.ts';
 import { isByAProgram, type Said, type Who } from './who.ts';
 
@@ -24,6 +24,9 @@ function withoutPictures(text: string) {
   return [...kept, text.slice(from)].join('');
 }
 
+/** Every text in it, however deep it stands. */
+const textsIn = (said: unknown): unknown[] => said !== null && typeof said === 'object' ? Object.values(said).flatMap(textsIn) : [said];
+
 /** What a line of a conversation of Claude Code holds and says, or nothing when it is too long to look through. `noted`: for whom an older archive took whoever wrote it. */
 export function claudeLine(whole: string, noted: Who = 'nobody knows who'): Line | undefined {
   const text = whole.length > LOOKED_THROUGH ? withoutPictures(whole) : whole;
@@ -36,7 +39,16 @@ export function claudeLine(whole: string, noted: Who = 'nobody knows who'): Line
   let who: Who = fieldsOf(line.message).role === 'assistant' ? 'an agent' : noted;
   let strange = false;
   let unread = false;
-  const expect = (known: boolean) => { strange ||= !known; };
+  /** Whether what is strange may hold what was said. */
+  let hidden = false;
+  const must = (known: boolean) => {
+    strange ||= !known;
+    hidden ||= !known;
+  };
+  const expect = (said: unknown, form: Form | undefined) => {
+    strange ||= !fits(said, form);
+    hidden ||= hides(said, form);
+  };
   const hold = (is: Kind, id?: unknown) => {
     const part = typeof id === 'string' ? { is, id } : { is };
     found.set(JSON.stringify(part), part);
@@ -49,6 +61,13 @@ export function claudeLine(whole: string, noted: Who = 'nobody knows who'): Line
       said.push({ who, text });
     }
   };
+  /** Words that nobody but the program or an agent can have written. */
+  const tell = (who: Who, ...texts: unknown[]) => {
+    const text = texts.filter((one) => typeof one === 'string' && one).join('\n');
+    if (!text) return;
+    hold('words', line.uuid);
+    said.push({ who, text });
+  };
   const call = (said: unknown, given: boolean) => {
     hold('words');
     if (typeof said === 'string') title = { text: said, given };
@@ -57,11 +76,11 @@ export function claudeLine(whole: string, noted: Who = 'nobody knows who'): Line
   const each = (said: unknown, whole: () => void, one: (block: Fields) => void) => {
     if (isText(said)) whole();
     else if (Array.isArray(said)) for (const block of said) one(fieldsOf(block));
-    else expect(false);
+    else must(false);
   };
   const known = (said: Fields, forms: ReadonlyMap<unknown, Form>) => {
-    expect(fits(said, forms.get(said.type)));
-    if (said.type === 'image' || said.type === 'document') expect(fits(said.source, SOURCE));
+    expect(said, forms.get(said.type));
+    if (said.type === 'image' || said.type === 'document') expect(said.source, SOURCE);
   };
 
   const block = (said: Fields) => {
@@ -87,14 +106,24 @@ export function claudeLine(whole: string, noted: Who = 'nobody knows who'): Line
   const saying = (content: unknown) => each(content, () => say(content), block);
 
   // Only texts: an object may not let itself be made into one.
-  expect(fits(line, LINES.get([line.type, line.subtype, line.operation].filter(isText).join('/'))));
+  expect(line, LINES.get([line.type, line.subtype, line.operation].filter(isText).join('/')));
   switch (line.type) {
     case 'attachment': {
       const attached = fieldsOf(line.attachment);
-      expect(fits(attached, ATTACHMENTS.get(attached.type)));
+      expect(attached, ATTACHMENTS.get(attached.type));
       if (attached.type === 'queued_command') saying(attached.prompt);
+      if (attached.type === 'structured_output') tell('an agent', ...textsIn(attached.data));
+      if (attached.type === 'task_reminder') {
+        each(attached.content, () => must(false), (task) => {
+          expect(task, TASK);
+          hidden ||= mayHoldWords([task.blocks, task.blockedBy]);
+          strange ||= [task.blocks, task.blockedBy].some((one) => Array.isArray(one) && one.length > 0);
+          tell('an agent', task.subject, task.description, task.activeForm);
+        });
+      }
       if (attached.type === 'file') {
-        expect(fits(attached.content, NAMED_FILE) && fits(fieldsOf(attached.content).file, FILE));
+        expect(attached.content, NAMED_FILE);
+        expect(fieldsOf(attached.content).file, FILE);
         unread = true;
         hold('document given', line.uuid);
       }
@@ -103,9 +132,13 @@ export function claudeLine(whole: string, noted: Who = 'nobody knows who'): Line
     case 'system':
       // What somebody typed behind a command of the program stands here.
       if (line.subtype === 'local_command') saying(line.content);
+      if (line.subtype === 'away_summary') tell('an agent', line.content);
       break;
     case 'queue-operation':
       if (line.operation !== 'dequeue') saying(line.content);
+      break;
+    case 'frame-link':
+      tell('a program', line.title);
       break;
     case 'custom-title':
       call(line.customTitle, true);
@@ -127,16 +160,17 @@ export function claudeLine(whole: string, noted: Who = 'nobody knows who'): Line
   if (line.message !== undefined) {
     const message = fieldsOf(line.message);
     const { role, content, usage, id } = message;
-    expect(fits(message, MESSAGES.get(line.type)) && (role === line.type || line.type === 'api-request-blob' && ['user', 'assistant', 'system'].some((one) => one === role)));
+    expect(message, MESSAGES.get(line.type));
+    must(role === line.type || line.type === 'api-request-blob' && ['user', 'assistant', 'system'].some((one) => one === role));
     saying(content);
     // Nobody saw an agent give one.
-    if (role === 'assistant') expect(![...found.values()].some(({ is }) => is.endsWith(' given')));
+    if (role === 'assistant') must(![...found.values()].some(({ is }) => is.endsWith(' given')));
     if (usage !== undefined) {
-      expect(fits(usage, USAGE));
+      expect(usage, USAGE);
       hold('usage', id);
     }
   }
   // Where nothing but usage could be read, the rest may be what was said.
-  unread ||= strange && [...found.values()].every(({ is }) => is === 'usage');
+  unread ||= hidden && [...found.values()].every(({ is }) => is === 'usage');
   return { holds: { parts: [...found.values()], ...strange ? { strange } : {} }, said, title, ...unread ? { unread } : {} };
 }

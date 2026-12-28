@@ -1,5 +1,5 @@
 import { fieldsOf, fromJson } from '../../json.ts';
-import { apartFrom, fits } from './claude-forms.ts';
+import { fits, hides, mayHoldWords } from './claude-forms.ts';
 import { LOOKED_THROUGH } from './claude.ts';
 import type { Line, Part, Tells } from './holds.ts';
 import { ITEMS, NAMED, OWN, ROWS } from './t3-forms.ts';
@@ -146,32 +146,37 @@ function entryIn(turn: unknown, answered: unknown, entry: Fields, noted: Who): F
 /** By what T3 calls each of them. */
 const PROGRAMS: Record<string, string> = { claudeAgent: 'Claude Code', codex: 'Codex', copilot: 'Copilot' };
 
-/** Whether somebody's words may stand in it. A sign, a number, a time, a path or an address has no blank in it, and no letter beyond ASCII. */
-const mayHoldWords = (said: unknown): boolean => isText(said) ? /[^\x21-\x7e]/.test(said) : said !== null && typeof said === 'object' && Object.values(said).some(mayHoldWords);
-
 const tableOf = (id: unknown) => isText(id) ? id.slice(0, id.indexOf('/')) : '';
+
+/** What the rows of the other tables say. The rest of them is ids, times, states and paths. */
+function besideIn(table: string, id: unknown, kept: Fields, noted: Who): Found {
+  const saying = (who: Who, text: unknown): Found => ({ said: isText(text) && text ? [{ who, text }] : [], parts: isText(text) && text ? [{ is: 'words', ...isText(id) ? { id } : {} }] : [], known: true });
+  // The names and commands of scripts, and what an extension says of itself, have no form that was seen.
+  if (table === 'projects') return { ...saying(noted, kept.title), unread: isText(kept.scripts_json) && kept.scripts_json !== '[]' };
+  if (table === 'provider_sessions') return { ...saying(noted, undefined), unread: mayHoldWords(kept.extensionStatuses) };
+  // T3 puts the summary together, as it does that of the entry `handoff`.
+  return saying('a program', table === 'context_handoffs' ? kept.summaryText : undefined);
+}
 
 /** What a row of T3 holds and says, or nothing when it is too long to look through. `noted`: for whom an older archive took whoever wrote it, which counts where T3 does not say it. */
 export function rowLine(text: string, noted: Who = NOBODY): Line | undefined {
   if (text.length > LOOKED_THROUGH) return undefined;
   const { id, row, back, answered } = fieldsOf(fromJson(text));
   const { payload_json: payload, run_id: turn, created_at: at, title } = fieldsOf(row);
-  const kept = fieldsOf(fromJson(isText(payload) ? payload : ''));
   const table = tableOf(id);
+  const kept = fieldsOf(table === 'projects' ? row : fromJson(isText(payload) ? payload : ''));
   const isEntry = table === 'turn_items';
   const native = table === 'provider_threads' ? fieldsOf(kept.nativeThreadRef).nativeId : undefined;
   const program = table === 'provider_threads' && isText(kept.driver) && Object.hasOwn(PROGRAMS, kept.driver) ? PROGRAMS[kept.driver] : undefined;
-  const found = isEntry ? entryIn(turn, answered, kept, noted) : table === 'messages' ? messageIn(turn, kept, noted) : { said: [], parts: [], known: true };
+  const found = isEntry ? entryIn(turn, answered, kept, noted) : table === 'messages' ? messageIn(turn, kept, noted) : besideIn(table, id, kept, noted);
   // What nobody knows has no form that it could fit.
   const form = isEntry ? ITEMS.get(kept.type) : ROWS.get(table);
   const strange = !found.known || !fits(kept, form);
-  const { mine, news } = apartFrom(kept, form);
-  // Each release of T3 brings new fields. One in which no word can stand makes the row strange, and hides nothing from anybody who searches.
-  const hides = strange && !(found.known && fits(mine, form) && !news.some(mayHoldWords));
+  const hidden = strange && (!found.known || hides(kept, form));
   return {
     holds: { parts: found.parts, ...strange ? { strange } : {}, ...program === undefined ? {} : { program } },
     said: found.said,
-    ...found.unread || hides && !found.parts.length ? { unread: true } : {},
+    ...found.unread || hidden && !found.parts.length ? { unread: true } : {},
     ...table === 'threads' && isText(title) ? { title: { text: title, given: kept.titleRenamed === true } } : {},
     ...isText(native) && native ? { native } : {},
     ...back === true ? { back } : {},

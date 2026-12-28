@@ -15,13 +15,23 @@ export const isObject = (said: unknown) => typeOf(said) === 'o';
 export const fits = (said: unknown, known: Form | undefined) => known !== undefined && isObject(said)
   && Object.entries(said as object).every(([name, value]) => known.get(name)?.types.includes(typeOf(value)))
   && [...known].every(([name, { needed }]) => !needed || Object.hasOwn(said as object, name));
+/** Whether somebody's words may stand in it. A sign, a number, a time, a path or an address has no blank in it, and no letter beyond ASCII. */
+export const mayHoldWords = (said: unknown): boolean => typeof said === 'string' ? /[^\x21-\x7e]/.test(said) : said !== null && typeof said === 'object' && Object.values(said).some(mayHoldWords);
+
 /** Without those of its fields that are not known here, and these alone. */
 export function apartFrom(said: object, known: Form | undefined) {
   const { mine = [], news = [] } = Object.groupBy(Object.entries(said), ([name]) => known?.has(name) ? 'mine' : 'news');
   return { mine: Object.fromEntries(mine), news: news.map(([, value]) => value) };
 }
+/** Whether something that does not fit may hold what was said. Each release brings new fields, and one in which no word can stand hides nothing from anybody who searches. */
+export function hides(said: unknown, known: Form | undefined) {
+  if (fits(said, known)) return false;
+  if (!isObject(said)) return true;
+  const { mine, news } = apartFrom(said as object, known);
+  return !fits(mine, known) || news.some(mayHoldWords);
+}
 
-const EACH = 'cwd:s dataFlowOn:b entrypoint:s gitBranch:s isSidechain:b sessionId:s slug:s timestamp:s type:s userType:s version:s';
+const EACH = 'cwd:s dataFlowOn:b entrypoint:s gitBranch:s isSidechain:b session_id:s sessionId:s sessionKind:s slug:s timestamp:s type:s userType:s version:s';
 const SYSTEM = `${EACH} content:s isMeta:b level:s parentUuid:s0 subtype!:s uuid:s`;
 const QUEUE = 'operation!:s sessionId:s timestamp:s type:s';
 /** By the type of the line, and of a note of the system or of the queue by its kind too. */
@@ -35,24 +45,32 @@ export const LINES = formsOf({
   assistant: `${EACH} advisorModel:s agentId:s apiBlockIndex:n apiError:s apiErrorParams:o apiErrorStatus:n apiErrorType:s attributionAgent:s attributionMcpServer:s attributionMcpTool:s attributionPlugin:s attributionSkill:s effort:s error:s failedResponseHadNoToolCall:b isApiErrorMessage:b madeBy:s message!:o parentUuid:s perTurnEffort:s0 promptCacheRequested:s quotaLimits:o refusedMessageId:s refusingModel:s requestId:s requestRef:s requestedModel:s staysIfReplyIsCut:b supersedesLimitRefusals:a thinkingDisplay:s thinkingDurationMs:n toolInputStreamMs:n toolLimits:o uuid!:s wireIngestContext:o wireToolInputs:o`,
   'atis-latch': 'atis:s sessionId:s type:s',
   attachment: `${EACH} agentId:s attachment!:o parentUuid:s0 placement:s rendered:a renderedBesideToolResult:b renderedInHumanTurn:a renderedRole:s skillDenies:a toolLimits:o uuid!:s`,
+  'bridge-session': 'bridgeSessionId:s lastSequenceNum:n noHistoryBackfill:b ownerAccountUuid:s ownerOrganizationUuid:s sessionId:s type:s',
   'call-started': 'input:o lastRowUuid:s name:s promptUuid:s sessionId:s timestamp:s toolUseId!:s type:s',
   'cost-state': 'hasUnknownModelCost:b modelUsage:o sessionId:s startTime:n totalAPIDuration:n totalAPIDurationWithoutRetries:n totalCostUSD:n totalDuration:n totalLinesAdded:n totalLinesRemoved:n totalToolDuration:n type:s',
   'custom-title': 'customTitle!:s sessionId:s type:s',
-  'data-flow-incomplete': 'codes:a sessionId:s type:s v:n',
+  'data-flow-incomplete': 'agentId:s codes:a sessionId:s type:s v:n',
   'data-flow-records': 'agentId:s delta:o records:a sessionId:s snapshot:b type:s v:n',
   'derived-from': 'sessionId:s sessions:a type:s v:n',
+  'file-history-delta': 'backup:o messageId:s snapshotMessageId:s timestamp:s trackingPath:s type:s',
+  'file-history-snapshot': 'isSnapshotUpdate:b messageId:s snapshot:o type:s',
+  'frame-link': 'artifactCount:n frameUrl:s path:s sessionId:s timestamp:s title:s type:s',
   'last-prompt': 'lastPrompt!:s leafUuid:s sessionId:s type:s',
   mode: 'mode:s sessionId:s type:s',
+  'permission-mode': 'permissionMode:s sessionId:s type:s',
+  'pr-link': 'prNumber:n prRepository:s prUrl:s sessionId:s timestamp:s type:s',
   'queue-operation/dequeue': QUEUE,
   'queue-operation/enqueue': `${QUEUE} content!:s`,
   'queue-operation/remove': `${QUEUE} commandUuid:s content!:s deliveryId:s reason:s`,
   'session-owner': 'accountUuid:s organizationUuid:s sessionId:s type:s via:s',
   'system/api_error': `${SYSTEM} error:o maxRetries:n retryAttempt:n retryInMs:n source:s`,
+  'system/away_summary': SYSTEM,
   'system/compact_boundary': `${SYSTEM} compactMetadata:o logicalParentUuid:s`,
   'system/informational': SYSTEM,
   'system/local_command': `${SYSTEM} commandRun:o content!:s`,
   'system/model_refusal_no_fallback': `${SYSTEM} apiRefusalCategory:s apiRefusalExplanation:s originalModel:s refusedUserMessageUuid:s0 requestId:s`,
   'system/stop_hook_summary': `${SYSTEM} failedHookErrorIndexes:a hasOutput:b hookAdditionalContext:a hookCount:n hookErrors:a hookInfos:a preventedContinuation:b stopReason:s toolUseID:s`,
+  'system/turn_duration': `${SYSTEM} durationMs:n messageCount:n pendingBackgroundAgentCount:n pendingWorkflowCount:n`,
   'tools-used': 'sessionId:s tools:a type:s',
   user: `${EACH} agentId:s brief:s carriesOnTurnOf:s commandTextBlocks:o droppedPromptUuids:a executedInput:o holdsPersonsWords:b hookFeedback:o hookKinds:a hookText:b hookTextLead:s imagePasteIds:a interruptedByCancel:b isCompactSummary:b isMeta:b isVirtual:b isVisibleInTranscriptOnly:b mcpCallNotReadOnly:s mcpMeta:o mergedSendUuids:a message!:o noCommandRan:b origin:o ownNote:b parentUuid:s0 permissionDecision:o permissionMode:s promptId:s promptSource:s queueSkipAttachments:b queueTranscriptOnly:b refusalRetry:b refusedMessageId:s rowSource:s sandboxed:b sentAtMs:n skillDenies:a sourceToolAssistantUUID:s sourceToolUseID:s summarizedTurnPromptUuids:a textAuthors:a toolCallEnded:s toolDenialBeforeRun:b toolDenialKind:s toolDenialUnanswered:s toolInputInvalid:b toolLimits:o toolResultFileRefusal:o toolResultForClaude:a toolResultParts:a toolResultRemedy:o toolResultScreened:b toolResultWriteKind:s toolUseResult:soa turnAttributionKey:s turnCompanion:b turnOrigin:s turnPosition:o turnPromptId:s uuid!:s`,
 });
@@ -67,6 +85,7 @@ export const USAGE = form('cache_creation:o cache_creation_input_tokens:n cache_
 export const ATTACHMENTS = formsOf({
   agent_listing_delta: 'addedLines:a addedTypes:a builtInPluginTypes:a builtInTypes:a isInitial:b removedTypes:a showConcurrencyNote:b type:s',
   auto_mode: 'autoModeConsentFlow:b bashFirst:b bashFirstSteer:s bypass:b carried:b finishExposedWork:b steerOnly:b type:s',
+  bash_output_audience_note: 'toolUseID:s type:s',
   batching_reminder_sent: 'clearAt:s model:s text:s type:s',
   command_permissions: 'allowedTools:a disallowedTools:a type:s',
   compact_file_reference: 'displayPath:s filename:s pathOnly:b type:s',
@@ -86,7 +105,7 @@ export const ATTACHMENTS = formsOf({
   hook_success: 'command:s content:s durationMs:n exitCode:n hookEvent:s hookKinds:a hookName:s stderr:s stdout:s toolUseID:s type:s',
   hook_system_message: 'content:s hookEvent:s hookName:s toolUseID:s type:s',
   instructions: 'changed:b files:a reason:s removed:a sendAgain:b type:s',
-  invoked_skills: 'skills:a type:s',
+  invoked_skills: 'reloadTexts:a skills:a skillsToReload:a type:s',
   max_turns_reached: 'exitCommitted:b maxTurns:n turnCount:n type:s',
   mcp_instructions_delta: 'addedBlocks:a addedNames:a removedNames:a type:s',
   model: 'identity:o text:s type:s',
@@ -94,15 +113,20 @@ export const ATTACHMENTS = formsOf({
   prompt_snapshot: 'cliPrefix:s contextRendering:s cutAtBoundary:b echoWireToolInputs:b inlineTools:b keptReminders:b leadingTools:a reminderFold:b systemPrompt:a systemTurns:b toolChangeHeader:b tools:a type:s',
   queued_command: 'commandMode:s delivery_id:s inlinedImagePaths:a origin:o prompt!:sa rowSource:s runId:s source_uuid:s timestamp:s toolsUsedDelta:a type:s usage:o',
   read_truncation_notice: 'banner:s toolUseID:s type:s',
-  remote_session_change: 'commit:s managedCommit:b managedPr:b pr:s sendUserFileHint:b type:s url:0',
+  remote_session_change: 'commit:s managedCommit:b managedPr:b pr:s sendUserFileHint:b type:s url:s0',
   session_context: 'changed:b context:o reason:s type:s',
   silent_turn_reminder: 'text:s type:s',
+  skill_mention: 'skillName:s type:s',
   skill_listing: 'content:s digests:a isInitial:b names:a skillCount:n type:s',
-  task_status: 'deltaSummary:0 description:s outputFilePath:s shell:o status:s taskId:s taskType:s type:s',
+  structured_output: 'data:o toolUseID:s type:s',
+  task_reminder: 'content:a itemCount:n type:s',
+  task_status: 'canContinueAgent:b deltaSummary:s0 description:s outputFilePath:s shell:o status:s taskId:s taskType:s type:s',
   thinking_drop: 'blockHashes:a clientChange:o firstReportForThreadInProcess:b model:s newlyDropped:o querySource:s requestId:s thinkingBlocksSent:n thinkingTurnsSent:n type:s',
   total_tokens_reminder: 'text:s type:s',
   ultrathink_effort: 'type:s',
 });
+/** An entry of the agent's list of tasks. What stands in `blocks` and `blockedBy` was never seen. */
+export const TASK = form('activeForm:s blockedBy:a blocks:a description:s id!:s status:s subject:s');
 /** What stands in an attached file, and in the file in it. */
 export const NAMED_FILE = form('file!:o type:s');
 export const FILE = form('content!:s filePath:s numLines:n startLine:n totalLines:n');
