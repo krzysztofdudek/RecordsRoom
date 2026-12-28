@@ -1,27 +1,32 @@
 import type { Clock } from '../src/both/time/offers.ts';
-import type { Heard, StoreLine, Thing } from '../src/both/line/offers.ts';
+import type { Heard, StoreLine, TakersNote, Thing } from '../src/both/line/offers.ts';
 import { keepLooking, makeTaker } from '../src/taker/app/taker.ts';
 import type { SourceT3 } from '../src/taker/sources/offers.ts';
+import type { Copy } from '../src/taker/bringing/domain/copy.ts';
 import { cardsOf } from './ports/both/areas/card-files.ts';
 import { roomOn } from './ports/both/room/disk-room.ts';
 import { noteOn, type NoteFile } from './ports/taker/bringing/note.ts';
-import { newDisk, usedOn, waitingOn } from './ports/taker/bringing/waiting.ts';
+import { newDisk, usedOn, waitingOn, type TakersDisk } from './ports/taker/bringing/waiting.ts';
 import { newProgram, sessionsOf, writes } from './ports/taker/sources/source-sessions.ts';
-import { newT3, t3Of, t3Program } from './ports/taker/sources/source-t3.ts';
+import { newT3, stoodIn, t3Of, t3Program, type Stood, type T3 } from './ports/taker/sources/source-t3.ts';
 
 /** The floor of free room. A disk is as big as this and what the taker may use. */
 const FLOOR = 1000;
-type Given = { name: string; home: string; clock: Clock; cards: Record<string, unknown>; line: StoreLine; stir: () => void; hangUp: () => void };
+/** A look that read T3. `whole`: the taker noted that it went through all of it. */
+export type Looked = Stood & { at: string; whole: boolean };
+/** What of it outlives its programs: T3, its own folder and its note. */
+export type TakersThings = { t3: T3; disk: TakersDisk; note: NoteFile };
+type Given = { name: string; home: string; saved?: TakersThings; clock: Clock; cards: Record<string, unknown>; line: StoreLine; stir: () => void; hangUp: () => void };
 
 /** The taker of one computer, with the folder of the agent's program that it reads and a folder of its own. It runs from its first `start` on. */
-export function openTaker({ name, home, clock, cards, line, stir, hangUp }: Given) {
+export function openTaker({ name, home, saved, clock, cards, line, stir, hangUp }: Given) {
   const program = newProgram();
-  const t3 = newT3();
+  const t3 = saved?.t3 ?? newT3();
   const t3Does = t3Program(t3, clock.now);
   const links: Record<string, string> = {};
-  const note: NoteFile = {};
+  const note: NoteFile = saved?.note ?? {};
   const room = { size: Infinity, used: () => usedOn(disk) };
-  let disk = newDisk();
+  let disk = saved?.disk ?? newDisk();
   let before = structuredClone(disk);
   let run = 0;
   let started = 0;
@@ -31,6 +36,27 @@ export function openTaker({ name, home, clock, cards, line, stir, hangUp }: Give
   const onDisk = () => JSON.stringify([disk, note], (_, one) => one instanceof Uint8Array ? Buffer.from(one).toString('latin1') : one instanceof Map || one instanceof Set ? [...one] : one);
   let killed: { at: number; how: 'before' | 'after' } | undefined;
   const faults: unknown[] = [];
+  /** Since its folder was empty. Looks at a T3 that stood still count as one. */
+  let looks: Looked[] = [];
+  let isSame = false;
+  let unheard = 0;
+  /** What the taker looks at and notes, as the world sees it and not as the taker tells. */
+  const seenBy = { t3: t3Of(t3), note: noteOn(note) };
+  const lookedAt: typeof seenBy = {
+    t3: { ...seenBy.t3, threads: async () => {
+      const all = await seenBy.t3.threads();
+      if (typeof all === 'string') return all;
+      if (isSame && looks.length) looks.at(-1)!.at = clock.now();
+      else looks.push({ ...stoodIn(t3), at: clock.now(), whole: false });
+      isSame = true;
+      return all;
+    } },
+    note: { ...seenBy.note, write: async (says: TakersNote) => {
+      await seenBy.note.write(says);
+      const last = looks.at(-1);
+      if (last && says.t3 === last.at) last.whole = true;
+    } },
+  };
   let unplugged = false;
   let instead: { to: 'beat' | 'bring'; heard: Heard; times: number; about?: string } | undefined;
   let hold: PromiseWithResolvers<void> | undefined;
@@ -47,6 +73,7 @@ export function openTaker({ name, home, clock, cards, line, stir, hangUp }: Give
       sent.push(ids);
       const heard: Heard = unplugged ? { said: 'away' } : answered('bring', ids) ?? await line.bring(things);
       await hold?.promise;
+      unheard += Number(heard.said === 'away');
       return heard;
     },
   };
@@ -99,9 +126,9 @@ export function openTaker({ name, home, clock, cards, line, stir, hangUp }: Give
       homes: [home],
       cards: watched(cardsOf(cards, name, home, links), mine, true),
       sessions: watched(sessionsOf(program), mine, true),
-      t3: watched(rows(t3Of(t3)), mine, true),
+      t3: watched(rows(lookedAt.t3), mine, true),
       waiting: watched(waitingOn(() => disk), mine, true),
-      note: watched(noteOn(note), mine, true),
+      note: watched(lookedAt.note, mine, true),
       room: watched(roomOn(room), mine, true),
       line: watched(outside, mine),
       floor: FLOOR,
@@ -122,7 +149,10 @@ export function openTaker({ name, home, clock, cards, line, stir, hangUp }: Give
       grows: (way: string, text: string) => writes(program, way, Buffer.from(text), clock.now(), true),
       removes: (way: string) => { program.files.delete(way); },
       /** What T3 does on this computer. */
-      t3: <K extends keyof typeof t3Does>(does: K, ...given: Parameters<typeof t3Does[K]>) => { (t3Does[does] as (...all: typeof given) => void)(...given); },
+      t3: <K extends keyof typeof t3Does>(does: K, ...given: Parameters<typeof t3Does[K]>) => {
+        isSame = false;
+        (t3Does[does] as (...all: typeof given) => void)(...given);
+      },
       /** It keeps its conversations for so many days. */
       keeps: (days: number) => { program.keeps = days; },
       /** A file, or a folder with its `/`, may not be opened. */
@@ -145,6 +175,7 @@ export function openTaker({ name, home, clock, cards, line, stir, hangUp }: Give
       /** The computer is set up anew: the taker's folder is empty. */
       loses: () => {
         disk = newDisk();
+        looks = [];
         delete note.text;
       },
       /** The store cannot be reached from here. */
@@ -169,6 +200,22 @@ export function openTaker({ name, home, clock, cards, line, stir, hangUp }: Give
     areaOf: (conversation: string) => (JSON.parse(disk.conversations.get(conversation) ?? '{}') as { area?: string }).area,
     read,
     copies: () => [...disk.copies.values()].map(({ about }) => JSON.parse(about)),
+    /** All that a later world needs to go on from here. */
+    saves: (): TakersThings => ({ t3, disk, note }),
+    looks: () => looks,
+    /** All of T3 as it is now, whether anybody looks or not. */
+    stands: () => stoodIn(t3),
+    /** So many deliveries got no answer, whether the store has them or not. */
+    unheard: () => unheard,
+    /** The lines that its folder says are not in the store yet. */
+    waiting: () => [...disk.copies].flatMap(([number, { about, parts }]) => {
+      const { next, left, read, damaged } = JSON.parse(about) as Copy;
+      if (damaged || disk.spoiled.has(number) || !parts[0]) return [];
+      const from = parts[0].start;
+      const bytes = Buffer.concat(parts.map((one) => one.bytes));
+      const textAt = (start: number, end: number) => bytes.subarray(start - from, end - from).toString();
+      return [...left.map((one) => textAt(one.from, one.from + one.length)), ...textAt(next.byte, read).split('\n').filter(Boolean)];
+    }),
     /** The files of the agent's program, as they are now. */
     files: () => Object.fromEntries([...program.files].map(([way, { bytes }]) => [way, bytes.toString()])),
     /** So many calls of its ports since its start, and whether it lives. */

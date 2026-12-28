@@ -695,4 +695,17 @@ export const FAULTS = [
   { what: 'the first day: a file is read for ever', at: LOOK, swap: ['...ends && got.at(-1) === 10 ? { whole: true } : {}', ''], by: 'nothing of it comes any more' },
   { what: 'a thread that went to another area stands in the first', at: WRITER, swap: ['leaveFor(known ?? goesOn)', 'leaveFor(stands[0]?.area ?? goesOn)'], by: 'each word where it was said' },
   { what: 'a word that was said before the move comes to the second area too', at: WRITER, swap: ["!== undefined) return area;", "=== -1) return area;"], by: 'does not ask about words that the store has' },
+  // The sentences of the simulator, each with a fault that the world of one laptop has to find.
+  { what: 'sentence 2: the taker passes over what a broken line did not bring', at: BRING, swap: ['  if (!isPassed) {\n', "  if (!isPassed && heard.said === 'away') return noted({ ...copy, next, left: passed });\n  if (!isPassed) {\n"], by: 'sentence 2: ' },
+  { what: 'sentence 3: a copy stands beside its original', at: T3_ROWS, swap: ['...isCopied(turn, kept) ? { copied: true } : {} ', ''], by: 'sentence 3: ' },
+  { what: 'sentence 11: of the texts of a row the one with the latest time counts', at: ENTRY, swap: ['twins.length ? [Math.max(...twins.map(({ number }) => number))] : []', 'twins.toSorted((a, b) => a.version < b.version ? 1 : -1).slice(0, 1).map(({ number }) => number)'], by: 'sentence 11: ' },
+  { what: 'sentence 13: behind a thread that cannot be read no other is looked at', at: LOOK_T3, swap: ["if (how === 'unreadable') not = how;\n    else if (how", "if (how === 'unreadable') not = how;\n    if (how"], by: 'sentence 13: ' },
+  { what: 'sentence 14: what was put aside once is never brought again', at: BRING, swap: ["return one.why !== 'too-long' && look - at >= HOUR;", 'return false;'], by: 'sentence 14: ' },
+  { what: 'sentence 3: the commands and turns of a moved thread go where it is now', at: LOOK_T3, swap: ["/^(threads|provider_threads)\\//.test(id)", "!id.startsWith('messages/')"], by: ' and stands in ' },
+  { what: 'sentence 14: behind each hundred rows one is lost', at: LOOK_T3, swap: ['some.push(ready[at]!);', 'if (at % 101 < 100) some.push(ready[at]!);'], by: 'more than one page' },
+  { what: 'sentence 14: the taker notes its first look at T3 for ever', at: TAKER, swap: ["ofT3.behind ? last?.t3 : tries.now", "ofT3.behind ? last?.t3 : last?.t3 ?? tries.now"], by: 'the last look went through T3 at' },
+  { what: 'the world: a thing has another checksum than the last release gave it', at: PIECE, swap: ["update(JSON.stringify(parts))", "update(JSON.stringify([...parts, '']))"], by: 'a world that an earlier release saved' },
+  { what: 'the world: the rows of a thread come in the wrong order', at: LOOK_T3, swap: ['const ready = rows.filter(', 'const ready = rows.toReversed().filter('], by: 'the order: ' },
+  { what: 'the world: every thread has the same title', at: T3_ROWS, swap: ['{ title: { text: title,', "{ title: { text: 'Conversation',"], by: ': the title is ' },
+  { what: 'who wrote: the role alone says it', at: T3_ROWS, swap: ["  if (said.createdBy === 'agent') return 'an agent';\n", "  if (said.role === 'user') return 'the person, typed or pasted';\n  if (said.createdBy === 'agent') return 'an agent';\n"], by: 'and the archive says the person, typed' },
 ];

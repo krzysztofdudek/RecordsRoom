@@ -14,6 +14,8 @@ jobs:
       matrix:
         run:
           - node test/run.mjs
+          # Other days in each run. A red one names its seed, and with it anybody plays the same day.
+          - node test/sizes/days.ts 200 $GITHUB_RUN_ID
           - lawcheck check --full --strict
           - node .lawcheck/faults/run.mjs
           - PLANTED_PART=1/8 node test/planted.mjs

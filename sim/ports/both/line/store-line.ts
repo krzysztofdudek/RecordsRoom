@@ -14,9 +14,11 @@ export type StoreEnd = { open(end: () => void): { shows(key: string | undefined)
 export type Break = 'refused' | 'no way there' | 'no such name' | 'wrong key' | 'before' | 'after' | 'half' | 'garbled' | 'lost' | 'slow';
 
 /** The network between one computer, which has this key, and the store. Every message is text on its way. */
-export function networkTo(store: StoreEnd, key: string | undefined, clock: Clock): StoreLine & { breaks(how: Break): void; arrive(): void; close(): void } {
+export function networkTo(store: StoreEnd, key: string | undefined, clock: Clock): StoreLine & { breaks(how: Break, later?: number): void; arrive(): void; close(): void } {
   type Line = { at: ReturnType<StoreEnd['open']>; cut(): void; over: Promise<void>; open: boolean };
   let next: Break | undefined;
+  /** So many messages go through before that. */
+  let before = 0;
   let kept: Line | undefined;
   let turn: Promise<unknown> = Promise.resolve();
   let underWay: (() => void)[] = [];
@@ -33,8 +35,9 @@ export function networkTo(store: StoreEnd, key: string | undefined, clock: Clock
     return line;
   };
   const exchange = async (path: string, text: string, count: number): Promise<Heard> => {
-    const how = next;
-    next = undefined;
+    const how = before > 0 ? undefined : next;
+    if (before > 0) before -= 1;
+    else next = undefined;
     if (Buffer.byteLength(text) > LONGEST_MESSAGE) return { said: 'too-long' };
     if (how === 'refused' || how === 'no way there' || how === 'no such name') return { said: 'away' };
     if (how === 'wrong key') return { said: 'stranger' };
@@ -77,7 +80,10 @@ export function networkTo(store: StoreEnd, key: string | undefined, clock: Clock
   return {
     beat: (now, trouble) => inTurn(pathOf('beat'), beatOf(now, trouble), 0),
     bring: (things: Thing[]) => inTurn(pathOf('bring'), deliveryOf(things), things.length),
-    breaks: (how) => { next = how; },
+    breaks: (how, later = 0) => {
+      next = how;
+      before = later;
+    },
     /** What was still on its way comes in after all. */
     arrive: () => { for (const one of underWay.splice(0)) one(); },
     close: () => kept?.cut(),

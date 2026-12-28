@@ -17,17 +17,19 @@ import { placesOn } from './ports/store/records/places.ts';
 import { emptyDisk, notFull, recordsOn, type Disk } from './ports/store/records/records.ts';
 import { registerOn } from './ports/store/records/register.ts';
 import { ALWAYS_REAL } from './real-only.ts';
-import { openTaker } from './taker.ts';
+import { openTaker, type TakersThings } from './taker.ts';
 
 /** `keys` names the computers that have joined. */
 export type Computer = { cards: Record<string, unknown>; keys: string[] };
+/** What of a computer outlives its programs. The index is made anew from the records. */
+export type Things = { disk: Disk; taker: TakersThings };
 type Fault = { name: string; about: string; times: number | 'always' };
 
 /** One computer: its disk, its programs, and what may go wrong with each of them. */
-export function openComputer(name: string, { cards, keys }: Computer, clock: Clock & { set(to: string): void }, chance: Chance, stir: () => void) {
+export function openComputer(name: string, { cards, keys }: Computer, clock: Clock & { set(to: string): void }, chance: Chance, stir: () => void, saved?: Things) {
   const files = { ...cards };
   const [log, life]: string[][] = [[], []];
-  const disk = emptyDisk();
+  const disk = saved?.disk ?? emptyDisk();
   const keyOf = (computer: string) => `the key of ${computer}`;
   const orders = ordersOn(disk);
   for (const one of keys) void orders.give(one, keyOf(one));
@@ -50,6 +52,7 @@ export function openComputer(name: string, { cards, keys }: Computer, clock: Clo
     return { ...index, add: fits('index', index.add), anew: fits('anew', index.anew) };
   };
   const kills = new Map<string, Fate>();
+  const killed: string[] = [];
   const holds = new Map<string, PromiseWithResolvers<void>>();
   const held = new Map<string, PromiseWithResolvers<void>>();
   const failing = new Map<string, number>();
@@ -103,6 +106,7 @@ export function openComputer(name: string, { cards, keys }: Computer, clock: Clo
   }, {
     fate: (program) => {
       const fate = kills.get(program);
+      if (fate) killed.push(program);
       kills.delete(program);
       return fate;
     },
@@ -121,13 +125,19 @@ export function openComputer(name: string, { cards, keys }: Computer, clock: Clo
     networks.set(from, line);
     return line;
   };
-  const taker = openTaker({ name, home: '/ada', clock, cards: files, stir, line: { beat: async (...given) => (await network(name)).beat(...given), bring: async (things) => (await network(name)).bring(things) }, hangUp: () => { networks.get(name)?.close(); } });
+  const taker = openTaker({ name, home: '/ada', saved: saved?.taker, clock, cards: files, stir, line: { beat: async (...given) => (await network(name)).beat(...given), bring: async (things) => (await network(name)).bring(things) }, hangUp: () => { networks.get(name)?.close(); } });
   const knocks: { line: OpenLine; came?: (text: string) => void }[] = [];
   const ended: number[] = [];
 
   return {
     log,
     life,
+    saves: (): Things => ({ disk: { ...disk, held: false, full: notFull() }, taker: taker.saves() }),
+    /** The programs that somebody killed, each time that one died of it. */
+    killed,
+    now: clock.now,
+    /** So many writes that somebody wanted to fail have not come yet. */
+    toFail: () => Object.values(disk.full).reduce((so, one) => so + one, 0),
     taker,
     /** What the store heard last of this computer's own trouble. */
     troubleOf: async (computer: string) => (await atDoor()).troubleOf(computer),
@@ -138,7 +148,7 @@ export function openComputer(name: string, { cards, keys }: Computer, clock: Clo
     },
     beat: async (from = name, now = clock.now()) => (await network(from)).beat(now),
     send: async (things: Thing[], from = name) => (await network(from)).bring(things),
-    breaks: async (how: Break, from = name) => (await network(from)).breaks(how),
+    breaks: async (how: Break, from = name, later = 0) => (await network(from)).breaks(how, later),
     arrive: async (from = name) => (await network(from)).arrive(),
     hangUp: async (from = name) => (await network(from)).close(),
     /** Opens so many lines that nobody of ours opens, and shows this computer's key on each, or none. */

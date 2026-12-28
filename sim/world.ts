@@ -1,4 +1,4 @@
-import { openComputer, type Computer } from './computer.ts';
+import { openComputer, type Computer, type Things } from './computer.ts';
 import type { Fate } from './ports/both/line/helper-lines.ts';
 import type { Break } from './ports/both/line/store-line.ts';
 import { seededChance } from './ports/both/time/chance.ts';
@@ -7,26 +7,34 @@ import { movedTime } from './ports/both/time/clock.ts';
 export type World = { firstDay: string; seed: string; computers: Record<string, Computer> };
 /** One move as the journal holds it: the computer, or '' for the world, the move and what it was given. */
 export type Move = [string, string, ...unknown[]];
+/** A world as somebody left it: how late it was there, and what each computer keeps. */
+export type Saved = { at: string; computers: Record<string, Things> };
 /** What somebody was told, once they were. */
 export type Said = { said?: unknown };
 
+const QUIET = 100;
 /** The moves of `first` are made before any program starts. Each move is written into the journal, and the world has come to rest when it returns. */
-export async function openWorld({ firstDay, seed, computers }: World, first: Move[] = []) {
+export async function openWorld({ firstDay, seed, computers }: World, first: Move[] = [], saved?: Saved) {
   const chance = seededChance(seed);
   const time = movedTime();
   const journal: string[] = [];
   const answers: Said[] = [];
   let stirred = 0;
-  /** At rest when no program has read or written for many turns. A turn is no promise, because the test runner keeps a book of each promise, and that took a third of the time of the tests. */
+  /**
+   * At rest when no program has read or written for many turns. Each turn resolves the one promise with something that has a `then`, for the test runner keeps a book of each new promise and of each `queueMicrotask`, and that took a third of the time of the tests.
+   * How long the programs are quiet between two calls grows with the world: 45 turns in a random day of 25 acts, and more than this with 110 threads. A world of more than about 50 threads needs an event of Node's own here in place of the count.
+   */
   const rest = () => new Promise<void>((done) => {
     let [seen, quiet] = [stirred, 0];
-    const turn = () => {
+    const turn: PromiseLike<void> = { then: (next) => {
+      // A chain that grows may outlast the rest, and nobody would notice.
+      if (seen !== stirred && quiet > 60) throw new Error(`something stirred after ${quiet} quiet turns, and the world rests after ${QUIET}`);
       quiet = seen === stirred ? quiet + 1 : 0;
       seen = stirred;
-      if (quiet < 100) queueMicrotask(turn);
-      else done();
-    };
-    turn();
+      (next as (value?: PromiseLike<void>) => void)(quiet < QUIET ? turn : undefined);
+      return turn as never;
+    } };
+    done(turn);
   });
   const move = (...what: Move) => { journal.push(JSON.stringify(what)); };
   const answered = async (answer: Promise<unknown>) => {
@@ -41,7 +49,7 @@ export async function openWorld({ firstDay, seed, computers }: World, first: Mov
   };
 
   const moves = new Map(Object.entries(computers).map(([name, computer]) => {
-    const on = openComputer(name, computer, time.clock(firstDay), seededChance(`${seed} ${name}`), () => { stirred += 1; });
+    const on = openComputer(name, computer, time.clock(saved?.at ?? firstDay), seededChance(`${seed} ${name}`), () => { stirred += 1; }, saved?.computers[name]);
     const made = async (what: unknown[], does: () => unknown) => {
       move(name, ...what as [string]);
       does();
@@ -50,6 +58,10 @@ export async function openWorld({ firstDay, seed, computers }: World, first: Mov
     return [name, {
       log: on.log,
       life: on.life,
+      killed: on.killed,
+      saves: on.saves,
+      now: on.now,
+      toFail: on.toFail,
       open: on.open,
       troubleOf: on.troubleOf,
       /** What the taker of this computer has and says, and a move of it or of the agent's program that it reads. */
@@ -60,7 +72,8 @@ export async function openWorld({ firstDay, seed, computers }: World, first: Mov
       beat: (from?: string, now?: string) => { move(name, 'beat', ...from ? [from, ...now ? [now] : []] : []); return answered(on.beat(from, now)); },
       /** A delivery over the network. `bring` hands it to the store behind the door. */
       send: (things: Parameters<typeof on.send>[0], from?: string) => { move(name, 'send', things, ...from ? [from] : []); return answered(on.send(things, from)); },
-      breaks: (how: Break, from?: string) => made(['breaks', how, ...from ? [from] : []], () => on.breaks(how, from)),
+      /** What becomes of the next message of a computer, or of the one after so many others. */
+      breaks: (how: Break, from?: string, later?: number) => made(['breaks', how, ...from ? [from, ...later ? [later] : []] : []], () => on.breaks(how, from, later)),
       arrive: (from?: string) => made(['arrive', ...from ? [from] : []], () => on.arrive(from)),
       hangUp: (from?: string) => made(['hangUp', ...from ? [from] : []], () => on.hangUp(from)),
       knock: (times: number, from?: string) => made(['knock', times, ...from ? [from] : []], () => on.knock(times, from)),
@@ -105,6 +118,7 @@ export async function openWorld({ firstDay, seed, computers }: World, first: Mov
     journal,
     answers,
     on,
+    saves: (): Saved => ({ at: [...moves.values()][0]!.now(), computers: Object.fromEntries([...moves].map(([name, one]) => [name, one.saves()])) }),
     /** So many seconds pass, for every computer. */
     pass: async (seconds: number) => {
       move('', 'pass', seconds);

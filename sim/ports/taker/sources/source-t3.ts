@@ -4,16 +4,17 @@ import type { NotRead, SourceT3, Stamp } from '../../../../src/taker/sources/por
 type Value = string | number | null;
 export type Columns = Record<string, Value>;
 type Table = 'threads' | 'messages' | 'turn_items' | 'runs' | 'provider_threads' | 'subagents' | 'runtime_requests';
-/** T3 as its database shows it. `not`: why nobody can read it just now. `spoiled`: threads of which the disk does not give back the rows. `began`: in which project each thread did. `commands`: what T3 carried out, in its order, whatever the clock said. `nodes`: the turn to which the node of each question box belongs. In a table that nobody reads anything may change. */
-export type T3 = { not?: NotRead; spoiled: Set<string>; began: Map<string, string>; commands: { thread: string; type: string; id: string; at: string }[]; projects: Map<string, { title: string; folder: string; gone?: string }>; tables: Record<Table, Map<string, Columns>>; nodes: Map<string, string | null>; unread: string; rowid: number };
-export const newT3 = (): T3 => ({ spoiled: new Set(), began: new Map(), commands: [], projects: new Map(), tables: { threads: new Map(), messages: new Map(), turn_items: new Map(), runs: new Map(), provider_threads: new Map(), subagents: new Map(), runtime_requests: new Map() }, nodes: new Map(), unread: '', rowid: 0 });
+/** T3 as its database shows it. `not`: why nobody can read it just now. `spoiled`: threads of which the disk does not give back the rows. `began`: in which project each thread did. `commands`: what T3 carried out, in its order, whatever the clock said, each with the time when it began. `slow`: so many seconds ago the command that ends now began, and T3 looked at the clock only then. `nodes`: the turn to which the node of each question box belongs. In a table that nobody reads anything may change. */
+export type T3 = { not?: NotRead; spoiled: Set<string>; began: Map<string, string>; commands: { thread: string; type: string; id: string; at: string }[]; slow: number; projects: Map<string, { title: string; folder: string; gone?: string }>; tables: Record<Table, Map<string, Columns>>; nodes: Map<string, string | null>; unread: string; rowid: number };
+export const newT3 = (): T3 => ({ spoiled: new Set(), began: new Map(), commands: [], slow: 0, projects: new Map(), tables: { threads: new Map(), messages: new Map(), turn_items: new Map(), runs: new Map(), provider_threads: new Map(), subagents: new Map(), runtime_requests: new Map() }, nodes: new Map(), unread: '', rowid: 0 });
 
 type Fields = Record<string, unknown>;
 /** `run` is the turn, and `at` when it was said. Everything else stands in what the row keeps as JSON. */
 type Given = Fields & { run?: string | null; at?: string };
 
 /** What the program does with its own rows. Each of its writes gives the thread another time. */
-export function t3Program(t3: T3, now: () => string) {
+export function t3Program(t3: T3, clock: () => string) {
+  const now = () => new Date(Date.parse(clock()) - t3.slow * 1000).toISOString();
   const { projects, tables } = t3;
   const touch = (thread: string) => { tables.threads.get(thread)!.updated_at = now(); };
   const put = (table: Table, id: string, thread: string, columns: Columns, kept: Fields) => {
@@ -64,6 +65,14 @@ export function t3Program(t3: T3, now: () => string) {
       const ordinal = Number(tables.turn_items.get(id)?.ordinal ?? ++t3.rowid);
       put('turn_items', id, thread, { run_id: run, node_id: null, ordinal, type, status: String(status), updated_at: at ?? now(), inline_work_output: 0 }, { runId: run, nodeId: null, ordinal, type, status, startedAt: at ?? now(), completedAt: null, updatedAt: at ?? now(), ...more });
     },
+    /** T3 cuts a message where one of its signs begins, and may leave half a sign: the end goes, or a part of the middle. */
+    cuts: (thread: string, id: string, sign: string, where: 'end' | 'middle') => {
+      const row = tables.messages.get(id)!;
+      const kept = JSON.parse(String(row.payload_json)) as Fields;
+      const text = String(kept.text);
+      const half = text.slice(0, text.indexOf(sign) + 1);
+      put('messages', id, thread, { updated_at: now() }, { ...kept, updatedAt: now(), text: where === 'end' ? `${half}… output truncated for transport` : `${half}… ${text.slice(-12)}` });
+    },
     turn: (thread: string, id: string, status: string, more: Fields = {}) => {
       if (!tables.runs.has(id)) carriedOut(thread, 'message.dispatch');
       const [done, asked] = [['queued', 'running'].includes(status) ? null : now(), String(tables.runs.get(id)?.requested_at ?? now())];
@@ -79,6 +88,8 @@ export function t3Program(t3: T3, now: () => string) {
     helper: (thread: string, id: string, { run = 'run-1', ...more }: Given = {}) => put('subagents', id, thread, { run_id: run, status: 'completed', started_at: now(), completed_at: now(), updated_at: now() }, { runId: run, status: 'completed', startedAt: now(), completedAt: now(), updatedAt: now(), ...more }),
     /** The conversation that this program, by its driver, keeps for the thread, under this name. */
     session: (thread: string, id: string, native: string, driver = 'claudeAgent') => put('provider_threads', id, thread, { provider: driver, driver, status: 'idle', updated_at: now() }, { driver, status: 'idle', updatedAt: now(), nativeThreadRef: { driver, nativeId: native, strength: 'strong' } }),
+    /** What comes now began so many seconds ago. */
+    slow: (seconds: number) => { t3.slow = seconds; },
     /** Something happens in a table that no taker reads. */
     elsewhere: () => { t3.unread += 'x'; },
     /** It cannot be read any more, for this reason, or it can again. */
@@ -88,7 +99,7 @@ export function t3Program(t3: T3, now: () => string) {
   };
 }
 
-const PAGE = 5;
+const PAGE = 500;
 const text = (value: Value | undefined) => value ?? null;
 /** The same as the statements of the real side say. */
 function stampOf(table: Table, id: string, row: Columns): Stamp {
@@ -107,19 +118,27 @@ function stampOf(table: Table, id: string, row: Columns): Stamp {
   return { id: `${table}/${id}${table === 'threads' ? `/${row.project_id}` : ''}`, stamp: JSON.stringify(stamp), ...isWriting ? { writing: String(since) } : {}, size };
 }
 
+const rowsIn = (t3: T3, isAsked: (row: Columns) => boolean = () => true) => (Object.keys(t3.tables) as Table[]).flatMap((table) => [...t3.tables[table]].filter(([, row]) => isAsked(row)).map(([id, row]) => {
+  const back = ['messages', 'turn_items'].includes(table) && t3.tables.runs.get(String(row.run_id))?.status === 'rolled_back';
+  const { type, requestId } = JSON.parse(String(row.payload_json)) as Fields;
+  const answer = table === 'turn_items' && type === 'user_input_request' ? t3.tables.messages.get(`${BOX_ANSWERED}${requestId}`) : undefined;
+  const { createdBy, creationSource } = JSON.parse(String(answer?.payload_json ?? '{}')) as Fields;
+  const answered = answer && { createdBy, creationSource };
+  const one = stampOf(table, id, row);
+  const asked = t3.tables.runs.get(String(table === 'runtime_requests' ? t3.nodes.get(String(row.node_id)) : row.run_id))?.requested_at;
+  const { startedAt } = JSON.parse(String(row.payload_json)) as Fields;
+  const said = { threads: null, provider_threads: null, messages: asked ?? row.created_at, turn_items: asked ?? startedAt, subagents: asked ?? row.started_at, runs: row.requested_at, runtime_requests: asked }[table];
+  return { row, back, answered, ...typeof said === 'string' ? { said } : {}, ...one, stamp: `${one.stamp}${back ? ' back' : ''}${answered ? JSON.stringify(answered) : ''}` };
+}));
+/** All of T3 at one moment: each row with its thread and its text, and in which project each thread is. */
+export type Stood = { rows: Map<string, { thread: string; text: string; writing: boolean }>; projects: Map<string, string> };
+export const stoodIn = (t3: T3): Stood => ({
+  rows: new Map(rowsIn(t3).map(({ row, back, answered, id, writing }) => [id, { thread: String(row.thread_id), text: rowText({ id, row, back, answered }), writing: writing !== undefined }])),
+  projects: new Map([...t3.tables.threads].map(([id, row]) => [id, String(row.project_id)])),
+});
+
 export const t3Of = (t3: T3): SourceT3 => {
-  const rowsOf = (thread: string) => (Object.keys(t3.tables) as Table[]).flatMap((table) => [...t3.tables[table]].filter(([, row]) => row.thread_id === thread).map(([id, row]) => {
-    const back = ['messages', 'turn_items'].includes(table) && t3.tables.runs.get(String(row.run_id))?.status === 'rolled_back';
-    const { type, requestId } = JSON.parse(String(row.payload_json)) as Fields;
-    const answer = table === 'turn_items' && type === 'user_input_request' ? t3.tables.messages.get(`${BOX_ANSWERED}${requestId}`) : undefined;
-    const { createdBy, creationSource } = JSON.parse(String(answer?.payload_json ?? '{}')) as Fields;
-    const answered = answer && { createdBy, creationSource };
-    const one = stampOf(table, id, row);
-    const asked = t3.tables.runs.get(String(table === 'runtime_requests' ? t3.nodes.get(String(row.node_id)) : row.run_id))?.requested_at;
-    const { startedAt } = JSON.parse(String(row.payload_json)) as Fields;
-    const said = { threads: null, provider_threads: null, messages: asked ?? row.created_at, turn_items: asked ?? startedAt, subagents: asked ?? row.started_at, runs: row.requested_at, runtime_requests: asked }[table];
-    return { row, back, answered, ...typeof said === 'string' ? { said } : {}, ...one, stamp: `${one.stamp}${back ? ' back' : ''}${answered ? JSON.stringify(answered) : ''}` };
-  }));
+  const rowsOf = (thread: string) => rowsIn(t3, (row) => row.thread_id === thread);
   const orRefused = <T>(does: () => T): T | NotRead => t3.not ?? does();
   return {
     threads: async () => orRefused(() => [...t3.tables.threads].map(([id, row]) => ({ id, time: String(row.updated_at), project: String(row.project_id), folder: t3.projects.get(String(row.project_id))?.folder ?? '', title: t3.projects.get(String(row.project_id))?.title ?? '', gone: text(row.deleted_at) !== null }))),
