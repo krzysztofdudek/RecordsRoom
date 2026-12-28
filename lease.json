@@ -1,7 +1,7 @@
 {
   "form": 1,
   "jobs": [
-    { "command": "node test/run.mjs *", "name": "tests", "system": "linux", "programs": ["node>=24"], "prepare": "npm ci", "prepareAgainFor": ["package-lock.json"], "keep": ["node_modules"] },
+    { "command": "node test/run.mjs *", "name": "tests", "system": "linux", "rent": true, "programs": ["node>=24"], "prepare": "npm ci", "prepareAgainFor": ["package-lock.json"], "keep": ["node_modules"] },
     { "command": "node test/planted.mjs *", "name": "planted faults", "system": "linux", "programs": ["node>=24"], "prepare": "npm ci", "prepareAgainFor": ["package-lock.json"], "keep": ["node_modules"], "minutes": 180 },
     { "command": "node test/sizes/installing.ts", "name": "installing on a throwaway computer", "system": "linux", "programs": ["node>=24", "docker"], "prepare": "npm ci", "prepareAgainFor": ["package-lock.json"], "keep": ["node_modules"], "remember": false }
   ]
