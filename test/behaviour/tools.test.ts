@@ -71,6 +71,8 @@ test('a thing goes into the area that it names, or into the only one that takes 
   const { does, ids, kept, takers, world } = await open([message(1), mail(2), mail(3, { area: 'Studio' }), mail(4, { area: undefined }), mail(5, { area: 'garden' }), message(6, { area: 'Studio' })]);
   await does('start');
   assert.deepEqual([ids(), ids('Studio'), kept()], [['message/message/1', 'mail/mail/2'], ['mail/mail/3'], heard(6, [4, 5, 6])]);
+  // The store would refuse the others too, but no word of them leaves the computer.
+  assert.deepEqual(takers.sent.flatMap((one) => one === 'beat' ? [] : one), ['message/message/1', 'mail/mail/2', 'mail/mail/3']);
   await world.pass(MINUTE);
   assert.deepEqual([takers.note().tools.office.later, takers.note().trouble.unread], [[{ at: 4 }, { at: 5, area: 'garden' }, { at: 6, area: 'Studio' }], 0]);
 });
@@ -213,31 +215,11 @@ test('before the cards have stood for a minute no tool is asked, and one is neve
   assert.equal(items().length, asked);
 });
 
-test('an older archive is not asked, for the store has no folder for it yet', async () => {
-  const { does, takers } = await open([message(1)], { older: true });
-  await does('start');
-  assert.deepEqual([takers.asked('office'), takers.note().tools], [[], undefined]);
-});
-
 test('from a tool of which a thousand things wait nothing more is asked, and nothing of it counts as here', async () => {
   const all = Array.from({ length: 1200 }, (_, n) => message(n + 1, { kind: 'parcel' }));
   const { does, kept, takers } = await open(all);
   await does('start');
   assert.deepEqual([kept(), takers.note().tools.office.later.length], [heard(1000, all.slice(0, 1000).map(({ at }) => at as number)), 1000]);
-});
-
-test('a taker that goes over to another store asks each tool from the beginning', async () => {
-  const { does, world, items, kestrel, takers } = await open([message(1), message(2)]);
-  await does('start');
-  await does('kill');
-  await does('olderNote');
-  const before = takers.note();
-  assert.equal(before.tools.office.here, 2);
-  await kestrel.card('Studio.json', STUDIO);
-  await does('loses');
-  await does('start');
-  await world.pass(MINUTE);
-  assert.deepEqual(items().slice(-2), [0, 2]);
 });
 
 test('wherever the taker is killed, each thing is here once afterwards, with its file', async () => {

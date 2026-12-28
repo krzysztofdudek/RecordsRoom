@@ -148,9 +148,9 @@ function fileFrom(one: unknown): FileOf | undefined {
   return isSum(sum) && isSize(size) ? { of, sum, size } : isOf(MISSING, not) ? { of, not } : undefined;
 }
 /** A part of a file, or null when it is none. */
-export function partFrom({ area, source, sum, size, from, bytes }: Record<string, unknown>): FilePart | null {
+export function partFrom({ area, source, sum, size, from, bytes, apart }: Record<string, unknown>): FilePart | null {
   const isPart = isField(area) && isField(source) && isSum(sum) && isSize(size) && isSize(from) && typeof bytes === 'string' && /^[\w+/]*={0,2}$/.test(bytes);
-  return isPart ? { area, source, sum, size, from, bytes } : null;
+  return isPart ? { area, source, sum, size, from, bytes, ...apart === true ? { apart } : {} } : null;
 }
 
 /** The areas of a beat. A taker of an earlier release names none. How far one is counts only for the life of the archive in which it was brought. */

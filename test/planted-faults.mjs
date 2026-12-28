@@ -64,6 +64,11 @@ const TAKER = 'src/taker/app/taker.ts';
 const TAKES = 'src/taker/programs/taker.ts';
 const OFFERED = 'src/taker/sources/domain/offered.ts';
 const TOOLS = 'src/taker/sources/adapters/source-tools/programs.ts';
+const LIGHTER = 'src/taker/bringing/domain/lighter.ts';
+const APART_OF = 'src/store/records/domain/apart.ts';
+const OLDER = 'src/both/conversations/domain/older.ts';
+const KEEPS = 'src/store/records/use-cases/keep.ts';
+const FOLDER = 'src/store/records/adapters/files/folder.ts';
 const TAKE_OFFERED = 'src/taker/bringing/use-cases/take-offered.ts';
 const ENTRY = 'src/store/search/domain/entry.ts';
 const QUESTION = 'src/store/search/domain/question.ts';
@@ -913,7 +918,7 @@ export const FAULTS = [
   { what: 'apart: a damaged row whose parts are no list ends the writer', at: 'src/store/records/adapters/records/file.ts', swap: ["Array.isArray(fieldsOf(holds).parts) ? holds.parts.map((one) => fieldsOf(one).id ?? '') : [null]", '[]'], by: 'pieces that cannot be read do not end the reading' },
   { what: 'apart: each command that comes with its result is looked for in the week', at: TAKE, swap: ['Promise.all((await register.withCalls(area, calls)).map(', "Promise.all([...await register.withCalls(area, calls), { file: '2026-12-14.1', numbers: [0] }].map("], by: 'goes apart without a look into the week' },
   { what: 'apart: the file keeps the command', at: PACK, swap: ['    if (without.has(piece.number)) continue;\n    const line', '    const line'], by: 'takes them out for good' },
-  { what: 'apart: a file with an ID number lies with the others', at: ATTACHMENTS, swap: ['const own = found.holds ? folder : folderOf(area);', 'const own = folderOf(area);'], by: 'one with the ID number of a person stays apart' },
+  { what: 'apart: a file with an ID number lies with the others', at: ATTACHMENTS, swap: ['const own = apart || found.holds ?', 'const own = apart ?'], by: 'one with the ID number of a person stays apart' },
   { what: 'apart: the row of a file that lies apart stays', at: TAKE, swap: ['hasFileApart && !isMessage(thing)', 'hasFileApart && isMessage(thing)'], by: 'goes apart with that file' },
   { what: 'apart: a message goes apart', at: APART, swap: ["if (!has('words')) return true;", "if (!has('words') || source) return true;"], by: 'a message keeps its place' },
   { what: 'apart: what somebody said beside a command counts', at: APART, swap: ['holdsIdNumber(line.said.reduce((rest, one) => rest.replace(escaped(one.text), \'\'), text))', 'holdsIdNumber(text)'], by: 'what was said beside a command' },
@@ -925,7 +930,7 @@ export const FAULTS = [
   { what: 'apart: the word beside the numbers says nothing', at: ID_NUMBERS, swap: ['isNamed && holds || ', 'isNamed && !holds && !right.size && false || '], by: 'an ID number is seen: one among wrong ones' },
   { what: 'apart: a number across two pieces of a file is none', at: ID_NUMBERS, swap: ['const text = plain(before + more);', 'const text = plain(more);'], by: 'an ID number is seen: a Polish number alone' },
   { what: 'apart: what a terminal puts between the words hides a number', at: ID_NUMBERS, swap: ['const plain = (text: string) => text.replace(SIGNS', 'const plain = (text: string) => text.replace(SIGNS, String).replace(/^$/'], by: 'in the colours of a terminal' },
-  { what: 'apart: whoever keeps the areas does not know of what is kept apart', at: WEEKS, swap: ['? [sign, apartOf(sign)] : [sign]);', '? [sign] : [sign]);'], by: 'what is kept apart in an area is one of the areas' },
+  { what: 'apart: whoever keeps the areas does not know of what is kept apart', at: WEEKS, swap: ['[area, apartOf(area)])', '[area])'], by: 'what is kept apart in an area is one of the areas' },
   { what: 'joining: any computer lets another one in', at: ADD, swap: ['if (computer !== here) return', "if (computer === '') return"], by: 'FAILED only the computer that keeps the archive lets another one in' },
   { what: 'joining: a second key takes the name of a computer', at: ADD, swap: ['if (!anew) return', 'if (anew === undefined && !name) return'], by: 'FAILED only the computer that keeps the archive lets another one in' },
   { what: 'joining: a key that was taken back comes in again', at: ADD, swap: ['if (same?.takenBack !== undefined) return', 'if (same?.takenBack === null) return'], by: 'FAILED only the computer that keeps the archive lets another one in' },
@@ -1119,24 +1124,23 @@ export const FAULTS = [
   { what: 'tools: one that fits two areas goes into the first', at: TAKE_OFFERED, swap: ['all.length === 1 && !unread.length', 'all.length'], by: 'a thing goes into the area that it names' },
   { what: 'tools: a chat that stood in another area pulls a thing with it', at: TAKE_OFFERED, swap: ['...one.area === undefined ? {} : { moved: true }, ', ''], by: 'a thing goes into the area that it names' },
   { what: 'tools: what waits is not tried again', at: TAKER, swap: ['const again = tries.look - (tried.get(name) ?? -HOUR) >= HOUR;', 'const again = false;'], by: 'what waits is tried again within an hour' },
-  { what: 'tools: what is kept apart comes in beside all else', at: OFFERED, swap: [' || apart !== undefined && apart !== false', ''], by: 'a kind that this release does not know' },
+  { what: 'tools: what is kept apart comes in beside all else', at: OFFERED, swap: [' || !isOlder && apart !== undefined && apart !== false', ''], by: 'a kind that this release does not know' },
   { what: 'tools: a kind that nobody knows is lost', at: OFFERED, swap: ['return { at, not: \'later\', ...area };', 'return { at, not: \'unreadable\', ...area };'], by: 'a kind that this release does not know' },
   { what: 'tools: the tool does not hear what cannot be read', at: TAKE_OFFERED, swap: ['later: later.map(({ at }) => at), unreadable,', 'later: later.map(({ at }) => at), unreadable: [],'], by: 'a kind that this release does not know' },
   { what: 'tools: a new counting is taken for the old one', at: TAKE_OFFERED, swap: ['if (reached && series !== reached.series) {', 'if (reached && series === \'\') {'], by: 'a tool that lost its counting' },
   { what: 'tools: one bad tool holds up all others', at: TAKER, swap: ['takes = taken.how !== \'stop\';', 'takes = taken.how !== \'stop\' && taken.how !== \'broken\';'], by: 'holds up no other' },
   { what: 'tools: nobody hears of a tool that cannot be read', at: TAKER, swap: ['broken += Number(taken.how === \'broken\');', ''], by: 'holds up no other' },
   { what: 'tools: an area is said to be whole while a tool has more', at: TAKER, swap: ['if (ofTools.isOpen) for (const area of handedInto(now)) open.add(area);', ''], by: 'an area is as far as the last look' },
-  { what: 'tools: a tool is asked while a card is being replaced', at: TAKER, swap: ['for (const { name } of takes && mayAsk ? asked : [])', 'for (const { name } of takes ? asked : [])'], by: 'before the cards have stood for a minute' },
+  { what: 'tools: a tool is asked while a card is being replaced', at: TAKER, swap: ['for (const tool of takes && mayAsk ? asked : [])', 'for (const tool of takes ? asked : [])'], by: 'before the cards have stood for a minute' },
   { what: 'tools: a tool is asked for which no card has a place', at: TAKER, swap: ['handedInto(whose).length ? all.filter', 'whose ? all.filter'], by: 'never asked for which no card has a place' },
-  { what: 'tools: an older archive comes in among all else', at: TAKER, swap: ['all.filter(({ older }) => !older)', 'all'], by: 'an older archive is not asked' },
   { what: 'tools: a tool is asked without an end while nothing of it comes in', at: TAKE_OFFERED, swap: ['if (later.length > MOST_LATER) return { how: \'stuck\', reached };', ''], by: 'of which a thousand things wait' },
   { what: 'tools: one thing that the store refuses is not looked for among the others', at: TAKE_OFFERED, swap: ['if (group.length === 1) {', 'if (group.length) {'], by: 'one thing that no message holds' },
-  { what: 'tools: a thing counts as here without its file', at: TAKE_OFFERED, swap: ['if (said === \'here\') continue;', 'if (said === \'here\' || said === \'no-file\') continue;'], by: 'a file comes in parts' },
+  { what: 'tools: a thing counts as here without its file', at: TAKE_OFFERED, swap: ['if (said === \'here\') continue;', 'if ([\'here\', \'no-file\'].includes(said)) continue;'], by: 'a file comes in parts' },
   { what: 'tools: what a broken line did not take counts as here', at: TAKE_OFFERED, swap: ['if (heard.said !== \'failed\' && heard.said !== \'too-long\' && heard.said !== \'no-message\') return \'stop\';', 'if (heard.said !== \'failed\' && heard.said !== \'too-long\' && heard.said !== \'no-message\') return undefined;'], by: 'when it breaks off in the middle nothing is lost' },
-  { what: 'tools: another store is said to have what a tool gave the one before', at: TAKER, swap: ['upTo: {}, tools: {}, life', 'upTo: {}, life'], by: 'a taker that goes over to another store' },
+  { what: 'tools: another store is said to have what a tool gave the one before', at: TAKER, swap: ['upTo: {}, tools: {}, life', 'upTo: {}, life'], by: 'brings what its tools offer to the one that it joins too' },
   { what: 'tools: an archive that went back is said to have what a tool gave it since', at: TAKER, swap: ['[upTo, reached] = [{}, {}];', 'upTo = {};'], by: 'when the archive goes back to its copy, each tool' },
   { what: 'tools: what a tool gave while the archive went back counts', at: TAKER, swap: ['its[name] = taken.reached;', 'reached[name] = taken.reached;'], by: 'while the archive went back counts as nothing' },
-  { what: 'tools: an area is whole before a tool gave everything again', at: TAKER, swap: [' || its !== reached;', ';'], by: 'while the archive went back counts as nothing' },
+  { what: 'tools: an area is whole before a tool gave everything again', at: TAKER, swap: [' || its !== reached', ''], by: 'while the archive went back counts as nothing' },
   { what: 'tools: the note forgets how far a tool is', at: TAKERS_NOTE, swap: [', ...reached.length ? { tools: Object.fromEntries(reached) } : {}', ''], by: 'each look goes on where the one before stopped' },
   { what: 'tools: a file that anybody may write starts a program', at: OFFERED, swap: [' && (mode & 0o022) === 0', ' && mode > 0'], by: 'that somebody else may have written starts nothing' },
   { what: 'tools: a file of another account starts a program', at: OFFERED, swap: ['uid === account && ', 'uid + account >= 0 && '], by: 'that somebody else may have written starts nothing' },
@@ -1146,4 +1150,28 @@ export const FAULTS = [
   { what: 'tools: a program is looked for by its name alone', at: OFFERED, swap: ['program?.startsWith(\'/\')', 'program'], by: 'names a program by its whole way' },
   { what: 'tools: a tool that hangs is waited for without an end', at: TOOLS, swap: ['const waits = clock.later(HANGS, over);', 'const waits = () => {};'], by: 'one that says nothing for a minute is ended' },
   { what: 'tools: the shipped taker looks for tools in another place', at: TAKES, swap: ['`${folder}/tools`', '`${folder}/tool`'], by: 'FAILED the shipped taker starts a tool' },
+  { what: 'older: what an older archive brings lies among all else', at: APART_OF, swap: ['source === OLDER ? olderOf(area) : area', 'source === \'\' ? olderOf(area) : area'], by: 'lies in a folder of its own' },
+  { what: 'older: what an older archive kept away from agents lies beside the rest', at: APART_OF, swap: ['.apart === true;', '.apart === \'\';'], by: 'what stood apart there stands apart here' },
+  { what: 'older: a file that an older archive kept away lies beside the rest', at: TAKE_OFFERED, swap: ['...apart ? { apart } : {} }, async', '}, async'], by: 'what stood apart there stands apart here' },
+  { what: 'older: the message forgets that a file is kept away', at: 'src/both/line/domain/messages.ts', swap: ['...apart === true ? { apart } : {} } : null', '} : null'], by: 'what stood apart there stands apart here' },
+  { what: 'older: the disk puts a file that is kept away beside the rest', at: FOLDER, swap: ['const own = apart || found.holds ?', 'const own = found.holds ?'], by: 'real files:' },
+  { what: 'older: a result with an ID number of an older archive lies beside the rest', at: APART_OF, swap: ['return inside ? goesApart(inside)', 'return inside ? false'], by: 'what stood apart there stands apart here' },
+  { what: 'older: a message of an older archive goes apart for its words', at: APART_OF, swap: ['!PEOPLES.has(kindOf(text)) && holdsIdNumber(text)', 'holdsIdNumber(text)'], by: 'what stood apart there stands apart here' },
+  { what: 'older: a row of T3 is not known in an older archive', at: OLDER, swap: ['kind !== \'row\' ||', 'kind !== \'\' ||'], by: 'what stood apart there stands apart here' },
+  { what: 'older: somebody guesses the area of an older thing', at: TAKE_OFFERED, swap: ['source !== OLDER && all.length', 'all.length'], by: 'a thing without an area waits' },
+  { what: 'older: what an older archive has without an area casts doubt on everything', at: TAKER, swap: ['=> !older && later.some', '=> later.some'], by: 'nothing of the other sources' },
+  { what: 'older: before the yes of the person everything of an older archive is noted as waiting', at: TAKE_OFFERED, swap: ['if (isOlder && heard.things.some(({ said }) => said === \'not-allowed\')) return \'refused\';', ''], by: 'until the person has said yes' },
+  { what: 'older: before a card names it everything of an older archive is noted as waiting', at: TAKE_OFFERED, swap: ['if (isOlder && one.area !== undefined) return \'refused\';', ''], by: 'whose area does not take it nothing more is asked' },
+  { what: 'older: a text that no message holds is lost', at: TAKE_OFFERED, swap: ['isOlder ? lighter(one) :', 'isOlder && !one ? lighter(one) :'], by: 'a text that no message would hold' },
+  { what: 'older: an older archive fills the disk', at: TAKER, swap: [' && await room.free() >= floor + FOR_OLDER', ''], by: 'while the disk is short it waits' },
+  { what: 'older: an older archive goes before the other tools', at: TAKER, swap: ['const asked = [...handedInto(whose).length ? all.filter(({ older }) => !older) : [], ...olderGoes ? all.filter(({ older }) => older) : []];', 'const asked = [...olderGoes ? all.filter(({ older }) => older) : [], ...handedInto(whose).length ? all.filter(({ older }) => !older) : []];'], by: 'it goes behind every other tool' },
+  { what: 'older: an older archive on its way holds back the other sources', at: TAKER, swap: ['if (takes && mayAsk && !behind) ofTools', 'if (takes && mayAsk && !over) ofTools'], by: 'it goes behind every other tool' },
+  { what: 'older: a week of an older archive lies unpacked for a day', at: WRITER, swap: ['await ports.records.press(ports.unpacked);', 'void ports.unpacked;'], by: 'its weeks are packed while it comes in' },
+  { what: 'older: where a place of an older archive stood decides over a conversation', at: KEEPS, swap: ['if (!isOlder(area)) await', 'await'], by: 'lies in a folder of its own' },
+  { what: 'older: the time at which an older archive got a thing is lost', at: OFFERED, swap: ['(isOlder ? seen : undefined)', '(isOlder ? undefined : seen)'], by: 'lies in a folder of its own' },
+  { what: 'older: the list of what was forgotten there comes in as a thing', at: OFFERED, swap: [' && kind !== \'forgotten\'', ''], by: 'what the person had it forget stays there' },
+  { what: 'older: the copy of the night takes an older archive too, and has no room', at: NIGHT_COPY, swap: ['...signs.map(apartOf)]) {', '...signs.map(apartOf), ...signs.map((sign) => `${sign}/older`)]) {'], by: 'FAILED real copies: what an older archive handed over' },
+  { what: 'older: the smallest file is packed first', at: WEEKS, swap: ['b.bytes - a.bytes', 'a.bytes - b.bytes'], by: 'its largest file is packed once too much lies unpacked' },
+  { what: 'older: after a start nobody knows what lies unpacked', at: WEEKS, swap: ["facts.packed ? [] : [[path", "path ? [] : [[path"], by: 'its largest file is packed once too much lies unpacked' },
+  { what: 'older: what came in since does not count as unpacked', at: WEEKS, swap: ['if (isOlder(area)) loose?.set', 'if (!isOlder(area)) loose?.set'], by: 'FAILED real records: what an older archive brought' },
 ];

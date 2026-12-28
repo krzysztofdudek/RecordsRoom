@@ -264,6 +264,18 @@ async function turned(killed?: { at: number; how: 'before' | 'after' }, first: (
   return { kills: steps, held: harbor.held('Halden').map(({ id, files }) => ({ id, files })).toSorted((a, b) => a.id < b.id ? -1 : 1), files: harbor.files('Halden').length, isUpTo: upTo.Halden > '2026-12-15T08:40', waits, faults: kestrel.on.takers.faults };
 }
 
+test('a laptop that had an archive of its own brings what its tools offer to the one that it joins too', async () => {
+  const mails = { ...cards, 'Halden.json': { ...cards['Halden.json'], sources: [{ kind: 'mail', on: 'kestrel' }] } };
+  const { world, harbor, kestrel } = await open({ ...LAPTOPS, computers: { harbor: { keys: ['harbor'], cards: mails, at: AT }, kestrel: { keys: ['kestrel'], cards: mails, keeps: true }, mill: { keys: ['mill'], cards: mails } } });
+  await kestrel.on.taker('tool', 'office', { items: [{ at: 4, from: 'halden-account', id: 'mail/1', version: 1, kind: 'mail', words: 'The pilot begins on Monday.' }] });
+  await kestrel.on.taker('start');
+  await world.pass(4 * MINUTE);
+  assert.deepEqual([kestrel.on.held('Halden').map(({ id }) => id), kestrel.on.takers.note().tools.office.here], [['mail/mail/1'], 4]);
+  await kestrel.join();
+  await world.pass(4 * MINUTE);
+  assert.deepEqual([harbor.held('Halden').map(({ id }) => id), kestrel.on.takers.note().tools.office.here], [['mail/mail/1'], 4]);
+});
+
 test('killed at any step while it turns to another store, a taker brings everything there once and whole', async () => {
   const { kills, ...whole } = await turned();
   assert.deepEqual([whole.held.map(({ id }) => id), whole.held.filter(({ files }) => files).length, whole.files, whole.isUpTo, whole.waits, whole.faults], [['early', 'early+1', 'messages/gives', 'threads/one/returns'], 1, 1, true, 0, []]);

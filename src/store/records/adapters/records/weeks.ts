@@ -3,7 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { isSign } from '../../../../both/areas/offers.ts';
 import { holdAlone, isShut, openToWrite } from '../../../../both/database.ts';
 import { fault } from '../../../../both/faults/offers.ts';
-import { apartOf } from '../../domain/apart.ts';
+import { apartOf, isOlder, olderOf } from '../../domain/apart.ts';
 import { monthOf, type Count } from '../../domain/count.ts';
 import { signFor, type Seal } from '../../domain/key.ts';
 import { numbersAfter } from '../../domain/numbers.ts';
@@ -51,7 +51,11 @@ export function recordsIn(archive: string, full: number = FULL): Records & { clo
     }
   };
 
-  const areasIn = () => namesIn(`${folder}/areas`).filter(isSign).flatMap((sign) => existsSync(`${folder}/areas/${apartOf(sign)}`) ? [sign, apartOf(sign)] : [sign]);
+  const areasIn = () => {
+    const signs = namesIn(`${folder}/areas`).filter(isSign);
+    const withApart = (areas: string[]) => areas.flatMap((area) => [area, apartOf(area)]).filter((area) => existsSync(`${folder}/areas/${area}`));
+    return [...withApart(signs), ...withApart(signs.map(olderOf))];
+  };
   const folderOf = (area: string) => `${folder}/areas/${area}/records`;
   const filesOf = (area: string) => namesIn(folderOf(area)).flatMap((file) => {
     const [, name, week, part] = NAME.exec(file) ?? [];
@@ -81,6 +85,18 @@ export function recordsIn(archive: string, full: number = FULL): Records & { clo
 
   /** The files that took in something since this start, by area and week. The one that was used longest ago stands first. */
   const open = new Map<string, Held>();
+  /** The files of older archives that are not packed, by their paths, and what is known of each. They are looked for once, when somebody asks first. After that a week that goes on is not read again, for so many weeks go on in turn that this would be most of the work. */
+  let loose: Map<string, { area: string; week: string } & ReturnType<typeof factsOf>> | undefined;
+  const looseIn = () => loose ??= new Map(areasIn().filter(isOlder).flatMap((area) => filesOf(area).flatMap(({ path, week }) => {
+    const facts = orPassed(path, () => reading(path, factsOf));
+    return typeof facts === 'string' || facts.packed ? [] : [[path, { area, week, ...facts }] as const];
+  })));
+  const packed = (path: string) => {
+    const said = orPassed(path, () => pack(path));
+    // One that cannot be read frees nothing.
+    if (said !== false) loose?.delete(path);
+    return said === true;
+  };
   let isHeld = false;
   /** The one file in which pieces wait. Were there two, a stop could leave a later piece and take the one before it. */
   let waiting: File | undefined;
@@ -106,7 +122,7 @@ export function recordsIn(archive: string, full: number = FULL): Records & { clo
     shut(key);
     const there = filesOf(area).findLast((one) => one.week === week);
     const seen = last.of(area, week);
-    const facts = there && there.part >= seen.part && orPassed(there.path, () => reading(there.path, factsOf));
+    const facts = there && there.part >= seen.part && orPassed(there.path, () => loose?.get(there.path) ?? reading(there.path, factsOf));
     const goesOn = typeof facts === 'object' && facts.highest >= seen.number && !facts.packed && !isClosed({ week, ...facts }, came, full);
     const part = Math.max(there?.part ?? 0, seen.part) + (goesOn ? 0 : 1);
     const name = `${week}.${part}`;
@@ -116,7 +132,7 @@ export function recordsIn(archive: string, full: number = FULL): Records & { clo
       make(path);
     }
     // Also for a file that is there: whoever made it may have been killed before its name was on the disk.
-    for (let at = dirname(path); at.length >= folder.length; at = dirname(at)) settle(at);
+    if (!goesOn || !loose?.has(path)) for (let at = dirname(path); at.length >= folder.length; at = dirname(at)) settle(at);
     last.saw(area, name, goesOn ? facts.highest : 0);
     const fresh: Held = { file: opened(path), path, name, week, bytes: goesOn ? facts.bytes : 0, lastCame: goesOn ? facts.lastCame : undefined };
     open.set(key, fresh);
@@ -150,6 +166,7 @@ export function recordsIn(archive: string, full: number = FULL): Records & { clo
         held.file.prepare('insert into pieces values (?, ?, ?, ?, ?, ?, null, null)').run(number, sealOf(number, about, line), about, piece.came, line.length, line);
         held.bytes += line.length;
         held.lastCame = piece.came;
+        if (isOlder(area)) loose?.set(held.path, { area, week, packed: false, highest: number, bytes: held.bytes, lastCame: held.lastCame });
         last.saw(area, held.name, number);
         return { number, file: held.name };
       };
@@ -222,6 +239,7 @@ export function recordsIn(archive: string, full: number = FULL): Records & { clo
         return numbers.flatMap((number) => about.all(number) as Pick<Row, 'number' | 'about'>[]).map((row) => ({ number: row.number, one: countedFrom(row) }));
       }));
       if (typeof gone === 'string' || orPassed(path, () => pack(path, new Set(numbers))) !== true) return false;
+      loose?.delete(path);
       const note = state.prepare('insert into taken values (?, ?, ?, ?, ?) on conflict (number) do nothing');
       for (const { number, one } of gone) note.run(number, area, name, one.computer, monthOf(one));
       return true;
@@ -235,8 +253,18 @@ export function recordsIn(archive: string, full: number = FULL): Records & { clo
           const facts = mine ? { packed: false, ...open.get(key)! } : orPassed(path, () => reading(path, factsOf));
           if (typeof facts === 'string' || facts.packed || !isClosed({ ...facts, week }, now, full)) continue;
           if (mine) shut(key);
-          if (orPassed(path, () => pack(path)) === true) return true;
+          if (packed(path)) return true;
         }
+      }
+      return false;
+    },
+    press: async (room) => {
+      settleWaiting();
+      const all = [...looseIn()].toSorted(([, a], [, b]) => b.bytes - a.bytes);
+      if (all.reduce((so, [, { bytes }]) => so + bytes, 0) <= room) return false;
+      for (const [path, { area, week }] of all) {
+        if (open.get(`${area} ${week}`)?.path === path) shut(`${area} ${week}`);
+        if (packed(path)) return true;
       }
       return false;
     },

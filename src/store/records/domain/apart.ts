@@ -1,4 +1,5 @@
-import { holdsOf, lineOf } from '../../../both/conversations/offers.ts';
+import { holdsOf, insideOf, lineOf, OLDER } from '../../../both/conversations/offers.ts';
+import { fieldsOf, fromJson } from '../../../both/json.ts';
 import type { Thing } from '../../../both/line/offers.ts';
 import { holdsIdNumber } from './id-numbers.ts';
 import { callSum, isFile, type Piece } from './piece.ts';
@@ -6,8 +7,14 @@ import { callSum, isFile, type Piece } from './piece.ts';
 const APART = '/apart';
 /** The folder inside an area for what is kept apart. It has its own records, register, files and index, and is named like an area, so whatever keeps one keeps it too. No reader for agents is told of it. */
 export const apartOf = (area: string) => `${area}${APART}`;
+const FROM_OLDER = '/older';
+/** The folder inside an area for what an older archive handed over. It has records, a register, files and a part that is kept apart, all of its own, so that it goes as a whole. What stands there refuses nothing to the area itself. */
+export const olderOf = (area: string) => `${area}${FROM_OLDER}`;
+export const isOlder = (area: string) => area.includes(FROM_OLDER);
+/** The folder of an area into which this source brings. */
+export const folderFor = (area: string, source: string) => source === OLDER ? olderOf(area) : area;
 /** The area itself, for a place stands in that. */
-export const areaAround = (area: string) => area.endsWith(APART) ? area.slice(0, -APART.length) : area;
+export const areaAround = (area: string) => area.split('/')[0]!;
 
 type Words = Pick<Thing, 'source' | 'text'>;
 type Said = Words & Pick<Thing, 'place'>;
@@ -18,14 +25,26 @@ const PRINTED = /^\s*<(bash|local-command)-std(out|err)>/;
 const isWork = (is: string) => is === 'command' || is === 'result';
 const escaped = (text: string) => JSON.stringify(text).slice(1, -1);
 
+/** Of what an older archive hands over, what people wrote and said. It keeps its place, whatever it says. */
+const PEOPLES: ReadonlySet<unknown> = new Set(['message', 'mail', 'meeting', 'event', 'answer', 'reason', 'conversation']);
+const kindOf = (text: string) => fieldsOf(fromJson(text)).kind;
+
 /** Whether somebody said something in it, and nothing came back to a command. */
 export const isMessage = ({ source, text }: Words) => {
+  if (source === OLDER && PEOPLES.has(kindOf(text))) return true;
   const parts = holdsOf(source, text)?.parts ?? [];
   return parts.some(({ is }) => is === 'words') && !parts.some(({ is }) => isWork(is));
 };
 
-/** Whether an ID number stands in it where it goes apart: in a file, in a command or its result, or in a form that nobody knows. A message keeps its place, whatever it says. */
-export function goesApart({ source, text }: Words) {
+/** Whether the older archive kept it away from agents. */
+export const wasApart = ({ source, text }: Words) => source === OLDER && fieldsOf(fromJson(text)).apart === true;
+/** Whether an ID number stands in it where it goes apart: in a file, in a command or its result, or in a form that nobody knows. A message keeps its place, whatever it says. What an older archive kept away from agents goes apart too. */
+export function goesApart({ source, text }: Words): boolean {
+  if (source === OLDER) {
+    if (wasApart({ source, text })) return true;
+    const inside = insideOf(text);
+    return inside ? goesApart(inside) : !PEOPLES.has(kindOf(text)) && holdsIdNumber(text);
+  }
   if (!isFile(source) && !TALKS.has(source) || !holdsIdNumber(text)) return false;
   const line = isFile(source) ? undefined : lineOf(source, text);
   if (!line || line.holds.strange) return true;

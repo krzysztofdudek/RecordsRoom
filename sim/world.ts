@@ -70,6 +70,7 @@ export async function openWorld({ firstDay, seed, computers }: World, first: Mov
       held: on.held,
       listens: on.listens,
       apart: on.apart,
+      older: on.older,
       writes: on.writes,
       files: on.files,
       places: on.places,

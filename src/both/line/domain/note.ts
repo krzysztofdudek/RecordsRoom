@@ -16,15 +16,15 @@ import { troubleFrom, type Trouble } from './messages.ts';
 export type TakersNote = { at: string; heard: string; since: string; brought?: string; stuck?: string; waits: number; alone: number; free: number; floor: number; cards: string; busy?: number; store?: string; life?: string; t3?: string; upTo: Record<string, string>; rest?: Rest; tools?: Record<string, Reached>; clients?: Client[]; notTaken?: NotTaken[]; trouble: Trouble };
 export type NotTaken = { area: string; conversations: number };
 export type Rest = { at: string; named: boolean };
-/** The store has everything of a tool up to the number `here` of this series, but for what stands under `later`: that it cannot take yet. `area`: whose the tool says that it is. */
-export type Reached = { series: string; here: number; later: { at: number; area?: string }[] };
+/** The store has everything of a tool up to the number `here` of this series, but for what stands under `later`: that it cannot take yet. `area`: whose the tool says that it is. `last`: the highest number that the tool has. `unread`: so many things had a form that nobody can read, and stay with the tool. `older`: it is an older archive. */
+export type Reached = { series: string; here: number; last?: number; unread?: number; older?: true; later: { at: number; area?: string }[] };
 
 /** What the taker itself needs of the note before. */
 export type Before = Pick<TakersNote, 'heard' | 'since' | 'brought' | 'busy' | 'cards' | 'store' | 'life' | 't3' | 'upTo' | 'rest' | 'tools' | 'clients'>;
 function reachedFrom(one: unknown): Reached | undefined {
-  const { series, here, later } = fieldsOf(one);
+  const { series, here, last, unread, older, later } = fieldsOf(one);
   return typeof series === 'string' && typeof here === 'number' && Array.isArray(later)
-    ? { series, here, later: later.map(fieldsOf).flatMap(({ at, area }) => typeof at === 'number' ? [{ at, ...typeof area === 'string' ? { area } : {} }] : []) } : undefined;
+    ? { series, here, ...typeof last === 'number' ? { last } : {}, ...typeof unread === 'number' ? { unread } : {}, ...older === true ? { older } : {}, later: later.map(fieldsOf).flatMap(({ at, area }) => typeof at === 'number' ? [{ at, ...typeof area === 'string' ? { area } : {} }] : []) } : undefined;
 }
 export function noteBefore(text: string): Before | undefined {
   const { heard, since, brought, busy, cards, store, life, t3, upTo, rest, tools, clients } = fieldsOf(fromJson(text));

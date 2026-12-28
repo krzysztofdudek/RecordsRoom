@@ -1,11 +1,14 @@
 import { createHash } from 'node:crypto';
 import type { Failure, Kept, Lost } from '../../../../src/store/copies/domain/night.ts';
 import type { NightCopy } from '../../../../src/store/copies/ports/night-copy.ts';
+import { isOlder } from '../../../../src/store/records/domain/apart.ts';
 import { countsOf } from '../../../../src/store/records/domain/count.ts';
 import { nameOf, writing, type Disk, type Part, type Snapshot } from '../records/records.ts';
 
 const sumOf = (text: string) => createHash('sha256').update(text).digest('hex');
 const DEEP = /\/apart$/;
+/** By the area, or by the name of a file in it. What an older archive handed over is in no copy, as on a real disk. */
+const isCopied = (name: string) => !isOlder(name.split(' ')[0]!);
 
 /** `before` each write of a copy, a disk that is full says so. */
 export function copiesOn(disk: Disk): NightCopy {
@@ -13,7 +16,7 @@ export function copiesOn(disk: Disk): NightCopy {
   let left: (() => (Kept | Lost)[])[] | undefined;
   let [planned, done] = [0, 0];
   /** Each file counts as one byte. */
-  const toCopy = () => [...disk.areas.values()].flat().filter((part) => !(part.packed && copies.last?.night.files.some(({ path }) => path.endsWith(`/${nameOf(part)}.sqlite`)))).length + [...disk.files.keys()].filter((name) => !copies.last?.disk.files.has(name)).length;
+  const toCopy = () => [...disk.areas].flatMap(([area, parts]) => isCopied(area) ? parts : []).filter((part) => !(part.packed && copies.last?.night.files.some(({ path }) => path.endsWith(`/${nameOf(part)}.sqlite`)))).length + [...disk.files.keys()].filter((name) => isCopied(name) && !copies.last?.disk.files.has(name)).length;
   const orFailure = <T>(work: () => T): T | Failure => {
     if (copies.away) return 'away';
     try {
@@ -52,7 +55,7 @@ export function copiesOn(disk: Disk): NightCopy {
       return orFailure(() => {
         const { noted, seal, computers } = disk;
         const into: Snapshot = copies.other = { night: { at: '', files: [] }, disk: { noted, seal, ...copies.life === undefined ? {} : { life: copies.life }, computers: structuredClone(computers), areas: new Map(), files: new Map(), taken: new Map(disk.taken) } };
-        const areas = () => [...new Set([...disk.areas.keys(), ...[...disk.files.keys()].map((name) => name.split(' ')[0]!)])].toSorted();
+        const areas = () => [...new Set([...disk.areas.keys(), ...[...disk.files.keys()].map((name) => name.split(' ')[0]!)])].filter(isCopied).toSorted();
         const ofArea = (area: string) => [
           ...(disk.areas.get(area) ?? []).map((part) => () => ofRecords(into, area, part)),
           () => [...disk.files].flatMap(([name, file]) => {

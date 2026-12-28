@@ -1,3 +1,4 @@
+import { OLDER } from '../../../both/conversations/offers.ts';
 import { fieldsOf } from '../../../both/json.ts';
 
 /** From which source each kind of a tool's things is, as the cards name it. */
@@ -5,12 +6,12 @@ const SOURCES: ReadonlyMap<unknown, string> = new Map([['message', 'teams'], ['m
 export const HANDED: readonly string[] = [...new Set(SOURCES.values())];
 
 export type OfferedFile = { name: string; sum: string; size: number };
-/** What a tool has under this number. `place` is that to which it belongs, such as a chat, and `text` the thing as the tool said it, without its number and its area. */
-export type Offered = { at: number; from: string; its: string; numbered: number; source: string; place: string; id: string; area?: string; said?: string; names: string[]; files: OfferedFile[]; text: string };
+/** What a tool has under this number. `place` is that to which it belongs, such as a chat, and `text` the thing as the tool said it, without its number and its area. `apart`: an older archive kept it away from agents. */
+export type Offered = { at: number; from: string; its: string; numbered: number; source: string; place: string; id: string; area?: string; said?: string; names: string[]; files: OfferedFile[]; apart?: true; text: string };
 /** `later`: this release has no place for it. */
 export type NotOffered = { at: number; not: 'later' | 'unreadable'; area?: string };
-/** Everything up to `upTo` was offered now or before. In another `series` the numbers mean other things. */
-export type Offer = { series: string; upTo: number; items: (Offered | NotOffered)[] };
+/** Everything up to `upTo` was offered now or before. In another `series` the numbers mean other things. `last` is the highest one that the tool has. */
+export type Offer = { series: string; upTo: number; last?: number; items: (Offered | NotOffered)[] };
 
 const isText = (one: unknown): one is string => typeof one === 'string' && one !== '';
 const isCount = (one: unknown): one is number => typeof one === 'number' && Number.isSafeInteger(one) && one >= 0;
@@ -21,33 +22,41 @@ function fileFrom(one: unknown): OfferedFile[] {
   return isText(name) && typeof sum === 'string' && /^[0-9a-f]{64}$/.test(sum) && isCount(bytes) ? [{ name, sum, size: bytes }] : [];
 }
 
-function offeredFrom(at: number, item: Record<string, unknown>): Offered | NotOffered {
+/** To what a thing of an older archive belongs: a thread of T3, a conversation, a folder that was read in, or a chat. */
+function withinOlder({ thread, conversation, collection, in: within }: Record<string, unknown>) {
+  const [first] = Object.entries({ thread, conversation, collection, in: within }).filter(([, one]) => isText(one));
+  return first && first.join('/');
+}
+
+function offeredFrom(at: number, item: Record<string, unknown>, isOlder: boolean): Offered | NotOffered {
   const { at: _, area: whose, was, ...thing } = item;
-  const { kind, from, id, version, said, begins, apart, in: within } = thing;
+  const { kind, from, id, version, said, begins, seen, apart } = thing;
   const area = isText(whose) ? { area: whose } : {};
-  const source = SOURCES.get(kind);
-  // What the tool kept away from agents may not come in beside all else.
-  if (isText(kind) && source === undefined || apart !== undefined && apart !== false) return { at, not: 'later', ...area };
+  // An older archive hands over whatever it has. What the person had it forget says what may not come, and nobody heeds that yet.
+  const source = isOlder ? isText(kind) && kind !== 'forgotten' ? OLDER : undefined : SOURCES.get(kind);
+  // What a tool kept away from agents may not come in beside all else. An older archive has a folder for it.
+  if (isText(kind) && source === undefined || !isOlder && apart !== undefined && apart !== false) return { at, not: 'later', ...area };
   const [names, listed] = [listOf(was), listOf(thing.files)];
   const files = listed?.flatMap(fileFrom);
   if (source === undefined || !isText(from) || !isText(id) || !isCount(version) || !names?.every(isText) || !files || files.length !== listed?.length) return { at, not: 'unreadable', ...area };
-  const time = said ?? begins;
-  return { at, from, its: id, numbered: version, source, place: JSON.stringify([from, isText(within) ? within : id]), id: `${String(kind)}/${id}`, ...area, ...isText(time) ? { said: time } : {}, names, files, text: JSON.stringify(thing) };
+  const time = said ?? begins ?? (isOlder ? seen : undefined);
+  const within = isOlder ? withinOlder(thing) : thing.in;
+  return { at, from, its: id, numbered: version, source, place: JSON.stringify([from, isText(within) ? within : id]), id: `${String(kind)}/${id}`, ...area, ...isText(time) ? { said: time } : {}, names, files, ...isOlder && apart === true ? { apart } : {}, text: JSON.stringify(thing) };
 }
 
-/** What a tool offers behind this number, or nothing when that is no answer: then nobody knows what its numbers mean. */
-export function offerFrom(answer: unknown, after: number): Offer | undefined {
-  const { series, up_to: upTo, items } = fieldsOf(answer);
+/** What a tool offers behind this number, be it an older archive or not, or nothing when that is no answer: then nobody knows what its numbers mean. */
+export function offerFrom(answer: unknown, after: number, isOlder = false): Offer | undefined {
+  const { series, up_to: upTo, last, items } = fieldsOf(answer);
   if (!isText(series) || !isCount(upTo) || upTo < after || !Array.isArray(items)) return undefined;
   const all: Offer['items'] = [];
   let before = after;
   for (const item of items.map(fieldsOf)) {
     const { at } = item;
     if (!isCount(at) || at <= before || at > upTo) return undefined;
-    all.push(offeredFrom(at, item));
+    all.push(offeredFrom(at, item, isOlder));
     before = at;
   }
-  return { series, upTo, items: all };
+  return { series, upTo, ...isCount(last) ? { last } : {}, items: all };
 }
 
 /** Bytes of a file, as a tool hands them over, or nothing when that is no answer. */

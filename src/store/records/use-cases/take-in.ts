@@ -3,7 +3,7 @@ import { holdsOf } from '../../../both/conversations/offers.ts';
 import { isBrought, type FilePart, type Thing } from '../../../both/line/offers.ts';
 import type { Chance, Clock } from '../../../both/time/offers.ts';
 import type { Seal } from '../domain/key.ts';
-import { apartOf, callsApart, callSumsIn, goesApart, isMessage } from '../domain/apart.ts';
+import { apartOf, callsApart, folderFor, callSumsIn, goesApart, isMessage } from '../domain/apart.ts';
 import { isFile, sumsOf, textSum, thingSum, wordsSum, type Piece } from '../domain/piece.ts';
 import type { Files } from '../ports/files.ts';
 import type { Places } from '../ports/places.ts';
@@ -43,8 +43,8 @@ const withCalls = async ({ records, register }: Kept, area: string, calls: strin
  * What holds an ID number goes apart, with the command that brought it: then it says `apart`, which no computer may hear, and `letGo` has to follow. `isWithApart` knows of what comes together with this which calls go there.
  */
 export async function takeIn(ports: { clock: Clock; chance: Chance; here: string; records: Records; files: Files; register: Register; places: Places }, leave: MayBring, computer: string, thing: Thing, isWithApart = callsApart([thing])) {
-  const area = signOf(areaBroughtTo(leave));
   const { source, place, id, version, said, names, files = [], project, text } = thing;
+  const area = folderFor(signOf(areaBroughtTo(leave)), source);
   const apart = apartOf(area);
   let hasFileApart = false;
   for (const one of files) {
@@ -90,7 +90,7 @@ export type Hide = (area: string, file: string, numbers: number[], upTo: number)
  * long. Asked once all of it is on the disk. The index goes first, so that no answer names what is not there. False when it has to be asked again.
  */
 export async function letGo(ports: Kept & { chance: Chance; here: string; hide: Hide }, leave: MayBring, { source, place, text }: Thing) {
-  const area = signOf(areaBroughtTo(leave));
+  const area = folderFor(signOf(areaBroughtTo(leave)), source);
   const calls = isFile(source) ? [] : callSumsIn({ source, place, holds: holdsOf(source, text) });
   if (!calls.length) return true;
   const seal = await ports.records.seal(ports.chance, ports.here);
@@ -110,4 +110,4 @@ export async function letGo(ports: Kept & { chance: Chance; here: string; hide: 
 }
 
 /** Puts a part of a file to the others that came, and says how many bytes are there from its beginning. */
-export const takePart = (files: Files, leave: MayBring, { sum, size, from, bytes }: FilePart) => files.put(signOf(areaBroughtTo(leave)), { sum, size, from, bytes: Buffer.from(bytes, 'base64') });
+export const takePart = (files: Files, leave: MayBring, { source, sum, size, from, bytes, apart }: FilePart) => files.put(folderFor(signOf(areaBroughtTo(leave)), source), { sum, size, from, bytes: Buffer.from(bytes, 'base64'), ...apart ? { apart } : {} });

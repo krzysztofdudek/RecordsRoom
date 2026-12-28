@@ -27,7 +27,7 @@ export type Records = {
   files(area: string): Promise<Record<string, number>>;
   /** How far files were when they were noted. One that holds less, or is gone, takes nothing in, and its name is not given again. */
   expect(area: string, files: Record<string, number>): Promise<void>;
-  /** Of each area, and of what is kept apart in it. */
+  /** Of each area, and of what is kept apart in it. Behind all of these comes what an older archive handed over, so that whoever goes through them is at that last. */
   areas(): Promise<string[]>;
   /** The pieces of one file with these numbers. What waits is settled first. It gives words without a leave too. */
   these(area: string, file: string, numbers: number[]): Promise<Numbered[]>;
@@ -37,4 +37,6 @@ export type Records = {
   taken(area: string, file: string): Promise<Count[]>;
   /** Packs one file that takes nothing in any more, and says whether there was one. */
   tidy(now: string): Promise<boolean>;
+  /** An older archive comes in for many weeks at once, and none of them would be packed for a day. So as long as the files of older archives hold more than so many bytes that are not packed, this packs the largest of them, and says whether it did. What waits is settled first. */
+  press(room: number): Promise<boolean>;
 };

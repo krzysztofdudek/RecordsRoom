@@ -1,0 +1,243 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { openWorld } from '../../sim/world.ts';
+import { LAPTOP } from '../../sim/worlds/laptop.ts';
+import { sumOf as sumOfBytes } from '../../src/taker/bringing/domain/copy.ts';
+
+const MINUTE = 60;
+const HOUR = 60 * MINUTE;
+const SAID = '2026-06-03T08:55:00+02:00';
+/** The example that every description of the Polish number gives. It is nobody's. */
+const ID = '44051401359';
+const card = (name: string, ...kinds: string[]) => ({ area: 1, name, agents_on: ['this computer'], recognise: { folders: [`/work/${name}`] }, sources: kinds.map((kind) => ({ kind, on: 'kestrel' })) });
+const CARDS = { 'Halden.json': card('Halden', 'older', 'mail'), 'Studio.json': card('Studio', 'older', 'mail') };
+type Item = Record<string, unknown>;
+const thing = (at: number, kind: string, more: Item = {}): Item => ({ at, from: 'cabinet', id: `${kind}/${at}`, version: 1, kind, area: 'Halden', said: SAID, ...more });
+const said = (id: string, content: unknown, type = 'user') => JSON.stringify({ type, uuid: id, sessionId: 'returns', message: { role: type, content } });
+const line = (at: number, words: string, more: Item = {}) => thing(at, 'line', { program: 'Claude Code', conversation: 'returns', computer: 'finch', line: at, words, ...more });
+const sumOf = (text: string) => sumOfBytes(Buffer.from(text));
+const attached = (name: string, text: string) => ({ name, sum: sumOf(text), bytes: Buffer.byteLength(text) });
+const itself = ({ at: _, area: __, was: ___, ...rest }: Item) => rest;
+const names = (all: Item[]) => all.map(({ kind, id }) => `${String(kind)}/${String(id)}`);
+
+/** Kestrel, whose cards have stood for a minute, and an older archive that has these things when the taker starts again. */
+async function open(items: Item[], more: Item = {}, cards: Record<string, unknown> = CARDS) {
+  const world = await openWorld({ ...LAPTOP, computers: { kestrel: { keys: ['kestrel'], cards } } });
+  const kestrel = world.on('kestrel');
+  const does = kestrel.taker;
+  await does('start');
+  await world.pass(MINUTE);
+  await does('kill');
+  await does('tool', 'cabinet', { items, older: true, ...more });
+  const { takers } = kestrel;
+  return {
+    world, kestrel, takers, does,
+    ids: (area = 'Halden') => kestrel.older(area).held.map(({ id }) => id),
+    apart: (area = 'Halden') => kestrel.older(area).apart.held.map(({ id }) => id),
+    reached: () => takers.note().tools?.cabinet,
+    items: () => takers.asked('cabinet').flatMap((one) => one.call === 'items' ? [one.after] : []),
+  };
+}
+
+test('whatever an older archive has comes over whole, each kind of it, and lies in a folder of its own', async () => {
+  const all = [
+    thing(1, 'conversation', { program: 'Claude Code', conversation: 'returns', computer: 'finch', title: 'Returns' }),
+    line(2, ` {"type":"user", "odd":  "\\u0142 \\" \\\\ \u00e9" }  `, { was: ['c-17'] }),
+    line(3, 'no JSON at all', { program: 'Tabulator', version: 881 }),
+    thing(4, 'row', { table: 'messages', thread: 'floor', words: '{"key":"m1","u":4,"row":{"thread_id":"floor"}}' }),
+    thing(5, 'file', { conversation: 'returns', path: 'out/print.txt', files: [attached('words', 'Seven shelves.')] }),
+    thing(6, 'message', { in: 'chat/72', words: 'Not before the audit.', original: '{"body" : "Not before the audit."}' }),
+    thing(7, 'meeting', { said: undefined, begins: '2026-06-04T11:00:00+02:00', lines: [{ person: 'Tomas Reyl', words: 'Not before the audit.' }], area: 'Studio' }),
+    thing(8, 'reason', { decision: 'd-4', words: 'Because the till has two floors.' }),
+    thing(9, 'answer', { question: 'Which doors?', words: 'The wide ones.', signed: false, original: '{"a": 1}' }),
+    thing(10, 'raw', { about: 'a kind that nobody knows', words: '\u0000 \u2028' }),
+    thing(11, 'parcel', { said: undefined, seen: '2026-05-02T08:00:00Z' }),
+  ];
+  const { kestrel, does, takers, ids, reached } = await open(all, { files: { 'file/5 words': 'Seven shelves.' } });
+  await does('start');
+  const halden = all.filter(({ area }) => area === 'Halden');
+  assert.deepEqual([ids(), ids('Studio')], [names([...halden.filter(({ at }) => at !== 5), halden[4]!]), names([all[6]!])]);
+  const held = [...kestrel.older('Halden').held, ...kestrel.older('Studio').held];
+  for (const one of all) assert.deepEqual(JSON.parse(held.find(({ id }) => id === `${String(one.kind)}/${String(one.id)}`)!.text), JSON.parse(JSON.stringify(itself(one))));
+  assert.deepEqual(held.filter(({ id }) => /[237]$/.test(id) || id.startsWith('parcel')).map(({ source, version, said: when, names: was }) => [source, version, when, was]).toSorted(), [
+    ['older', '1', SAID, ['c-17']], ['older', '881', SAID, undefined], ['older', '1', '2026-06-04T11:00:00+02:00', undefined], ['older', '1', '2026-05-02T08:00:00Z', undefined],
+  ].toSorted());
+  assert.deepEqual(kestrel.older('Halden').files, [sumOf('Seven shelves.')]);
+  assert.deepEqual([kestrel.held('Halden'), kestrel.files('Halden'), kestrel.held('Studio'), kestrel.places()], [[], [], [], {}]);
+  assert.deepEqual([reached(), takers.faults, takers.copies()], [{ series: 'one', here: 11, older: true, later: [] }, [], []]);
+});
+
+test('no agent finds or opens anything of it yet', async () => {
+  const { kestrel, does, world } = await open([line(1, said('l1', 'The scanners land in January.'), { was: ['c-17'] })]);
+  await does('start');
+  await world.pass(HOUR);
+  const { key } = kestrel.older('Halden').held[0]!;
+  // The words that this area has itself are found.
+  await kestrel.bring([{ area: 'Halden', source: 'claude-code', place: 'labels', id: 'l2', version: '1', said: SAID, text: said('l2', 'The scanners come on a pallet.') }]);
+  await world.pass(MINUTE);
+  const answers = await Promise.all([{ words: ['scanners'] }, { read: key }, { read: 'c-17' }].map(async (question) => JSON.stringify(await kestrel.ask('Halden', question))));
+  assert.deepEqual(answers.map((one) => [one.includes('January'), one.includes('pallet'), one.includes('"refused"')]), [[false, true, false], [false, false, true], [false, false, true]]);
+});
+
+test('what stood apart there stands apart here, with its file, and so does what holds an ID number where it goes apart', async () => {
+  const calls = said('l3', [{ type: 'tool_use', id: 'c1', name: 'Bash', input: { command: 'cat drivers.csv' } }], 'assistant');
+  const gives = said('l4', [{ type: 'tool_result', tool_use_id: 'c1', content: `Lena Brandt,${ID}` }]);
+  const all = [
+    thing(1, 'file', { collection: 'Papers', apart: true, files: [attached('words', 'a contract')] }),
+    line(2, said('l2', `My number is ${ID}.`)), line(3, calls), line(4, gives),
+    thing(5, 'mail', { words: `The driver is ${ID}.`, original: '{}' }),
+    thing(6, 'raw', { words: ID }),
+    thing(7, 'file', { collection: 'Papers', files: [attached('words', `It is ${ID}.`)] }),
+    thing(8, 'row', { table: 'orchestration_v2_projection_turn_items', thread: 'floor', words: JSON.stringify({ key: 't1', u: 1, row: { run_id: 'r1', payload_json: JSON.stringify({ id: 't1', type: 'command_execution', output: ID }) } }) }),
+    line(9, said('l9', 'Then count the forklift too.')),
+    thing(10, 'message', { apart: true, words: 'Only for Lena.' }),
+    thing(11, 'row', { table: 'messages', thread: 'floor', words: JSON.stringify({ key: 'm1', u: 2, row: { run_id: 'r1', payload_json: JSON.stringify({ id: 'm1', role: 'user', createdBy: 'user', creationSource: 'web', text: `My number is ${ID}.`, attachments: [] }) } }) }),
+  ];
+  const { kestrel, does, ids, apart } = await open(all, { files: { 'file/1 words': 'a contract', 'file/7 words': `It is ${ID}.` } });
+  await does('start');
+  assert.deepEqual([ids().toSorted(), apart().toSorted()], [['line/line/2', 'line/line/9', 'mail/mail/5', 'row/row/11'], ['file/file/1', 'file/file/7', 'line/line/3', 'line/line/4', 'message/message/10', 'raw/raw/6', 'row/row/8']]);
+  const { files, apart: { files: kept } } = kestrel.older('Halden');
+  assert.deepEqual([files, kept.toSorted()], [[], [sumOf('a contract'), sumOf(`It is ${ID}.`)].toSorted()]);
+});
+
+test('a thing without an area waits, holds up nothing behind it and nothing of the other sources, and nobody guesses one', async () => {
+  const { does, ids, takers, world } = await open([thing(1, 'conversation', { area: undefined }), line(2, 'x')], {}, { 'Halden.json': card('Halden', 'older') });
+  await does('start');
+  const first = takers.note().upTo.Halden;
+  await world.pass(2 * MINUTE);
+  assert.deepEqual([ids(), takers.note().tools.cabinet.later, takers.note().upTo.Halden > first], [['line/line/2'], [{ at: 1 }], true]);
+  assert.doesNotMatch(JSON.stringify(await world.on('kestrel').ask('Halden', { words: ['forklift'] })), /nobody knows whose/);
+});
+
+test('what the person had it forget stays there until somebody here heeds it, and names no trouble', async () => {
+  const { does, ids, takers } = await open([thing(1, 'forgotten', { about: 'message' }), line(2, 'x')]);
+  await does('start');
+  assert.deepEqual([ids(), takers.note().tools.cabinet.later], [['line/line/2'], [{ at: 1, area: 'Halden' }]]);
+});
+
+test('from the first thing on whose area does not take it nothing more is asked, and it goes on once the card does', async () => {
+  const { does, ids, reached, world, kestrel } = await open([line(1, 'x'), line(2, 'y', { area: 'Studio' }), line(3, 'z')], {}, { 'Halden.json': card('Halden', 'older'), 'Studio.json': card('Studio', 'mail') });
+  await does('start');
+  assert.deepEqual([ids(), reached()], [[], undefined]);
+  await kestrel.card('Studio.json', card('Studio', 'older'));
+  await kestrel.allows();
+  await world.pass(2 * MINUTE);
+  assert.deepEqual([ids(), ids('Studio'), reached()], [['line/line/1', 'line/line/3'], ['line/line/2'], { series: 'one', here: 3, older: true, later: [] }]);
+});
+
+test('until the person has said yes nothing of it is noted, and then all of it comes in', async () => {
+  const { does, ids, reached, world, kestrel } = await open(Array.from({ length: 250 }, (_, n) => line(n + 1, `${n}`)), {}, { 'Halden.json': card('Halden', 'mail') });
+  await does('start');
+  await kestrel.card('Halden.json', card('Halden', 'mail', 'older'));
+  await world.pass(20 * MINUTE);
+  assert.deepEqual([ids(), reached()], [[], undefined]);
+  await kestrel.allows();
+  await world.pass(2 * MINUTE);
+  assert.deepEqual([ids().length, reached()], [250, { series: 'one', here: 250, older: true, later: [] }]);
+});
+
+test('the same line comes in from its own source too, whichever was first', async () => {
+  const text = said('l1', 'Who drives the forklift?');
+  const own = { area: 'Halden', source: 'claude-code', place: 'returns', id: 'l1', version: '1', said: SAID, text };
+  const { does, ids, kestrel } = await open([line(1, text)]);
+  await does('start');
+  assert.deepEqual(await kestrel.bring([own]), { said: ['here'] });
+  assert.deepEqual([kestrel.held('Halden').map(({ id }) => id), ids()], [['l1'], ['line/line/1']]);
+});
+
+test('each thing stands once, also when the older archive counts anew and the register was lost, and a new version of it stands beside the first', async () => {
+  const all = [line(1, 'x'), line(2, 'y'), line(3, 'x', { id: 'line/1', version: 7 })];
+  const { does, ids, kestrel, world, items } = await open(all);
+  await does('start');
+  await kestrel.lose('register');
+  await kestrel.kill('writer', 'after');
+  await does('tool', 'cabinet', { series: 'two' });
+  await world.pass(3 * MINUTE);
+  assert.deepEqual([kestrel.older('Halden').held.map(({ id, version }) => [id, version]), items().filter((one) => one === 0).length > 1], [[['line/line/1', '1'], ['line/line/2', '1'], ['line/line/1', '7']], true]);
+  assert.equal(ids().length, 3);
+});
+
+test('a text that no message would hold comes in beside its thing, and nothing of it is lost', async () => {
+  const words = '"\\'.repeat(1_500_000);
+  const { words: _, ...short } = itself(line(1, words));
+  const { does, kestrel, takers } = await open([line(1, words), line(2, 'x')]);
+  await does('start');
+  const [long] = kestrel.older('Halden').held.filter(({ id }) => id === 'line/line/1');
+  assert.deepEqual([long?.files, JSON.parse(long!.text), kestrel.older('Halden').files], [[{ of: 'words', sum: sumOf(words), size: words.length }], short, [sumOf(words)]]);
+  assert.deepEqual([takers.note().tools.cabinet, takers.faults], [{ series: 'one', here: 2, older: true, later: [] }, []]);
+});
+
+test('while the disk is short it waits, and goes on once there is room', async () => {
+  const { does, ids, world, items } = await open([line(1, 'x')]);
+  await does('room', 4 * 1024 ** 3 - 1);
+  await does('start');
+  await world.pass(5 * MINUTE);
+  assert.deepEqual([ids(), items()], [[], []]);
+  await does('room', 4 * 1024 ** 3);
+  await world.pass(MINUTE);
+  assert.deepEqual(ids(), ['line/line/1']);
+});
+
+test('it goes behind every other tool, and what it still has says nothing of how far these are', async () => {
+  const { does, world, takers, kestrel } = await open([line(1, 'x')]);
+  await does('tool', 'office', { items: [thing(1, 'mail', { in: 'thread/310' })] });
+  await does('start');
+  const order = [...kestrel.held('Halden'), ...kestrel.older('Halden').held].toSorted((a, b) => a.number - b.number).map(({ id }) => id);
+  assert.deepEqual(order, ['mail/mail/1', 'line/line/1']);
+  const first = takers.note().upTo.Halden;
+  await does('tool', 'cabinet', { says: 'broken' });
+  await world.pass(3 * MINUTE);
+  const broken = takers.note();
+  assert.deepEqual([broken.upTo.Halden > first, broken.trouble.unread], [true, 1]);
+  // It takes a whole minute, and more of it waits.
+  await does('tool', 'cabinet', { says: undefined, items: Array.from({ length: 150 }, (_, n) => line(n + 1, 'x')) });
+  await does('holds');
+  await world.pass(3 * MINUTE);
+  // The look that took so long is the last one that can say it.
+  await does('unplugs', true);
+  await does('releases');
+  assert.equal(takers.note().upTo.Halden > broken.upTo.Halden, true);
+});
+
+test('its weeks are packed while it comes in, and what comes for a packed week begins another file', async () => {
+  const at = (n: number) => ({ said: new Date(Date.parse('2026-01-05T08:00:00Z') + (n % 4) * 7 * 24 * HOUR * 1000).toISOString() });
+  const { does, kestrel } = await open(Array.from({ length: 800 }, (_, n) => line(n + 1, `${n}`.repeat(9), at(n))));
+  await does('start');
+  const files = Map.groupBy(kestrel.older('Halden').held, ({ week, part }) => `${week}.${part}`);
+  const packed = [...files.values()].filter(([one]) => one!.packed);
+  // One for each of the eight deliveries, and three weeks are open still.
+  assert.deepEqual([files.size, packed.length, kestrel.older('Halden').held.length], [11, 8, 800]);
+});
+
+test('wherever the taker is killed, all of it is here once afterwards, with its files', async () => {
+  const things = [line(1, 'x'), thing(2, 'file', { files: [attached('words', 'a plan')] }), thing(3, 'file', { apart: true, files: [attached('words', 'a contract')] }), thing(4, 'conversation', { area: undefined }), line(5, 'y')];
+  const files = { 'file/2 words': 'a plan', 'file/3 words': 'a contract' };
+  const whole = await open(things, { files });
+  await whole.does('start');
+  const standsIn = ({ ids, apart, kestrel, reached }: typeof whole) => [ids().toSorted(), apart(), kestrel.older('Halden').files, kestrel.older('Halden').apart.files, reached()];
+  const wanted = standsIn(whole);
+  assert.deepEqual(wanted.slice(0, 2), [['file/file/2', 'line/line/1', 'line/line/5'], ['file/file/3']]);
+  const steps = whole.takers.steps();
+  for (let at = 1; at <= steps; at++) {
+    const one = await open(things, { files });
+    await one.does('kill', at, at % 2 ? 'before' : 'after');
+    await one.does('start');
+    await one.does('start');
+    await one.world.pass(MINUTE);
+    assert.deepEqual(standsIn(one), wanted, `killed at ${at}`);
+  }
+  assert.ok(steps > 20);
+});
+
+test('when the archive goes back to its copy, which has nothing of an older archive, all of that comes in again', async () => {
+  const { does, world, kestrel, ids, apart, items } = await open([line(1, said('one', 'When does the pilot start?')), line(2, said('two', 'On Monday.'), { apart: true })]);
+  await does('start');
+  await kestrel.opens('open', ['the passphrase', 'the passphrase']);
+  await world.pass(HOUR + 2 * MINUTE);
+  const before = [ids(), apart()];
+  const { shown } = (await kestrel.opens('open restore', ['the passphrase'])).said as { shown: string[] };
+  await kestrel.opens(`open restore ${/"(.*)"/.exec(shown.at(-1)!)![1]!}`, ['the passphrase', 'the passphrase']);
+  const [back, asked] = [[ids(), apart()], items().length];
+  await world.pass(5 * MINUTE);
+  assert.deepEqual([before, back, [ids(), apart()], items()[asked]], [[['line/line/1'], ['line/line/2']], [[], []], before, 0]);
+});

@@ -58,6 +58,17 @@ function contract(side: string, make: () => Side) {
     assert.equal(await copy.take(), undefined);
     assert.deepEqual([(await again().last())?.at, await again().other()], [AT, undefined]);
   });
+  test(`${side} copies: what an older archive handed over is in none, for that one still has it`, async () => {
+    const { copy, records, files } = make();
+    await records.add(A1, piece('one'));
+    const before = await copy.needs();
+    for (const area of [`${A1}/older`, `${A1}/older/apart`]) {
+      await records.add(area, piece('old'));
+      await attached(files, area, 'The crates stand on the quay.');
+    }
+    const needs = await copy.needs();
+    assert.deepEqual([inOrder((await night(copy)).files), needs], [[`${A1} kestrel 2026-12 1`], before]);
+  });
   test(`${side} copies: one that was begun, or not taken, leaves the last one, and goes when the next begins`, async () => {
     const { copy, records } = make();
     await records.add(A1, piece('one'));

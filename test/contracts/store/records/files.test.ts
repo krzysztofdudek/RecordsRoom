@@ -44,6 +44,13 @@ function contract(side: string, make: () => { open(): Files; left(area: string, 
     assert.deepEqual([await files.put('a2', part(0, 0)), await files.has('a2', sum)], [0, false]);
     assert.deepEqual([await files.put('a2', part(0, 99)), await files.has('a2', sum)], [WHOLE.length, true]);
   });
+  test(`${side} files: one that has to be kept apart is, whatever stands in it, and of an older archive too`, async () => {
+    const files = make().open();
+    for (const area of ['a1', 'a1/older']) {
+      assert.deepEqual([await files.put(area, part(0, 10, { apart: true })), await files.put(area, part(10, 99, { apart: true }))], [10, WHOLE.length]);
+      assert.deepEqual([await files.has(area, sum), await files.has(`${area}/apart`, sum)], [false, true]);
+    }
+  });
   test(`${side} files: an empty file is one too`, async () => {
     const files = make().open();
     const none = createHash('sha256').digest('hex');

@@ -1,4 +1,5 @@
 import { areaBroughtTo, bringersOf, mayBring, mayRead, signOf, type CardFiles, type Cards, type MayBring } from '../../both/areas/offers.ts';
+import { OLDER } from '../../both/conversations/offers.ts';
 import { ordered, recentIn, type Missing, type Ordered } from '../../both/answers/offers.ts';
 import type { Answered, FilePart, Said, Thing, Told, WriterLine } from '../../both/line/offers.ts';
 import type { DiskRoom } from '../../both/room/offers.ts';
@@ -11,8 +12,8 @@ import { areaAround, callsApart, catchUp, isChanging, isKnown, letGo, placeSum, 
 
 /** So long nobody asks for a copy again while there is no passphrase. */
 const HOUR = 60 * 60_000;
-/** `zone`: in which the night is one. `at`: where other computers reach the store, and `shown` what it shows them of its key. */
-type Ports = { clock: Clock; chance: Chance; here: string; at?: string; shown: string; cards: CardFiles; records: Records; files: Files; register: Register; places: Places; orders: Orders; proof: Proof; computers: Computers; copy: NightCopy; way: WayBack; room: DiskRoom; there: DiskRoom; floor: number; zone: string; index: Parameters<typeof follower>[0]['index']; tell(said: Told): void };
+/** `zone`: in which the night is one. `at`: where other computers reach the store, `unpacked` how many bytes of older archives may lie unpacked, and `shown` what it shows them of its key. */
+type Ports = { clock: Clock; chance: Chance; here: string; at?: string; shown: string; unpacked: number; cards: CardFiles; records: Records; files: Files; register: Register; places: Places; orders: Orders; proof: Proof; computers: Computers; copy: NightCopy; way: WayBack; room: DiskRoom; there: DiskRoom; floor: number; zone: string; index: Parameters<typeof follower>[0]['index']; tell(said: Told): void };
 
 /** The writer reads the cards and the keys for each line, counts of the cards what the person has let count, and tells the store what they say before it answers. */
 export async function makeWriter(ports: Ports) {
@@ -64,6 +65,8 @@ export async function makeWriter(ports: Ports) {
     const taken = [];
     for (const thing of things) taken.push(await take(read, computer, thing, isWithApart));
     for (const one of all) await one.settle();
+    // One in each delivery, so that whoever waits behind it does not wait for long. It frees more than a delivery takes.
+    if (things.some(({ source }) => source === OLDER)) await ports.records.press(ports.unpacked);
     const answers: Answered[] = [];
     for (const [n, { apart, ...answer }] of taken.entries()) answers.push(!apart || await letGo(gone, apart, things[n]!) ? answer : { said: 'later' });
     return answers;

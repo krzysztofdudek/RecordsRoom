@@ -7,7 +7,8 @@ export type Files = {
   has(area: string, sum: string): Promise<boolean>;
   /**
    * Puts these bytes behind those that are there, when they begin where those end, and says how many are there now from the
-   * beginning: all of them only when they give the checksum, kept apart or not. When they do not, none of them stays.
+   * beginning: all of them only when they give the checksum, kept apart or not. When they do not, none of them stays. `apart`:
+   * they stay in the folder for what is kept apart, whatever stands in them.
    */
-  put(area: string, part: { sum: string; size: number; from: number; bytes: Uint8Array }): Promise<number>;
+  put(area: string, part: { sum: string; size: number; from: number; bytes: Uint8Array; apart?: true }): Promise<number>;
 };

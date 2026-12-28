@@ -9,5 +9,5 @@ export type { Records } from './ports/records.ts';
 export type { Reading } from './ports/reading.ts';
 export type { Kept, Register } from './ports/register.ts';
 export { catchUp } from './use-cases/catch-up.ts';
-export { callsApart } from './domain/apart.ts';
+export { callsApart, isOlder } from './domain/apart.ts';
 export { isKnown, letGo, takeIn, takePart } from './use-cases/take-in.ts';

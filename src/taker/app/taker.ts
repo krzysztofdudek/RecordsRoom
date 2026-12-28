@@ -1,4 +1,5 @@
 import { bringersOf, clientsOf, mayBring, toldAs, withGone, type CardFiles, type Cards, type Found, type Repositories, type Staying } from '../../both/areas/offers.ts';
+import { OLDER } from '../../both/conversations/offers.ts';
 import type { Brought, FilePart, Heard, Moved, NotTaken, Opens, StoreLine, TakersNote, Thing, Trouble, Untaken } from '../../both/line/offers.ts';
 import type { DiskRoom } from '../../both/room/offers.ts';
 import type { Clock } from '../../both/time/offers.ts';
@@ -9,6 +10,8 @@ const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 /** So many looks in a row at which somebody held T3 are told. One is no fault. */
 const HOUR = 60;
+/** An older archive is asked only while there are so many bytes more than the floor: what the store has unpacked of it, and as much again. */
+const FOR_OLDER = 4 * 1024 ** 3;
 /** The folders in one beat, in signs. All of a beat may have 64 KiB, and a sign may need three bytes. */
 const MOST_OF_FOLDERS = 16 * 1024;
 /** No day behind this one is told. Some have their program keep everything for a number of days that no calendar has. */
@@ -161,13 +164,13 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
   };
 
   /** The areas into which a tool on this computer may hand something. */
-  const handedInto = ({ cards: { cards } }: Seen) => cards.map(({ name }) => name).filter((name) => HANDED.some((source) => mayBring(cards, here, name, source)));
+  const handedInto = ({ cards: { cards } }: Seen, sources = HANDED) => cards.map(({ name }) => name).filter((name) => sources.some((source) => mayBring(cards, here, name, source)));
 
   /** How far each area is that this computer brings for. `at`: everything that was there by then has been seen, or nobody can say. */
   const broughtBy = (now: SeenWhole, at: string | undefined): Brought[] => {
     const [open, stuck] = [new Set<string>(), new Map<string, number>()];
     let isKnown = at !== undefined;
-    const inDoubt = [...now.whose.values()].some((whose) => whose === 'moved' || whose === 'unsure' || whose === 'two cards') || [...shelf.copies.values()].some(({ left }) => left.some(({ why }) => why === 'place')) || Object.values(reached).some(({ later }) => later.some(({ area }) => area === undefined));
+    const inDoubt = [...now.whose.values()].some((whose) => whose === 'moved' || whose === 'unsure' || whose === 'two cards') || [...shelf.copies.values()].some(({ left }) => left.some(({ why }) => why === 'place')) || Object.values(reached).some(({ older, later }) => !older && later.some(({ area }) => area === undefined));
     for (const [copy, whose] of now.whose) {
       const [unsent, held] = [copy.next.byte < copy.read && !copy.damaged, copy.left.filter(({ why }) => why !== 'held' && why !== 'given' && why !== 'place').length + (copy.long?.length ?? 0)];
       if (!unsent && !held) continue;
@@ -235,9 +238,10 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
     const deletes = await t3.deletes();
     const whose = await seenWhole();
     const { tools: all, unread } = await tools.all();
-    // An older archive has no folder of its own in the store yet.
-    const asked = handedInto(whose).length ? all.filter(({ older }) => !older) : [];
-    ofTools = { unread: ofTools.unread, isOpen: asked.length + unread > 0 };
+    // An older archive has more than all others, and goes last. While the disk is short it waits, for it has its things itself.
+    const olderGoes = handedInto(whose, [OLDER]).length > 0 && await room.free() >= floor + FOR_OLDER;
+    const asked = [...handedInto(whose).length ? all.filter(({ older }) => !older) : [], ...olderGoes ? all.filter(({ older }) => older) : []];
+    ofTools = { unread: ofTools.unread, isOpen: asked.some(({ older }) => !older) || unread > 0 };
     const { own: trouble, told } = await troubleOf(whose, found, ofT3, deletes);
     // What of T3 is told as trouble holds up no other source. One that is gone may have had words that no look saw.
     const at = found.behind.length ? undefined : trouble.t3 && trouble.t3.why !== 'missing' || ofT3.not === 'missing' && !trouble.t3 ? tries.now : seenAt;
@@ -318,20 +322,23 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
     }
     // A card that somebody replaces is gone for a moment, and what names no area would be another's.
     const mayAsk = (await seen()).stand;
-    let [broken, open] = [0, false];
-    for (const { name } of takes && mayAsk ? asked : []) {
+    let [broken, open, behind] = [0, false, asked.filter(({ older }) => !older).length];
+    for (const tool of takes && mayAsk ? asked : []) {
+      const { name, older } = tool;
       const again = tries.look - (tried.get(name) ?? -HOUR) >= HOUR;
       if (again) tried.set(name, tries.look);
       const its = reached;
-      const taken = await takeOffered({ tools, seen, here, store, send, say: sendPart, isOver: () => over }, name, its[name], again);
+      const taken = await takeOffered({ tools, seen, here, store, send, say: sendPart, isOver: () => over }, tool, its[name], again);
       // When the archive went back meanwhile, this counts as nothing.
       if (taken.reached) its[name] = taken.reached;
       takes = taken.how !== 'stop';
       broken += Number(taken.how === 'broken');
-      open ||= taken.how !== 'done' || its !== reached;
+      // What it still has says nothing of how far the other sources of an area are.
+      open ||= !older && (taken.how !== 'done' || its !== reached);
+      behind -= Number(!older && !over);
       if (!takes || over) break;
     }
-    if (takes && mayAsk && !over) ofTools = { unread: unread + broken, isOpen: open || unread > 0 };
+    if (takes && mayAsk && !behind) ofTools = { unread: unread + broken, isOpen: open || unread > 0 };
     if (!(takes && over)) await tools.end();
     stop();
     const after = await seenWhole();

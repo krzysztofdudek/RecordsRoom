@@ -2,6 +2,7 @@ import type { Chance } from '../../../both/time/offers.ts';
 import type { Places } from '../ports/places.ts';
 import type { Records } from '../ports/records.ts';
 import type { Register } from '../ports/register.ts';
+import { isOlder } from '../domain/apart.ts';
 import { keep } from './keep.ts';
 
 const AT_ONCE = 20_000;
@@ -27,7 +28,7 @@ export async function catchUp({ records, register, places, chance, here }: { rec
     // One that was mended since then has lower numbers than the last that was noted.
     const missed = [];
     for (const [file, number] of Object.entries(held)) if (number < Infinity && number > (noted[file] ?? 0)) missed.push((await records.numberAfter(area, file, noted[file] ?? 0) ?? number) - 1);
-    let from = Math.min(Math.max(0, ...Object.values(noted)), await places.upTo(area), ...missed);
+    let from = Math.min(Math.max(0, ...Object.values(noted)), isOlder(area) ? Infinity : await places.upTo(area), ...missed);
     let isMade = await register.isMade(area);
     for (let some = await records.notedAfter(area, from, AT_ONCE); some.length || !isMade; some = await records.notedAfter(area, from, AT_ONCE)) {
       isMade = some.length < AT_ONCE;

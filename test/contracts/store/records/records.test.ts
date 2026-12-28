@@ -57,6 +57,29 @@ function contract(side: string, make: () => Side) {
     assert.deepEqual(await allIn(records, A1), [{ ...one, number: 1 }, { ...two, number: 3 }]);
     assert.deepEqual((await records.areas()).toSorted(), [A1, A2]);
   });
+  on('what an older archive brought stands behind all areas, and its largest file is packed once too much lies unpacked, also after a start', async (_at, open) => {
+    const [old, apart] = [`${A1}/older`, `${A1}/older/apart`];
+    const week = (n: number) => ({ said: `2026-0${n}-02T10:00:00.000Z` });
+    const first = open();
+    await first.add(old, piece('one', { ...week(3), text: 'x'.repeat(500) }));
+    await first.add(apart, piece('two', { ...week(4), text: 'y'.repeat(700) }));
+    await first.add(A2, piece('new', { text: 'z'.repeat(9000) }));
+    await first.add(A1, piece('new', { text: 'z'.repeat(9000) }));
+    const areas = await first.areas();
+    assert.deepEqual([areas.slice(0, 2).toSorted(), areas.slice(2)], [[A1, A2], [old, apart]]);
+    assert.equal(await first.press(1200), false);
+    first.close();
+    const records = open();
+    await records.hold();
+    await records.add(old, piece('three', week(3)));
+    const more = [await records.press(1200), await records.press(1200)];
+    await records.settle();
+    assert.deepEqual(more, [true, false]);
+    // The week that is not packed goes on, and the packed one begins its next part.
+    assert.deepEqual([await records.add(old, piece('four', week(3))), await records.add(apart, piece('five', week(4)))].map((one) => typeof one === 'string' ? one : one.file), ['2026-03-02.1', '2026-03-30.2']);
+    assert.deepEqual([await records.press(0), await records.press(0), await records.press(0)], [true, true, false]);
+    assert.deepEqual([(await allIn(records, old)).map(({ id }) => id), (await allIn(records, apart)).map(({ id }) => id)], [['one', 'three', 'four'], ['two', 'five']]);
+  });
   on('one file is read behind a number, so many pieces and bytes at a time, and one piece however long it is', async (_at, open) => {
     const records = open();
     for (const id of ['one', 'two', 'three']) await records.add(A1, piece(id));

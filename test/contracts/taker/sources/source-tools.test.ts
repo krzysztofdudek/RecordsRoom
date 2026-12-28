@@ -154,6 +154,7 @@ test('real source-tools: one that says nothing for a minute is ended, and nothin
   puts('mail', { raw: '' });
   await tools.all();
   const asked = tools.ask('mail', items(0));
+  assert.equal(time.waits(), 1);
   time.passes();
   assert.equal(await asked, 'broken');
   puts('mail', { raw: undefined });

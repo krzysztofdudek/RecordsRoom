@@ -34,7 +34,7 @@ export function attachmentsIn(archive: string): Files {
   const folderOf = (area: string) => `${archive}/areas/${area}/files`;
   return {
     has: async (area, sum) => existsSync(`${folderOf(area)}/${sum}`),
-    put: async (area, { sum, size, from, bytes }) => {
+    put: async (area, { sum, size, from, bytes, apart }) => {
       const folder = folderOf(apartOf(area));
       if ([area, apartOf(area)].some((one) => existsSync(`${folderOf(one)}/${sum}`))) return size;
       const part = `${folder}/${sum}.part`;
@@ -54,7 +54,7 @@ export function attachmentsIn(archive: string): Files {
         rmSync(part);
         return 0;
       }
-      const own = found.holds ? folder : folderOf(area);
+      const own = apart || found.holds ? folder : folderOf(area);
       mkdirSync(own, { recursive: true, mode: 0o700 });
       renameSync(part, `${own}/${sum}`);
       for (const one of [own, dirname(own), folder, dirname(folder), `${archive}/areas/${area}`]) on(one, 'r', fsyncSync);

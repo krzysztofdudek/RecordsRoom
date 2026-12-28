@@ -2,6 +2,7 @@ import type { Right } from '../../../../src/both/areas/offers.ts';
 import { fault } from '../../../../src/both/faults/offers.ts';
 import { countsOf } from '../../../../src/store/records/domain/count.ts';
 import { signFor, type Seal } from '../../../../src/store/records/domain/key.ts';
+import { isOlder } from '../../../../src/store/records/domain/apart.ts';
 import { numbersAfter } from '../../../../src/store/records/domain/numbers.ts';
 import { lastParts } from '../../../../src/store/records/domain/parts.ts';
 import type { Numbered, Read } from '../../../../src/store/records/domain/piece.ts';
@@ -154,7 +155,7 @@ export function recordsOn(disk: Disk, full: number = FULL): Records & { close():
       .filter((one) => one.number > after).toSorted((a, b) => a.number - b.number).slice(0, most),
     files: async (area) => Object.fromEntries((disk.areas.get(area) ?? []).filter((part) => whole(part) || part.damaged === 'shut').map((part) => [nameOf(part), part.damaged === 'shut' ? Infinity : highest(part)])),
     expect: async (area, files) => { for (const [name, number] of Object.entries(files)) last.saw(area, name, number); },
-    areas: async () => [...disk.areas.keys()],
+    areas: async () => [...disk.areas.keys()].toSorted((a, b) => Number(isOlder(a)) - Number(isOlder(b))),
     these: async (area, name, numbers) => {
       settleWaiting();
       const part = partOf(area, name);
@@ -188,6 +189,14 @@ export function recordsOn(disk: Disk, full: number = FULL): Records & { close():
         return true;
       }
       return false;
+    },
+    press: async (room) => {
+      settleWaiting();
+      const loose = [...disk.areas].filter(([area]) => isOlder(area)).flatMap(([, parts]) => parts).filter((part) => whole(part) && !part.damaged && !part.packed).toSorted((a, b) => size(b) - size(a));
+      if (disk.isRead || loose.reduce((so, part) => so + size(part), 0) <= room) return false;
+      writing(disk, 'file');
+      loose[0]!.packed = true;
+      return true;
     },
     close: () => { disk.held = false; },
   };

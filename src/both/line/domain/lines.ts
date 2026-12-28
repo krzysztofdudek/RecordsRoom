@@ -13,8 +13,8 @@ export type Thing = { area: string; source: string; place: string; id: string; v
 export type FileOf = { of: string; sum: string; size: number } | { of: string; not: typeof MISSING[number] };
 export const MISSING = ['gone', 'like-a-key', 'too-long', 'elsewhere', 'no-room'] as const;
 export const isBrought = (file: FileOf): file is Extract<FileOf, { sum: string }> => 'sum' in file;
-/** Bytes of a file from there on, in base64. Without any it only asks how much of the file is there. */
-export type FilePart = { area: string; source: string; sum: string; size: number; from: number; bytes: string };
+/** Bytes of a file from there on, in base64. Without any it only asks how much of the file is there. `apart`: the file is kept away from agents, whatever stands in it. */
+export type FilePart = { area: string; source: string; sum: string; size: number; from: number; bytes: string; apart?: true };
 /** What the store asks of the writer. `look`: the cards may have changed. `take`: one answer for each thing, once all of them are on the disk. `tidy`: pack what takes nothing in any more. `index`: read on for the search. `copy`: the next step of the copy of the night, if one is due. `part`: put a part of a file to the others. `heard`: what a computer reported. `order`: a word of the person. */
 export type WriterLine = { do: 'look' } | { do: 'tidy' } | { do: 'index' } | { do: 'copy' } | { do: 'take'; computer: string; things: Thing[] } | { do: 'part'; computer: string; part: FilePart } | { do: 'heard'; computer: string; said: Reported } | { do: 'order'; computer: string; order: Order };
 

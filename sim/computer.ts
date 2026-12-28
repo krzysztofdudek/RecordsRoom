@@ -3,7 +3,7 @@ import type { Chance } from '../src/both/time/ports/chance.ts';
 import type { Clock } from '../src/both/time/ports/clock.ts';
 import { signOf, type Right } from '../src/both/areas/offers.ts';
 import { addressAs, certificateOf, joinedIn, keyFrom, publicHalf, shownOf, written, type Address, type Brought, type Order, type Thing, type Trouble, type WriterLine } from '../src/both/line/offers.ts';
-import { apartOf } from '../src/store/records/domain/apart.ts';
+import { apartOf, olderOf } from '../src/store/records/domain/apart.ts';
 import type { Own } from '../src/store/copies/domain/night.ts';
 import { forget, proven } from '../src/store/search/offers.ts';
 import { makeReader } from '../src/store/app/reader.ts';
@@ -49,6 +49,9 @@ export type Computer = { cards: Record<string, unknown>; keys: string[]; weighed
 export type Things = { disk: Disk; given: GivenFile; taker: TakersThings; own?: StoreFile };
 /** The stores that other computers reach, by their addresses: the certificate of each, and the line there from a computer. */
 export type Stores = Map<string, { certificate: string; from(computer: string): Promise<ReturnType<typeof networkTo>> }>;
+
+/** So little that a few things of an older archive are too many. */
+const UNPACKED = 1000;
 
 const made = new Map<string, string>();
 /** The same computer has the same key in each world. */
@@ -153,7 +156,7 @@ export function openComputer(name: string, { cards, keys, weighed, isNew, at, ke
         await standIn({ do: 'look' });
         return (line) => standIn(line as WriterLine);
       }
-      const writer = await makeWriter({ clock, chance, here: name, ...at === undefined ? {} : { at }, shown: shownBy(name), cards: cardsOf(files, name), records: recordsOn(disk), files: filesOn(disk), register: registerOn(disk), places: placesOn(disk), orders, proof: proofOn(disk, clock), computers: computersOn(disk), index: indexWriting(), copy: copiesOn(disk), way, room: roomOn(room), there: roomOn(room), floor: FLOOR, zone: 'Europe/Berlin', tell: (told) => say(written({ told })) });
+      const writer = await makeWriter({ clock, chance, here: name, ...at === undefined ? {} : { at }, shown: shownBy(name), unpacked: UNPACKED, cards: cardsOf(files, name), records: recordsOn(disk), files: filesOn(disk), register: registerOn(disk), places: placesOn(disk), orders, proof: proofOn(disk, clock), computers: computersOn(disk), index: indexWriting(), copy: copiesOn(disk), way, room: roomOn(room), there: roomOn(room), floor: FLOOR, zone: 'Europe/Berlin', tell: (told) => say(written({ told })) });
       await writer({ do: 'look' });
       return (line) => writer(line as WriterLine);
     }),
@@ -282,6 +285,11 @@ export function openComputer(name: string, { cards, keys, weighed, isNew, at, ke
     files: (area: string) => filesIn(signOf(area)),
     /** The pieces and the files that are kept apart in an area. */
     apart: (area: string) => ({ held: heldIn(apartOf(signOf(area))), files: filesIn(apartOf(signOf(area))) }),
+    /** What an older archive handed over for an area, and what of it is kept apart. */
+    older: (area: string) => {
+      const [own, apart] = [olderOf(signOf(area)), apartOf(olderOf(signOf(area)))];
+      return { held: heldIn(own), files: filesIn(own), apart: { held: heldIn(apart), files: filesIn(apart) } };
+    },
     places: () => Object.fromEntries(disk.places.of),
     fill: (what: keyof Disk['full'], times: number) => { disk.full[what] = times; },
     /** The copy that counts: when it was begun, and the ids that it holds of an area. */

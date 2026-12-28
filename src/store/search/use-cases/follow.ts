@@ -1,4 +1,4 @@
-import type { Records, Register } from '../../records/offers.ts';
+import { isOlder, type Records, type Register } from '../../records/offers.ts';
 import { entryOf, type Entry } from '../domain/entry.ts';
 import type { Attempt, IndexWriting, Known, Passed } from '../ports/index-writing.ts';
 
@@ -127,7 +127,8 @@ export function follower({ records, register, index }: { records: Records; regis
 
   return async () => {
     let full = false;
-    for (const area of await records.areas()) {
+    // Nobody is answered from an older archive yet, so nothing reads it.
+    for (const area of (await records.areas()).filter((one) => !isOlder(one))) {
       const said = await step(area);
       if (said === 'more') return said;
       // An area that waits for room holds up no other.

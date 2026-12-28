@@ -1,5 +1,6 @@
 import { claudeLine } from './claude.ts';
 import { claudeTells } from './claude-tells.ts';
+import { insideOf, OLDER } from './older.ts';
 import { rowLine, rowTells } from './t3.ts';
 import type { Said } from './who.ts';
 
@@ -18,7 +19,15 @@ export type Line = { holds: Holds; said: Said[]; title?: { text: string; given: 
 export type Tells = { id?: string; version?: string; said?: string; folder?: string };
 
 /** Nothing for a source whose lines are not read yet, and for a line that is too long. */
-export const lineOf = (source: string, text: string): Line | undefined => source === 'claude-code' ? claudeLine(text) : source === 't3' ? rowLine(text) : undefined;
+export function lineOf(source: string, text: string): Line | undefined {
+  const inside = source === OLDER ? insideOf(text) : undefined;
+  if (inside) return lineOf(inside.source, inside.text);
+  return source === 'claude-code' ? claudeLine(text) : source === 't3' ? rowLine(text) : undefined;
+}
 /** Nothing for a source whose lines are not read yet. */
-export const holdsOf = (source: string, text: string): Holds | undefined => ['claude-code', 't3'].includes(source) ? lineOf(source, text)?.holds ?? { parts: [], strange: true } : undefined;
+export function holdsOf(source: string, text: string): Holds | undefined {
+  const inside = source === OLDER ? insideOf(text) : undefined;
+  if (inside) return holdsOf(inside.source, inside.text);
+  return ['claude-code', 't3'].includes(source) ? lineOf(source, text)?.holds ?? { parts: [], strange: true } : undefined;
+}
 export const tellsOf = (source: string, text: string): Tells => source === 't3' ? rowTells(text) : claudeTells(text);
