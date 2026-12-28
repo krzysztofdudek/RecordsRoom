@@ -16,6 +16,9 @@ const LINES = 'test/behaviour/lines.test.ts';
 const SYSTEM_CLOCK = 'src/both/time/adapters/clock/system.ts';
 const TAKE = 'src/store/records/use-cases/take-in.ts';
 const CLAUDE = 'src/both/conversations/domain/claude.ts';
+const CODEX = 'src/both/conversations/domain/codex.ts';
+const COPILOT = 'src/both/conversations/domain/copilot.ts';
+const GATHERED = 'src/both/conversations/domain/gathered.ts';
 const FORMS = 'src/both/conversations/domain/claude-forms.ts';
 const PIECE = 'src/store/records/domain/piece.ts';
 const REGISTER = 'src/store/records/adapters/register/file.ts';
@@ -814,7 +817,7 @@ export const FAULTS = [
   { what: 'a page is longer than it may be', at: PAGE, swap: ["linesOf(pageOf(entries, 0, NO_KEY_YET)).join('\\n').length <= LONGEST_PAGE", "entries.reduce((so, { text }) => so + (text?.outside.length ?? 0), 0) <= LONGEST_PAGE"], by: 'none longer than 12,000 characters' },
   { what: 'a page that goes on leaves out what did not fit', at: PAGE, swap: ['given = letters + lettersOf(entries);', 'given = letters + lettersOf(entries) + 1;'], by: 'nothing is missing or stands twice' },
   { what: 'a page goes on with what came meanwhile', at: PAGE, swap: ['const all = rest?.end ? entries.slice(0, behind(entries, rest.end)) : entries;', 'const all = entries;'], by: 'ends where the conversation ended at the first page' },
-  { what: 'what came back to an agent is not shown', at: PAGE, swap: ["gave: line === undefined ? UNREADABLE : gaveIn(line, did.id!) }", "gave: '' }"], by: 'what an agent did and what came back to it' },
+  { what: 'what came back to an agent is not shown', at: PAGE, swap: ["gave: line === undefined ? UNREADABLE : gaveIn(source, line, did.id!) }", "gave: '' }"], by: 'what an agent did and what came back to it' },
   { what: 'what cannot be read is shown as nothing', at: PAGE, swap: ["gave: line === undefined ? UNREADABLE : gaveIn", "gave: line === undefined ? '' : gaveIn"], by: 'is said to be unreadable' },
   { what: 'a text that T3 cut stands as if it were whole', at: DOES, swap: ['  if (end) return {', '  if (end && isNamed) return {'], by: 'what T3 cut out of a text' },
   { what: 'every long result of Claude Code counts as cut at its beginning', at: DOES, swap: ["&& !['Claude Code', 'Codex'].includes(program ?? '')", ''], by: 'what T3 cut out of a text' },
@@ -1297,4 +1300,22 @@ export const FAULTS = [
   { what: "both: an agent that another one sent out speaks in its conversation", at: OLDER, swap: ["const place = isText(agentId) ?", "const place = isText(agentId) && !uuid ?"], by: "an agent that another one sent out has a conversation of its own" },
   { what: "both: the version of the older archive counts by its letters", at: ENTRY, swap: ["`${FROM_OLDER}${rank(version)}`", "`${FROM_OLDER}${version}`"], by: "else the newest of the older archive" },
   { what: "both: what lies in a folder of the older archive that is gone is still found", at: FOLLOW, swap: ["if (next === 'gone' ||", "if (next === 'gone' && !file.includes('/') ||"], by: "once its folder is taken away nothing of it is found" },
+  { what: "old agents: whoever wrote to Codex is the person", at: CODEX, swap: ["OF_THE_PROGRAM.test(words) ? 'a program' : noted", "OF_THE_PROGRAM.test(words) ? 'a program' : 'the person, typed'"], by: "a line of codex is known: words that somebody typed" },
+  { what: "old agents: what Codex put before the words is the person's too", at: CODEX, swap: ["typeof words === 'string' && OF_THE_PROGRAM.test(words) ? 'a program' : noted", "noted"], by: "words behind what the program put before them" },
+  { what: "old agents: behind a note of the program all is the program's", at: GATHERED, swap: ["!said.length && who !== 'an agent' && isByAProgram(text)", "who === 'a program' || isByAProgram(text)"], by: "words behind what the program put before them" },
+  { what: "old agents: what the program tells Codex is said by somebody", at: CODEX, swap: ["if (role === 'developer' || role === 'system') return;", "if (role === 'system') return;"], by: "a line of codex is known: what the program told its agent" },
+  { what: "old agents: an item that nobody knows is passed over", at: CODEX, swap: ["} else if (!QUIET.has(type)) wonder();", "}"], by: "counts as unread: an item nobody knows" },
+  { what: "old agents: an event that nobody knows is passed over", at: CODEX, swap: ["else if (!EVENTS.has(its.type)) wonder();", ""], by: "counts as unread: an event nobody knows" },
+  { what: "old agents: the first files of Codex say nothing", at: CODEX, swap: ["else if (whole.type !== undefined) item(whole);", "else if (whole.type !== undefined) wonder();"], by: "an item of the first files" },
+  { what: "old agents: a file that was given to Codex counts as read", at: GATHERED, swap: ["hold('document given', id);\n      unread = true;", "hold('document given', id);"], by: "a file that was given" },
+  { what: "old agents: a line of Copilot that nobody knows is passed over", at: COPILOT, swap: ["!QUIET.has(type) && !QUIET_KINDS.test(type)) wonder();", "false) wonder();"], by: "counts as unread: a type nobody knows" },
+  { what: "old agents: what a skill put into Copilot is the person's", at: COPILOT, swap: ["byProgram ? 'a program' : ", ""], by: "words that a skill put there" },
+  { what: "old agents: what an agent asks another one is the person's", at: COPILOT, swap: ["typeof agentId === 'string' ? 'an agent' : noted", "noted"], by: "words that one agent said to another" },
+  { what: "old agents: a command and its result do not find each other in Codex", at: CODEX, swap: ["call_id: call = id, output", "call_id, output, id: call"], by: "a line of codex is known: a command" },
+  { what: "old agents: the short form of Copilot is lost", at: COPILOT, swap: ["say(its.summaryContent, id, 'an agent');", ""], by: "the short form of what was said before" },
+  { what: "old agents: a patch names only its first file", at: DOES, swap: [".split(/^\\*\\*\\* (?:Add|Delete|Update) File: /m).slice(1)", ".split(/^\\*\\*\\* (?:Add|Delete|Update) File: /m).slice(1, 2)"], by: "a patch of two files" },
+  { what: "old agents: a command in a list is told with its shell", at: DOES, swap: ["Array.isArray(command) ? command.at(-1) : command ?? cmd", "Array.isArray(command) ? command.join(' ') : command ?? cmd"], by: "a command in a list" },
+  { what: "old agents: a result of Codex is told as an object", at: DOES, swap: ["textOf(typeof inner === 'string' ? inner : output)", "textOf(output)"], by: "a text inside another" },
+  { what: "old agents: a result of Copilot is said to be cut where T3 would have", at: PAGE, swap: ["source === 't3' ? program : 'Claude Code', named", "program, named"], by: "nothing is said to be missing in it" },
+  { what: "old agents: nobody says which agent answered", at: INDEX, swap: ["{ program: AGENTS.get(source) }", "{ program: undefined }"], by: "is found and opened with who spoke" },
 ];

@@ -1,5 +1,7 @@
 import { claudeLine } from './claude.ts';
 import { claudeTells } from './claude-tells.ts';
+import { codexLine } from './codex.ts';
+import { copilotLine } from './copilot.ts';
 import { fieldsOf, fromJson } from '../../json.ts';
 import { handedLine } from './handed.ts';
 import { insideOf, notedWho, OLDER } from './older.ts';
@@ -20,7 +22,8 @@ export type Line = { holds: Holds; said: Said[]; title?: { text: string; given?:
 /** What a line says of itself. `version` is the time that T3 gave a row, for a line of Claude Code never changes. */
 export type Tells = { id?: string; version?: string; said?: string; folder?: string };
 
-const readLine = (source: string, text: string, noted?: Who) => source === 'claude-code' ? claudeLine(text, noted) : source === 't3' ? rowLine(text, noted) : undefined;
+const READERS: ReadonlyMap<string, (text: string, noted?: Who) => Line | undefined> = new Map([['claude-code', claudeLine], ['codex', codexLine], ['copilot', copilotLine], ['t3', rowLine]]);
+const readLine = (source: string, text: string, noted?: Who) => READERS.get(source)?.(text, noted);
 /** What the thing says that an older archive handed over. A file beside a conversation says how it is called, and what is in it was not read. */
 function olderLine(text: string): Line | undefined {
   const inside = insideOf(text);
@@ -41,6 +44,6 @@ export const lineOf = (source: string, text: string): Line | undefined => source
 export function holdsOf(source: string, text: string): Holds | undefined {
   const inside = source === OLDER ? insideOf(text) : undefined;
   if (inside) return holdsOf(inside.source, inside.text);
-  return ['claude-code', 't3'].includes(source) ? lineOf(source, text)?.holds ?? { parts: [], strange: true } : undefined;
+  return READERS.has(source) ? lineOf(source, text)?.holds ?? { parts: [], strange: true } : undefined;
 }
 export const tellsOf = (source: string, text: string): Tells => source === 't3' ? rowTells(text) : claudeTells(text);

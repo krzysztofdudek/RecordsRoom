@@ -86,8 +86,8 @@ async function doneIn(reading: Reading, leave: MayRead, source: string, program:
     const number = did.id === undefined ? undefined : wanted.get(did.id);
     if (number === undefined) return did;
     const line = pieces.get(number);
-    return { ...did, gave: line === undefined ? UNREADABLE : gaveIn(line, did.id!) };
-  }).map(({ gave = '', named, ...did }) => ({ ...did, gave: withMarks(gave.trimEnd(), program, named) }));
+    return { ...did, gave: line === undefined ? UNREADABLE : gaveIn(source, line, did.id!) };
+  }).map(({ gave = '', named, ...did }) => ({ ...did, gave: withMarks(gave.trimEnd(), source === 't3' ? program : 'Claude Code', named) }));
 }
 
 /**

@@ -252,3 +252,41 @@ test('when the register of an older archive is lost the own sources still answer
   const { looked, gaps, results } = await ask({ words: ['first'] });
   assert.deepEqual([looked, gaps, results.length], ['part', [{ reason: 'older-coming' }], 1]);
 });
+
+test('an old conversation with Codex or Copilot is found and opened with who spoke and what the agent did, and nothing is said to be missing in it', async () => {
+  const long = 'x'.repeat(8000);
+  const item = (type: string, its: Item) => JSON.stringify({ timestamp: SAID, type: 'response_item', payload: { type, ...its } });
+  const event = (type: string, data: Item) => JSON.stringify({ type, id: 'event', timestamp: SAID, data });
+  const codex = [
+    item('message', { role: 'user', content: [{ type: 'input_text', text: 'Count the scanners.' }] }), item('function_call', { call_id: 'c', name: 'shell', arguments: '{"command":["bash","-lc","ls scanners"]}' }),
+    item('function_call_output', { call_id: 'c', output: long }), item('message', { role: 'assistant', content: [{ type: 'output_text', text: 'Three scanners.' }] }),
+  ];
+  const copilot = [
+    event('user.message', { content: 'Count the shelves.', messageId: 'm' }), event('tool.execution_start', { toolCallId: 'c', toolName: 'bash', arguments: { command: 'ls shelves' } }),
+    event('tool.execution_complete', { toolCallId: 'c', result: { content: long } }), event('assistant.message', { content: 'Four shelves.', messageId: 'n' }),
+  ];
+  const { ask, find } = await open([
+    ...codex.map((text, at) => line(at + 1, text, { program: 'Codex', conversation: 'old-1' })), ...copilot.map((text, at) => line(at + 11, text, { program: 'Copilot', conversation: 'old-2', ...at ? {} : { who: 'typed', who_by: 'line' } })),
+  ]);
+  for (const [word, source, program, who, asked, did, answer] of [
+    ['scanners', 'codex', 'Codex', 'nobody knows who', 'Count the scanners.', 'ls scanners', 'Three scanners.'], ['shelves', 'copilot', 'Copilot', 'the person, typed', 'Count the shelves.', 'ls shelves', 'Four shelves.'],
+  ] as const) {
+    const found = await find(word);
+    assert.deepEqual([[...new Set(found.map((one) => one.source))], told(found).toSorted()], [[source], [['an agent', answer], [who, asked]].toSorted()]);
+    const { entries, lines } = await ask({ read: found[0]!.key, whole: true }) as unknown as { lines: string[]; entries: { who: string; name?: Outside; did?: string; about?: Outside; text?: Outside }[] };
+    assert.deepEqual(entries.map((one) => [one.who, one.name?.outside ?? one.name, one.did, one.about?.outside, one.text?.outside]), [[who, undefined, undefined, undefined, asked], ['an agent', program, 'ran a command', did, long], ['an agent', program, undefined, undefined, answer]]);
+    assert.ok(!lines.some((one) => /cut|kept only/.test(one)));
+  }
+});
+
+test('an ID number in a command of an old Codex conversation goes apart, with what came back, and the talk around it stays', async () => {
+  const item = (type: string, its: Item) => JSON.stringify({ timestamp: SAID, type: 'response_item', payload: { type, ...its } });
+  const its = { program: 'Codex', conversation: 'old-1' };
+  const { find, ask } = await open([
+    line(1, item('function_call', { call_id: 'c', name: 'shell', arguments: '{"command":["cat","44051401359"]}' }), its), line(2, item('function_call_output', { call_id: 'c', output: 'a driver' }), its),
+    line(3, item('message', { role: 'assistant', content: [{ type: 'output_text', text: 'One driver.' }] }), its),
+  ]);
+  const [found] = await find('driver');
+  const { lines } = await ask({ read: found!.key, whole: true });
+  assert.ok(lines.some((one) => one.includes('One driver.')) && !lines.some((one) => /44051401359|a driver/.test(one)));
+});

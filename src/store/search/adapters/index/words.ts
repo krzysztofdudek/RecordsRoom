@@ -11,8 +11,10 @@ import { FORM, type File, type IndexFiles } from './files.ts';
 /** So many texts with what was asked for are weighed. */
 const WEIGHED = 25_000;
 type Thing = { number: number; source: string; place: string; id: string; conversation: number; computer: string; at: number; title: string | null; given: number | null; project: string | null; back: number | null; same: Uint8Array | null; copied: number | null; holds: string | null };
+/** What people call the program that wrote the conversations of a source. In T3 each conversation says it. */
+const AGENTS: ReadonlyMap<string, string> = new Map([['claude-code', 'Claude Code'], ['codex', 'Codex'], ['copilot', 'Copilot']]);
 /** The sources of conversations with an agent. */
-const TALKS: ReadonlySet<string> = new Set(['t3', 'claude-code', 'codex', 'copilot']);
+const TALKS: ReadonlySet<string> = new Set(['t3', ...AGENTS.keys()]);
 type Unit = { who: Who; name: string | null; text: string };
 
 /** Each word goes in quotes, so none is taken for a sign of the search. No word has a quote in it. */
@@ -33,7 +35,7 @@ function lookInto(file: File, weighed: number): Look {
   // The program has a row of its own in T3's conversations, and its id begins with this.
   const ofProgram = file.prepare("select holds from things where conversation = ? and id >= 'provider_threads/' and id < 'provider_threads0' and holds is not null order by number desc limit 1");
   const programOf = (source: string, conversation: number) => {
-    const { program }: Partial<Holds> = source === 't3' ? fromJson((ofProgram.get(conversation) as { holds: string } | undefined)?.holds ?? '{}') as Partial<Holds> : source === 'claude-code' ? { program: 'Claude Code' } : {};
+    const { program }: Partial<Holds> = source === 't3' ? fromJson((ofProgram.get(conversation) as { holds: string } | undefined)?.holds ?? '{}') as Partial<Holds> : { program: AGENTS.get(source) };
     return program === undefined ? {} : { program };
   };
   const calledIn = (conversation: number) => ({ outside: (calledNow.get(conversation) as { title: string } | undefined)?.title ?? '' });

@@ -65,15 +65,77 @@ function entryDid(entry: Fields): Did[] {
     default: return [];
   }
 }
+
+/** A patch of Codex, by the files that it names. What came back belongs to all of them, and stands with the last one. */
+function patched(patch: string, called: { id?: string }): Did[] {
+  const files = patch.split(/^\*\*\* (?:Add|Delete|Update) File: /m).slice(1).map((one) => one.split('\n'));
+  return files.map(([path = '', ...all], at) => {
+    const of = (sign: string) => all.filter((one) => one.startsWith(sign)).length;
+    return { ...at === files.length - 1 ? called : {}, did: 'changed a file', about: path.trim(), text: changed(of('+'), of('-')) };
+  });
+}
+/** What the others call the tools that Claude Code has too. */
+const COMMANDS: ReadonlySet<unknown> = new Set(['bash', 'exec_command', 'powershell', 'shell', 'shell_command']);
+/** `given` is an object, or the text of one, or for a tool without fields only a text. */
+function calledSo(name: unknown, given: unknown, called: { id?: string }): Did[] {
+  const read = typeof given === 'string' ? fromJson(given) : given;
+  const { command, cmd, path, old_str: before, new_str: now, file_text: whole, input, patch } = fieldsOf(read);
+  const typed = [given, input, patch].find((one) => typeof one === 'string' && one.includes('*** Begin Patch'));
+  if (name === 'apply_patch' && typeof typed === 'string') return patched(typed, called);
+  // A list begins with the shell and its switch.
+  if (COMMANDS.has(name)) return [{ ...called, ...ran(Array.isArray(command) ? command.at(-1) : command ?? cmd) }];
+  if (name === 'view') return [{ ...called, ...used('Read', { path }) }];
+  if (name === 'edit' || name === 'create') return [{ ...called, ...used('Edit', { path, old_string: before, new_string: now ?? whole }) }];
+  if (typeof given === 'string' && !Object.keys(fieldsOf(read)).length) return [{ ...called, did: 'used a tool', ...isText(name) ? { about: name } : {}, text: given }];
+  return [{ ...called, ...used(name, read) }];
+}
+/** The item in a line of Codex. The first files had it without anything around it. */
+const itemOf = (line: string) => {
+  const whole = fieldsOf(fromJson(line));
+  return whole.type === 'response_item' ? fieldsOf(whole.payload) : whole;
+};
+function codexDid(line: string): Did[] {
+  const { type, id, call_id: call = id, name, action, arguments: given, input } = itemOf(line);
+  const called = isText(call) ? { id: call } : {};
+  switch (type) {
+    case 'function_call': return calledSo(name, given, called);
+    case 'custom_tool_call': return calledSo(name, input, called);
+    case 'local_shell_call': return calledSo('shell', action, called);
+    case 'web_search_call': return [{ ...called, did: 'searched the web', about: [fieldsOf(action).query].filter(isText).join('') }];
+    case 'image_generation_call':
+    case 'tool_search_call': return [{ ...called, did: 'used a tool', about: type }];
+    default: return [];
+  }
+}
+function copilotDid(line: string): Did[] {
+  const { type, data } = fieldsOf(fromJson(line));
+  const { toolCallId: call, toolName, arguments: given } = fieldsOf(data);
+  return type === 'tool.execution_start' ? calledSo(toolName, given, isText(call) ? { id: call } : {}) : [];
+}
+
 const blocksOf = (line: string) => listOf(fieldsOf(fieldsOf(fromJson(line)).message).content).map(fieldsOf);
 
 /** What an agent did in a line of a conversation. A line of T3 has what came back beside it. */
 export function didIn(source: string, line: string): Did[] {
   if (source === 't3') return entryDid(fieldsOf(fromJson(String(fieldsOf(fieldsOf(fromJson(line)).row).payload_json))));
+  if (source === 'codex') return codexDid(line);
+  if (source === 'copilot') return copilotDid(line);
   return blocksOf(line).filter(({ type }) => type === 'tool_use').map(({ id, name, input }) => ({ ...isText(id) ? { id } : {}, ...used(name, input) }));
 }
 /** What came back to this call, in a line of its own. */
-export const gaveIn = (line: string, call: string) => textOf(blocksOf(line).filter(({ type, tool_use_id: id }) => type === 'tool_result' && id === call).map(({ content }) => content));
+export function gaveIn(source: string, line: string, call: string) {
+  if (source === 'codex') {
+    const { output } = itemOf(line);
+    // The first ones gave a text of an object, with the output in it.
+    const inner = typeof output === 'string' && output.startsWith('{') ? fieldsOf(fromJson(output)).output : undefined;
+    return textOf(typeof inner === 'string' ? inner : output);
+  }
+  if (source === 'copilot') {
+    const { result, error } = fieldsOf(fieldsOf(fromJson(line)).data);
+    return textOf(result ?? fieldsOf(error).message);
+  }
+  return textOf(blocksOf(line).filter(({ type, tool_use_id: id }) => type === 'tool_result' && id === call).map(({ content }) => content));
+}
 
 /** Where a text lacks something, between `before` and `after`. `first` and `last`: so many letters of it were kept. `middle`: so many are gone. `named`: there was a file with all of it. */
 export type Cut = { before: string; after: string; how: 'first' | 'last' | 'middle'; letters: number; named?: true };

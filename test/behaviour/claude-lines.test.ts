@@ -108,7 +108,7 @@ for (const [what, line, ...parts] of STRANGE) {
 }
 
 test('a line of a source that is not read yet holds nothing that is known', () => {
-  assert.equal(holdsOf('codex', JSON.stringify(user('When?'))), undefined);
+  assert.equal(holdsOf('cursor', JSON.stringify(user('When?'))), undefined);
 });
 
 test('a line with very many blocks, or very deep ones, is read all the same', () => {
