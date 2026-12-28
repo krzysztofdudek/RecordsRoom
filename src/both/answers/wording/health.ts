@@ -5,6 +5,7 @@ import { counted, dayOf, recentIn, timesIn } from './times.ts';
 
 type Doubt = Extract<Health, { why: 'doubt' }>;
 const sized = (bytes: number) => bytes >= 100_000_000 ? `${(bytes / 1_000_000_000).toFixed(1)} GB` : `${Math.ceil(bytes / 1_000_000)} MB`;
+const GIB = 1024 ** 3;
 const STILL = 'The words wait in T3, unless you delete a thread there. Pictures and long results of this time may be lost.';
 const STAYS = 'What the archive already has stays whole.';
 const newest = (on: string) => `Bring the newest release of Records Room to ${on}.`;
@@ -104,6 +105,13 @@ export function healthLines(one: Health, on: string, store: string, now: string,
         `If it asks for none, the card there is missing or does not name ${here}. Name ${here} there too, under agents_on.`,
       ];
     }
+    case 'older waits': return one.needs === undefined ? [
+      'Waits for a person. Nothing comes in from the older archive, because what has to stay free for it is no number.',
+      'Write how many GiB that are, such as 45, alone into ~/.local/share/records-room/older-floor.txt',
+    ] : [
+      `Waits for a person. Nothing more comes in from the older archive. ${counted(Math.floor(one.free / GIB))} GiB are free on ${here}, and it needs ${counted(Math.ceil(one.needs / GIB))}.`,
+      'Make room here, and it goes on by itself.',
+    ];
     case 'kept': {
       const long = one.tooLong ? [`${counted(one.tooLong)} ${one.tooLong === 1 ? 'thing here is' : 'things here are'} too long for the archive`] : [];
       const unread = one.unread ? [`${counted(one.unread)} ${long.length ? '' : one.unread === 1 ? 'thing here ' : 'things here '}cannot be read`] : [];

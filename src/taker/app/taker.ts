@@ -18,7 +18,7 @@ const MOST_OF_FOLDERS = 16 * 1024;
 const LAST_DAY = Date.parse('9999-12-31');
 
 /** `homes` are the names of the person's home folder, and `store` tells the store at the other end of the line from any other. `isJoined`: that one is on another computer. */
-type Ports = { clock: Clock; here: string; homes: string[]; cards: CardFiles; repositories: Repositories; sessions: SourceSessions; t3: SourceT3; tools: SourceTools; waiting: Waiting; note: Note; room: DiskRoom; line: Pick<StoreLine, 'beat' | 'bring' | 'file'>; store: string; isJoined: boolean; floor: number; olderFloor: number };
+type Ports = { clock: Clock; here: string; homes: string[]; cards: CardFiles; repositories: Repositories; sessions: SourceSessions; t3: SourceT3; tools: SourceTools; waiting: Waiting; note: Note; room: DiskRoom; line: Pick<StoreLine, 'beat' | 'bring' | 'file'>; store: string; isJoined: boolean; floor: number; olderFloor(): number };
 
 /** The same for the same cards, in whatever order the disk lists them. */
 export const sumOfCards = ({ cards, unread }: Cards) => sumOf(Buffer.from([...cards, ...unread].map((one) => JSON.stringify(one)).toSorted().join('\n')));
@@ -239,7 +239,9 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
     const whose = await seenWhole();
     const { tools: all, unread } = await tools.all();
     // An older archive has more than all others, and goes last. While the disk is short it waits, for it has its things itself.
-    const olderGoes = handedInto(whose, [OLDER]).length > 0 && await room.free() >= olderFloor + FOR_OLDER;
+    const [free, needs] = [await room.free(), olderFloor() + FOR_OLDER];
+    const olderGoes = handedInto(whose, [OLDER]).length > 0 && free >= needs;
+    const olderWaits = !olderGoes && handedInto(whose, [OLDER]).length > 0 && all.some(({ older }) => older) ? { free, ...Number.isFinite(needs) ? { needs } : {} } : undefined;
     const asked = [...handedInto(whose).length ? all.filter(({ older }) => !older) : [], ...olderGoes ? all.filter(({ older }) => older) : []];
     ofTools = { unread: ofTools.unread, isOpen: asked.some(({ older }) => !older) || unread > 0 };
     const { own: trouble, told } = await troubleOf(whose, found, ofT3, deletes);
@@ -365,7 +367,7 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
       if (held && !await isThere(held)) aloneInFiles += held.read;
     }
     const { own, notTaken } = await troubleOf(after, found, ofT3, deletes);
-    const says: TakersNote = { at: now, ...last, ...stuck === undefined ? {} : { stuck }, waits: waits(copied) + inFiles, alone: waits(copied.filter(isAlone)) + aloneInFiles, free: await room.free(), floor, ...notTaken.length ? { notTaken } : {}, trouble: own };
+    const says: TakersNote = { at: now, ...last, ...stuck === undefined ? {} : { stuck }, waits: waits(copied) + inFiles, alone: waits(copied.filter(isAlone)) + aloneInFiles, free: await room.free(), floor, ...notTaken.length ? { notTaken } : {}, trouble: { ...own, ...olderWaits ? { olderWaits } : {} } };
     await note.write(says);
     return takes && over || ofT3.more;
   };

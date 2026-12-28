@@ -13,7 +13,7 @@ import { areaAround, callsApart, catchUp, isChanging, isKnown, letGo, placeSum, 
 /** So long nobody asks for a copy again while there is no passphrase. */
 const HOUR = 60 * 60_000;
 /** `zone`: in which the night is one. `at`: where other computers reach the store, `unpacked` how many bytes of older archives may lie unpacked, `olderFloor` how many stay free while one comes in, and `shown` what it shows them of its key. */
-type Ports = { clock: Clock; chance: Chance; here: string; at?: string; shown: string; unpacked: number; cards: CardFiles; records: Records; files: Files; register: Register; places: Places; orders: Orders; proof: Proof; computers: Computers; copy: NightCopy; way: WayBack; room: DiskRoom; there: DiskRoom; floor: number; olderFloor: number; zone: string; index: Parameters<typeof follower>[0]['index']; tell(said: Told): void };
+type Ports = { clock: Clock; chance: Chance; here: string; at?: string; shown: string; unpacked: number; cards: CardFiles; records: Records; files: Files; register: Register; places: Places; orders: Orders; proof: Proof; computers: Computers; copy: NightCopy; way: WayBack; room: DiskRoom; there: DiskRoom; floor: number; olderFloor(): number; zone: string; index: Parameters<typeof follower>[0]['index']; tell(said: Told): void };
 
 /** The writer reads the cards and the keys for each line, counts of the cards what the person has let count, and tells the store what they say before it answers. */
 export async function makeWriter(ports: Ports) {
@@ -59,7 +59,7 @@ export async function makeWriter(ports: Ports) {
     return { said: answer, ...answer === 'here' && next ? { area: areaBroughtTo(next) } : {}, ...mark === undefined ? {} : { mark }, ...taken === 'apart' ? { apart: leave } : {} };
   };
 
-  const isShortFor = async (all: { source: string }[]) => all.some(({ source }) => source === OLDER) && await ports.room.free() < ports.olderFloor;
+  const isShortFor = async (all: { source: string }[]) => all.some(({ source }) => source === OLDER) && await ports.room.free() < ports.olderFloor();
 
   /** What came together is settled together, and answered after that. The register comes last, for it says that the others are complete. A fault ends this program before anything was answered. */
   const takeAll = async (read: Cards, computer: string, things: Thing[]) => {

@@ -156,7 +156,7 @@ export function openComputer(name: string, { cards, keys, weighed, isNew, at, ke
         await standIn({ do: 'look' });
         return (line) => standIn(line as WriterLine);
       }
-      const writer = await makeWriter({ clock, chance, here: name, ...at === undefined ? {} : { at }, shown: shownBy(name), unpacked: UNPACKED, cards: cardsOf(files, name), records: recordsOn(disk), files: filesOn(disk), register: registerOn(disk), places: placesOn(disk), orders, proof: proofOn(disk, clock), computers: computersOn(disk), index: indexWriting(), copy: copiesOn(disk), way, room: roomOn(room), there: roomOn(room), floor: FLOOR, olderFloor: olderFloorFrom(undefined), zone: 'Europe/Berlin', tell: (told) => say(written({ told })) });
+      const writer = await makeWriter({ clock, chance, here: name, ...at === undefined ? {} : { at }, shown: shownBy(name), unpacked: UNPACKED, cards: cardsOf(files, name), records: recordsOn(disk), files: filesOn(disk), register: registerOn(disk), places: placesOn(disk), orders, proof: proofOn(disk, clock), computers: computersOn(disk), index: indexWriting(), copy: copiesOn(disk), way, room: roomOn(room), there: roomOn(room), floor: FLOOR, olderFloor: () => olderFloorFrom(undefined), zone: 'Europe/Berlin', tell: (told) => say(written({ told })) });
       await writer({ do: 'look' });
       return (line) => writer(line as WriterLine);
     }),

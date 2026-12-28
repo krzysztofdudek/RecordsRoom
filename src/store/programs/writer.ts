@@ -27,7 +27,7 @@ import { wordsInto } from '../search/adapters/index-writing/words.ts';
 const [, , folder = ''] = process.argv;
 const cards = `${homedir()}/.config/areas`;
 const own = `${homedir()}/.local/share/records-room`;
-const olderFloor = `${own}/older-floor.txt`;
+const floors = `${own}/older-floor.txt`;
 
 await linesDoor(async () => {
   const here = readFileSync(`${cards}/This computer.txt`, 'utf8').trim();
@@ -52,7 +52,7 @@ await linesDoor(async () => {
   const address = existsSync(`${folder}/address.txt`) ? addressIn(readFileSync(`${folder}/address.txt`, 'utf8')) : undefined;
   if (place === `${folder}/copies`) mkdirSync(place, { recursive: true, mode: 0o700 });
   const index = wordsInto((area) => filesIn(`${folder}/areas/${area}`), systemChance);
-  const writer = await makeWriter({ clock: systemClock, chance: systemChance, here, ...address ? { at: addressAs(address) } : {}, shown: shownOf(keyIn(folder, systemChance)), unpacked: 2 * 1024 ** 3, cards: cardsIn(cards, here), records, files: attachmentsIn(folder), register: registersIn(folder), places: placesIn(folder), orders, proof: passphraseIn(folder, systemClock, systemChance), computers: computersIn(folder), copy: copiesIn(folder, place, lookThrough), way, room: roomAt(folder), there: roomAt(place), floor: FLOOR, olderFloor: olderFloorFrom(existsSync(olderFloor) ? readFileSync(olderFloor, 'utf8') : undefined), zone: systemZone(), index, tell: tellStore });
+  const writer = await makeWriter({ clock: systemClock, chance: systemChance, here, ...address ? { at: addressAs(address) } : {}, shown: shownOf(keyIn(folder, systemChance)), unpacked: 2 * 1024 ** 3, cards: cardsIn(cards, here), records, files: attachmentsIn(folder), register: registersIn(folder), places: placesIn(folder), orders, proof: passphraseIn(folder, systemClock, systemChance), computers: computersIn(folder), copy: copiesIn(folder, place, lookThrough), way, room: roomAt(folder), there: roomAt(place), floor: FLOOR, olderFloor: () => olderFloorFrom(existsSync(floors) ? readFileSync(floors, 'utf8') : undefined), zone: systemZone(), index, tell: tellStore });
   await writer({ do: 'look' });
   return (line) => writer(line as WriterLine);
 });

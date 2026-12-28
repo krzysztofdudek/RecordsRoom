@@ -16,19 +16,19 @@ import { troubleFrom, type Trouble } from './messages.ts';
 export type TakersNote = { at: string; heard: string; since: string; brought?: string; stuck?: string; waits: number; alone: number; free: number; floor: number; cards: string; busy?: number; store?: string; life?: string; t3?: string; upTo: Record<string, string>; rest?: Rest; tools?: Record<string, Reached>; clients?: Client[]; notTaken?: NotTaken[]; trouble: Trouble };
 export type NotTaken = { area: string; conversations: number };
 export type Rest = { at: string; named: boolean };
-/** The store has everything of a tool up to the number `here` of this series, but for what stands under `later`: that it cannot take yet. `gone`: that waited too, and for days the tool could not give it any more. It is still asked for. `last`: the highest number that the tool has. `unread`: these numbers nobody can read, and they stay with the tool. `older`: it is an older archive, and `marks` are those of the folders into which its things went. */
-export type Reached = { series: string; here: number; last?: number; unread?: number[]; older?: true; marks?: string[]; later: Later[]; gone?: Later[] };
-/** `area`: whose the tool says that it is. `id` and `version` are the tool's own names for it, and `no` is since when it cannot give this number. */
-export type Later = { at: number; area?: string; id?: string; version?: number; no?: string };
+/** The store has everything of a tool up to the number `here` of this series, but for what stands under `later`: that it cannot take yet. `gone`: that waited too, and for days the tool could not give it any more. It is still asked for. `last`: the highest number that the tool has. `unread`: these numbers nobody can read, and they stay with the tool. `broke`: when it was asked for that number, it ended or hung. `older`: it is an older archive, and `marks` are those of the folders into which its things went. */
+export type Reached = { series: string; here: number; last?: number; unread?: number[]; older?: true; marks?: string[]; broke?: number; later: Later[]; gone?: Later[] };
+/** `area`: whose the tool says that it is. `id` and `version` are the tool's own names for it, and `no` is since when it cannot give this number. `passed`: a newer version is here. */
+export type Later = { at: number; area?: string; id?: string; version?: number; no?: string; passed?: true };
 
 /** What the taker itself needs of the note before. */
 export type Before = Pick<TakersNote, 'heard' | 'since' | 'brought' | 'busy' | 'cards' | 'store' | 'life' | 't3' | 'upTo' | 'rest' | 'tools' | 'clients'>;
-const laterFrom = (all: unknown): Later[] => (Array.isArray(all) ? all.map(fieldsOf) : []).flatMap(({ at, area, id, version, no }) => typeof at === 'number'
-  ? [{ at, ...typeof area === 'string' ? { area } : {}, ...typeof id === 'string' ? { id } : {}, ...typeof version === 'number' ? { version } : {}, ...typeof no === 'string' ? { no } : {} }] : []);
+const laterFrom = (all: unknown): Later[] => (Array.isArray(all) ? all.map(fieldsOf) : []).flatMap(({ at, area, id, version, no, passed }) => typeof at === 'number'
+  ? [{ at, ...typeof area === 'string' ? { area } : {}, ...typeof id === 'string' ? { id } : {}, ...typeof version === 'number' ? { version } : {}, ...typeof no === 'string' ? { no } : {}, ...passed === true ? { passed } : {} }] : []);
 function reachedFrom(one: unknown): Reached | undefined {
-  const { series, here, last, unread, older, marks, later, gone } = fieldsOf(one);
+  const { series, here, last, unread, older, marks, broke, later, gone } = fieldsOf(one);
   return typeof series === 'string' && typeof here === 'number' && Array.isArray(later)
-    ? { series, here, ...typeof last === 'number' ? { last } : {}, ...Array.isArray(unread) ? { unread: unread.filter((at) => typeof at === 'number') } : {}, ...older === true ? { older } : {}, ...Array.isArray(marks) ? { marks: marks.filter((mark) => typeof mark === 'string') } : {}, later: laterFrom(later), ...Array.isArray(gone) ? { gone: laterFrom(gone) } : {} } : undefined;
+    ? { series, here, ...typeof last === 'number' ? { last } : {}, ...Array.isArray(unread) ? { unread: unread.filter((at) => typeof at === 'number') } : {}, ...older === true ? { older } : {}, ...Array.isArray(marks) ? { marks: marks.filter((mark) => typeof mark === 'string') } : {}, ...typeof broke === 'number' ? { broke } : {}, later: laterFrom(later), ...Array.isArray(gone) ? { gone: laterFrom(gone) } : {} } : undefined;
 }
 export function noteBefore(text: string): Before | undefined {
   const { heard, since, brought, busy, cards, store, life, t3, upTo, rest, tools, clients } = fieldsOf(fromJson(text));

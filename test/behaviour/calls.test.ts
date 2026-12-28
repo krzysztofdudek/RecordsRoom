@@ -200,7 +200,7 @@ const BAD: [string, unknown][] = [
   ...['area', 'source', 'place', 'id', 'version'].flatMap((name) => field(name, undefined, null, 1, ['one'], { one: 1 }, LONG, '\ud83d')),
   ...field('text', undefined, null, 1, ['one'], { one: 1 }, '\ud83d'),
   ...field('said', null, 1, ['one'], { one: 1 }, LONG, '\ud83d'),
-  ...field('names', null, 'old/1', 1, { one: 1 }, [null], [1], [['old/1']], [LONG], ['\ud83d'], Array(101).fill('old/1')),
+  ...field('names', null, 'old/1', 1, { one: 1 }, [null], [1], [['old/1']], [LONG], ['\ud83d'], Array(3001).fill('old/1')),
 ];
 test('a thing with a wrong field is unreadable whatever is wrong, and the good one behind it is here', async () => {
   const { kestrel } = await open();

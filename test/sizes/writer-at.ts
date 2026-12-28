@@ -27,7 +27,7 @@ const writer = await makeWriter({
   clock: { now: () => now, later: () => () => {} }, chance: { bytes: (length) => new Uint8Array(length) }, unpacked: 2 * 1024 ** 3, shown: '', here: 'kestrel', cards: cardsIn(`${folder}/.config/areas`, 'kestrel'),
   records: recordsIn(folder, full ? Number(full) : undefined), files: attachmentsIn(folder), register: registersIn(folder), places: placesIn(folder), orders: ordersIn(folder), tell: () => {},
   proof: { chosen: async () => ({ at: now, isAnew: false }) } as Proof, computers: { all: async () => ({}), note: async () => {} },
-  copy: copiesIn(folder, `${folder}/copies`, lookThrough), way: wayBackIn(folder, `${folder}/copies`), room: endless, there: floor === undefined ? endless : roomAt(folder), olderFloor: 0, floor: Number(floor ?? 0), zone: 'UTC',
+  copy: copiesIn(folder, `${folder}/copies`, lookThrough), way: wayBackIn(folder, `${folder}/copies`), room: endless, there: floor === undefined ? endless : roomAt(folder), olderFloor: () => 0, floor: Number(floor ?? 0), zone: 'UTC',
   index: wordsInto((area) => filesIn(`${folder}/areas/${area}`), { bytes: randomBytes }),
 });
 for await (const text of createInterface({ input: process.stdin })) {

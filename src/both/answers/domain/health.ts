@@ -8,7 +8,7 @@ type Folders = string[];
  * results. `takes nothing`: the store has taken nothing in since then, and `isOwn` says that it stands on this computer. `no-key` and `stranger`: `adds` is what somebody types there. `not there` and `stands still`: the archive on this computer is.
  *
  * The person is waited for when the store is `away`, `bytes` wait and there is room for `room` more, `until` a moment that nobody
- * knows better. `lost`: from this day on. `doubt`: conversations stay, by the reason, and it `works` when nobody can do anything for them yet. `folders` are for the person alone. `not let`: the store does not let this computer bring so many of their own. `kept`: so many things are too long or cannot be read. `late`: something of so many was offered to the store then, and it has not taken it. `first`: nobody has chosen a passphrase, and
+ * knows better. `lost`: from this day on. `doubt`: conversations stay, by the reason, and it `works` when nobody can do anything for them yet. `folders` are for the person alone. `not let`: the store does not let this computer bring so many of their own. `kept`: so many things are too long or cannot be read. `late`: something of so many was offered to the store then, and it has not taken it. `older waits`: nothing more comes in from the older archive on this computer, because `free` bytes are free where it `needs` so many, or what the person wrote is no number. `first`: nobody has chosen a passphrase, and
  * `state`: something stands there for them.
  */
 export type Health =
@@ -26,5 +26,6 @@ export type Health =
   | { is: 'person'; why: 'lost'; from: string }
   | { is: 'person' | 'works'; why: 'doubt'; stays: Staying[]; folders?: { claimed: Folders; unsure: Folders; ofNoArea: Folders; moved: { from: string; to: string; since: string; until: string }[] } }
   | { is: 'person'; why: 'not let'; conversations: number }
+  | { is: 'person'; why: 'older waits'; free: number; needs?: number }
   | { is: 'works'; why: 'kept'; tooLong: number; unread: number }
   | { is: 'person'; why: 'first' | 'state' };

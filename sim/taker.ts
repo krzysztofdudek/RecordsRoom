@@ -6,6 +6,7 @@ import type { Copy } from '../src/taker/bringing/domain/copy.ts';
 import { cardsOf } from './ports/both/areas/card-files.ts';
 import { newFolders, repositoriesOn } from './ports/both/areas/repositories.ts';
 import { roomOn } from './ports/both/room/disk-room.ts';
+import { olderFloorFrom } from '../src/both/room/offers.ts';
 import { noteOn, type NoteFile } from './ports/taker/bringing/note.ts';
 import { newDisk, usedOn, waitingOn, type TakersDisk } from './ports/taker/bringing/waiting.ts';
 import { newProgram, sessionsOf, writes } from './ports/taker/sources/source-sessions.ts';
@@ -101,6 +102,7 @@ export function openTaker({ name, home, saved, clock, cards, line, store = () =>
   /** The rows of T3 that were read whole. */
   const read: string[] = [];
   let isSlow = false;
+  let olderFloor = OLDER_FLOOR;
   let gate: PromiseWithResolvers<void> | undefined;
   const rows = (source: SourceT3): SourceT3 => ({ ...source, rows: async (thread, project, ids) => {
     read.push(...ids);
@@ -165,7 +167,7 @@ export function openTaker({ name, home, saved, clock, cards, line, store = () =>
       store: store().certificate,
       isJoined: 'on' in store(),
       floor: FLOOR,
-      olderFloor: OLDER_FLOOR,
+      olderFloor: () => olderFloor,
     });
     whoseIs = taker.whoseIs;
     keepLooking(taker, own, (error) => { faults.push(error); });
@@ -197,6 +199,8 @@ export function openTaker({ name, home, saved, clock, cards, line, store = () =>
       opens: () => program.shut.clear(),
       /** The disk has room for so many bytes above the floor, besides what waits there already. */
       room: (bytes: number) => { room.size = FLOOR + usedOn(disk) + bytes; },
+      /** What the person wrote as the room that has to stay free while an older archive comes in. */
+      writesOlderFloor: (text: string) => { olderFloor = olderFloorFrom(text); },
       /** The same above what stays free while an older archive comes in. */
       roomForOlder: (bytes: number) => { room.size = OLDER_FLOOR + usedOn(disk) + bytes; },
       /** No write succeeds, whatever the system says about the room, or there is only too little to give room back. */

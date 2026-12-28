@@ -2,9 +2,10 @@
 //   node test/sizes/older-week.ts --folder <one that is not there> --lists <folder> --area <name> [--area <name>] [--free <GiB>] [--minute <ms>] [--keep] -- <program> [<what it is started with>]
 // The folder gets a home, cards, a port, a passphrase that nobody knows and the file of the tool, all of them for this trial. It is taken away at the end, and nothing else is.
 // All comes in once, with a taker that is killed on the way. Then what came is taken away, and it all comes in once more.
+// A program or a script that others may write is not started, as a file of a Git checkout often is. What it is started with gets the rights for that here.
 // It prints counts, and never a word or a name of a thing.
 import { createHash } from 'node:crypto';
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { signOf } from '../../src/both/areas/offers.ts';
@@ -20,6 +21,14 @@ const minute = Number(values.minute);
 if (!folder || !lists || !areas.length || !start[0]?.startsWith('/')) throw new Error('it takes --folder, --lists, --area and, behind --, a program by its whole way');
 
 type Line = { kind: string; area: string; apart: boolean; size: string; sum: string };
+for (const path of start.filter((one) => one.startsWith('/'))) {
+  const facts = statSync(path, { throwIfNoEntry: false });
+  if (!facts?.isFile() || (facts.mode & 0o022) === 0 && [process.getuid!(), 0].includes(facts.uid)) continue;
+  if (facts.uid !== process.getuid!()) throw new Error(`the taker does not start ${path}, for it belongs to another account`);
+  chmodSync(path, facts.mode & 0o755);
+  console.log(`Others could write ${path}, and the taker starts no such program. Now they cannot.`);
+}
+
 /** What the list of the older archive says of each thing. A thing with several texts has a line for each. */
 const listed = readFileSync(join(lists, 'things.tsv'), 'utf8').split('\n').filter(Boolean).map((line): Line & { id: string } => {
   const [kind = '', id = '', , area = '', , apart = '', size = '', sum = ''] = line.split('\t');

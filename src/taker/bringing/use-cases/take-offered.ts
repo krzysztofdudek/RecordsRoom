@@ -20,7 +20,8 @@ type Ports = { now: string; tools: Pick<SourceTools, 'ask'>; seen(): Promise<See
 type How = 'done' | 'over' | 'stop' | 'broken' | 'stuck' | 'refused';
 type Ends = 'over' | 'stop' | 'refused';
 type Ready = { one: Offered; beside: ReturnType<typeof lighter>['beside']; thing: Thing; size: number };
-type Settled = { later: Reached['later']; unreadable: number[]; marks: Set<string> };
+/** `here`: these have come in, each by its id and version. */
+type Settled = { later: Reached['later']; unreadable: number[]; marks: Set<string>; here: Pick<Offered, 'its' | 'numbered'>[] };
 const laterOf = ({ at, area, its, numbered }: Offered | NotOffered, whose = area): Later => ({ at, ...whose === undefined ? {} : { area: whose }, ...its === undefined ? {} : { id: its }, ...numbered === undefined ? {} : { version: numbered } });
 
 /** Whose a thing is that a tool offers: the area that it names, else the only one whose card has this computer bring such things. An older archive knows itself whose each thing is, and without a name nobody does. Nor does anybody beside a client's card that was taken away. Whatever the store does not let this computer bring stays here. */
@@ -40,6 +41,21 @@ function* groupsOf(ready: Ready[]) {
     group.push(one);
   }
   if (group.length) yield group;
+}
+
+/** What waits, in the order in which it is asked for. On one of them the tool may end or hang each time, so that one comes last. */
+function inTurn({ later, gone = [], broke }: Reached) {
+  const all = [...later, ...gone];
+  const first = all.findIndex(({ at }) => at === broke) + 1;
+  return [...all.slice(first), ...all.slice(0, first)];
+}
+
+/** The same, once these have come in. A version that the tool cannot give any more is no gap when a newer one is here. */
+function passed<T extends Pick<Reached, 'later' | 'gone'>>({ later, gone = [], ...rest }: T, here: Settled['here']) {
+  const newest = new Map<string, number>();
+  for (const { its, numbered } of here) newest.set(its, Math.max(numbered, newest.get(its) ?? 0));
+  const isPassed = ({ id, version }: Later) => id !== undefined && version !== undefined && (newest.get(id) ?? 0) > version;
+  return { ...rest, later: later.map((one): Later => isPassed(one) ? { ...one, passed: true } : one), gone: gone.filter((one) => !isPassed(one)) };
 }
 
 /** Brings what a tool offers behind the number that was reached. The tool keeps its things itself, so no copy of them is made here. `again`: what the store could not take before is tried once more. */
@@ -72,7 +88,10 @@ export async function takeOffered({ now, tools, seen, here, store, send, say, is
     for (const [n, { said, area, mark }] of heard.things.entries()) {
       const { one, thing } = group[n]!;
       if (mark !== undefined) settled.marks.add(mark);
-      if (said === 'here') continue;
+      if (said === 'here') {
+        settled.here.push(one);
+        continue;
+      }
       if (said === 'unreadable') {
         settled.unreadable.push(one.at);
         continue;
@@ -97,7 +116,7 @@ export async function takeOffered({ now, tools, seen, here, store, send, say, is
 
   const settle = async (items: (Offered | NotOffered)[]): Promise<Settled | Ends> => {
     const now = await seen();
-    const settled: Settled = { later: [], unreadable: [], marks: new Set() };
+    const settled: Settled = { later: [], unreadable: [], marks: new Set(), here: [] };
     const ready: Ready[] = [];
     for (const one of items) {
       const later = laterOf(one);
@@ -125,19 +144,20 @@ export async function takeOffered({ now, tools, seen, here, store, send, say, is
     }
     return settled;
   };
-  const kept = async ({ here, later, unread = [] }: Reached) =>
-    await tools.ask(tool, { call: 'kept', store, here, safe: 0, later: later.map(({ at }) => at), unreadable: unread, deleted: [], done: [] }) !== 'broken';
+  /** What is `gone` waits as well, else the tool would believe that it is here. */
+  const kept = async ({ here, later, gone = [], unread = [] }: Reached) =>
+    await tools.ask(tool, { call: 'kept', store, here, safe: 0, later: [...later, ...gone].map(({ at }) => at), unreadable: unread, deleted: [], done: [] }) !== 'broken';
   /** What could not be read and where the rest went, with what was known of that before. */
   const withMore = ({ unread = [], marks = [] }: Partial<Reached>, settled: Settled) => {
     const [all, stand] = [[...unread, ...settled.unreadable], [...new Set([...marks, ...settled.marks])]];
     return { ...all.length ? { unread: all } : {}, ...stand.length ? { marks: stand } : {} };
   };
 
-  for (const waited of again && reached ? [...reached.later, ...reached.gone ?? []] : []) {
+  for (const waited of again && reached ? inTurn(reached) : []) {
     const { at } = waited;
     if (isOver()) return { how: 'over', reached };
     const said = await tools.ask(tool, { call: 'items', after: at - 1, most: 1 });
-    if (said === 'broken') return { how: 'broken', reached };
+    if (said === 'broken') return { how: 'broken', reached: { ...reached!, broke: at } };
     const offer = offerFrom(said, at - 1, isOlder);
     // The numbers mean other things now, and below all of them are asked anew.
     if (offer && offer.series !== reached!.series) break;
@@ -145,14 +165,14 @@ export async function takeOffered({ now, tools, seen, here, store, send, say, is
     const settled = its && await settle([its]);
     if (settled === 'over' || settled === 'stop') return { how: settled, reached };
     // An answer without it, or one that is none, says nothing of it, and an area that does not take it is no matter of the others.
-    const still = { ...waited, no: waited.no ?? now };
+    const { later, gone, broke, ...rest } = passed(reached!, typeof settled === 'object' ? settled.here : []);
+    const still = { ...later.find((one) => one.at === at) ?? waited, no: waited.no ?? now };
     const isGone = !settled && Date.parse(now) - Date.parse(still.no) >= DAYS;
-    const waits = settled === 'refused' ? [laterOf(its!)] : settled?.later ?? [still];
-    const { later, gone = [], ...rest } = reached!;
+    const waits = settled === 'refused' ? [laterOf(its!)] : settled?.later.map((one): Later => still.passed ? { ...one, passed: true } : one) ?? [still];
     const others = (all: Later[]) => all.filter((one) => one.at !== at);
     // At the end, so that each has its turn when the time does not last for all.
-    const [on, off] = isGone ? [others(later), [...others(gone), still]] : [[...others(later), ...waits], others(gone)];
-    reached = { ...rest, later: on, ...off.length ? { gone: off } : {}, ...typeof settled === 'object' ? withMore(reached!, settled) : {} };
+    const [on, off] = isGone ? [others(later), [...others(gone), ...still.passed ? [] : [still]]] : [[...others(later), ...waits], others(gone)];
+    reached = { ...rest, ...broke === undefined || broke === at ? {} : { broke }, later: on, ...off.length ? { gone: off } : {}, ...typeof settled === 'object' ? withMore(reached!, settled) : {} };
     if (!await kept(reached)) return { how: 'broken', reached };
   }
 
@@ -169,10 +189,10 @@ export async function takeOffered({ now, tools, seen, here, store, send, say, is
     if (reached && upTo === after) return { how: 'done', reached };
     const settled = await settle(items);
     if (typeof settled === 'string') return { how: settled, reached };
-    const later = [...reached?.later ?? [], ...settled.later];
+    const { later, gone } = passed({ later: [...reached?.later ?? [], ...settled.later], ...reached?.gone ? { gone: reached.gone } : {} }, settled.here);
     const more = withMore(reached ?? {}, settled);
     if (later.length > MOST_LATER || (more.unread?.length ?? 0) > MOST_UNREAD) return { how: 'stuck', reached };
-    reached = { series, here: upTo, ...last === undefined ? {} : { last }, ...more, ...isOlder ? { older: isOlder } : {}, later, ...reached?.gone ? { gone: reached.gone } : {} };
+    reached = { series, here: upTo, ...last === undefined ? {} : { last }, ...more, ...isOlder ? { older: isOlder } : {}, ...reached?.broke === undefined ? {} : { broke: reached.broke }, later, ...gone.length ? { gone } : {} };
     if (!await kept(reached)) return { how: 'broken', reached };
   }
 }

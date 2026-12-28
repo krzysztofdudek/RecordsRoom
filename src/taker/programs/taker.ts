@@ -40,7 +40,7 @@ const store = { host, port: Number(port), ...joinedIn(its) };
 const named = `${cards}/This computer.txt`;
 const here = existsSync(named) ? readFileSync(named, 'utf8').trim() : '';
 const homes = [home, realpathSync(home)];
-const olderFloor = `${folder}/older-floor.txt`;
+const floors = `${folder}/older-floor.txt`;
 const taker = await makeTaker({
   clock: systemClock,
   here,
@@ -57,7 +57,7 @@ const taker = await makeTaker({
   store: sumOf(Buffer.from(store.certificate)),
   isJoined: 'on' in store,
   floor: FLOOR,
-  olderFloor: olderFloorFrom(existsSync(olderFloor) ? readFileSync(olderFloor, 'utf8') : undefined),
+  olderFloor: () => olderFloorFrom(existsSync(floors) ? readFileSync(floors, 'utf8') : undefined),
 });
 askerDoor(`${folder}/taker.sock`, taker.whoseIs, stderrLog).on('error', end);
 stderrLog.say('started');

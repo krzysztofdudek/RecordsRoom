@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash, createPublicKey } from 'node:crypto';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -161,18 +161,21 @@ test('the shipped programs let an older archive in only above what the person wr
   const first = toolsIn(await taker.noted(undefined, (note) => toolsIn(note).office !== undefined));
   assert.deepEqual([Object.keys(first), isAsked()], [['office'], false]);
   await taker.kill();
-  // The store was started before this.
-  keeps('0');
-  taker = takerOf(home, store.port, 200);
+  // The same person beside the same store, but here the taker finds another limit than the store does.
+  const beside = join(scratch, 'older-beside');
+  cpSync(home, beside, { recursive: true, filter: (from) => !from.endsWith('.sock') });
+  writeFileSync(join(beside, '.local/share/records-room/older-floor.txt'), '0\n');
+  taker = takerOf(beside, store.port, 200);
   await taker.noted(undefined, isAsked);
   const looked = await taker.noted(undefined, () => true);
   assert.equal(toolsIn(looked).cabinet, undefined);
   await taker.kill();
-  await store.kill();
+  // The store runs on, and what the person writes counts at once.
+  keeps('0');
 
   const marks: string[][] = [];
   for (const _ of ['before', 'after']) {
-    store = await storeOf();
+    if (marks.length) store = await storeOf();
     taker = takerOf(home, store.port, 200);
     const { cabinet } = toolsIn(await taker.noted(undefined, (note) => { const its = toolsIn(note).cabinet; return its?.here === 1 && its.marks?.[0] !== marks[0]?.[0]; }));
     marks.push(cabinet!.marks!);

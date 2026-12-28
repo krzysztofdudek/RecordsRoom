@@ -11,6 +11,8 @@ export const LONGEST_MESSAGE = 10 * 1024 * 1024;
 export const FINDS_ROOM = 1024 * 1024;
 export const MOST_THINGS = 100;
 const MOST_NAMES = 100;
+/** So many keys of an older archive open one thing: a long meeting has one for each few words. */
+const MOST_KEYS = 3000;
 /** No file of a thing is longer, in bytes. */
 export const LONGEST_FILE = 500 * 1024 * 1024;
 /** All but the text of a thing, in signs. */
@@ -29,11 +31,11 @@ export const PATIENCE = 2 * 60_000;
  * `t3`: it cannot be read since that moment, or never could. `moved`: threads of T3 that went from one project to another, and
  * between these moments something was said in them of which nobody can tell where. `cuts`: of the newest long result T3 names
  * no file with the rest. `deletes`: it is set to delete old commands and their results.
- * `notLet`: so many conversations of the person's own areas stay because the store does not let this computer bring them. `late`: something of so many conversations was offered to the store an hour ago, since that moment, and it has not taken it. Both stand in the note alone.
+ * `notLet`: so many conversations of the person's own areas stay because the store does not let this computer bring them. `late`: something of so many conversations was offered to the store an hour ago, since that moment, and it has not taken it. `olderWaits`: an older archive stands here, and nothing more is taken from it, because only `free` bytes are free where it `needs` so many, or the person wrote something else than a number. These three stand in the note alone.
  * `stays`: of these conversations the store hears nothing but their number and why they stay there, because they belong to an area
  * that it does not let this computer bring into, or may belong to one. In a beat they stand under no other name.
  */
-export type Trouble = { ofNoArea: Untaken[]; claimed?: Untaken[]; notHere?: Untaken[]; unsure: Untaken[]; noFolder: number; missing: string[]; tooLong: number; unread: number; lostFrom?: string; t3?: { why: typeof OF_T3[number]; since?: string }; moved?: Moved[]; cuts?: true; deletes?: true; notLet?: number; late?: { conversations: number; since: string }; stays?: Staying[] };
+export type Trouble = { ofNoArea: Untaken[]; claimed?: Untaken[]; notHere?: Untaken[]; unsure: Untaken[]; noFolder: number; missing: string[]; tooLong: number; unread: number; lostFrom?: string; t3?: { why: typeof OF_T3[number]; since?: string }; moved?: Moved[]; cuts?: true; deletes?: true; notLet?: number; late?: { conversations: number; since: string }; olderWaits?: { free: number; needs?: number }; stays?: Staying[] };
 export type Untaken = { folder: string; conversations: number };
 export type Moved = { conversation: string; from: string; to: string; since: string; until: string };
 /** `changed`: it has another form than this release reads. `busy`: somebody held it for an hour. `missing`: it was read, and is not there any more. */
@@ -80,7 +82,7 @@ export const partOf = (part: FilePart) => written(part);
 
 const isOf = <T extends string>(words: readonly T[], one: unknown): one is T => words.some((word) => word === one);
 const isField = (one: unknown): one is string => typeof one === 'string' && one.length <= LONGEST_FIELD && one.isWellFormed();
-const isNames = (one: unknown): one is string[] => Array.isArray(one) && one.length <= MOST_NAMES && one.every(isField);
+const isNames = (one: unknown, most = MOST_NAMES): one is string[] => Array.isArray(one) && one.length <= most && one.every(isField);
 
 /** More than any delivery of ours has. */
 const MOST_VALUES = 20_000;
@@ -116,7 +118,8 @@ export function beatFrom({ now }: Record<string, unknown>) {
 const isCount = (one: unknown): one is number => typeof one === 'number' && Number.isSafeInteger(one) && one >= 0;
 /** What stands in a beat besides the time. Whatever is no trouble in our form is left out. */
 export function troubleFrom({ trouble }: Record<string, unknown>): Trouble | undefined {
-  const { ofNoArea, claimed, unsure, noFolder, missing, tooLong, unread, lostFrom, t3, moved, cuts, deletes, notLet, late, stays } = fieldsOf(trouble);
+  const { ofNoArea, claimed, unsure, noFolder, missing, tooLong, unread, lostFrom, t3, moved, cuts, deletes, notLet, late, olderWaits, stays } = fieldsOf(trouble);
+  const { free, needs } = fieldsOf(olderWaits);
   const { conversations: ofLate, since: lateSince } = fieldsOf(late);
   const { why, since } = fieldsOf(t3);
   if (!Array.isArray(ofNoArea) || !Array.isArray(unsure) || !isCount(noFolder) || !isNames(missing) || !isCount(tooLong) || !isCount(unread)) return undefined;
@@ -135,6 +138,7 @@ export function troubleFrom({ trouble }: Record<string, unknown>): Trouble | und
     ...deletes === true ? { deletes } : {},
     ...isCount(notLet) && notLet ? { notLet } : {},
     ...isCount(ofLate) && isField(lateSince) ? { late: { conversations: ofLate, since: lateSince } } : {},
+    ...typeof free === 'number' ? { olderWaits: { free, ...typeof needs === 'number' ? { needs } : {} } } : {},
     ...told.length ? { stays: told } : {},
   };
 }
@@ -188,7 +192,7 @@ function thingFrom(one: unknown): Thing | 'not-yet' | 'unreadable' {
   const { area, source, place, id, version, said, names, moved, unsure, project, files, text } = fieldsOf(one);
   if (isField(source) && !KINDS.has(source)) return 'not-yet';
   if (!isField(area) || !isField(source) || !isField(place) || !isField(id) || !isField(version) || typeof text !== 'string') return 'unreadable';
-  if (said !== undefined && !isField(said) || names !== undefined && !isNames(names) || project !== undefined && !isField(project)) return 'unreadable';
+  if (said !== undefined && !isField(said) || names !== undefined && !isNames(names, MOST_KEYS) || project !== undefined && !isField(project)) return 'unreadable';
   const all = files === undefined ? [] : Array.isArray(files) && files.length <= MOST_NAMES ? files.map(fileFrom) : [undefined];
   if (all.includes(undefined)) return 'unreadable';
   return { area, source, place, id, version, ...said === undefined ? {} : { said }, ...names === undefined ? {} : { names }, ...moved === true ? { moved } : {}, ...unsure === true ? { unsure } : {}, ...project === undefined ? {} : { project }, ...all.length ? { files: all as FileOf[] } : {}, text };

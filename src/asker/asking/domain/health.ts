@@ -10,7 +10,7 @@ const YEARS = 3650 * DAY;
 
 /** What the taker cannot mend itself, by what it wrote down. Only the person hears of folders. */
 export function troublesIn({ heard, since, waits, free, floor, trouble }: Left, now: string, isPerson: boolean): Health[] {
-  const { t3, cuts, deletes, lostFrom, stays = [], claimed = [], unsure, ofNoArea, moved = [], notLet = 0, tooLong, unread } = trouble;
+  const { t3, cuts, deletes, lostFrom, stays = [], claimed = [], unsure, ofNoArea, moved = [], notLet = 0, olderWaits, tooLong, unread } = trouble;
   const [gone, room] = [Date.parse(now) - Date.parse(since), free - floor];
   const isAway = heard === 'away' && (gone >= LONG || gone >= HOUR && waits > 0 && (room <= 0 || lostFrom !== undefined));
   const left = gone * room / waits;
@@ -26,6 +26,7 @@ export function troublesIn({ heard, since, waits, free, floor, trouble }: Left, 
     ...isAway ? [{ is: 'person', why: 'away', since, bytes: waits, room: Math.max(0, room), ...room > 0 && left < YEARS ? { until: new Date(Date.parse(now) + left).toISOString() } : {} } as const] : [],
     ...lostFrom !== undefined && !isAway ? [{ is: 'person', why: 'lost', from: lostFrom } as const] : [],
     ...notLet ? [{ is: 'person', why: 'not let', conversations: notLet } as const] : [],
+    ...olderWaits ? [{ is: 'person', why: 'older waits', ...olderWaits } as const] : [],
     ...doubt.length ? [{ is: isIdle ? 'works' : 'person', why: 'doubt', stays: doubt, ...isPerson ? { folders: { claimed: foldersOf(claimed), unsure: foldersOf(unsure), ofNoArea: foldersOf(ofNoArea), moved } } : {} } as const] : [],
     ...tooLong || unread ? [{ is: 'works', why: 'kept', tooLong, unread } as const] : [],
   ];
