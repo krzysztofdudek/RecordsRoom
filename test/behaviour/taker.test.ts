@@ -783,6 +783,7 @@ async function hour(kill?: { at: number; how: 'before' | 'after' }) {
   await revived();
   return { steps, ids: ids().toSorted(), studio: ids('Studio'), waits: takers.note().waits, faults: takers.faults };
 }
+
 test('a card that came a minute ago and is gone for a moment gives nothing of its own to another area', async () => {
   for (const again of [false, true]) {
     const { world, kestrel, does, ids } = await open([], { 'Halden.json': ALONE });

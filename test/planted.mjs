@@ -4,7 +4,7 @@
 // that a job queue gave the run), else as the run may use processors.
 // PLANTED_PART=2/4 takes the second of four parts: every fourth fault of the list, from the second.
 // A run ends as soon as a failed test or a red group has said the words of the fault, and only then; without them it is
-// whole. The calm run is always whole.
+// whole. The calm run is always whole. A test that failed with the words is enough, also when a later one would hang.
 // A run that the limit of time of test/run.mjs ended proves nothing. It is done once more, alone, after all others.
 // The faults of the law are planted by .lawcheck/faults/run.mjs.
 import { spawn } from 'node:child_process';

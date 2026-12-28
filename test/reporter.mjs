@@ -7,7 +7,11 @@ import { writeSync } from 'node:fs';
 
 const wanted = process.env.PLANTED_BY;
 if (wanted) subscribe('tracing:node.test:error', ({ name, error }) => {
-  if (`FAILED ${name}\n  ${error?.cause?.stack ?? error?.stack ?? error?.message ?? ''}`.includes(wanted)) writeSync(3, 'caught\n');
+  // A test that ran into its limit, or was given up unfinished, may only be slow. The whole run judges it.
+  if (error?.failureType === 'testTimeoutFailure' || error?.failureType === 'cancelledByParent') return;
+  // What was thrown comes as it is here, and wrapped to a reporter: its own cause is not told below, so not here either.
+  const why = error?.code === 'ERR_TEST_FAILURE' ? error.cause?.stack ?? error.message : error?.stack ?? error?.message ?? error;
+  if (`FAILED ${name}\n  ${typeof why === 'string' ? why : ''}`.includes(wanted)) writeSync(3, 'caught\n');
 });
 
 export default async function* (events) {
