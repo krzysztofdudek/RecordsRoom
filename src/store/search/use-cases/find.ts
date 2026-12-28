@@ -1,4 +1,4 @@
-import { askedFrom, sieveOf, type Asked, type Query, type Sieve } from '../domain/question.ts';
+import { askedFrom, sieveOf, type Asked, type Query, type Sieve, type When } from '../domain/question.ts';
 import type { Index, Look } from '../ports/index.ts';
 
 /** So many are looked at, and so many for each part when nothing holds all. */
@@ -35,6 +35,9 @@ function withSome({ words, limit }: Asked, sieve: Sieve, look: Look) {
   return { found: ids.slice(0, limit + 1).map((id) => found.find((one) => one.id === id)!), cut: pools.some(({ cut }) => cut) };
 }
 
+/** What was asked for, as whoever answers tells it again. */
+const toldOf = ({ words, said, limit, little }: Asked) => ({ words: words.map((one) => one.said), filters: said, limit, notLookedFor: little });
+
 function resultsOf(asked: Asked, look: Look) {
   const { words, filters, limit } = asked;
   const all = words.flatMap(({ query }) => query);
@@ -49,24 +52,24 @@ function resultsOf(asked: Asked, look: Look) {
   const guilty = whole.length ? [] : [...filters.keys()].filter((name) => finds([...filters].flatMap(([other, its]) => other === name ? [] : [its])));
   const found = whole.length ? whole : some.found;
   return {
+    ...toldOf(asked),
     results: found.slice(0, limit).map(({ id, without }) => ({ ...look.show(id, all), without })),
     more: found.length > limit,
     // None alone, and still something without them: it takes them all.
     leftNothing: guilty.length || whole.length || !filters.size || !finds([]) ? guilty : [...filters.keys()],
-    notLookedFor: asked.little,
     common: first.cut || forms.cut || some.cut ? words.filter(({ query }) => query.some((ways) => look.isCommon([ways]))).map(({ said }) => said) : [],
-    gaps: look.gaps(),
+    state: look.state(),
   };
 }
 
 /**
  * What holds all the words that are asked for. When nothing does, what holds some of them, and each result says `without`
  * which. `leftNothing`: the filters without which something would hold them all. `common`: words that stand in so many
- * texts that only the latest of these were weighed. `notLookedFor`: little words of a longer wording. Or why nobody could look, or what is wrong with the question.
+ * texts that only the latest of these were weighed. `notLookedFor`: little words of a longer wording. Without a `state` there is no index. Or what is wrong with the question.
  */
-export async function find(index: Index, question: unknown) {
-  const asked = askedFrom(question);
+export async function find(index: Index, question: unknown, when: When) {
+  const asked = askedFrom(question, when);
   if ('refused' in asked) return asked;
   const found = await index.look((look) => resultsOf(asked, look));
-  return typeof found === 'string' ? { looked: 'nobody' as const, reason: found } : { looked: found.gaps.since || found.gaps.damaged.length ? 'part' as const : 'through' as const, ...found };
+  return found === 'no-index' ? { ...toldOf(asked), results: [], more: false, leftNothing: [], common: [] } : found;
 }

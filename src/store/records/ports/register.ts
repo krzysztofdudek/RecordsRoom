@@ -1,9 +1,17 @@
+/** What a reader needs of a piece without a look at it: what opens it and its conversation, in which file it lies, when it came and from where. */
+export type Kept = { number: number; key: string; within?: string; file: string; came: string; computer: string };
 /** Which things stand in an area, and the highest number that each file of its records had when they were noted. It is complete up to the highest of these. */
 export type Register = {
   /** The highest number that was noted for this sum. */
   numberOf(area: string, sum: string): Promise<number | undefined>;
-  /** All of them or none. */
-  add(area: string, things: { sum: string; number: number; file: string }[]): Promise<void>;
+  /** What opens the piece of this number, and the last piece that this key opens. */
+  keyOf(area: string, number: number): Promise<string | undefined>;
+  lastOf(area: string, key: string): Promise<number | undefined>;
+  /** All of them or none. `isMore`: others stand in the records that it does not know yet, and whoever reads it is told so. */
+  add(area: string, things: { sum: string; number: number; file: string }[], pieces?: Kept[], isMore?: boolean): Promise<void>;
   files(area: string): Promise<Record<string, number>>;
-  clear(area: string): Promise<void>;
+  /** Nobody stopped in the middle of making it. */
+  isMade(area: string): Promise<boolean>;
+  /** Forgets everything, but for the keys of what stands in the `damaged` files and when each computer brought something last. */
+  clear(area: string, damaged?: string[]): Promise<void>;
 };

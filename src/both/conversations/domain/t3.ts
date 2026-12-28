@@ -125,6 +125,9 @@ function entryIn(turn: unknown, answered: unknown, entry: Fields): Found {
   }
 }
 
+/** By what T3 calls each of them. */
+const PROGRAMS: Record<string, string> = { claudeAgent: 'Claude Code', codex: 'Codex', copilot: 'Copilot' };
+
 const tableOf = (id: unknown) => isText(id) ? id.slice(0, id.indexOf('/')) : '';
 
 /** What a row of T3 holds and says, or nothing when it is too long to look through. */
@@ -135,11 +138,12 @@ export function rowLine(text: string): Line | undefined {
   const kept = fieldsOf(fromJson(isText(payload) ? payload : ''));
   const table = tableOf(id);
   const isEntry = table === 'turn_items';
+  const program = table === 'provider_threads' && isText(kept.driver) && Object.hasOwn(PROGRAMS, kept.driver) ? PROGRAMS[kept.driver] : undefined;
   const found = isEntry ? entryIn(turn, answered, kept) : table === 'messages' ? messageIn(turn, kept) : { said: [], parts: [], known: true };
   // What nobody knows has no form that it could fit.
   const strange = !found.known || !fits(kept, isEntry ? ITEMS.get(kept.type) : ROWS.get(table));
   return {
-    holds: { parts: found.parts, ...strange ? { strange } : {} },
+    holds: { parts: found.parts, ...strange ? { strange } : {}, ...program === undefined ? {} : { program } },
     said: found.said,
     ...found.unread || strange && !found.parts.length ? { unread: true } : {},
     ...table === 'threads' && isText(title) ? { title: { text: title, given: kept.titleRenamed === true } } : {},

@@ -6,8 +6,8 @@ import type { Said } from './who.ts';
 export type Kind = 'words' | 'command' | 'result' | 'thinking' | 'usage' | 'picture given' | 'picture taken' | 'document given';
 /** `id` is the one that the agent's program gave: that of the message, or for a command, its result and what a tool took, that of the call. */
 export type Part = { is: Kind; id?: string };
-/** A line that only the program needs holds no part. `strange`: something in it has a form that nobody knows here, and `parts` is what was known all the same. */
-export type Holds = { parts: Part[]; strange?: true };
+/** A line that only the program needs holds no part. `strange`: something in it has a form that nobody knows here, and `parts` is what was known all the same. `program`: the agent's, in which the conversation goes on. */
+export type Holds = { parts: Part[]; strange?: true; program?: string };
 
 /**
  * `said`: each text that somebody or an agent said. `title`: how the conversation is called from here on, `given` by a person or by a program. `unread`: something may be said in it that is not in `said`, such as in a document or in a form that nobody knows here.

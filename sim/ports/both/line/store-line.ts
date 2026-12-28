@@ -1,5 +1,5 @@
 import type { Thing } from '../../../../src/both/line/domain/lines.ts';
-import { answerFrom, beatOf, deliveryOf, LONGEST_MESSAGE, partOf, pathOf, PATIENCE, TO_A_MESSAGE, type Said } from '../../../../src/both/line/domain/messages.ts';
+import { answerFrom, askOf, beatOf, deliveryOf, LONGEST_MESSAGE, partOf, pathOf, PATIENCE, TO_A_MESSAGE, type Said } from '../../../../src/both/line/domain/messages.ts';
 import type { Heard, StoreLine } from '../../../../src/both/line/ports/store-line.ts';
 import type { Clock } from '../../../../src/both/time/offers.ts';
 
@@ -78,7 +78,8 @@ export function networkTo(store: StoreEnd, key: string | undefined, clock: Clock
     return mine;
   };
   return {
-    beat: (now, trouble) => inTurn(pathOf('beat'), beatOf(now, trouble), 0),
+    beat: (now, trouble, areas) => inTurn(pathOf('beat'), beatOf(now, trouble, areas), 0),
+    ask: (question) => inTurn(pathOf('ask'), askOf(question), 0),
     bring: (things: Thing[]) => inTurn(pathOf('bring'), deliveryOf(things), things.length),
     file: (part) => inTurn(pathOf('file'), partOf(part), 0),
     breaks: (how, later = 0) => {

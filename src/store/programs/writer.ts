@@ -20,7 +20,7 @@ await linesDoor(async () => {
   // The records first: they hold the folder against a second writer.
   const records = recordsIn(folder);
   const index = wordsInto((area) => filesIn(`${folder}/areas/${area}`), systemChance);
-  const writer = await makeWriter({ clock: systemClock, cards: cardsIn(`${folder}/cards`, here), records, files: attachmentsIn(folder), register: registersIn(folder), places: placesIn(folder), orders: ordersIn(folder), index, tell: tellStore });
+  const writer = await makeWriter({ clock: systemClock, chance: systemChance, here, cards: cardsIn(`${folder}/cards`, here), records, files: attachmentsIn(folder), register: registersIn(folder), places: placesIn(folder), orders: ordersIn(folder), index, tell: tellStore });
   await writer({ do: 'look' });
   return (line) => writer(line as WriterLine);
 });

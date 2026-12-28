@@ -1,0 +1,142 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createServer, type Server } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test, { after } from 'node:test';
+import { takerWith } from '../../../../sim/ports/asker/asking/own-taker.ts';
+import { keyIn } from '../../../../src/both/line/adapters/store-line/key.ts';
+import { tlsLine } from '../../../../src/both/line/adapters/store-line/tls.ts';
+import { certificateOf, publicHalf } from '../../../../src/both/line/domain/certificate.ts';
+import { systemChance } from '../../../../src/both/time/adapters/chance/system.ts';
+import { systemClock } from '../../../../src/both/time/adapters/clock/system.ts';
+import { movedTime } from '../../../../sim/ports/both/time/clock.ts';
+import { takerAt } from '../../../../src/asker/asking/adapters/own-taker/socket.ts';
+import { ask, type OwnTaker, type Whose } from '../../../../src/asker/asking/offers.ts';
+import { ordersIn } from '../../../../src/store/person/adapters/orders/file.ts';
+import { startedStore } from '../../../driver/store.ts';
+import { openT3 } from '../../../driver/t3.ts';
+import { startedTaker } from '../../../driver/taker.ts';
+
+const AWAY = '2026-12-15T07:50:00.000Z';
+const KNOWN: Record<string, Whose> = { scanner: { area: 'Halden' }, letter: { area: 'Studio', away: AWAY }, stranger: {} };
+const whoseIs = async (names: string[]) => KNOWN[names.find((name) => name in KNOWN) ?? 'stranger']!;
+
+/** `make` gives the taker of a computer, and what ends it. */
+function contract(side: string, make: () => Promise<{ taker: OwnTaker; end(): Promise<void> }>) {
+  test(`${side} own-taker: tells the area of a conversation by any of its names, and since when the store is away`, async () => {
+    const { taker } = await make();
+    assert.deepEqual([await taker.whoseIs(['scanner']), await taker.whoseIs(['7f3a', 'letter']), await taker.whoseIs(['nobody']), await taker.whoseIs([])], [{ area: 'Halden' }, { area: 'Studio', away: AWAY }, {}, {}]);
+  });
+  test(`${side} own-taker: none that runs is away`, async () => {
+    const { taker, end } = await make();
+    await end();
+    assert.equal(await taker.whoseIs(['scanner']), 'away');
+  });
+}
+
+contract('simulated', async () => {
+  let isThere = true;
+  return { taker: takerWith(() => isThere ? whoseIs : undefined), end: async () => { isThere = false; } };
+});
+
+const scratch = mkdtempSync(join(tmpdir(), 'taker-'));
+const doors: Server[] = [];
+const running: { kill(): Promise<void> }[] = [];
+after(async () => {
+  for (const one of running) await one.kill();
+  for (const door of doors) door.close();
+  rmSync(scratch, { recursive: true, force: true });
+});
+let ways = 0;
+/** What answers at a socket file as the taker does: `said` is the line that goes back, or nothing. */
+const listening = async (said: (names: string[]) => Promise<string | undefined>) => {
+  const path = join(scratch, `${++ways}.sock`);
+  const door = createServer((line) => { line.once('data', (text) => { void said(JSON.parse(String(text)) as string[]).then((all) => { if (all !== undefined) line.end(all); }); }); });
+  doors.push(door);
+  await new Promise<void>((open) => { door.listen({ path }, open); });
+  return { path, end: () => new Promise<void>((over) => { door.close(() => over()); }) };
+};
+const { clock, pass } = (() => { const time = movedTime(); return { clock: time.clock('2026-12-15T08:30:00.000Z'), pass: time.pass }; })();
+contract('real', async () => {
+  const { path, end } = await listening(async (names) => `${JSON.stringify(await whoseIs(names))}\n`);
+  return { taker: takerAt(path, clock), end };
+});
+test('a taker that answers what is no line, closes without a word, or stands still is away or knows nothing', async () => {
+  const [strange, silent] = [await listening(async () => 'Not found\n'), await listening(async () => '')];
+  assert.deepEqual([await takerAt(strange.path, clock).whoseIs(['scanner']), await takerAt(silent.path, clock).whoseIs(['scanner'])], [{}, 'away']);
+  const asked = Promise.withResolvers<void>();
+  const still = await listening(async () => { asked.resolve(); return undefined; });
+  const answer = takerAt(still.path, clock).whoseIs(['scanner']);
+  await asked.promise;
+  await pass(2_000, async () => {});
+  assert.equal(await answer, 'away');
+});
+
+/** The home of somebody on kestrel, where T3 has one thread in the area Halden, with these messages. */
+function homeWith(name: string, messages: [id: string, role: string, text: string][] = []) {
+  const home = join(scratch, name);
+  const [cards, own] = ['.config/areas', '.local/share/records-room'].map((name) => join(home, name)) as [string, string];
+  mkdirSync(cards, { recursive: true });
+  writeFileSync(join(cards, 'This computer.txt'), 'kestrel\n');
+  writeFileSync(join(cards, 'Halden.json'), JSON.stringify({ area: 1, name: 'Halden', agents_on: ['this computer'], recognise: { folders: ['~/work/returns'] } }));
+  const t3 = openT3(join(home, '.t3/userdata/statev2.sqlite'));
+  t3.project('returns', 'Returns', `${home}/work/returns`);
+  t3.put('threads', { thread_id: 'one', project_id: 'returns', title: 'The pilot', created_at: AWAY, updated_at: AWAY, payload_json: '{}' });
+  for (const [n, [id, role, text]] of messages.entries()) t3.put('messages', { message_id: id, thread_id: 'one', run_id: 'run-1', role, streaming: 0, created_at: `2026-12-15T07:5${n}:00.000Z`, updated_at: AWAY, payload_json: JSON.stringify({ id, role, text, createdBy: role === 'user' ? 'user' : 'agent', creationSource: role === 'user' ? 'web' : 'provider' }) });
+  t3.close();
+  return { home, own };
+}
+
+test('the shipped taker answers records of its own account alone, also after a kill that left its socket there', async () => {
+  const { home, own } = homeWith('home');
+  const taker = takerAt(join(own, 'taker.sock'), systemClock);
+  assert.equal(await taker.whoseIs(['one']), 'away');
+  for (let start = 0; start < 2; start++) {
+    const program = startedTaker(home, 1, 20);
+    running.push(program);
+    // It trusts a card that stood for a minute.
+    const { since } = await program.noted(undefined, ({ cards: seen }) => seen !== '');
+    assert.deepEqual([await taker.whoseIs(['one']), await taker.whoseIs(['nobody'])], [{ area: 'Halden', away: since }, { away: since }]);
+    assert.equal(statSync(own).mode & 0o077, 0);
+    await program.kill();
+    assert.equal(await taker.whoseIs(['one']), 'away');
+  }
+});
+
+test('all of it as it is shipped: what stands in T3 is found by an agent that asks in its thread, and opens by its key', async () => {
+  const { home, own } = homeWith('whole', [['asks', 'user', 'When does the pilot start?'], ['answers', 'assistant', 'On Monday, with three scanners.']]);
+  const archive = join(scratch, 'archive');
+  mkdirSync(join(archive, 'cards'), { recursive: true });
+  writeFileSync(join(archive, 'cards/This computer.txt'), 'harbor\n');
+  writeFileSync(join(archive, 'cards/Halden.json'), JSON.stringify({ area: 1, name: 'Halden', agents_on: ['kestrel'], read_by: ['kestrel'] }));
+  const key = keyIn(own, systemChance);
+  const orders = ordersIn(archive);
+  await orders.give('kestrel', publicHalf(key));
+  orders.close();
+  const store = await startedStore(archive);
+  running.push(store);
+  const certificate = certificateOf(readFileSync(join(archive, 'key.pem'), 'utf8'));
+  writeFileSync(join(own, 'store.pem'), certificate);
+  const program = startedTaker(home, store.port, 20);
+  running.push(program);
+  await program.noted(undefined, ({ heard, waits, cards }) => heard === 'heard' && waits === 0 && cards !== '');
+  const line = tlsLine({ host: '127.0.0.1', port: store.port, key, store: certificate, clock: systemClock });
+  const asks = async (question: object) => await ask({ clock: systemClock, taker: takerAt(join(own, 'taker.sock'), systemClock), store: line, on: 'harbor' }, { conversations: [{ source: 't3', place: 'one' }], zone: 'UTC', question }) as { looked: string; reason?: string; results?: { key: string }[]; lines: string[] };
+  // The index is made a moment after something came in, and until then the answer says that it is not there.
+  let found = await asks({ words: ['pilot start'] });
+  for (; !found.results?.length; found = await asks({ words: ['pilot start'] })) assert.ok(found.reason === 'no-index' || found.looked !== 'nobody', found.lines[0]);
+  const page = await asks({ read: found.results[0]!.key, whole: true });
+  assert.match(found.lines.join('\n'), /^Looked through Halden up to .*When does the pilot start\?/s);
+  assert.match(page.lines.join('\n'), /When does the pilot start\?.*On Monday, with three scanners\./s);
+  assert.equal((await asks({ words: ['forklift'] })).lines.some((one) => one.startsWith('Nothing')), true);
+  /** The shipped command, typed in this thread, or by an agent that names none. */
+  const typed = (told: Record<string, string>, ...line: string[]) => new Promise<{ code: unknown; said: string }>((done) => {
+    const { T3CODE_THREAD_ID: _, CLAUDE_CODE_SESSION_ID: __, ...env } = process.env;
+    execFile(process.execPath, ['src/asker/programs/records.ts', home, '127.0.0.1', `${store.port}`, 'harbor', ...line], { env: { ...env, ...told } }, (error, said) => done({ code: error?.code ?? 0, said }));
+  });
+  const [here, page2, nowhere] = await Promise.all([typed({ T3CODE_THREAD_ID: 'one' }, 'find', 'pilot', 'start'), typed({ T3CODE_THREAD_ID: 'one' }, 'read', found.results[0]!.key), typed({ CLAUDECODE: '1' }, 'find', 'pilot')]);
+  assert.deepEqual([here.code, here.said.includes('When does the pilot start?'), page2.code, page2.said.includes('On Monday')], [0, true, 0, true]);
+  assert.deepEqual([nowhere.code, nowhere.said.startsWith('Nobody could look: it is not known which area')], [1, true]);
+});

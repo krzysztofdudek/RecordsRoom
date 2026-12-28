@@ -15,7 +15,7 @@ import { wordsInto } from '../../src/store/search/adapters/index-writing/words.t
 const [, , folder = '', full = ''] = process.argv;
 let now = '2026-09-01T00:00:00.000Z';
 const writer = await makeWriter({
-  clock: { now: () => now, later: () => () => {} }, cards: cardsIn(`${folder}/cards`, 'kestrel'),
+  clock: { now: () => now, later: () => () => {} }, chance: { bytes: randomBytes }, here: 'kestrel', cards: cardsIn(`${folder}/cards`, 'kestrel'),
   records: recordsIn(folder, full ? Number(full) : undefined), files: attachmentsIn(folder), register: registersIn(folder), places: placesIn(folder), orders: ordersIn(folder), tell: () => {},
   index: wordsInto((area) => filesIn(`${folder}/areas/${area}`), { bytes: randomBytes }),
 });

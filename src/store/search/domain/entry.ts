@@ -47,7 +47,8 @@ export function placesWithin(from = 0, to = LAST) {
   return { first: placeOf(first, 0), last: placeOf(last + DAY - 1, 0) - 1, more: first % DAY !== 0 || last % DAY !== 0 };
 }
 
-export type Kind = 'source' | 'computer' | 'project' | 'who' | 'name';
+/** Nothing is listed under a `collection` yet, for none is brought. */
+export type Kind = 'source' | 'computer' | 'project' | 'who' | 'name' | 'collection';
 /** A word that nobody can type. */
 export const aboutWord = (kind: Kind, value: string) => `${BESIDE}${kind}z${[...plain(value)].map((one) => one.codePointAt(0)!.toString(36).padStart(4, '0')).join('')}`;
 /** What a unit is listed under: its words, and beside them what a filter asks for and its sign. */

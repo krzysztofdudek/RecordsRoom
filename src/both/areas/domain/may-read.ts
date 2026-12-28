@@ -1,5 +1,6 @@
 import { fault } from '../../faults/offers.ts';
-import { ITS_OWN, KINDS, type Card } from './card.ts';
+import { fieldsOf } from '../../json.ts';
+import { cardFrom, ITS_OWN, KINDS, type Card } from './card.ts';
 
 // A leave is an empty object. What it allows stands only here, so whatever this file did not make allows nothing,
 // however it was made and whatever the type check took it for.
@@ -34,6 +35,17 @@ export function mayRead(cards: readonly Card[], computer: string, area: string):
   if (computer === 'owner') return null;
   const allowed = cardOf(cards, area)?.read_by.includes(computer);
   return allowed ? leaveFor(reads, area) as MayRead : null;
+}
+
+/** The same for a program that got the card in a line, as something that nobody has vouched for. */
+export function mayReadBy(said: unknown, computer: string, area: string): MayRead | null {
+  const card = cardFrom({ ...fieldsOf(said), area: 1 }, '');
+  return typeof card === 'string' ? null : mayRead([card], computer, area);
+}
+/** The computers from which something may come into an area, each once. */
+export function bringersOf(cards: readonly Card[], area: string): string[] {
+  const card = cardOf(cards, area);
+  return card ? [...new Set([...card.agents_on, ...card.sources.map(({ on }) => on)])] : [];
 }
 
 /** Conversations and documents come from each computer in `agents_on`, or from the one among them that `sources` names. Anything else comes from the one that `sources` names, and from nobody when it names none or two, or when the kind is unknown. */

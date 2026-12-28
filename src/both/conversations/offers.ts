@@ -1,3 +1,4 @@
+export { cutIn, didIn, gaveIn, type Cut, type Did } from './domain/does.ts';
 export { holdsOf, lineOf, tellsOf, type Holds, type Tells } from './domain/holds.ts';
 export { BOX_ANSWERED, rowText, type Beside, type Row } from './domain/t3.ts';
 export { filesOf, restOf, type T3File } from './domain/t3-files.ts';

@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
-import { areaOf, mayRead } from '../../both/areas/offers.ts';
-import { ENDED, type Answered, type FilePart, type Helper, type HelperLines, type Said, type Thing, type Told, type WriterLine } from '../../both/line/offers.ts';
+import { areaOf, bringersOf, mayRead } from '../../both/areas/offers.ts';
+import { ENDED, type Answer, type Answered, type FilePart, type Helper, type HelperLines, type Question, type Said, type Thing, type Told, type WriterLine } from '../../both/line/offers.ts';
 import type { Clock } from '../../both/time/offers.ts';
+import { bringerFrom, heardFrom, type Beat, type Heard, type Standing } from '../answering/offers.ts';
 
 const LATE = 5_000;
 /** How long a reader may be at one question. */
@@ -11,6 +12,8 @@ const PAUSE = 5_000;
 /** Deliveries that come close together are read for the search at once. */
 const SOON = 1_000;
 const QUIET = 2 * 60_000;
+/** How long an answer waits that came too late. */
+const KEPT = 2 * 60_000;
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
 /** Deliveries that may wait for the writer. */
@@ -28,6 +31,7 @@ function inTurn() {
   };
 }
 
+type NoAnswer = 'late' | 'not-allowed' | 'failed';
 type Caller = { computer: string };
 type Refused = { said: 'no-key' } | { said: 'key-taken-back'; at: string };
 type Reading = { turn: ReturnType<typeof inTurn>; open: number; reader?: Helper; quiet?: () => void };
@@ -92,6 +96,13 @@ export async function makeStore({ clock, helpers }: { clock: Clock; helpers: Hel
   };
   indexSoon();
 
+  const since = clock.now();
+  /** What each computer said last of how far it is. */
+  const beats = new Map<string, Heard>();
+  const standingIn = (area: string): Standing => ({ since, bringers: bringersOf(known.cards, area).map((name) => bringerFrom(name, area, beats.get(name), known.computers.some((one) => one.name === name && one.takenBack === undefined), !known.computers.some((one) => one.name === name))) });
+
+  /** Answers that came too late, or are still being looked for, by who asks and what. */
+  const late = new Map<string, Promise<Answer | NoAnswer>>();
   const readings = new Map<string, Reading>();
   const readingOf = (area: string) => {
     const reading = readings.get(area) ?? { turn: inTurn(), open: 0 };
@@ -169,33 +180,48 @@ export async function makeStore({ clock, helpers }: { clock: Clock; helpers: Hel
         queued -= 1;
       }
     },
-    ask: async (computer: string, area: string, question: unknown) => {
+    heard: (computer: string, beat: Beat) => { beats.set(computer, heardFrom(beats.get(computer), clock.now(), beat)); },
+    /** Whoever hears `late` may ask the same again, and gets what was found meanwhile. */
+    ask: async (computer: string, question: Question): Promise<Answer | NoAnswer> => {
+      const { area } = question;
       const leave = mayRead(known.cards, computer, area);
       if (!leave) return 'not-allowed';
+      const same = JSON.stringify([computer, question]);
       const reading = readingOf(areaOf(leave));
-      reading.quiet?.();
-      reading.open += 1;
-      let late = false;
+      let isLate = false;
       let tooLate = () => {};
       const lateness = new Promise<'late'>((done) => { tooLate = () => done('late'); });
-      const stop = clock.later(LATE, () => { late = true; tooLate(); });
-      const answered = reading.turn(async () => {
-        try {
-          if (late) return 'late';
-          // The card may have changed while the question waited.
-          const still = mayRead(known.cards, computer, area);
-          if (!still) return 'not-allowed';
-          const reader = reading.reader = helpers.reader(still);
-          let said = await within(reader, question, HELD);
-          if (said === ENDED && !late) said = await within(reader, question, HELD);
-          return said === ENDED ? 'failed' : said;
-        } finally {
-          reading.open -= 1;
-          if (!reading.open) reading.quiet = clock.later(QUIET, () => reading.reader?.end());
-        }
-      });
+      const stop = clock.later(LATE, () => { isLate = true; tooLate(); });
+      const look = () => {
+        reading.quiet?.();
+        reading.open += 1;
+        return reading.turn(async () => {
+          try {
+            if (isLate) return 'late';
+            // The card may have changed while the question waited.
+            const still = mayRead(known.cards, computer, area);
+            if (!still) return 'not-allowed';
+            const reader = reading.reader = helpers.reader(still);
+            const line = { ...question, computer, card: known.cards.find(({ name }) => name === area), standing: standingIn(area) };
+            let said = await within(reader, line, HELD);
+            if (said === ENDED && !isLate) said = await within(reader, line, HELD);
+            return said === ENDED ? 'failed' : said as Answer;
+          } finally {
+            reading.open -= 1;
+            if (!reading.open) reading.quiet = clock.later(QUIET, () => reading.reader?.end());
+          }
+        });
+      };
+      const answered = late.get(same) ?? look();
       try {
-        return await Promise.race([answered, lateness]);
+        const said = await Promise.race([answered, lateness]);
+        if (said !== 'late') late.delete(same);
+        else if (!late.has(same)) {
+          late.set(same, answered);
+          const forget = () => { if (late.get(same) === answered) late.delete(same); };
+          void answered.then((found) => { if (typeof found === 'string') forget(); else clock.later(KEPT, forget); }, forget);
+        }
+        return said;
       } finally {
         stop();
       }

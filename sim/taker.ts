@@ -17,7 +17,7 @@ const FLOOR = 1000;
 export type Looked = Stood & { at: string; whole: boolean };
 /** What of it outlives its programs: T3, its own folder and its note. */
 export type TakersThings = { t3: T3; disk: TakersDisk; note: NoteFile };
-type Given = { name: string; home: string; saved?: TakersThings; clock: Clock; cards: Record<string, unknown>; line: StoreLine; stir: () => void; hangUp: () => void };
+type Given = { name: string; home: string; saved?: TakersThings; clock: Clock; cards: Record<string, unknown>; line: Pick<StoreLine, 'beat' | 'bring' | 'file'>; stir: () => void; hangUp: () => void };
 
 /** The taker of one computer, with the folder of the agent's program that it reads and a folder of its own. It runs from its first `start` on. */
 export function openTaker({ name, home, saved, clock, cards, line, stir, hangUp }: Given) {
@@ -66,7 +66,7 @@ export function openTaker({ name, home, saved, clock, cards, line, stir, hangUp 
   /** The parts of files that left. */
   const parts: FilePart[] = [];
   /** What leaves this computer, unless it is unplugged, and what somebody has it hear instead of the store's answer. */
-  const outside: StoreLine = {
+  const outside: Pick<StoreLine, 'beat' | 'bring' | 'file'> = {
     beat: async (...given) => {
       sent.push('beat');
       return unplugged ? { said: 'away' } : answered('beat', []) ?? line.beat(...given);
@@ -127,6 +127,7 @@ export function openTaker({ name, home, saved, clock, cards, line, stir, hangUp 
     }
   }])) as P;
 
+  let whoseIs: Awaited<ReturnType<typeof makeTaker>>['whoseIs'] | undefined;
   const start = async () => {
     const mine = started = ++run;
     steps = 0;
@@ -146,6 +147,7 @@ export function openTaker({ name, home, saved, clock, cards, line, stir, hangUp 
       line: watched(outside, mine),
       floor: FLOOR,
     });
+    whoseIs = taker.whoseIs;
     keepLooking(taker, own, (error) => { faults.push(error); });
   };
 
@@ -211,6 +213,9 @@ export function openTaker({ name, home, saved, clock, cards, line, stir, hangUp 
       /** The disk does not give back what was written of any copy. */
       spoils: () => { for (const number of disk.copies.keys()) disk.spoiled.add(number); },
     },
+    /** Something in the world is about to move. */
+    /** What it answers `records`, while it runs. */
+    whoseIs: () => run === started ? whoseIs : undefined,
     /** What its note says. */
     note: () => JSON.parse(note.text ?? '{}'),
     /** The area that the store named for a conversation, as the taker has it. */

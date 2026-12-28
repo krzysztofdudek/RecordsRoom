@@ -68,8 +68,8 @@ export async function openWorld({ firstDay, seed, computers }: World, first: Mov
       takers: on.taker,
       taker: <K extends keyof typeof on.taker.moves>(does: K, ...given: Parameters<typeof on.taker.moves[K]>) => made(['taker', does, ...given], () => (on.taker.moves[does] as (...all: typeof given) => unknown)(...given)),
       bring: (things: Parameters<typeof on.bring>[0], from?: string) => { move(name, 'bring', things, ...from ? [from] : []); return answered(on.bring(things, from)); },
-      /** Its clock says this, or what the store's does. */
-      beat: (from?: string, now?: string) => { move(name, 'beat', ...from ? [from, ...now ? [now] : []] : []); return answered(on.beat(from, now)); },
+      /** Its clock says this, or what the store's does. A taker says its trouble and how far it is too. */
+      beat: (...says: Parameters<typeof on.beat>) => { move(name, 'beat', ...says); return answered(on.beat(...says)); },
       /** A delivery over the network. `bring` hands it to the store behind the door. */
       send: (things: Parameters<typeof on.send>[0], from?: string) => { move(name, 'send', things, ...from ? [from] : []); return answered(on.send(things, from)); },
       /** What becomes of the next message of a computer, or of the one after so many others. */
@@ -94,7 +94,13 @@ export async function openWorld({ firstDay, seed, computers }: World, first: Mov
       lose: (what: Parameters<typeof on.lose>[0]) => made(['lose', what], () => on.lose(what)),
       /** The area's last file is damaged in one line or as a whole, may not be opened, is gone, or lies there as it was one piece earlier. Or all of them are mended. */
       spoil: (area: string, how: Parameters<typeof on.spoil>[1]) => made(['spoil', area, how], () => on.spoil(area, how)),
-      ask: (area: string, question: unknown) => { move(name, 'ask', area, question); return answered(on.ask(area, question)); },
+      ask: (area: string, question: unknown, asks?: Parameters<typeof on.ask>[2]) => { move(name, 'ask', area, question, ...asks ? [asks] : []); return answered(on.ask(area, question, asks)); },
+      /** An agent types `records` in the conversation with these names, in that zone. */
+      records: (conversations: Parameters<typeof on.records>[0], question: object, zone?: string) => { move(name, 'records', conversations, question, ...zone ? [zone] : []); return answered(on.records(conversations, question, zone)); },
+      /** Somebody types this line after `records`. */
+      types: (...given: Parameters<typeof on.types>) => { move(name, 'types', ...given); return answered(on.types(...given)); },
+      given: on.given,
+      entries: on.entries,
       card: (file: string, said: object) => made(['card', file, said], () => on.card(file, said)),
       /** The card's file is gone, as for a moment while somebody replaces it. */
       uncard: (file: string) => made(['uncard', file], () => on.uncard(file)),

@@ -4,8 +4,8 @@ import { openWorld } from '../../sim/world.ts';
 import { LAPTOP } from '../../sim/worlds/laptop.ts';
 import { SAID, WHOLE_QUESTIONS } from '../../sim/worlds/polish.ts';
 
-type Result = { source: string; place: { outside: string }; id: { outside: string }; names: { outside: string }[]; computer: string; at: string; title: { outside: string }; text: { outside: string }; before?: true; after?: true; without: string[] };
-type Found = { looked?: string; reason?: string; refused?: string; about?: string; results: Result[]; more: boolean; leftNothing: string[]; common: string[]; notLookedFor: string[]; gaps: { since?: string; behind?: string; damaged: string[]; leftOut: number } };
+type Result = { key: string; source: string; place: { outside: string }; id: { outside: string }; names: { outside: string }[]; computer: string; at: string; title: { outside: string }; text: { outside: string }; before?: true; after?: true; without: string[] };
+type Found = { looked?: string; reason?: string; refused?: string; about?: string; results: Result[]; more: boolean; leftNothing: string[]; gaps: object[]; notes: { note: string; things?: number; word?: string; words?: string[] }[]; lines: string[] };
 
 const AT = '2026-12-15T08:00:00.000Z';
 const thing = (id: string, text: string, more: object = {}) => ({ area: 'Halden', source: 'claude-code', place: 'returns', id, version: '1', said: AT, text, ...more });
@@ -18,6 +18,7 @@ const open = async () => {
   const world = await openWorld(LAPTOP);
   const kestrel = world.on('kestrel');
   await kestrel.card('Halden.json', { area: 1, name: 'Halden', agents_on: ['this computer'], sources: [{ kind: 'workspace', on: 'this computer' }] });
+  await kestrel.beat();
   return {
     world, kestrel,
     bring: async (...things: Parameters<typeof kestrel.bring>[0]) => {
@@ -25,17 +26,23 @@ const open = async () => {
       await world.pass(2);
     },
     find: async (words: unknown, more: object = {}) => (await kestrel.ask('Halden', { words: Array.isArray(words) ? words : [words], ...more })).said as Found,
-    entries: async (id: string, more: object = {}) => ((await kestrel.ask('Halden', { open: { source: 'claude-code', place: 'returns', id, ...more } })).said as { entries: object[] }).entries,
+    entries: (id: string, more: object = {}) => kestrel.entries('Halden', { source: 'claude-code', place: 'returns', id, ...more }),
   };
 };
 const ids = (found: Found) => found.results.map((one) => one.id.outside);
+const common = (found: Found) => found.notes.flatMap(({ word }) => word ?? []);
+const notLookedFor = (found: Found) => found.notes.flatMap(({ words }) => words ?? []);
+/** So many things that came could not be read. */
+const leftOut = (found: Found) => found.notes.find(({ note }) => note === 'left-out')?.things ?? 0;
 
 test('a message is found by its words, and stands there with its conversation, its time and its computer', async () => {
-  const { bring, find } = await open();
+  const { bring, find, kestrel } = await open();
   await bring(user('one', 'The refunds wait for the audit.'), named('title', 'Returns weekly'));
-  const { results, ...others } = await find(['refund', 'audit']);
-  assert.deepEqual(results, [{ source: 'claude-code', place: { outside: 'returns' }, id: { outside: 'one' }, names: [], computer: 'kestrel', at: AT, who: 'nobody knows who', title: { outside: 'Returns weekly' }, text: { outside: 'The refunds wait for the audit.' }, without: [] }]);
-  assert.deepEqual(others, { area: 'Halden', looked: 'through', more: false, leftNothing: [], notLookedFor: [], common: [], gaps: { damaged: [], leftOut: 0 } });
+  const { results, lines, ...others } = await find(['refund', 'audit']);
+  assert.match(results[0]!.key, /^ke-[a-z0-9]{10}$/);
+  assert.deepEqual(results, [{ key: results[0]!.key, kind: 'conversation', with: 'Claude Code', source: 'claude-code', place: { outside: 'returns' }, id: { outside: 'one' }, names: [], computer: 'kestrel', at: AT, who: 'nobody knows who', title: { outside: 'Returns weekly' }, text: { outside: 'The refunds wait for the audit.' }, without: [] }]);
+  assert.deepEqual(others, { area: 'Halden', looked: 'through', upTo: (kestrel.held('Halden')).at(-1)!.came, words: ['refund', 'audit'], filters: {}, limit: 8, more: false, leftNothing: [], gaps: [], notes: [] });
+  assert.equal(lines[0], 'Looked through Halden up to 15 December 2026, 08:30.');
 });
 
 test('what came is found soon after, and not only when the program starts again', async () => {
@@ -61,7 +68,7 @@ for (const [what, fields, parts] of SILENT) {
     const { bring, find, entries } = await open();
     await bring(line('silent', fields), user('one', 'The audit.'));
     assert.deepEqual((await find('forklift')).results, []);
-    assert.partialDeepStrictEqual(await entries('silent'), [{ id: { outside: 'silent' }, searched: false, holds: { parts } }]);
+    assert.partialDeepStrictEqual(await entries('silent'), [{ id: 'silent', says: false, holds: { parts } }]);
   });
 }
 
@@ -87,22 +94,22 @@ for (const [what, fields] of [
     const { bring, find } = await open();
     await bring(line('one', fields), user('two', 'The audit.'));
     const found = await find('forklift');
-    assert.deepEqual([ids(found), found.gaps.leftOut], [[], 1]);
+    assert.deepEqual([ids(found), leftOut(found)], [[], 1]);
   });
 }
 
 test('commands, results, thinking, pictures and usage hide no words, so none of them is counted', async () => {
   const { bring, find } = await open();
   await bring(...SILENT.map(([, fields], n) => line(`${n}`, fields)), user('picture', [picture, { type: 'text', text: 'The audit.' }]), line('usage', { type: 'assistant', message: { role: 'assistant', id: 'm1', usage: { input_tokens: 1 }, content: [] } }));
-  assert.equal((await find('audit')).gaps.leftOut, 0);
+  assert.equal(leftOut(await find('audit')), 0);
 });
 
 test('a strange line is found by what could be read of it, and one of which something could not be read is counted', async () => {
   const { bring, find, entries } = await open();
   await bring(user('one', [{ type: 'text', text: 'The forklift.', tone: 'low' }, { type: 'voice', words: 'shelves' }]), thing('two', '{"type":"user","mess'));
   const found = await find('forklift');
-  assert.deepEqual([ids(found), found.looked, found.gaps.leftOut], [['one'], 'through', 2]);
-  assert.partialDeepStrictEqual(await entries('one'), [{ searched: true, holds: { strange: true } }]);
+  assert.deepEqual([ids(found), found.looked, leftOut(found)], [['one'], 'through', 2]);
+  assert.partialDeepStrictEqual(await entries('one'), [{ says: true, holds: { strange: true } }]);
 });
 
 test('beside a very big picture the words are found, and a line that is too long without one is counted', async () => {
@@ -110,14 +117,14 @@ test('beside a very big picture the words are found, and a line that is too long
   const big = { ...picture, source: { ...picture.source, data: 'A'.repeat(5 * 1024 * 1024) } };
   await bring(user('one', [big, { type: 'text', text: 'The forklift "blue".' }, big]), user('two', 'forklift '.repeat(600_000)));
   const found = await find(['forklift', 'blue']);
-  assert.deepEqual([ids(found), found.results[0]!.text, found.gaps.leftOut], [['one'], { outside: 'The forklift "blue".' }, 1]);
+  assert.deepEqual([ids(found), found.results[0]!.text, leftOut(found)], [['one'], { outside: 'The forklift "blue".' }, 1]);
 });
 
 test('a source that nobody can read yet has entries, and is counted', async () => {
   const { bring, find, entries } = await open();
   await bring(thing('one', '{"text":"The forklift."}', { source: 't3' }), user('two', 'The audit.'));
   const found = await find('forklift');
-  assert.deepEqual([ids(found), found.gaps.leftOut], [[], 1]);
+  assert.deepEqual([ids(found), leftOut(found)], [[], 1]);
   assert.equal((await entries('one', { source: 't3' })).length, 1);
 });
 
@@ -227,12 +234,12 @@ for (const [what, asked, refused] of [
   ['a moment without a zone', { words: ['audit'], from: '2026-12-11T10:00:00' }, { refused: 'no such value', about: 'from' }],
   ['a filter that is no text', { words: ['audit'], source: 7 }, { refused: 'no such value', about: 'source' }],
   ['no results', { words: ['audit'], limit: 0 }, { refused: 'no such limit' }],
-  ['a thing without its id', { open: { source: 'claude-code' } }, { refused: 'no such thing' }],
 ] as [string, object, object][]) {
   test(`a question with ${what} is refused in its own words`, async () => {
     const { kestrel, bring } = await open();
     await bring(user('one', 'The audit.'));
-    assert.deepEqual((await kestrel.ask('Halden', asked)).said, { area: 'Halden', ...refused });
+    const { lines, ...said } = (await kestrel.ask('Halden', asked)).said as Found;
+    assert.deepEqual([said, lines.length], [{ area: 'Halden', ...refused }, 1]);
   });
 }
 
@@ -268,7 +275,7 @@ test('a question typed whole finds its message, and names the little words that 
   await bring(...SAID.map(({ id, text }) => user(id, text)), user('pilot', 'The pilot store opens on 7 January, after the audit.'));
   for (const { asked, id, little } of [...WHOLE_QUESTIONS, { asked: 'When does the pilot store open?', id: 'pilot', little: ['When', 'does', 'the'] }, { asked: 'how many pilot stores and how much audit', id: 'pilot', little: ['how', 'many', 'and', 'much'] }]) {
     const found = await find(asked);
-    assert.deepEqual([ids(found), found.notLookedFor], [[id], little], asked);
+    assert.deepEqual([ids(found), notLookedFor(found)], [[id], little], asked);
   }
 });
 
@@ -276,14 +283,14 @@ test('a question with not finds what is approved too, and says that it did not l
   const { bring, find } = await open();
   await bring(user('not', 'The refund form is not approved.'), user('yes', 'The refund form is approved.'));
   const found = await find('refund form not approved');
-  assert.deepEqual([ids(found).toSorted(), found.notLookedFor], [['not', 'yes'], ['not']]);
+  assert.deepEqual([ids(found).toSorted(), notLookedFor(found)], [['not', 'yes'], ['not']]);
 });
 
 test('little words count when the wording has no others, or when each is asked for by itself', async () => {
   const { bring, find } = await open();
   await bring(user('one', 'To be or not to be.'), user('two', 'Not the audit.'), user('three', 'The audit.'));
   const found = await find('to be or not');
-  assert.deepEqual([ids(found), found.notLookedFor], [['one'], []]);
+  assert.deepEqual([ids(found), notLookedFor(found)], [['one'], []]);
   assert.deepEqual(ids(await find(['not', 'audit'])), ['two']);
 });
 
@@ -291,8 +298,8 @@ test('a word in very many texts is weighed only in the latest of them, and is na
   const { bring, find } = await open();
   const many = Array.from({ length: 25_001 }, (_, n) => user(`${n}`, n ? 'Order.' : 'Order of the forklift.', { place: `${n % 9000}`, said: new Date(Date.parse('2025-12-15T00:00:00Z') + n * 20 * 60_000).toISOString() }));
   await bring(...many);
-  const { results, common } = await find('order', { limit: 50 });
-  assert.deepEqual([common, results.length, results.some((one) => one.id.outside === '0')], [['order'], 50, false]);
+  const found = await find('order', { limit: 50 });
+  assert.deepEqual([common(found), found.results.length, found.results.some((one) => one.id.outside === '0')], [['order'], 50, false]);
   const both = await find(['order', 'forklift']);
-  assert.deepEqual([ids(both), both.common], [['0'], []]);
+  assert.deepEqual([ids(both), common(both)], [['0'], []]);
 });

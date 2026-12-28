@@ -3,12 +3,13 @@ import { dirname, resolve } from 'node:path';
 import { isSign } from '../../../../both/areas/offers.ts';
 import { holdAlone, isShut, openToWrite } from '../../../../both/database.ts';
 import { fault } from '../../../../both/faults/offers.ts';
+import { signFor, type Seal } from '../../domain/key.ts';
 import { numbersAfter } from '../../domain/numbers.ts';
 import { lastParts } from '../../domain/parts.ts';
 import { FULL, isClosed, weekOf } from '../../domain/week.ts';
 import type { Read } from '../../domain/piece.ts';
 import type { Records } from '../../ports/records.ts';
-import { aboutOf, isDamaged, isWhole, make, notedFrom, opened, pieceFrom, reading, sealOf, settle, type File, type Row } from './file.ts';
+import { aboutOf, highestIn, isDamaged, isWhole, make, notedFrom, opened, pieceFrom, reading, sealOf, settle, type File, type Row } from './file.ts';
 import { linesIn, pack } from './pack.ts';
 
 const NAME = /^((\d{4}-\d\d-\d\d)\.(\d+))\.sqlite$/;
@@ -20,7 +21,6 @@ type Passed = 'damaged' | 'shut';
 
 const namesIn = (folder: string) => existsSync(folder) ? readdirSync(folder) : [];
 
-const highestIn = (file: File) => (file.prepare('select coalesce(max(number), 0) as n from pieces').get() as { n: number }).n;
 function factsOf(file: File) {
   const { bytes } = file.prepare('select coalesce(sum(size), 0) as bytes from pieces').get() as { bytes: number };
   const last = file.prepare('select came from pieces order by number desc limit 1').get() as { came: string } | undefined;
@@ -59,7 +59,7 @@ export function recordsIn(archive: string, full: number = FULL): Records & { clo
   const pathOf = (area: string, name: string) => filesOf(area).find((one) => one.name === name)?.path;
 
   const state = openToWrite(`${folder}/state.sqlite`);
-  state.exec('create table if not exists numbers (upto integer primary key) strict');
+  state.exec('create table if not exists numbers (upto integer primary key) strict; create table if not exists seal (sign text not null, secret text not null) strict');
   let noted = (state.prepare('select coalesce(max(upto), 0) as n from numbers').get() as { n: number }).n;
   // An archive with areas and no noted row has lost its state, and would give numbers again.
   if (!noted && areasIn().some((area) => filesOf(area).length)) throw fault('records without their state');
@@ -115,6 +115,11 @@ export function recordsIn(archive: string, full: number = FULL): Records & { clo
   };
 
   return {
+    seal: async (chance, computer) => {
+      const sealed = () => state.prepare('select sign, secret from seal').get() as Seal | undefined;
+      if (!sealed()) state.prepare('insert into seal values (?, ?)').run(signFor(computer), Buffer.from(chance.bytes(32)).toString('hex'));
+      return { ...sealed()! };
+    },
     add: async (area, piece) => {
       if (!piece.text.isWellFormed()) return 'unreadable';
       // Before a file is made: files without a noted number are an archive that lost its state.

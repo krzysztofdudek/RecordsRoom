@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test, { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { openPair } from '../driver/joined.ts';
-import { started } from '../driver/program.ts';
+import { asks, started } from '../driver/program.ts';
 
 const folder = mkdtempSync(join(tmpdir(), 'saved-'));
 let pair: ReturnType<typeof openPair> | undefined;
@@ -32,7 +32,7 @@ test('the shipped programs go on with the files of an earlier release: what wait
     const reader = started('src/store/programs/reader.ts', areas()[0]!, { env: { AREA: 'Halden' } });
     try {
       for (const n of [1, 12, 13, 14]) {
-        reader.say({ n, ask: { words: [`${800_000 + n}`] } });
+        reader.say({ n, ask: asks('Halden', { words: [`${800_000 + n}`] }) });
         const { answer } = JSON.parse(await reader.next() ?? '{}') as { answer: { results: { id: { outside: string } }[] } };
         assert.deepEqual(answer.results.map(({ id }) => id.outside), [`messages/m${n}`], `the index is ${index}`);
       }

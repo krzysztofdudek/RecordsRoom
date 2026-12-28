@@ -9,7 +9,7 @@ const open = async (first: Move[] = []) => {
   return { world, kestrel: world.on('kestrel') };
 };
 const note = (text: string) => ({ area: 'Halden', source: 'claude-code', place: 'returns', id: text, version: '1', text });
-const HALDEN = { area: 'Halden', refused: 'no words' };
+const HALDEN = { area: 'Halden', refused: 'no words', lines: ['There is no word in the question that could be looked for.'] };
 const READER = 'reader Halden';
 const of = (life: string[], name: string) => life.filter((one) => one.startsWith(name)).map((one) => one.slice(name.length + 1));
 const said = (all: { said?: unknown }[]) => all.map((one) => one.said);
@@ -278,7 +278,7 @@ test('a torn card shuts its area', async () => {
 test('each area has its own reader, which answers for it also when the question names another', async () => {
   const { kestrel } = await open();
   const answers = said([await kestrel.ask('Halden', { area: 'Studio' }), await kestrel.ask('Studio', { area: 'Halden' })]);
-  assert.deepEqual(answers, ['Halden', 'Studio'].map((area) => ({ area, refused: 'no such filter', about: 'area' })));
+  assert.deepEqual(answers.map((one) => ({ ...one as object, lines: undefined })), ['Halden', 'Studio'].map((area) => ({ area, refused: 'no such filter', about: 'area', lines: undefined })));
 });
 
 test('a fault in a helper leaves fixed lines in the log, and no word of the question', async () => {

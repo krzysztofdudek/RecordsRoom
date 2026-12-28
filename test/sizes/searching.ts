@@ -15,7 +15,7 @@ import type { Register } from '../../src/store/records/offers.ts';
 import { filesIn } from '../../src/store/search/adapters/index/files.ts';
 import { wordsIn } from '../../src/store/search/adapters/index/words.ts';
 import { wordsInto } from '../../src/store/search/adapters/index-writing/words.ts';
-import { answer, follower, forget } from '../../src/store/search/offers.ts';
+import { find, follower, forget } from '../../src/store/search/offers.ts';
 
 const WEEKS = 60;
 const MOST_MB = { making: 500, asking: 250, forgetting: 500 };
@@ -80,7 +80,7 @@ const over = (what: keyof typeof MOST_MB) => {
 async function making(folder: string) {
   const records = recordsIn(folder);
   const files = await records.files(AREA);
-  const register: Register = { files: async () => files, numberOf: async () => undefined, add: async () => {}, clear: async () => {} };
+  const register: Register = { files: async () => files, numberOf: async () => undefined, keyOf: async () => undefined, lastOf: async () => undefined, isMade: async () => true, add: async () => {}, clear: async () => {} };
   const step = follower({ records, register, index: wordsInto((area) => filesIn(`${folder}/areas/${area}`), { bytes: randomBytes }) });
   const began = performance.now();
   let [steps, longest] = [0, 0];
@@ -115,9 +115,9 @@ async function asking(folder: string) {
     let found = 0;
     for (let time = 0; time < 5; time++) {
       const from = performance.now();
-      const said = await answer(index, question);
+      const said = await find(index, question, { zone: 'UTC', day: '2026-12-15' });
       times.push(performance.now() - from);
-      found = 'results' in said ? said.results.length : NaN;
+      found = typeof said !== 'string' && 'results' in said ? said.results.length : NaN;
     }
     const [first = 0, ...others] = times;
     console.log(`${what}: ${first.toFixed(0)} ms, then ${others.toSorted((a, b) => a - b)[2]!.toFixed(0)} ms, ${found} results`);

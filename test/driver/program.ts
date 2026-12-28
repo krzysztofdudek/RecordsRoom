@@ -19,3 +19,6 @@ export function started(path: string, folder: string, { env = {}, limit }: { env
     },
   };
 }
+
+/** As the store asks a reader for an agent on kestrel. */
+export const asks = (area: string, question: object) => ({ area, computer: 'kestrel', card: { name: area, agents_on: ['kestrel'], read_by: ['kestrel'], sources: [] }, conversations: [{ source: 'claude-code', place: 'audit' }], zone: 'Europe/Berlin', day: '2026-12-15', question, standing: { since: '2026-12-15T08:00:00.000Z', bringers: [] } });

@@ -87,7 +87,7 @@ test('a question with too many words is refused before the rest of it is looked 
   const words = Array.from({ length: 20_000 }, (_, n) => Array.from({ length: 50 }, (_, m) => `word${n}x${m}`).join(' '));
   let looked = 0;
   Object.defineProperty(words, 2, { get: () => { looked += 1; return 'audit'; } });
-  assert.deepEqual([askedFrom({ words }), looked], [{ refused: 'too many words' }, 0]);
+  assert.deepEqual([askedFrom({ words }, { zone: 'UTC', day: '2026-12-15' }), looked], [{ refused: 'too many words' }, 0]);
 });
 
 const long = `${'The shelves stand in rows. '.repeat(60)}The refund needs the audit first. ${'Then the shelves again. '.repeat(60)}`;

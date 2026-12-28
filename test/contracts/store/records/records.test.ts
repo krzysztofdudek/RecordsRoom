@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { zstdCompressSync } from 'node:zlib';
 import test, { after } from 'node:test';
+import { seededChance } from '../../../../sim/ports/both/time/chance.ts';
 import { placesOn } from '../../../../sim/ports/store/records/places.ts';
 import { emptyDisk, recordsOn } from '../../../../sim/ports/store/records/records.ts';
 import { registerOn } from '../../../../sim/ports/store/records/register.ts';
@@ -116,8 +117,8 @@ function contract(side: string, make: () => Side) {
   });
   on('tells what came in without the words, so many at a time, and how far each file is', async (_at, open) => {
     const records = open();
-    for (const id of ['one', 'two', 'three']) await records.add(A1, piece(id, id === 'two' ? { said: '2026-11-02T10:00:00.000Z' } : id === 'one' ? { names: ['old/1'] } : {}));
-    const noted = (id: string, number: number, file: string) => ({ source: 'claude-code', place: 'returns', id, version: '1', computer: 'kestrel', names: id === 'one' ? ['old/1'] : undefined, sum: `sum of ${id}`, number, file });
+    for (const id of ['one', 'two', 'three']) await records.add(A1, piece(id, { key: `ha-${id}`, within: 'ha-returns', ...id === 'two' ? { said: '2026-11-02T10:00:00.000Z' } : id === 'one' ? { names: ['old/1'] } : {} }));
+    const noted = (id: string, number: number, file: string) => ({ source: 'claude-code', place: 'returns', id, version: '1', computer: 'kestrel', names: id === 'one' ? ['old/1'] : undefined, sum: `sum of ${id}`, key: `ha-${id}`, within: 'ha-returns', came: '2026-12-15T08:30:00.000Z', number, file });
     assert.deepEqual(await records.notedAfter(A1, 0, 2), [noted('one', 1, `${WEEK}.1`), noted('two', 2, '2026-11-02.1')]);
     assert.deepEqual(await records.notedAfter(A1, 2, 2), [noted('three', 3, `${WEEK}.1`)]);
     assert.deepEqual([await records.files(A1), await records.files(A2)], [{ [`${WEEK}.1`]: 3, '2026-11-02.1': 2 }, {}]);
@@ -493,6 +494,6 @@ test('the register and the places are made from more pieces than are read at onc
   const pieces = Array.from({ length: 20_001 }, (_, at) => ({ ...piece(`${at}`), number: at + 1 }));
   disk.noted = 21_000;
   disk.areas.set(A1, [{ week: WEEK, part: 1, packed: false, pieces }]);
-  await catchUp({ records: recordsOn(disk), register: registerOn(disk), places: placesOn(disk) });
+  await catchUp({ records: recordsOn(disk), register: registerOn(disk), places: placesOn(disk), chance: seededChance('keys'), here: 'harbor' });
   assert.deepEqual([disk.registers.get(A1)?.sums.size, disk.registers.get(A1)?.files, disk.places.upTo.get(A1)], [20_001, { [`${WEEK}.1`]: 20_001 }, 20_001]);
 });

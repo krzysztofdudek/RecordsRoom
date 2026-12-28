@@ -1,7 +1,7 @@
 import type { Chance } from '../src/both/time/ports/chance.ts';
 import type { Clock } from '../src/both/time/ports/clock.ts';
 import { signOf } from '../src/both/areas/offers.ts';
-import { written, type Thing, type WriterLine } from '../src/both/line/offers.ts';
+import { written, type Brought, type Thing, type Trouble, type WriterLine } from '../src/both/line/offers.ts';
 import { forget, proven } from '../src/store/search/offers.ts';
 import { makeReader } from '../src/store/app/reader.ts';
 import { makeStore } from '../src/store/app/store.ts';
@@ -12,9 +12,16 @@ import { cardsOf } from './ports/both/areas/card-files.ts';
 import { keptLog } from './ports/both/faults/log.ts';
 import { helpersOf, type Fate, type Start } from './ports/both/line/helper-lines.ts';
 import { networkTo, type Break } from './ports/both/line/store-line.ts';
+import { takerWith } from './ports/asker/asking/own-taker.ts';
+import { givenOn, type GivenFile } from './ports/store/handing/given.ts';
 import { ordersOn } from './ports/store/person/orders.ts';
 import { filesOn } from './ports/store/records/files.ts';
+import { makeRecords } from '../src/asker/app/records.ts';
+import type { Caller } from '../src/asker/asking/offers.ts';
+import { terminalDoor } from '../src/asker/doors/terminal.ts';
+import { callerWith } from './ports/asker/asking/caller.ts';
 import { placesOn } from './ports/store/records/places.ts';
+import { readingOn } from './ports/store/records/reading.ts';
 import { emptyDisk, notFull, recordsOn, type Disk } from './ports/store/records/records.ts';
 import { registerOn } from './ports/store/records/register.ts';
 import { ALWAYS_REAL } from './real-only.ts';
@@ -23,7 +30,7 @@ import { openTaker, type TakersThings } from './taker.ts';
 /** `keys` names the computers that have joined. */
 export type Computer = { cards: Record<string, unknown>; keys: string[] };
 /** What of a computer outlives its programs. The index is made anew from the records. */
-export type Things = { disk: Disk; taker: TakersThings };
+export type Things = { disk: Disk; given: GivenFile; taker: TakersThings };
 type Fault = { name: string; about: string; times: number | 'always' };
 
 /** One computer: its disk, its programs, and what may go wrong with each of them. */
@@ -34,6 +41,7 @@ export function openComputer(name: string, { cards, keys }: Computer, clock: Clo
   const keyOf = (computer: string) => `the key of ${computer}`;
   const orders = ordersOn(disk);
   for (const one of keys) void orders.give(one, keyOf(one));
+  const given: GivenFile = saved?.given ?? new Map();
   const indexes = new Map<string, ReturnType<typeof ALWAYS_REAL.indexFiles>>();
   const indexOf = (sign: string) => {
     const files = indexes.get(sign) ?? ALWAYS_REAL.indexFiles();
@@ -89,20 +97,20 @@ export function openComputer(name: string, { cards, keys }: Computer, clock: Clo
       // As the door writes it to stdout.
       // The one before is gone, and the system gave up what it held.
       disk.held = false;
-      const writer = await makeWriter({ clock, cards: cardsOf(files, name), records: recordsOn(disk), files: filesOn(disk), register: registerOn(disk), places: placesOn(disk), orders, index: indexWriting(), tell: (told) => say(written({ told })) });
+      const writer = await makeWriter({ clock, chance, here: name, cards: cardsOf(files, name), records: recordsOn(disk), files: filesOn(disk), register: registerOn(disk), places: placesOn(disk), orders, index: indexWriting(), tell: (told) => say(written({ told })) });
       await writer({ do: 'look' });
       return (line) => writer(line as WriterLine);
     }),
     reader: (area) => startOf(`reader ${area}`, async () => {
       const files = indexOf(signOf(area));
-      return makeReader(area, ALWAYS_REAL.index({
+      return makeReader({ clock, chance, reading: readingOn(disk), given: givenOn(given, () => fails('given')), index: ALWAYS_REAL.index({
         ...files,
         forms: () => fails('seen') ? [] : files.forms(),
         open: (form) => {
           if (fails('opened')) throw Object.assign(new Error('file is not a database'), { errcode: 26 });
           return files.open(form);
         },
-      }));
+      }) }, area);
     }),
   }, {
     fate: (program) => {
@@ -130,10 +138,11 @@ export function openComputer(name: string, { cards, keys }: Computer, clock: Clo
   const knocks: { line: OpenLine; came?: (text: string) => void }[] = [];
   const ended: number[] = [];
 
+  const recordsOf = async (who: Awaited<ReturnType<Caller['who']>>, zone = 'Europe/Berlin') => makeRecords({ clock, caller: callerWith(who), taker: takerWith(taker.whoseIs), store: await network(name), on: name, zone });
   return {
     log,
     life,
-    saves: (): Things => ({ disk: { ...disk, held: false, full: notFull() }, taker: taker.saves() }),
+    saves: (): Things => ({ disk: { ...disk, held: false, full: notFull() }, given, taker: taker.saves() }),
     /** The programs that somebody killed, each time that one died of it. */
     killed,
     now: clock.now,
@@ -147,7 +156,8 @@ export function openComputer(name: string, { cards, keys }: Computer, clock: Clo
       const answers = await (await opened()).bring(keyOf(from), things);
       return Array.isArray(answers) ? answers.map(({ said }) => said) : answers;
     },
-    beat: async (from = name, now = clock.now()) => (await network(from)).beat(now),
+    /** Without a word of how far it is there, it brought everything of each area that has a card. */
+    beat: async (from = name, now = clock.now(), trouble?: Trouble, areas: Brought[] = Object.values(files).flatMap((card) => { const { name: area } = (card ?? {}) as { name?: unknown }; return typeof area === 'string' ? [{ area, upTo: now, waits: 0 }] : []; })) => (await network(from)).beat(now, trouble, areas),
     send: async (things: Thing[], from = name) => (await network(from)).bring(things),
     breaks: async (how: Break, from = name, later = 0) => (await network(from)).breaks(how, later),
     arrive: async (from = name) => (await network(from)).arrive(),
@@ -193,11 +203,25 @@ export function openComputer(name: string, { cards, keys }: Computer, clock: Clo
     spoil: (area: string, how: 'a line' | 'whole' | 'shut' | 'chokes' | 'mended' | 'gone' | 'older') => {
       const parts = disk.areas.get(signOf(area))!;
       if (how === 'gone') parts.pop();
-      else if (how === 'older') parts.at(-1)!.pieces.pop();
+      else if (how === 'older') parts.push({ ...parts.at(-1)!, pieces: parts.pop()!.pieces.slice(0, -1) });
       else if (how === 'mended') for (const part of parts) part.damaged = undefined;
       else parts.at(-1)!.damaged = how;
     },
-    ask: async (area: string, question: unknown) => (await opened()).ask(name, area, question),
+    /** A question that is already at the store, from this computer or another one. */
+    ask: async (area: string, question: unknown, { from = name, ...more }: { from?: string; conversations?: { source: string; place: string }[]; zone?: string; day?: string } = {}) => (await opened()).ask(from, { area, conversations: [], zone: 'UTC', day: clock.now().slice(0, 10), ...more, question }),
+    /** What `records` does for an agent in the conversation with these names. */
+    records: async (conversations: { source: string; place: string }[], question: object, zone?: string) => (await recordsOf({ conversations }, zone))(question),
+    /** The line that somebody types after `records`. */
+    types: async (who: Awaited<ReturnType<Caller['who']>>, ...typed: string[]) => terminalDoor(await recordsOf(who), typed),
+    /** What the index has of a thing, also when no search finds it. */
+    entries: async (area: string, { source, place, id }: { source: string; place: string; id: string }) => {
+      const all = (disk.areas.get(signOf(area)) ?? []).flatMap(({ pieces }) => pieces).filter((one) => one.source === source && one.place === place);
+      if (!all.length) return [];
+      const entries = await ALWAYS_REAL.index(indexOf(signOf(area))).look((look) => look.conversation(all.at(-1)!.number)?.entries() ?? []);
+      return typeof entries === 'string' ? [] : entries.filter((one) => one.id === id);
+    },
+    /** Whether the reader noted that this conversation got what the key opens. */
+    given: (area: string, key: string, conversation: string) => given.get(signOf(area))?.given.has(JSON.stringify([key, conversation])) ?? false,
     card: (file: string, said: unknown) => {
       files[file] = said;
       void opened().then((one) => one.cardsChanged());

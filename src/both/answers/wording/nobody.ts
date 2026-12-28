@@ -1,0 +1,21 @@
+import type { Reason } from '../domain/answer.ts';
+import { plain } from './fence.ts';
+import { timesIn } from './times.ts';
+
+function because(why: Reason, zone: string) {
+  const { full } = timesIn(zone);
+  switch (why.reason) {
+    case 'store-away': return `the archive cannot be reached${why.since === undefined ? '' : ` since ${full(why.since)}`}.`;
+    case 'late': return 'the archive did not answer in time. Ask the same again, it goes on looking.';
+    case 'no-index': return `the index is being made for the first time, ${why.done}% is done.`;
+    case 'area-unknown': return why.given ? 'this conversation was given to another area. Ask again in two minutes. If this line comes back, this computer may not ask there.' : 'it is not known which area this conversation belongs to. The person names its folder on a card.';
+    case 'not-allowed': return `this computer may not read the archive of ${plain(why.area)}. The card of ${plain(why.area)} says which may.`;
+    case 'no-key': return 'this computer has no key to the archive.';
+    case 'key-taken-back': return `the key of this computer was taken back on ${full(why.at)}.`;
+    case 'not-noted': return 'the archive could not write down what it gives to whom, and gives nothing without that.';
+    case 'too-old': return why.on === undefined ? 'Records Room on this computer is too old for the archive. Type here: records update.' : `the archive on ${plain(why.on)} is too old for Records Room here. Type there: records update.`;
+    case 'failed': return why.here ? 'Records Room on this computer does not answer.' : 'something in the archive failed, also at the second try.';
+  }
+}
+/** An answer that is none, as data and as its line. */
+export const nobody = (why: Reason, zone = 'UTC') => ({ looked: 'nobody' as const, ...why, lines: [`Nobody could look: ${because(why, zone)} This does not mean there is nothing.`] });

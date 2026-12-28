@@ -8,8 +8,11 @@ export type Word = { word: string; row: string; thread: string; version: number;
 export type Begun = { thread: string; area: string; look: number; moves: number; at: string; asked: string };
 /** `areaOf`: whose each project is, and `called` whose each name of a project. `titles`: how each thread is called. `lots`: numbers that stand beside the words, ten words to one. `unsaid`: words of T3's own that nobody said, and that no question may find. `back`: turns that the person took back. `moves`: of each thread, how many looks there had been at each of its moves, one to another folder alone too. `twice`: from when to when a clock went a second time. */
 export type Truth = { words: Word[]; rows: Map<string, Begun>; lots: string[]; unsaid: string[][]; areaOf: Record<string, string>; called: Record<string, string>; titles: Record<string, string>; back: Set<string>; moves: Record<string, number[]>; twice: [string, string][] };
-type Shown = { who: string; at: string; place: { outside: string }; id: { outside: string }; title: { outside: string }; project?: { outside: string }; back?: true; text: { outside: string } };
+type Shown = { key: string; who: string; at: string; place: { outside: string }; id: { outside: string }; title: { outside: string }; project?: { outside: string }; back?: true; text: { outside: string } };
 type Found = Shown & { area: string; word: string };
+type Entry = { key: string; who: string; back?: true; text?: { outside: string } };
+type Answer = { looked?: string; upTo?: string; reason?: string; refused?: string; results?: Shown[]; more?: boolean; entries?: Entry[]; title?: { outside: string }; next?: string; lines: string[] };
+type Ask = (area: string, question: object) => Promise<Answer>;
 
 const WORD = /\b8\d{5}\b/g;
 const MOST = 50;
@@ -18,12 +21,14 @@ const MINUTE = 60_000;
 const withoutItsTime = (text: string) => text.startsWith('{"id":"threads/') ? text.replace(/(updated_?at\\?":\\?")[^"\\]*/gi, '$1') : text;
 const areasOf = ({ areaOf }: Truth) => [...new Set(Object.values(areaOf))];
 
+const plainly = (on: On): Ask => async (area, question) => ((await on.ask(area, question)).said ?? { lines: [] }) as Answer;
+
 /** What a question for this lot finds in each area, one for each word, or nothing when nobody could answer. */
-async function found(on: On, truth: Truth, lot: string): Promise<Found[] | undefined> {
+async function found(on: On, truth: Truth, lot: string, ask = plainly(on)): Promise<Found[] | undefined> {
   const all: Found[] = [];
   // An area that nothing came into has no index.
   for (const area of areasOf(truth).filter((one) => on.held(one).length)) {
-    const { results, more } = ((await on.ask(area, { words: [lot], limit: MOST })).said ?? {}) as { results?: Shown[]; more?: boolean };
+    const { results, more } = await ask(area, { words: [lot], limit: MOST });
     if (!results) return undefined;
     if (more) throw new Error(`lot ${lot} has more than one answer holds`);
     all.push(...results.flatMap((one) => (one.text.outside.match(WORD) ?? []).map((word) => ({ ...one, area, word }))));
@@ -55,6 +60,16 @@ function isInDoubt(looks: Looked[], { rows, moves: all, twice }: Truth, id: stri
   return after > before && (moves > before && moves < after || twice.some(([from, to]) => asked >= from && asked <= to));
 }
 
+/** An answer without what stands between its marks, and whether each quotation ends where it should. */
+function outOfMarks(lines: string[]) {
+  const all = lines.join('\n');
+  const [, mark] = /^<<outside (\w+)>>$/m.exec(all) ?? [];
+  if (mark === undefined) return { rest: all, isWhole: true };
+  const [first = '', ...parts] = all.split(`<<outside ${mark}>>\n`);
+  const pairs = parts.map((one) => one.split(`\n<</outside ${mark}>>`));
+  return { rest: [first, ...pairs.map(([, after]) => after)].join(''), isWhole: pairs.every((one) => one.length === 2) };
+}
+
 /** Holds one computer with its store to the sentences of docs/architecture.md, "The simulator". It reads the disks, T3 and the answers, and calls nothing of the code that it judges. */
 export function judge(on: On, truth: Truth) {
   const { takers } = on;
@@ -62,6 +77,81 @@ export function judge(on: On, truth: Truth) {
   /** The text that each row had when it was seen last. */
   const newest = new Map<string, string>();
   const judged = new WeakSet<Looked>();
+  /** By area and key, the thing that it opened first, and by thing its key. */
+  const opens = new Map<string, string>();
+  const keys = new Map<string, string>();
+  let turns = 0;
+  let answeredFor = 0;
+  let wrongs: string[] = [];
+  const things = (area: string) => on.held(area).filter(({ source }) => source === 't3');
+  /** What an area holds of T3, gathered again once something came: its words, and the newest text of each row. */
+  const gathered = new Map<string, { upTo: string; words: Set<string>; last: ReturnType<typeof things> }>();
+  const holdsNow = (area: string) => {
+    const held = on.held(area);
+    const upTo = `${held.length} ${held.reduce((so, { number }) => Math.max(so, number), 0)}`;
+    const before = gathered.get(area);
+    if (before?.upTo === upTo) return before;
+    const all = held.filter(({ source }) => source === 't3');
+    const now = { upTo, words: new Set(all.flatMap(({ text }) => text.match(WORD) ?? [])), last: [...new Map(all.map((one) => [`${one.place} ${one.id}`, one])).values()] };
+    gathered.set(area, now);
+    return now;
+  };
+
+  /** Asks, and holds the answer to the sentences that every one has to keep. */
+  const ask: Ask = async (area, question) => {
+    const said = await plainly(on)(area, question);
+    const all = JSON.stringify(said);
+    const { words: here, last } = holdsNow(area);
+    for (const [word] of all.matchAll(WORD)) if (!here.has(word) && !JSON.stringify(question).includes(word)) wrongs.push(`sentence 1: ${word} is not in ${area}, and an answer there has it`);
+    for (const other of areasOf(truth)) if (other !== area && all.includes(other)) wrongs.push(`sentence 1: an answer in ${area} names ${other}`);
+    const { rest, isWhole } = outOfMarks(said.lines);
+    const quoted = [said.title, ...(said.results ?? []).flatMap(({ title, text }) => [title, text]), ...(said.entries ?? []).map(({ text }) => text)].flatMap((one) => one?.outside.split('\n').filter((line) => line.length > 9) ?? []);
+    const bare = quoted.find((line) => rest.includes(line)) ?? rest.match(WORD)?.find((word) => !JSON.stringify(question).includes(word));
+    if (!isWhole || bare !== undefined) wrongs.push(`sentence 9: this stands beside the marks: ${bare ?? said.lines.join(' / ')}`);
+    for (const { key, place, id } of said.results ?? []) {
+      const thing = `${place.outside} ${id.outside}`;
+      const [before, same] = [opens.get(`${area} ${key}`) ?? thing, keys.get(`${area} ${thing}`) ?? key];
+      if (before !== thing || same !== key) wrongs.push(`sentence 7: ${key} in ${area} is ${thing}, and it was ${before !== thing ? before : same}`);
+      opens.set(`${area} ${key}`, thing);
+      keys.set(`${area} ${thing}`, key);
+    }
+    // What came by the time in the first line is in the index, so its newest text is found.
+    if (said.looked === 'through' && said.results && 'words' in question && !said.more) {
+      const [asked] = question.words as string[];
+      for (const { id, text, came } of last) {
+        if (!asked || came > said.upTo! || !text.includes(asked) || id.startsWith('messages/async-answer:')) continue;
+        for (const [word] of text.matchAll(WORD)) {
+          if (!truth.words.some((one) => one.word === word) || !text.includes(`${word} ${asked}`)) continue;
+          answeredFor += 1;
+          if (!said.results.some((one) => one.text.outside.includes(word))) wrongs.push(`sentence 6: ${word} came at ${came}, and the answer says it looked through everything up to ${said.upTo}`);
+        }
+      }
+    }
+    return said;
+  };
+  /** A key opens what it opened, and in another area it sounds like one that never was. */
+  const opensAgain = async (one: string) => {
+    const [area = '', key = ''] = one.split(' ');
+    const { entries, refused, reason } = await ask(area, { read: key, exact: true });
+    const [, id = ''] = opens.get(one)!.split(' ');
+    if (!refused && !reason && !entries?.[0]?.text?.outside.startsWith(`{"id":${JSON.stringify(id)}`)) wrongs.push(`sentence 7: ${key} in ${area} opens something else than ${opens.get(one)}`);
+    for (const other of areasOf(truth)) {
+      if (other === area) continue;
+      const [its, none] = [await ask(other, { read: key }), await ask(other, { read: `${key.slice(0, 3)}0000000000` })];
+      if (JSON.stringify(its).replaceAll(key, 'KEY') !== JSON.stringify(none).replaceAll(`${key.slice(0, 3)}0000000000`, 'KEY')) wrongs.push(`sentence 1: ${key} of ${area} sounds in ${other} like no other: ${its.lines.join(' / ')}`);
+    }
+  };
+  /** All pages of a conversation, by the key of one thing in it. */
+  const pagesOf = async (area: string, key: string) => {
+    const entries: Entry[] = [];
+    let page = await ask(area, { read: key, whole: true });
+    while (page.entries) {
+      entries.push(...page.entries);
+      if (!page.next) break;
+      page = await ask(area, { next: page.next });
+    }
+    return entries;
+  };
   let looksBefore: Looked[] = [];
   /** The texts in the store, each with its areas, and the first and the last text of each row. */
   const stored = () => {
@@ -87,6 +177,7 @@ export function judge(on: On, truth: Truth) {
 
   const afterMove = async () => {
     const wrong: string[] = [];
+    wrongs = wrong;
     // With its folder the taker lost what waited there.
     if (looksBefore !== takers.looks()) open.clear();
     looksBefore = takers.looks();
@@ -110,7 +201,9 @@ export function judge(on: On, truth: Truth) {
       for (const one of all) if (area !== undefined && one !== area) wrong.push(`sentence 3: ${key} came in ${area} and stands in ${one}`);
     }
     for (const text of twice) wrong.push(`sentence 3: the store holds one thing twice: ${text}`);
-    const some = await found(on, truth, truth.lots.at(-1) ?? '');
+    const some = await found(on, truth, truth.lots.at(-1) ?? '', ask);
+    const known = [...opens.keys()];
+    if (known.length) await opensAgain(known[turns++ * 7 % known.length]!);
     for (const [word, all] of Map.groupBy(some ?? [], (one) => one.word)) if (all.length > 1) wrong.push(`sentence 3: ${word} is found ${all.length} times`);
     return wrong;
   };
@@ -172,13 +265,13 @@ export function judge(on: On, truth: Truth) {
 
     const all: Found[] = [];
     for (const lot of truth.lots) {
-      const some = await found(on, truth, lot);
+      const some = await found(on, truth, lot, ask);
       // The words of one text may stand beside two lots.
       if (some) all.push(...some.filter((one) => !all.some(({ word, area, id }) => word === one.word && area === one.area && id.outside === one.id.outside)));
       else wrong.push(`sentence ${sentence}: nobody answers`);
     }
     for (const words of truth.unsaid) for (const area of areasOf(truth).filter((one) => on.held(one).length)) {
-      const { results = [] } = ((await on.ask(area, { words })).said ?? {}) as { results?: Shown[] };
+      const { results = [] } = await ask(area, { words });
       for (const { who, id } of results) wrong.push(`T3 wrote ${id.outside} itself, and the archive says ${who}`);
     }
     const byWord = Map.groupBy(all, (one) => one.word);
@@ -200,6 +293,15 @@ export function judge(on: On, truth: Truth) {
         wrong.push(...its.flatMap((one) => untrue(one, word, isRead)));
       }
     }
+    for (const one of opens.keys()) await opensAgain(one);
+    // A conversation is read whole once, by the first of its keys, and its words stand there with the same writers.
+    for (const [place, one] of new Map([...opens].map(([one, thing]) => [`${one.split(' ')[0]} ${thing.split(' ')[0]}`, one]))) {
+      const [area = '', key = ''] = one.split(' ');
+      for (const { who, text } of await pagesOf(area, key)) for (const [word] of (text?.outside ?? '').matchAll(WORD)) {
+        const its = truth.words.find((one) => one.word === word)?.who;
+        if (its !== who && !place.endsWith(' far')) wrong.push(`sentence 10: the writer of ${word} is ${its}, and a page says ${who}`);
+      }
+    }
     return { wrong: [...new Set(wrong)], found: byWord, between: waiting.size };
   };
 
@@ -213,7 +315,7 @@ export function judge(on: On, truth: Truth) {
       return [...Map.groupBy(news, ([id, { thread }]) => `${thread} ${truth.rows.get(id)?.area}`).values()].flatMap((all) => all.flatMap(([id], n) => n && first.get(id)! < first.get(all[n - 1]![0])! ? [`the order: ${id} came before ${all[n - 1]![0]}`] : []));
     });
   };
-  return { afterMove, atRest, inOrder };
+  return { afterMove, atRest, inOrder, /** So often a word had to be found, for it came before the time in the first line. */ answeredFor: () => answeredFor };
 }
 
 const withoutTimes = (all: unknown) => JSON.stringify(all).replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z/g, 'then');

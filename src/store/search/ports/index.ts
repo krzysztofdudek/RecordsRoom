@@ -1,15 +1,17 @@
 import type { Outside } from '../../../both/answers/offers.ts';
-import type { Holds, Who } from '../../../both/conversations/offers.ts';
+import type { Holds, Said, Who } from '../../../both/conversations/offers.ts';
 import type { Query, Sieve } from '../domain/question.ts';
 
-/** `who` wrote it, and by which `name` and in which `project` when that is known. `back`: the person took that turn back. `title`: that of the conversation, or the name of the file. `text`: the part of it that has the words asked for, and `before` and `after` say that more stands there. */
-export type Shown = { source: string; place: Outside; id: Outside; names: Outside[]; computer: string; at: string; who: Who; name?: Outside; project?: Outside; back?: true; title: Outside; text: Outside; before?: true; after?: true };
+/** `number` is that of its piece. `program`: the agent's, in whose conversation it stands. `who` wrote it, and by which `name` and in which `project` when that is known. `back`: the person took that turn back. `title`: that of the conversation, or the name of the file. `text`: the part of it that has the words asked for, and `before` and `after` say that more stands there. */
+export type Shown = { number: number; source: string; place: Outside; id: Outside; names: Outside[]; computer: string; at: string; program?: string; who: Who; name?: Outside; project?: Outside; back?: true; title: Outside; text: Outside; before?: true; after?: true };
 /**
- * What is not in the index. `since`: it is being made, and holds everything from that day on. `behind`: more has come in
- * than it has read, and this is when the last came that it has. `damaged`: weeks that cannot be read. `leftOut`: how many
- * things are kept and not searched, or not all that may be said in them, for nobody could read it.
+ * What it knows of itself. `isWhole`: once nothing was missing. `files`: how far each file of the records is read, without
+ * those that were `passed` over because they cannot be read. `leftOut`: so many of its `things` are kept and not searched,
+ * or not all that may be said in them, for nobody could read it.
  */
-export type Gaps = { since?: string; behind?: string; damaged: string[]; leftOut: number };
+export type State = { isWhole: boolean; files: Record<string, number>; passed: string[]; things: number; leftOut: number };
+/** A piece of a conversation as it stands now, also one that no search finds. `says`: somebody said something in it. */
+export type Stands = { number: number; id: string; at: string; says: boolean; back?: true; holds?: Holds };
 
 /** One state of the index, whatever is written meanwhile. An `id` holds within it. */
 export type Look = {
@@ -20,9 +22,11 @@ export type Look = {
   holds(id: number, queries: Query[]): boolean[];
   conversationOf(id: number): number;
   show(id: number, query: Query): Shown;
-  /** The entries of one thing, also those that no search finds. `who`: all that wrote in it, for a copy as its original says. */
-  entries(source: string, place: string, id: string): (Omit<Shown, 'who' | 'name' | 'text' | 'before' | 'after'> & { who: Who[]; holds?: Holds; searched: boolean })[];
-  gaps(): Gaps;
+  /** The conversation in which the piece of this number stands, and `entries` all of it, in its order, as long as the index is looked into. Nothing when that piece is not in the index. */
+  conversation(number: number): { source: string; computer: string; title: Outside; program?: string; entries(): Stands[] } | undefined;
+  /** What each who wrote in this piece said, for a copy as its original says. */
+  said(number: number): Said[];
+  state(): State;
 };
 export type Index = {
   /** `no-index`: nothing has been read yet. `failed`: it is damaged, and is made again. */

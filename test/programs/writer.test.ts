@@ -30,7 +30,7 @@ const start = (name: string, given: { env?: Record<string, string>; limit?: numb
 
 const take = (n: number, id: string, text = 'After the audit.') => ({ n, ask: { do: 'take', computer: 'kestrel', thing: { area: 'Halden', source: 'claude-code', place: 'returns', id, version: '1', text } } });
 const HERE = { said: 'here', area: 'Halden' };
-const said = async (program: ReturnType<typeof start>) => JSON.parse(await program.next() ?? 'null') as { told?: { cards: { name: string }[] }; n?: number; answer?: { said: string; area?: string } } | null;
+const said = async (program: ReturnType<typeof start>) => JSON.parse(await program.next() ?? 'null') as { told?: { cards: { name: string }[] }; n?: number; answer?: { said: string; area?: string; reason?: string } } | null;
 /** The writer tells before each answer. */
 const answer = async (program: ReturnType<typeof start>) => {
   let line = await said(program);
@@ -171,7 +171,8 @@ test('somebody else who has the week to himself for a moment does not end the wr
 
 test('the shipped reader answers for the area it was started for', async () => {
   const reader = start('reader', { env: { AREA: 'Halden' } });
-  reader.say({ n: 1, ask: { area: 'Studio' } });
-  assert.deepEqual(await said(reader), { n: 1, answer: { area: 'Halden', refused: 'no such filter', about: 'area' } });
+  reader.say({ n: 1, ask: { area: 'Studio', question: { area: 'Studio' } } });
+  const { n, answer } = (await said(reader))!;
+  assert.deepEqual([n, answer?.area, answer?.reason], [1, 'Halden', 'not-allowed']);
   await reader.kill();
 });

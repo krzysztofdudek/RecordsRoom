@@ -62,7 +62,11 @@ export async function openDay({ world: description, on: name, other, projects, a
   };
 
   const truth: Truth = { words: [], rows: new Map(), lots: [], unsaid: [], areaOf, called: Object.fromEntries(projects.map(([id, , title]) => [title, areaOf[id]!])), titles: {}, back: new Set(), moves: {}, twice: [] };
-  const { afterMove, atRest, inOrder } = judge(on, truth);
+  const judged = judge(on, truth);
+  const { inOrder } = judged;
+  /** The other computer speaks before anybody asks, or for its sake the first line would stay in the past. */
+  const spoken = <T>(asks: () => Promise<T>) => does('beat', other).then(asks);
+  const [afterMove, atRest] = [() => spoken(judged.afterMove), (...given: Parameters<typeof judged.atRest>) => spoken(() => judged.atRest(...given))];
   const wrong: string[] = [];
   const threads: Thread[] = [];
   /** When each turn was asked for. */
@@ -389,6 +393,14 @@ export async function openDay({ world: description, on: name, other, projects, a
       await fill(what, 1 + below(3));
       await say(one(), PERSON);
     },
+    /** Somebody asks before it is made again. */
+    losesIndex: async () => {
+      count('the index was gone');
+      await does('lose', 'index');
+      wrong.push(...(await afterMove()).map((one) => `without an index: ${one}`));
+      await does('kill', 'writer', 'before');
+      await say(one(), PERSON);
+    },
     fillsTaker: async (full = pick([true, 'to shrink', false])) => {
       await (full ? taker('full', full) : taker('room', 1 + below(2000)));
       await say(one(), PERSON);
@@ -469,6 +481,7 @@ export async function openDay({ world: description, on: name, other, projects, a
     await pass(choked.length ? 26 * HOUR : 2 * HOUR);
     const end = await atRest(14);
     wrong.push(...end.wrong, ...takers.faults.map((one) => `the taker fell over ${one}`));
+    count('a word that the first line answers for', judged.answeredFor());
     count('a delivery was cut', takers.unheard());
     count('the writer was killed', on.killed.length);
     count('waits between two areas', end.between);

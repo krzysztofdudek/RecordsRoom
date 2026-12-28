@@ -1,18 +1,17 @@
 import { isDamage } from '../../../../both/database.ts';
-import type { Holds, Who } from '../../../../both/conversations/offers.ts';
+import type { Holds, Said, Who } from '../../../../both/conversations/offers.ts';
 import { fromJson } from '../../../../both/json.ts';
 import { NUMBERS, UNITS, namesOf, placesWithin, shownOf, unitAt, type Twin } from '../../domain/entry.ts';
 import { excerptOf } from '../../domain/excerpt.ts';
 import { holdsAll, type Query, type Sieve } from '../../domain/question.ts';
 import { wordsOf } from '../../domain/words.ts';
-import type { Gaps, Index, Look, Shown } from '../../ports/index.ts';
+import type { Index, Look, Shown, Stands } from '../../ports/index.ts';
 import { FORM, type File, type IndexFiles } from './files.ts';
 
 /** So many texts with what was asked for are weighed. */
 const WEIGHED = 25_000;
-const DAY = 24 * 60 * 60_000;
 type Thing = { number: number; source: string; place: string; id: string; conversation: number; computer: string; at: number; title: string | null; given: number | null; project: string | null; back: number | null; same: Uint8Array | null; copied: number | null; holds: string | null };
-type Unit = { who: Who; name: string | null; text: string; listed: number };
+type Unit = { who: Who; name: string | null; text: string };
 
 /** Each word goes in quotes, so none is taken for a sign of the search. No word has a quote in it. */
 const matching = (query: Query, about: string[]) => [
@@ -20,24 +19,31 @@ const matching = (query: Query, about: string[]) => [
   ...about.map((word) => `"${word}"`),
 ].join(' AND ');
 
-function lookInto(file: File, isOld: boolean): Look {
+function lookInto(file: File): Look {
   const thing = file.prepare('select number, source, place, things.id as id, conversation, computer, at, title, given, project, back, same, copied, holds from things join conversations on conversations.id = conversation where number = ?');
   const twinsOf = (one: Thing) => (file.prepare('select number, version, hex(sum) as sum, names from things where conversation = ? and id = ? and given is null').all(one.conversation, one.id) as (Twin & { names: string | null })[])
     .map((twin) => ({ ...twin, names: fromJson(twin.names ?? '[]') as string[] }));
   const calledNow = file.prepare('select title from things where conversation = ? and given is not null order by given desc, number desc limit 1');
-  const unitsOf = file.prepare(`select who, name, text, listed is not null as listed from units where unit between ? * ${UNITS} and ? * ${UNITS} + ${UNITS - 1} order by unit`);
+  const unitsOf = file.prepare(`select who, name, text from units where unit between ? * ${UNITS} and ? * ${UNITS} + ${UNITS - 1} order by unit`);
   const original = file.prepare('select number from things where same = ? and copied is null order by number limit 1');
   /** The number of the last text that is weighed, when more have it. */
   const beyond = (what: string, first: number, last: number) => (file.prepare('select rowid as place from words where words match ? and rowid between ? and ? order by rowid desc limit 1 offset ?').get(what, first, last, WEIGHED - 1) as { place: number } | undefined)?.place;
+  // The program has a row of its own in T3's conversations, and its id begins with this.
+  const ofProgram = file.prepare("select holds from things where conversation = ? and id >= 'provider_threads/' and id < 'provider_threads0' and holds is not null order by number desc limit 1");
+  const programOf = (source: string, conversation: number) => {
+    const { program }: Partial<Holds> = source === 't3' ? fromJson((ofProgram.get(conversation) as { holds: string } | undefined)?.holds ?? '{}') as Partial<Holds> : source === 'claude-code' ? { program: 'Claude Code' } : {};
+    return program === undefined ? {} : { program };
+  };
+  const calledIn = (conversation: number) => ({ outside: (calledNow.get(conversation) as { title: string } | undefined)?.title ?? '' });
   const about = (one: Thing) => ({
-    source: one.source, place: { outside: one.place }, id: { outside: one.id }, computer: one.computer, at: new Date(one.at).toISOString(),
+    number: one.number, ...programOf(one.source, one.conversation), source: one.source, place: { outside: one.place }, id: { outside: one.id }, computer: one.computer, at: new Date(one.at).toISOString(),
     ...one.project === null ? {} : { project: { outside: one.project } },
     ...one.back ? { back: true as const } : {},
     names: (one.given === null ? namesOf(one.source, twinsOf(one), one.number) : []).map((outside) => ({ outside })),
-    title: { outside: one.given === null && one.title !== null ? one.title : (calledNow.get(one.conversation) as { title: string } | undefined)?.title ?? '' },
+    title: one.given === null && one.title !== null ? { outside: one.title } : calledIn(one.conversation),
   });
   const read = (id: number) => thing.get(Math.floor(unitAt(id) / UNITS)) as Thing;
-  const unit = (id: number) => file.prepare('select who, name, text from units where unit = ?').get(unitAt(id)) as Omit<Unit, 'listed'>;
+  const unit = (id: number) => file.prepare('select who, name, text from units where unit = ?').get(unitAt(id)) as Unit;
 
   return {
     match: (query: Query, sieve: Sieve, most: number) => {
@@ -62,26 +68,31 @@ function lookInto(file: File, isOld: boolean): Look {
       const { text, ...cut } = excerptOf(whole, query);
       return { ...about(one), who, ...name === null ? {} : { name: { outside: name } }, text: { outside: text }, ...cut };
     },
-    entries: (source, place, id) => {
-      const all = file.prepare('select number from things where conversation = (select id from conversations where source = ? and place = ?) and id = ?').all(source, place, id).map((row) => thing.get(row.number as number) as Thing);
-      const shown = all[0] ? shownOf(source, twinsOf(all[0])) : [];
-      const units = (one: Thing) => unitsOf.all(one.number, one.number) as Unit[];
-      const firstOf = (one: Thing) => one.copied ? thing.get((original.get(one.same) as { number: number } | undefined)?.number ?? one.number) as Thing : one;
-      return all.filter((one) => one.given !== null || shown.includes(one.number)).map((one) => ({ ...about(one), who: units(firstOf(one)).map(({ who }) => who), ...one.holds === null ? {} : { holds: fromJson(one.holds) as Holds }, searched: units(firstOf(one)).some(({ listed }) => listed) }));
+    conversation: (number) => {
+      const one = thing.get(number) as Thing | undefined;
+      if (!one) return undefined;
+      const entries = () => {
+        const all = file.prepare(`select number, id, version, hex(sum) as sum, at, back, holds, exists (select 1 from units where unit between number * ${UNITS} and number * ${UNITS} + ${UNITS - 1} and text <> '') as says from things where conversation = ? and given is null`).all(one.conversation) as (Twin & { id: string; at: number; back: number | null; holds: string | null; says: number })[];
+        const shown = new Set([...Map.groupBy(all, ({ id }) => id).values()].flatMap((twins) => shownOf(one.source, twins)));
+        return all.filter((entry) => shown.has(entry.number)).toSorted((a, b) => a.at - b.at || a.number - b.number)
+          .map(({ number, id, at, back, holds, says }): Stands => ({ number, id, at: new Date(at).toISOString(), says: says === 1, ...back ? { back: true } : {}, ...holds === null ? {} : { holds: fromJson(holds) as Holds } }));
+      };
+      return { source: one.source, computer: one.computer, title: calledIn(one.conversation), ...programOf(one.source, one.conversation), entries };
     },
-    gaps: (): Gaps => {
+    said: (number) => {
+      const { copied, same } = thing.get(number) as Thing;
+      const first = copied ? (original.get(same) as { number: number } | undefined)?.number ?? number : number;
+      return (unitsOf.all(first, first) as Unit[]).map(({ who, name, text }): Said => ({ who, ...name === null ? {} : { name }, text }));
+    },
+    state: () => {
       const { whole } = file.prepare('select whole from state').get() as { whole: number | null };
-      const files = file.prepare('select name, upto, last, passed from files order by name desc').all() as { name: string; upto: number; last: number; passed: string | null }[];
-      const weekOf = (name: string) => name.slice(0, 10);
-      const open = files.filter((one) => one.passed === null && one.upto < one.last);
-      // The newest is read first, so what came last says nothing of what came before it.
-      const last = file.prepare('select came from things where came is not null and number <= ? order by number desc limit 1').get(whole) as { came: string } | undefined;
-      const { n } = file.prepare('select count(*) as n from things where missing is not null').get() as { n: number };
+      const files = file.prepare('select name, upto, passed from files order by name desc').all() as { name: string; upto: number; passed: string | null }[];
+      const { things, out } = file.prepare('select count(*) as things, count(missing) as "out" from things').get() as { things: number; out: number };
       return {
-        ...whole === null && open[0] ? { since: new Date(Date.parse(weekOf(open[0].name)) + 7 * DAY).toISOString().slice(0, 10) } : {},
-        ...last && (isOld || whole !== null && open.length) ? { behind: last.came } : {},
-        damaged: [...new Set(files.filter((one) => one.passed !== null).map((one) => weekOf(one.name)))],
-        leftOut: n,
+        isWhole: whole !== null,
+        files: Object.fromEntries(files.flatMap(({ name, upto, passed }) => passed === null ? [[name, upto]] : [])),
+        passed: files.flatMap(({ name, passed }) => passed === null ? [] : [name]),
+        things, leftOut: out,
       };
     },
   };
@@ -97,7 +108,7 @@ export function wordsIn(files: IndexFiles, form: number = FORM): Index {
       // The writer has made the file and not yet its tables.
       if (!file.prepare('select 1 from sqlite_master').get()) return undefined;
       const { whole, any } = file.prepare('select whole, exists (select 1 from things) as "any" from state').get() as { whole: number | null; any: number };
-      return whole !== null || half && any ? work(lookInto(file, one !== form)) : undefined;
+      return whole !== null || half && any ? work(lookInto(file)) : undefined;
     } finally {
       if (file.isTransaction) file.exec('commit');
       files.close(file);

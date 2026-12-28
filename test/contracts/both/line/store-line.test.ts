@@ -60,6 +60,18 @@ function contract(side: string, make: (given: Given) => Promise<Side>) {
     await at.line.beat(NOW);
     assert.deepEqual(at.seen.map(({ text }) => JSON.parse(text)), [{ now: NOW, trouble }, { now: NOW }]);
   });
+  test(`${side} store-line: a beat says how far each area is, a question goes with its names, and its answer comes back whole`, async (t) => {
+    const answer = { area: 'Halden', looked: 'through', results: [], lines: ['Looked through Halden up to 15 December 2026, 09:30.'] };
+    const at = await make({ t, does: (path) => ({ said: path === '/1/beat' ? { said: 'heard' } : { said: 'answered', answer }, last: false }) });
+    const areas = [{ area: 'Halden', upTo: NOW, waits: 2 }];
+    const question = { area: 'Halden', conversations: [{ source: 't3', place: 'scanner' }], zone: 'Europe/Berlin', day: '2026-12-15', question: { words: ['audit'] } };
+    assert.deepEqual([await at.line.beat(NOW, undefined, areas), await at.line.ask(question)], [{ said: 'heard' }, { said: 'answered', answer }]);
+    assert.deepEqual(at.seen.map(({ path, text }) => [path, JSON.parse(text)]), [['/1/beat', { now: NOW, areas }], ['/1/ask', question]]);
+  });
+  test(`${side} store-line: an answer without the lines to print is none`, async (t) => {
+    const at = await make({ t, does: () => ({ said: { said: 'answered', answer: { results: [] } } as unknown as Said, last: false }) });
+    assert.deepEqual(await at.line.ask({ area: 'Halden', conversations: [], zone: 'UTC', day: '2026-12-15', question: {} }), { said: 'away' });
+  });
   test(`${side} store-line: one message goes out after the other, also when nobody waits`, async (t) => {
     const at = await make({ t });
     assert.deepEqual(await Promise.all([at.line.beat(NOW), at.line.bring([thing('one')]), at.line.bring([thing('two')])]), [{ said: 'heard' }, HERE, HERE]);
@@ -281,9 +293,11 @@ test('real store-line: with the shipped store a delivery sent twice is here twic
     stores.push(store);
     const to = tlsLine({ host: '127.0.0.1', port: store.port, key: kestrel, store: certificateOf(readFileSync(join(folder, 'key.pem'), 'utf8')), clock: movedTime().clock(NOW) });
     heard.push(await to.bring([thing('one')]), await to.beat(store.now()), await to.bring([thing('one')]), await to.bring([thing('one')]));
+    const asked = await to.ask({ area: 'Halden', conversations: [{ source: 'claude-code', place: 'returns' }], zone: 'UTC', day: NOW.slice(0, 10), question: { words: ['audit'] } });
+    heard.push(asked.said === 'answered' && typeof asked.answer.looked === 'string' ? asked.answer.area : asked);
     await store.kill();
   }
-  const each = [{ said: 'beat-first' }, { said: 'heard' }, HERE, HERE];
+  const each = [{ said: 'beat-first' }, { said: 'heard' }, HERE, HERE, 'Halden'];
   assert.deepEqual(heard, [...each, ...each]);
   const records = recordsIn(folder);
   const held = await records.notedAfter(signOf('Halden'), 0, 10);

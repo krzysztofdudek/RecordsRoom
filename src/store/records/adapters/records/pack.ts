@@ -19,6 +19,14 @@ function unpressed(bytes: unknown) {
   }
 }
 
+/** The rows of these numbers, each with its line as above. */
+export function* linesAt(file: File, numbers: number[]): Generator<[Row, Uint8Array | null]> {
+  for (const number of numbers.toSorted((a, b) => a - b)) {
+    const next = linesIn(file, number - 1).next().value;
+    if (next?.[0].number === number) yield next;
+  }
+}
+
 /** The rows of one file in the order of their numbers, each with its line, or with null when its block cannot be read. */
 export function* linesIn(file: File, after = 0): Generator<[Row, Uint8Array | null]> {
   let block: { number: number; bytes?: Buffer } = { number: -1 };

@@ -8,12 +8,14 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { holdsOf } from '../../src/both/conversations/offers.ts';
 import { recordsIn } from '../../src/store/records/adapters/records/weeks.ts';
+import { textSum } from '../../src/store/records/domain/piece.ts';
 import { registersIn } from '../../src/store/records/adapters/register/file.ts';
 import { filesIn, type IndexFiles } from '../../src/store/search/adapters/index/files.ts';
 import { wordsIn } from '../../src/store/search/adapters/index/words.ts';
 import { wordsInto } from '../../src/store/search/adapters/index-writing/words.ts';
-import { answer, follower, forget, proven } from '../../src/store/search/offers.ts';
+import { find, follower, forget, proven } from '../../src/store/search/offers.ts';
 import { started } from '../driver/program.ts';
 
 const KILLS = Number(process.argv[2] ?? 60);
@@ -54,6 +56,13 @@ const writer = () => {
   const program = started('test/sizes/writer-at.ts', folder, { env: { NODE_NO_WARNINGS: '1' } });
   return { ...program, send: (line: object) => program.say({ at: '2026-12-15T08:00:00.000Z', line }) };
 };
+/** A start brings into the register what the last kill left out. */
+async function caughtUp() {
+  const last = writer();
+  last.send({ do: 'look' });
+  await last.next();
+  await last.kill();
+}
 async function growing() {
   for (let kill = 0; kill < KILLS; kill++) {
     const its = writer();
@@ -64,11 +73,7 @@ async function growing() {
     for (const until = performance.now() + below(4000) / 1000; performance.now() < until;);
     await its.kill();
   }
-  // Its start brings into the register what the last kill left out.
-  const last = writer();
-  last.send({ do: 'look' });
-  await last.next();
-  await last.kill();
+  await caughtUp();
 }
 
 const narrow = { room: true };
@@ -155,17 +160,29 @@ try {
   console.log(`${gone} texts taken out, first without room and then with it: no word, no beginning of one and no sign is left; ${past()}`);
   third.records.close();
 
-  const further = await opened(undefined, 2);
+  let further = await opened(undefined, 2);
   const reader = wordsIn(filesIn(at()), 2);
-  const find = async () => await answer(reader, { words: ['refund'], limit: 50 }) as { results: object[]; gaps: { behind?: string } };
+  /** Whether something is found, and the index knows all that lies there. */
+  const looks = async () => {
+    const found = await find(reader, { words: ['refund'], limit: 50 }, { zone: 'UTC', day: '2026-12-15' });
+    if (typeof found === 'string' || !('state' in found)) return [];
+    const held = await further.records.files(area());
+    return [found.results.length > 0, Object.entries(held).every(([name, upTo]) => found.state.files[name] === upTo)];
+  };
   for (let step = 0; step < 3; step++) assert.equal(await further.step(), 'more');
-  const old = await find();
-  assert.ok(old.results.length && old.gaps.behind, 'the one before answers, and says so');
+  assert.deepEqual(await looks(), [true, true], 'the one before answers');
+  const text = `refund ${rare(things)}`;
+  await further.records.add(area(), { source: 'workspace', place: 'returns', id: 'last', version: text, sum: textSum(text), computer: 'kestrel', said: '2026-12-15T08:00:00.000Z', came: '2026-12-15T08:00:00.000Z', holds: holdsOf('workspace', text), text });
+  assert.deepEqual(await looks(), [true, false], 'and what comes in now is not in it');
   assert.deepEqual([existsSync(join(at(), 'index.sqlite')), existsSync(join(at(), 'index.2.sqlite'))], [true, true]);
   const half = await takenOut(further.index, 2);
   assert.ok(!existsSync(join(at(), 'index.sqlite')));
   await through(further.step);
-  assert.equal((await find()).gaps.behind, undefined);
+  further.records.close();
+  await caughtUp();
+  further = await opened(undefined, 2);
+  await through(further.step);
+  assert.deepEqual(await looks(), [true, true]);
   console.log(`${half} texts taken out of the half made one, and with it goes the one before; ${past()}`);
   further.records.close();
 } catch (error) {

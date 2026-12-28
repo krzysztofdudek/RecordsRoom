@@ -1,5 +1,6 @@
 import { isWhom } from '../../../both/conversations/offers.ts';
 import { fieldsOf } from '../../../both/json.ts';
+import { beginningOf } from '../../../both/time/offers.ts';
 import { aboutWord } from './entry.ts';
 import { endingsOf } from './endings.ts';
 import type { Term } from './excerpt.ts';
@@ -12,7 +13,9 @@ export type Query = Term[][];
 /** What a filter lets through. `from` is within, `to` is not. */
 export type Sieve = { about: string[]; from?: number; to?: number };
 /** `little`: words of a longer wording that stand in nearly every text, so nobody looks for them. */
-export type Asked = { little: string[]; words: { said: string; query: Query }[]; filters: Map<string, Sieve>; limit: number };
+export type Asked = { little: string[]; words: { said: string; query: Query }[]; filters: Map<string, Sieve>; said: Record<string, string>; limit: number };
+/** Where and on which day somebody asks. Without a time of its own a day is theirs. */
+export type When = { zone: string; day: string };
 export type Refused = { refused: 'no words' | 'too many words' | 'no such filter' | 'no such value' | 'no such limit'; about?: string };
 
 const LIMIT = 8;
@@ -68,13 +71,15 @@ const queryOf = (typed: Typed[]): Query => (typed.every(isLittle) ? typed : type
 export const queryFrom = (text: string): Query => queryOf(typedIn(text, MOST_WORDS));
 
 const DAY = 24 * 60 * 60_000;
-/** A day in UTC, or a moment with its zone. Whoever asks from another zone says the moments. */
-function momentsOf(said: string) {
+const dayAfter = (day: string, days: number) => new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10);
+/** A day of whoever asks, or a moment with its zone. */
+function momentsOf(said: string, zone: string) {
   const [, day, time] = /^(\d{4}-\d\d-\d\d)(T\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d))?$/.exec(said) ?? [];
   // 30 February would be read as 2 March.
   if (!day || !new Date(`${day}T00:00:00Z`).toJSON()?.startsWith(day)) return undefined;
+  if (!time) return { from: beginningOf(day, zone), to: beginningOf(dayAfter(day, 1), zone) };
   const from = Date.parse(said);
-  return Number.isNaN(from) ? undefined : { from, to: from + (time ? 1 : DAY) };
+  return Number.isNaN(from) ? undefined : { from, to: from + 1 };
 }
 
 /** Whether a text with these words has all that is asked for. */
@@ -88,17 +93,21 @@ export function holdsAll(words: string[], query: Query) {
   return query.every((ways) => ways.some(stands));
 }
 
-const FILTERS: Record<string, (said: string) => Sieve | undefined> = {
+const FILTERS: Record<string, (said: string, zone: string) => Sieve | undefined> = {
   source: (said) => ({ about: [aboutWord('source', said)] }),
   computer: (said) => ({ about: [aboutWord('computer', said)] }),
   project: (said) => ({ about: [aboutWord('project', said)] }),
   name: (said) => ({ about: [aboutWord('name', said)] }),
+  collection: (said) => ({ about: [aboutWord('collection', said)] }),
   who: (said) => isWhom(said) ? { about: [aboutWord('who', said)] } : undefined,
-  day: (said) => { const its = said.includes('T') ? undefined : momentsOf(said); return its && { about: [], ...its }; },
-  from: (said) => { const its = momentsOf(said); return its && { about: [], from: its.from }; },
-  to: (said) => { const its = momentsOf(said); return its && { about: [], to: its.to }; },
-  'as-of': (said) => { const its = momentsOf(said); return its && { about: [], to: its.to }; },
+  day: (said, zone) => { const its = said.includes('T') ? undefined : momentsOf(said, zone); return its && { about: [], ...its }; },
+  from: (said, zone) => { const its = momentsOf(said, zone); return its && { about: [], from: its.from }; },
+  to: (said, zone) => { const its = momentsOf(said, zone); return its && { about: [], to: its.to }; },
+  'as-of': (said, zone) => { const its = momentsOf(said, zone); return its && { about: [], to: its.to }; },
 };
+
+/** The filters that take a day. */
+const DAYS: ReadonlySet<string> = new Set(['day', 'from', 'to', 'as-of']);
 
 export function sieveOf(sieves: Iterable<Sieve>): Sieve {
   const all = [...sieves];
@@ -107,15 +116,19 @@ export function sieveOf(sieves: Iterable<Sieve>): Sieve {
 }
 
 /** `question` is for the search by meaning, which is not here yet. */
-export function askedFrom(question: unknown): Asked | Refused {
+export function askedFrom(question: unknown, { zone, day }: When): Asked | Refused {
   const { words: given, limit = LIMIT, question: _, ...others } = fieldsOf(question);
   if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > MOST_RESULTS) return { refused: 'no such limit' };
   const filters = new Map<string, Sieve>();
-  for (const [name, said] of Object.entries(others)) {
+  const texts: Record<string, string> = {};
+  const days: Record<string, string> = { today: day, yesterday: dayAfter(day, -1) };
+  for (const [name, value] of Object.entries(others)) {
     if (!Object.hasOwn(FILTERS, name)) return { refused: 'no such filter', about: name };
-    const sieve = typeof said === 'string' && said.trim() ? FILTERS[name]!(said) : undefined;
+    const said = typeof value === 'string' ? DAYS.has(name) && Object.hasOwn(days, value) ? days[value]! : value : '';
+    const sieve = said.trim() ? FILTERS[name]!(said, zone) : undefined;
     if (!sieve) return { refused: 'no such value', about: name };
     filters.set(name, sieve);
+    texts[name] = said;
   }
   const wordings: { said: string; typed: Typed[] }[] = [];
   let left = MOST_WORDS;
@@ -130,5 +143,5 @@ export function askedFrom(question: unknown): Asked | Refused {
   if (!wordings.length) return { refused: 'no words' };
   const little = wordings.flatMap(({ typed }) => typed.every(isLittle) ? [] : typed.filter(isLittle).map((one) => one.typed));
   const words = wordings.map(({ said, typed }) => ({ said, query: queryOf(typed) }));
-  return { words, little: [...new Set(little)], filters, limit };
+  return { words, little: [...new Set(little)], filters, said: texts, limit };
 }

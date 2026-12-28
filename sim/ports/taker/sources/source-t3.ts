@@ -1,6 +1,8 @@
 import { BOX_ANSWERED, rowText } from '../../../../src/both/conversations/offers.ts';
 import type { NotRead, SourceT3, Stamp } from '../../../../src/taker/sources/ports/source-t3.ts';
 import { filesOf, type Beside, type Lying } from './files-of-t3.ts';
+/** In what T3 keeps of these no field is called threadId. */
+const NAMELESS = new Set(['threads', 'provider_threads']);
 
 type Value = string | number | null;
 export type Columns = Record<string, Value>;
@@ -19,7 +21,7 @@ export function t3Program(t3: T3, clock: () => string) {
   const { projects, tables } = t3;
   const touch = (thread: string) => { tables.threads.get(thread)!.updated_at = now(); };
   const put = (table: Table, id: string, thread: string, columns: Columns, kept: Fields) => {
-    tables[table].set(id, { ...tables[table].get(id), ...columns, thread_id: thread, payload_json: JSON.stringify({ id, threadId: thread, ...kept }) });
+    tables[table].set(id, { ...tables[table].get(id), ...columns, thread_id: thread, payload_json: JSON.stringify({ id, ...NAMELESS.has(table) ? {} : { threadId: thread }, ...kept }) });
     touch(thread);
   };
   const carriedOut = (thread: string, type: string, id = `command-${t3.commands.length}`) => { t3.commands.push({ thread, type, id, at: now() }); };

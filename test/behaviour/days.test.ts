@@ -91,12 +91,12 @@ test('the same moves leave the same archive, and with other clocks all of it but
 
 test('random days hold all five sentences, and each trap is sprung in them', async () => {
   const sum: Record<string, number> = {};
-  for (const seed of ['447', '387', '556']) {
+  for (const seed of ['5', '30', '60', '77']) {
     const { wrong, counts, journal, truth } = await randomDay(DAYS, seed, 25);
     holds(wrong, `\nseed ${seed}, with these moves:\n${journal.join('\n')}\nand this is true:\n${asText(truth)}`);
     for (const [what, times] of Object.entries(counts)) sum[what] = (sum[what] ?? 0) + times;
   }
-  happened(sum, { ...FROM_THE_FIRST_DAY, 'said after the clock went back': 5, 'a text was changed at an earlier time than before': 2, 'a delivery was cut': 3, 'the disk of the laptop was full': 2, 'the disk of the store was full': 2, 'the writer was killed': 3, 'the taker was killed': 3, 'something could not be read': 2, 'waits between two areas': 1, 'commands that took their time': 1, 'a project that was deleted': 1, 'T3 changed its form': 1, 'a text that T3 cut': 1, 'a turn that stayed empty': 1, 'deleted while the store was away': 1, 'a plan of an agent': 1, 'a file without a word': 1, 'moved before its first look': 1, 'there and back between two looks': 1, 'another folder, and no other project': 1, 'the taker was set up anew': 1 });
+  happened(sum, { ...FROM_THE_FIRST_DAY, 'said after the clock went back': 5, 'a text was changed at an earlier time than before': 2, 'a delivery was cut': 3, 'the disk of the laptop was full': 2, 'the disk of the store was full': 2, 'the writer was killed': 3, 'the taker was killed': 3, 'something could not be read': 2, 'waits between two areas': 1, 'commands that took their time': 1, 'a project that was deleted': 1, 'T3 changed its form': 1, 'a text that T3 cut': 1, 'a turn that stayed empty': 1, 'deleted while the store was away': 1, 'a plan of an agent': 1, 'a file without a word': 1, 'moved before its first look': 1, 'there and back between two looks': 1, 'another folder, and no other project': 1, 'the taker was set up anew': 1, 'the index was gone': 2, 'a word that the first line answers for': 300 });
 });
 
 test('a world that an earlier release saved opens, answers as the one that is played anew, and goes on', async () => {

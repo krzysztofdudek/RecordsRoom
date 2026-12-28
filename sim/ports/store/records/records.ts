@@ -1,10 +1,12 @@
 import { fault } from '../../../../src/both/faults/offers.ts';
+import { signFor, type Seal } from '../../../../src/store/records/domain/key.ts';
 import { numbersAfter } from '../../../../src/store/records/domain/numbers.ts';
 import { lastParts } from '../../../../src/store/records/domain/parts.ts';
 import type { Numbered, Read } from '../../../../src/store/records/domain/piece.ts';
 import { FULL, isClosed, weekOf } from '../../../../src/store/records/domain/week.ts';
 import type { Key } from '../../../../src/store/person/offers.ts';
 import type { Records } from '../../../../src/store/records/ports/records.ts';
+import type { Kept } from '../../../../src/store/records/ports/register.ts';
 
 /** Damaged in its last line, which shows only when it is read, or as a whole, or not to be opened. `chokes`: whoever reads its last line ends over it. */
 export type Part = { week: string; part: number; packed: boolean; pieces: Numbered[]; damaged?: 'a line' | 'whole' | 'shut' | 'chokes' };
@@ -12,17 +14,18 @@ export type Part = { week: string; part: number; packed: boolean; pieces: Number
 export type Disk = {
   noted: number;
   areas: Map<string, Part[]>;
-  registers: Map<string, { sums: Map<string, number>; files: Record<string, number> }>;
+  seal?: Seal;
+  registers: Map<string, { sums: Map<string, number>; files: Record<string, number>; pieces?: Map<number, Omit<Kept, 'number'>>; computers?: Map<string, string>; isMaking?: boolean }>;
   places: { of: Map<string, { area: string; computer: string; number: number }[]>; upTo: Map<string, number> };
   keys: Key[];
   /** By area and checksum. */
   files: Map<string, { bytes: Uint8Array; whole: boolean }>;
   /** A writer holds it. */
   held: boolean;
-  /** So many writes of each kind still fail: the disk is full. `note` is that of a number, `part` that of a part of a file, `file` the making of a file, `anew` the room for a second index, `opened` the opening of an index by a reader, `seen` its look for one. */
-  full: { note: number; part: number; file: number; records: number; register: number; places: number; index: number; anew: number; opened: number; seen: number };
+  /** So many writes of each kind still fail: the disk is full. `note` is that of a number, `part` that of a part of a file, `file` the making of a file, `anew` the room for a second index, `opened` the opening of an index by a reader, `seen` its look for one, `given` its note of what it hands out. */
+  full: { note: number; part: number; file: number; records: number; register: number; places: number; index: number; anew: number; opened: number; seen: number; given: number };
 };
-export const notFull = () => ({ note: 0, part: 0, file: 0, records: 0, register: 0, places: 0, index: 0, anew: 0, opened: 0, seen: 0 });
+export const notFull = () => ({ note: 0, part: 0, file: 0, records: 0, register: 0, places: 0, index: 0, anew: 0, opened: 0, seen: 0, given: 0 });
 export const emptyDisk = (): Disk => ({ noted: 0, areas: new Map(), registers: new Map(), places: { of: new Map(), upTo: new Map() }, keys: [], files: new Map(), held: false, full: notFull() });
 
 export function writing(disk: Disk, what: keyof Disk['full']) {
@@ -42,7 +45,7 @@ function size({ pieces }: Part) {
 }
 const closedAt = (part: Part, now: string, full: number) => isClosed({ week: part.week, bytes: size(part), lastCame: part.pieces.at(-1)?.came }, now, full);
 const highest = (part: Part) => part.pieces.at(-1)?.number ?? 0;
-const nameOf = ({ week, part }: Part) => `${week}.${part}`;
+export const nameOf = ({ week, part }: Part) => `${week}.${part}`;
 
 export function recordsOn(disk: Disk, full: number = FULL): Records & { close(): void } {
   if (disk.held) throw new Error('another writer holds the records');
@@ -61,6 +64,7 @@ export function recordsOn(disk: Disk, full: number = FULL): Records & { close():
     disk.noted = upTo;
   });
   return {
+    seal: async (chance, computer) => disk.seal ??= { sign: signFor(computer), secret: Buffer.from(chance.bytes(32)).toString('hex') },
     add: async (area, piece) => {
       if (!piece.text.isWellFormed()) return 'unreadable';
       const number = next();
@@ -99,7 +103,7 @@ export function recordsOn(disk: Disk, full: number = FULL): Records & { close():
       return part && whole(part) ? part.pieces.find((one) => one.number > number)?.number : undefined;
     },
     notedAfter: async (area, after, most) => wholeOf(area)
-      .flatMap((part) => part.pieces.map(({ source, place, id, version, computer, names, files, sum, number }) => ({ source, place, id, version, computer, names, ...files === undefined ? {} : { files }, sum, number, file: nameOf(part) })))
+      .flatMap((part) => part.pieces.map(({ source, place, id, version, computer, names, files, sum, came, key, within, number }) => ({ source, place, id, version, computer, names, ...files === undefined ? {} : { files }, sum, came, key, within, number, file: nameOf(part) })))
       .filter((one) => one.number > after).toSorted((a, b) => a.number - b.number).slice(0, most),
     files: async (area) => Object.fromEntries((disk.areas.get(area) ?? []).filter((part) => whole(part) || part.damaged === 'shut').map((part) => [nameOf(part), part.damaged === 'shut' ? Infinity : highest(part)])),
     expect: async (area, files) => { for (const [name, number] of Object.entries(files)) last.saw(area, name, number); },

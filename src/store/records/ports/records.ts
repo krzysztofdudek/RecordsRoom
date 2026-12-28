@@ -1,3 +1,5 @@
+import type { Chance } from '../../../both/time/offers.ts';
+import type { Seal } from '../domain/key.ts';
 import type { Noted, Piece, Read } from '../domain/piece.ts';
 
 /**
@@ -6,6 +8,8 @@ import type { Noted, Piece, Read } from '../domain/piece.ts';
  * to a second file, so what is lost while a writer runs shows at the next start, and so does what was mended.
  */
 export type Records = {
+  /** With what the keys of this archive are made. It is made once, by chance and from the name of the store's computer, and goes with the archive wherever that goes. */
+  seal(chance: Chance, computer: string): Promise<Seal>;
   /** When this returns, the piece is on the disk. `unreadable`: a text with half a character in it, which no file keeps as it is. */
   add(area: string, piece: Piece): Promise<{ number: number; file: string } | 'unreadable'>;
   /** So many pieces of one file at most behind this number, the lowest first, and no more once their texts have `room` bytes. It gives the words of any area without a leave, so it may never reach a reader. */

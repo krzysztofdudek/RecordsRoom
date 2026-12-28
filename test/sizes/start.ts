@@ -2,6 +2,7 @@
 // came in mixed: its seconds and its memory, which has to stay below 500 MB.
 //   node test/sizes/start.ts
 import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -45,7 +46,7 @@ const [, , given] = process.argv;
 if (given) {
   const [records, register, places] = [recordsIn(given), registersIn(given), placesIn(given)];
   const began = performance.now();
-  await catchUp({ records, register, places });
+  await catchUp({ records, register, places, chance: { bytes: randomBytes }, here: 'harbor' });
   const peak = process.resourceUsage().maxRSS / 1024;
   const complete = Math.max(...Object.values(await register.files(AREA))) === THINGS;
   console.log(`${THINGS} things in ${WEEKS} weeks: ${((performance.now() - began) / 1000).toFixed(1)} s, peak memory ${peak.toFixed(0)} MB${complete ? '' : ', NOT COMPLETE'}`);

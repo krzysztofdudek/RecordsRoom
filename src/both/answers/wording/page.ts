@@ -1,0 +1,33 @@
+import type { Entry, Page, Reach } from '../domain/answer.ts';
+import { quote, type Row } from './fence.ts';
+import { kindOf, NEWEST } from './found.ts';
+import { handedLine, reachLines } from './reach.ts';
+import { timesIn } from './times.ts';
+
+/** So far to the right that no line of a text stands where the time of an entry does. */
+const MOVED = 7;
+
+function entryRows({ at, who, name, did, about, back, on, text }: Entry, day: string | undefined, time: string): Row[] {
+  const head = [name === undefined || !who.startsWith('the person') ? who : 'the person', ...back ? ['taken back by the person'] : [], ...did === undefined ? [] : [did]].join(', ');
+  return [...day === undefined ? [] : [[day]], [`${time}  `, ...name === undefined ? [] : [name, ', '], head, ...about ? [': ', about] : [], ...on ? [', goes on'] : []], ...text ? [{ text, moved: MOVED }] : []];
+}
+
+/** A page of a conversation or a file, line by line. */
+export function pageLines(reach: Reach, page: Page, zone: string, mark: string) {
+  const { key, opened, title, computer, from, to, first, last, of, asked, next, keys, entries, kind } = page;
+  const { full, span, day, time } = timesIn(zone);
+  const isFile = kind !== 'conversation';
+  const before = first - 1;
+  const rows = entries.flatMap((one, n) => isFile ? one.text ? [{ text: one.text, moved: 0 }] : [] : entryRows(one, day(one.at) === day(entries[n - 1]?.at ?? from) ? undefined : day(one.at), time(one.at)));
+  return [
+    ...reachLines(reach, zone),
+    [kindOf(page).replace(/^./, (first) => first.toUpperCase()), isFile ? `saved ${full(from)}` : span(from, to), `from ${computer}`, key, ...isFile ? [] : [`entries ${first} to ${last} of ${of}`]].join(' · '),
+    handedLine(keys),
+    '',
+    quote(mark, [[title], ...rows]),
+    ...kind === 'workspace' ? [NEWEST] : [],
+    ...before || next !== undefined ? [''] : [],
+    ...before && !isFile ? [`${before} ${before === 1 ? 'entry comes' : 'entries come'} before these: records read ${opened} --before ${before + asked}`] : [],
+    ...next === undefined ? [] : [`It goes on: records read --next ${next}`],
+  ];
+}

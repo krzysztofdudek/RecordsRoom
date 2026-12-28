@@ -1,9 +1,18 @@
-import { placeSum, sumsOf, type Noted } from '../domain/piece.ts';
+import { keyOf, type Seal } from '../domain/key.ts';
+import { isFile, nameSum, placeSum, sumsOf, wordsSum, type Noted } from '../domain/piece.ts';
 import type { Places } from '../ports/places.ts';
 import type { Register } from '../ports/register.ts';
 
-/** Notes what is in the records. The register comes last, for it says that both are complete. */
-export async function keep({ places, register }: { places: Places; register: Register }, area: string, all: Noted[]) {
+/** The key that a thing gets when it comes here first, and that of its conversation. */
+export const firstKeys = (seal: Seal, { source, place, id, sum }: Pick<Noted, 'source' | 'place' | 'id' | 'sum'>) =>
+  isFile(source) ? { key: keyOf(seal, source, place, id, sum) } : { key: keyOf(seal, source, place, id), within: keyOf(seal, source, place) };
+
+/** Notes what is in the records. The register comes last, for it says that both are complete. A piece of an earlier release has no key, and gets the one that it would have had. */
+export async function keep({ places, register }: { places: Places; register: Register }, seal: Seal, area: string, all: Noted[], isMore = false) {
   await places.add(area, all.map((one) => ({ sum: placeSum(one), computer: one.computer, number: one.number })));
-  await register.add(area, all.flatMap((one) => Object.values(sumsOf(one)).flat().map((sum) => ({ sum, number: one.number, file: one.file }))));
+  const sums = (one: Noted) => [...Object.values(sumsOf(one)).flat(), ...(one.names ?? []).map(nameSum), ...isFile(one.source) ? [wordsSum(one)] : []];
+  await register.add(area, all.flatMap((one) => sums(one).map((sum) => ({ sum, number: one.number, file: one.file }))), all.map((one) => {
+    const { number, file, came, computer, key, within } = one;
+    return { number, file, came, computer, ...key === undefined ? firstKeys(seal, one) : { key, ...within === undefined ? {} : { within } } };
+  }), isMore);
 }

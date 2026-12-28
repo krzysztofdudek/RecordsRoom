@@ -9,6 +9,7 @@ import { FLOOR } from '../../both/room/offers.ts';
 import { systemChance } from '../../both/time/adapters/chance/system.ts';
 import { systemClock } from '../../both/time/adapters/clock/system.ts';
 import { keepLooking, makeTaker } from '../app/taker.ts';
+import { askerDoor } from '../doors/asker.ts';
 import { noteIn } from '../bringing/adapters/note/file.ts';
 import { waitingIn } from '../bringing/adapters/waiting/sqlite.ts';
 import { sessionsIn } from '../sources/adapters/source-sessions/folder.ts';
@@ -44,5 +45,6 @@ const taker = await makeTaker({
   line: tlsLine({ host, port: Number(port), key, store, clock: systemClock }),
   floor: FLOOR,
 });
+askerDoor(`${folder}/taker.sock`, taker.whoseIs, stderrLog).on('error', end);
 stderrLog.say('started');
 keepLooking(taker, systemClock, end);

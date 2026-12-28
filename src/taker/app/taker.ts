@@ -1,9 +1,9 @@
-import { toldAs, type CardFiles, type Cards } from '../../both/areas/offers.ts';
-import type { Heard, Moved, StoreLine, TakersNote, Thing, Trouble, Untaken } from '../../both/line/offers.ts';
+import { bringersOf, toldAs, type CardFiles, type Cards } from '../../both/areas/offers.ts';
+import type { Brought, Heard, Moved, StoreLine, TakersNote, Thing, Trouble, Untaken } from '../../both/line/offers.ts';
 import type { DiskRoom } from '../../both/room/offers.ts';
 import type { Clock } from '../../both/time/offers.ts';
-import { areaFor, bring, eitherOf, fetchAgain, findFolders, heldFile, look, lookAtT3, roomFor, sendFiles, sumOf, tellFolder, triesFrom, waitsOf, wantedOf, type Copy, type Look, type LookAtT3, type Note, type Seen, type Shelf, type Waiting } from '../bringing/offers.ts';
-import type { SourceSessions, SourceT3 } from '../sources/offers.ts';
+import { areaFor, bring, eitherOf, fetchAgain, findFolders, heldFile, look, lookAtT3, roomFor, sendFiles, stayOf, sumOf, tellFolder, triesFrom, waitsOf, wantedOf, type Copy, type Look, type LookAtT3, type Note, type Seen, type Shelf, type Waiting } from '../bringing/offers.ts';
+import type { SourceSessions, SourceT3, Thread } from '../sources/offers.ts';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -15,7 +15,7 @@ const MOST_OF_FOLDERS = 16 * 1024;
 const LAST_DAY = Date.parse('9999-12-31');
 
 /** `homes` are the names of the person's home folder. */
-type Ports = { clock: Clock; here: string; homes: string[]; cards: CardFiles; sessions: SourceSessions; t3: SourceT3; waiting: Waiting; note: Note; room: DiskRoom; line: StoreLine; floor: number };
+type Ports = { clock: Clock; here: string; homes: string[]; cards: CardFiles; sessions: SourceSessions; t3: SourceT3; waiting: Waiting; note: Note; room: DiskRoom; line: Pick<StoreLine, 'beat' | 'bring' | 'file'>; floor: number };
 
 /** The same for the same cards, in whatever order the disk lists them. */
 export const sumOfCards = ({ cards, unread }: Cards) => sumOf(Buffer.from([...cards, ...unread].map((one) => JSON.stringify(one)).toSorted().join('\n')));
@@ -30,6 +30,7 @@ export async function makeTaker({ clock, here, homes, cards, sessions, t3, waiti
   let held = 0;
   const looked = new Map<number, number>();
   let last = await note.read();
+  const upTo = { ...last?.upTo };
   /** Checksums of the cards: of those that stood for a minute, be it before this start, and of those at the look before, which has to be one of this run. */
   let settled = last?.cards;
   let before: string | undefined;
@@ -47,14 +48,22 @@ export async function makeTaker({ clock, here, homes, cards, sessions, t3, waiti
 
   const newestRest = ({ rest }: LookAtT3) => rest && !(last?.rest && last.rest.at > rest.at) ? rest : last?.rest;
 
-  const troubleOf = async ({ behind, unread, lost, missing }: Look, ofT3: LookAtT3, deletes: boolean): Promise<Trouble> => {
+  /** The same, with whose each copy is that something is waited for in. */
+  const seenWhole = async () => {
     const now = await seen();
+    const whose = new Map<Copy, Awaited<ReturnType<typeof areaFor>>>();
+    for (const copy of shelf.copies.values()) if (waitsOf(copy) || copy.long?.length) whose.set(copy, await areaFor(now, here, shelf, copy));
+    return { ...now, whose };
+  };
+  type SeenWhole = Awaited<ReturnType<typeof seenWhole>>;
+
+  const troubleOf = async (now: SeenWhole, { behind, unread, lost, missing }: Look, ofT3: LookAtT3, deletes: boolean): Promise<Trouble> => {
     const [nobodys, unsure] = [new Map<string, number>(), new Map<string, number>()];
     let noFolder = 0;
     const moved: Moved[] = [];
     const folderOf = (id: string) => toldAs(shelf.conversations.get(id)?.folder ?? '', homes);
     for (const copy of new Map([...shelf.copies.values()].filter(waitsOf).map((one) => [one.conversation, one])).values()) {
-      const whose = await areaFor(now, here, shelf, copy);
+      const whose = now.whose.get(copy);
       if (whose === 'no folder') noFolder += 1;
       if (whose === 'moved' && copy.between && (copy.left.some(({ why }) => why === 'unsure') || !(await eitherOf(now, here, shelf, copy)).length)) {
         const { from, to, since, until } = copy.between;
@@ -73,7 +82,7 @@ export async function makeTaker({ clock, here, homes, cards, sessions, t3, waiti
     const threads = fitting(moved);
     const trouble: Trouble = {
       ofNoArea: untaken(nobodys), unsure: untaken(unsure), noFolder, missing: [...not === 'missing' ? ['t3'] : [], ...missing ? ['claude-code'] : []], tooLong, unread: unread + lost + ofT3.lost + aside,
-      ...not === 'changed' || not === 'unreadable' || not === 'busy' && held >= HOUR ? { t3: { why: not, ...last?.t3 ? { since: last.t3 } : {} } } : {},
+      ...not === 'changed' || not === 'unreadable' || not === 'busy' && held >= HOUR || not === 'missing' && last?.t3 ? { t3: { why: not, ...last?.t3 ? { since: last.t3 } : {} } } : {},
       ...threads.length ? { moved: threads } : {},
       ...newestRest(ofT3)?.named === false ? { cuts: true } : {},
       ...deletes ? { deletes } : {},
@@ -85,8 +94,27 @@ export async function makeTaker({ clock, here, homes, cards, sessions, t3, waiti
     return { ...trouble, lostFrom: new Date(Math.max(Date.parse(clock.now()), gone)).toISOString().slice(0, 10) };
   };
 
-  /** What still has something to send and may, the one that grew last first. Of one file the older copy goes before the newer. */
-  const inOrder = async () => {
+  /** How far each area is that this computer brings for. `at`: everything that was there by then has been seen, or nobody can say. */
+  const broughtBy = (now: SeenWhole, at: string | undefined): Brought[] => {
+    const [open, stuck] = [new Set<string>(), new Map<string, number>()];
+    let isKnown = at !== undefined;
+    const inDoubt = [...now.whose.values()].some((whose) => whose === 'moved' || whose === 'unsure');
+    for (const [copy, whose] of now.whose) {
+      const [unsent, held] = [copy.next.byte < copy.read && !copy.damaged, copy.left.filter(({ why }) => why !== 'held').length + (copy.long?.length ?? 0)];
+      if (!unsent && !held) continue;
+      isKnown &&= whose !== 'not yet';
+      if (typeof whose === 'string') continue;
+      if (unsent) open.add(whose.area);
+      if (held) stuck.set(whose.area, (stuck.get(whose.area) ?? 0) + held);
+    }
+    return now.cards.cards.map(({ name }) => name).filter((name) => bringersOf(now.cards.cards, name).includes(here)).map((area) => {
+      if (isKnown && !open.has(area) && at! > (upTo[area] ?? '')) upTo[area] = at!;
+      return { area, ...upTo[area] === undefined ? {} : { upTo: upTo[area] }, waits: stuck.get(area) ?? 0, ...inDoubt ? { inDoubt } : {} };
+    });
+  };
+
+  /** What still has something to send and may, the one that grew last first, and of the threads the one that T3 changed last: a first look copies that one before all others. Of one file the older copy goes before the newer. */
+  const inOrder = async (threads: Map<string, Thread> | undefined) => {
     const now = await seen();
     const open: Copy[] = [];
     for (const one of shelf.copies.values()) {
@@ -95,7 +123,10 @@ export async function makeTaker({ clock, here, homes, cards, sessions, t3, waiti
       if (typeof whose !== 'string' || whose === 'moved') open.push(one);
     }
     const ofFile = Map.groupBy(open.toSorted((a, b) => a.number - b.number), ({ path }) => path);
-    return new Set(open.toReversed().flatMap(({ path }) => ofFile.get(path)!.map(({ number }) => number)));
+    const timeOf = ({ place }: Copy) => threads?.get(place)?.time ?? '';
+    const ofT3 = open.filter(({ source }) => source === 't3').toSorted((a, b) => timeOf(a) < timeOf(b) ? -1 : timeOf(a) > timeOf(b) ? 1 : 0);
+    const all = open.map((one) => one.source === 't3' ? ofT3.shift()! : one);
+    return new Set(all.toReversed().flatMap(({ path }) => ofFile.get(path)!.map(({ number }) => number)));
   };
 
   /** Looks, says how it is, and brings for a minute at most. Whether there is more that may go at once. */
@@ -124,8 +155,12 @@ export async function makeTaker({ clock, here, homes, cards, sessions, t3, waiti
     await findFolders(waiting, shelf, looked);
     const seenAt = ofT3.not || ofT3.more || ofT3.behind ? last?.t3 : tries.now;
     const deletes = await t3.deletes();
-    const trouble = await troubleOf(found, ofT3, deletes);
-    const beat = () => line.beat(clock.now(), trouble);
+    const whose = await seenWhole();
+    const trouble = await troubleOf(whose, found, ofT3, deletes);
+    // What of T3 is told as trouble holds up no other source. One that is gone may have had words that no look saw.
+    const at = found.behind.length ? undefined : trouble.t3 && trouble.t3.why !== 'missing' || ofT3.not === 'missing' && !trouble.t3 ? tries.now : seenAt;
+    const brought = broughtBy(whose, at);
+    const beat = () => line.beat(clock.now(), trouble, brought);
     /** The line may have broken since the beat, and a new one hears a beat first. */
     const afterABeat = async (say: () => Promise<Heard>) => {
       const heard = await say();
@@ -144,7 +179,7 @@ export async function makeTaker({ clock, here, homes, cards, sessions, t3, waiti
       while (how === 'on' && !over) how = await bring({ seen, here, waiting, send }, shelf, tries, shelf.copies.get(number)!);
       takes = how !== 'stop';
     };
-    for (const number of takes ? await inOrder() : []) {
+    for (const number of takes ? await inOrder(ofT3.threads) : []) {
       await bringAll(number);
       if (!takes || over) break;
     }
@@ -158,10 +193,12 @@ export async function makeTaker({ clock, here, homes, cards, sessions, t3, waiti
       if (!takes) break;
     }
     stop();
+    const after = await seenWhole();
+    broughtBy(after, at);
 
     const now = clock.now();
     const rest = newestRest(ofT3);
-    last = { heard: said, since: last?.heard === said ? last.since : now, cards: settled ?? '', ...seenAt === undefined ? {} : { t3: seenAt }, ...rest ? { rest } : {} };
+    last = { heard: said, since: last?.heard === said ? last.since : now, cards: settled ?? '', upTo, ...seenAt === undefined ? {} : { t3: seenAt }, ...rest ? { rest } : {} };
     const isAlone = ({ source, over, place, path }: Copy) => source === 't3' ? ofT3.threads !== undefined && ofT3.threads.get(place)?.gone !== false : over || found.there?.has(path) === false;
     const waits = (some: Copy[]) => some.reduce((so, one) => so + waitsOf(one), 0);
     const all = [...shelf.copies.values()];
@@ -170,11 +207,25 @@ export async function makeTaker({ clock, here, homes, cards, sessions, t3, waiti
       inFiles += held?.read ?? 0;
       if (held && !await isThere(held)) aloneInFiles += held.read;
     }
-    const says: TakersNote = { at: now, ...last, waits: waits(all) + inFiles, alone: waits(all.filter(isAlone)) + aloneInFiles, free: await room.free(), floor, trouble: await troubleOf(found, ofT3, deletes) };
+    const says: TakersNote = { at: now, ...last, waits: waits(all) + inFiles, alone: waits(all.filter(isAlone)) + aloneInFiles, free: await room.free(), floor, trouble: await troubleOf(after, found, ofT3, deletes) };
     await note.write(says);
     return takes && over || ofT3.more;
   };
-  return { round };
+  /** In which area the conversation with these names goes on, if anybody can tell, and since when the store is away. A thread that has just begun, or went to another project, stands so in T3 alone. */
+  const whoseIs = async (names: string[]): Promise<{ area?: string; away?: string }> => {
+    const now = await seen();
+    const threads = await t3.threads();
+    const thread = typeof threads === 'string' ? undefined : threads.find(({ id }) => names.includes(id));
+    const copy = [...shelf.copies.values()].findLast(({ between, place, conversation }) => !between && (names.includes(place) || names.includes(conversation)));
+    const stay = thread && stayOf(thread);
+    // A terminal names no conversation, and has an area when there is only one here.
+    const whose = !names.length ? await areaFor(now, here, shelf, { conversation: '', source: 't3' })
+      : stay && !shelf.conversations.has(stay) ? await areaFor(now, here, { ...shelf, conversations: new Map([[stay, { folder: thread.folder }]]) }, { conversation: stay, source: 't3' })
+      : stay ? await areaFor(now, here, shelf, { conversation: stay, source: 't3' })
+      : copy && await areaFor(now, here, shelf, copy);
+    return { ...typeof whose === 'object' ? { area: whose.area } : {}, ...last?.heard === 'away' ? { away: last.since } : {} };
+  };
+  return { round, whoseIs };
 }
 
 /** Round after round, each a minute after the one before, or at once when there is more to bring. `fails` hears of a fault that nobody expected. */

@@ -494,3 +494,36 @@ test('a part for which the disk has no room is not there, and comes again', asyn
   await kestrel.fill('part', 2);
   assert.deepEqual(await saying(kestrel, [['/1/beat', BEAT], ['/1/file', message(part(0, 99))], ['/1/file', message(part(0, 0))], ['/1/file', message(part(0, 99))]]), [HEARD, { said: 'failed' }, parts(0), parts(FILE.length)]);
 });
+
+const asks = (area: string, more: object = {}) => message({ area, conversations: [{ source: 't3', place: 'scanner' }], zone: 'Europe/Berlin', day: '2026-12-15', question: { words: ['audit'] }, ...more });
+test('a question needs no beat, and its answer has the lines to print', async () => {
+  const { kestrel } = await open();
+  const [heard] = await saying(kestrel, [['/1/ask', asks('Halden')]]) as unknown as { said: string; answer: { looked: string; lines: string[] } }[];
+  assert.deepEqual([heard!.said, heard!.answer.looked, heard!.answer.lines[0]], ['answered', 'part', 'Looked at part of Halden, up to 15 December 2026, 09:30.']);
+});
+
+test('a computer that may not read an area hears the same of one that holds something, one that holds nothing and one that is invented', async () => {
+  const { world, kestrel } = await open();
+  await kestrel.bring([note('one'), note('two')]);
+  await world.pass(5);
+  const heard = await saying(kestrel, ['Halden', 'Studio', 'Eldmoor'].map((area): [string, string] => ['/1/ask', asks(area)]), 'mill') as unknown as { answer: { area: string } }[];
+  const alike = heard.map((one) => JSON.stringify(one).replaceAll(one.answer.area, 'AREA'));
+  assert.deepEqual([heard.map(({ answer }) => answer.area), new Set(alike).size], [['Halden', 'Studio', 'Eldmoor'], 1]);
+  assert.match(alike[0]!, /"reason":"not-allowed".*Nobody could look: this computer may not read the archive of AREA\. The card of AREA says which may\. This does not mean there is nothing\./);
+});
+
+test('what is no question is refused, whatever is wrong with it, and the next one is answered', async () => {
+  const { kestrel } = await open();
+  const wrong = [message({}), asks('Halden', { conversations: 'scanner' }), asks('Halden', { conversations: [{ source: 't3' }] }), asks('Halden', { conversations: Array.from({ length: 11 }, () => ({ source: 't3', place: 'scanner' })) }), asks('Halden', { zone: 7 }), asks('Halden', { day: undefined })];
+  const heard = await saying(kestrel, [...wrong, asks('Halden')].map((text): [string, string] => ['/1/ask', text])) as { said: string }[];
+  assert.deepEqual(heard.map(({ said }) => said), [...wrong.map(() => 'no-message'), 'answered']);
+});
+
+test('questions on many lines never end the line on which their computer says how it is', async () => {
+  const { kestrel } = await open();
+  await kestrel.knock(1, 'kestrel');
+  await kestrel.say(0, '/1/beat', BEAT);
+  await kestrel.knock(40, 'kestrel');
+  assert.ok(kestrel.ended().length && !kestrel.ended().includes(0), `ended: ${kestrel.ended().join()}`);
+  assert.deepEqual((await kestrel.say(0, '/1/bring', message({ things: [note('one')] }))).said, { said: here('Halden'), last: false });
+});

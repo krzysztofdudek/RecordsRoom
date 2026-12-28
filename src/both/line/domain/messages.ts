@@ -33,8 +33,8 @@ export const PATIENCE = 2 * 60_000;
 export type Trouble = { ofNoArea: Untaken[]; unsure: Untaken[]; noFolder: number; missing: string[]; tooLong: number; unread: number; lostFrom?: string; t3?: { why: typeof OF_T3[number]; since?: string }; moved?: Moved[]; cuts?: true; deletes?: true };
 export type Untaken = { folder: string; conversations: number };
 export type Moved = { conversation: string; from: string; to: string; since: string; until: string };
-/** `changed`: it has another form than this release reads. `busy`: somebody held it for an hour. */
-const OF_T3 = ['changed', 'busy', 'unreadable'] as const;
+/** `changed`: it has another form than this release reads. `busy`: somebody held it for an hour. `missing`: it was read, and is not there any more. */
+const OF_T3 = ['changed', 'busy', 'unreadable', 'missing'] as const;
 
 /**
  * What became of a thing. `here` is on the disk, and `area` is the one
@@ -48,12 +48,20 @@ export type Answered = { said: typeof OF_A_THING[number]; area?: string };
 
 /** `beat-first`: this line has not said yet what time it is there, or a newer one has. `too-long`: nothing of it was taken, and nothing will be. */
 const OF_A_MESSAGE = ['heard', 'beat-first', 'later', 'too-long', 'no-message', 'too-old', 'store-too-old', 'no-key', 'failed', 'not-allowed'] as const;
+/** What an agent asks. `conversations`: the names of the one that asks, that of T3 and that of the agent's program. `zone` and `day` are the asker's. */
+export type Question = { area: string; conversations: { source: string; place: string }[]; zone: string; day: string; question: unknown };
+/** An answer as data, with the lines to print. */
+export type Answer = { lines: string[] } & Record<string, unknown>;
+/** How far a computer is with what it brings into an area: since when nothing that it had seen by then waits there, and how many things the store cannot take. `inDoubt`: something waits there of which nobody knows whose it is, so it may belong here. */
+export type Brought = { area: string; upTo?: string; waits: number; inDoubt?: true };
+
 /** What the store says to a message. `taken` has one answer for each thing, `parts` how many bytes of a file are there from its beginning, `clock-off` the milliseconds by which that computer's clock is ahead, `key-taken-back` the moment of it. */
-export type Said = { said: 'taken'; things: Answered[] } | { said: 'parts'; upTo: number } | { said: 'clock-off'; ahead: number } | { said: 'key-taken-back'; at: string } | { said: typeof OF_A_MESSAGE[number] };
+export type Said = { said: 'taken'; things: Answered[] } | { said: 'parts'; upTo: number } | { said: 'answered'; answer: Answer } | { said: 'clock-off'; ahead: number } | { said: 'key-taken-back'; at: string } | { said: typeof OF_A_MESSAGE[number] };
 
 /** The version stands in the path and not in the text, so that a store hears it of a message that it could not read. */
-export const pathOf = (name: 'beat' | 'bring' | 'file') => `/${VERSION}/${name}`;
-export const beatOf = (now: string, trouble?: Trouble) => written({ now, trouble });
+export const pathOf = (name: 'beat' | 'bring' | 'file' | 'ask') => `/${VERSION}/${name}`;
+export const beatOf = (now: string, trouble?: Trouble, areas?: Brought[]) => written({ now, trouble, areas });
+export const askOf = (question: Question) => written(question);
 export const deliveryOf = (things: Thing[]) => written({ things });
 export const partOf = (part: FilePart) => written(part);
 
@@ -127,6 +135,19 @@ export function partFrom({ area, source, sum, size, from, bytes }: Record<string
   return isPart ? { area, source, sum, size, from, bytes } : null;
 }
 
+/** The areas of a beat. A taker of an earlier release names none. */
+export const areasFrom = ({ areas }: Record<string, unknown>): Brought[] => (Array.isArray(areas) ? areas.map(fieldsOf) : []).flatMap(({ area, upTo, waits, inDoubt }) =>
+  isField(area) && isCount(waits) ? [{ area, waits, ...Number.isNaN(momentOf(upTo)) ? {} : { upTo: String(upTo) }, ...inDoubt === true ? { inDoubt } : {} }] : []);
+
+/** More names than one conversation has. */
+const MOST_CONVERSATIONS = 10;
+/** The question itself is looked at by whoever answers. */
+export function questionFrom({ area, conversations, zone, day, question }: Record<string, unknown>): Question | null {
+  if (!isField(area) || !isField(zone) || !isField(day) || !Array.isArray(conversations) || conversations.length > MOST_CONVERSATIONS) return null;
+  const names = conversations.map(fieldsOf).flatMap(({ source, place }) => isField(source) && isField(place) ? [{ source, place }] : []);
+  return names.length === conversations.length ? { area, conversations: names, zone, day, question } : null;
+}
+
 /** Looked at field by field, and what nobody knows is left out. A kind of a later release may have other fields, so it is asked first. */
 function thingFrom(one: unknown): Thing | 'not-yet' | 'unreadable' {
   const { area, source, place, id, version, said, names, moved, unsure, project, files, text } = fieldsOf(one);
@@ -142,7 +163,11 @@ export const thingsFrom = ({ things }: Record<string, unknown>) => Array.isArray
 
 /** What the store said to a message with so many things, or null when that is no answer to it. */
 export function answerFrom(text: string, count: number): Said | null {
-  const { said, things, ahead, at, upTo } = fieldsOf(fromJson(text));
+  const { said, things, ahead, at, upTo, answer } = fieldsOf(fromJson(text));
+  if (said === 'answered') {
+    const { lines, ...more } = fieldsOf(answer);
+    return Array.isArray(lines) && lines.every((one) => typeof one === 'string') ? { said, answer: { ...more, lines } } : null;
+  }
   if (said === 'clock-off') return typeof ahead === 'number' ? { said, ahead } : null;
   if (said === 'parts') return isSize(upTo) ? { said, upTo } : null;
   if (said === 'key-taken-back') return typeof at === 'string' && !Number.isNaN(momentOf(at)) ? { said, at } : null;

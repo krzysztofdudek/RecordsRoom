@@ -61,8 +61,9 @@ test('the shipped taker copies before its computer has a name and has joined, an
   const named = join(home, '.config/areas/This computer.txt');
   rmSync(named);
   const early = takerOf(home);
-  const { heard, waits } = await early.noted();
+  const { heard, waits, t3: since } = await early.noted();
   assert.deepEqual([heard, Number(waits) > statSync(path).size], ['away', true]);
+  assert.ok(since);
   await early.kill();
   rmSync(path);
   rmSync(join(home, '.t3'), { recursive: true });
@@ -85,7 +86,7 @@ test('the shipped taker copies before its computer has a name and has joined, an
   writeFileSync(join(own, 'store.pem'), await certificateAt(store.port));
   const joined = takerOf(home, store.port, 20);
   const then = await joined.noted(undefined, ({ waits }) => waits === 0);
-  assert.deepEqual([then.heard, then.waits, then.trouble], ['heard', 0, { ofNoArea: [], unsure: [], noFolder: 0, missing: ['t3'], tooLong: 0, unread: 0 }]);
+  assert.deepEqual([then.heard, then.waits, then.trouble], ['heard', 0, { ofNoArea: [], unsure: [], noFolder: 0, missing: ['t3'], tooLong: 0, unread: 0, t3: { why: 'missing', since } }]);
   await joined.kill();
   assert.equal(await joined.log(), 'started\n');
   await store.kill();

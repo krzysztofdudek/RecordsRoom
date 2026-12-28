@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test, { after } from 'node:test';
-import { started } from '../driver/program.ts';
+import { asks, started } from '../driver/program.ts';
 
 const folder = mkdtempSync(join(tmpdir(), 'search-'));
 mkdirSync(join(folder, 'cards'));
@@ -43,7 +43,7 @@ const index = async (writer: ReturnType<typeof start>) => {
 const area = () => join(folder, 'areas', readdirSync(join(folder, 'areas'))[0]!);
 const find = async (word: string) => {
   const reader = start('reader', area(), { AREA: 'Halden' });
-  const { results, reason } = await reader.ask({ words: [word] }) as { results?: { id: { outside: string } }[]; reason?: string };
+  const { results, reason } = await reader.ask(asks('Halden', { words: [word] })) as { results?: { id: { outside: string } }[]; reason?: string };
   await reader.kill();
   return reason ?? results!.map((one) => one.id.outside).toSorted();
 };
@@ -55,6 +55,15 @@ test('the shipped writer makes the index, the shipped reader finds in it, and on
   assert.deepEqual(await find('forklifts'), ['one', 'two']);
   await writer.kill();
   assert.equal(statSync(area()).mode & 0o077, 0);
+});
+
+test('the shipped reader looks at the card itself, whoever let the question through', async () => {
+  const reader = start('reader', area(), { AREA: 'Halden' });
+  const { card, ...question } = asks('Halden', { words: ['forklift'] });
+  const said = [];
+  for (const one of [card, { ...card, read_by: ['mill'] }, { ...card, name: 'Studio' }]) said.push((await reader.ask({ ...question, card: one }) as { reason?: string }).reason);
+  await reader.kill();
+  assert.deepEqual(said, [undefined, 'not-allowed', 'not-allowed']);
 });
 
 test('of a text that the records lost no letter and no sign is left in the index or its journal, also when the writer ends over it', async () => {
@@ -88,14 +97,17 @@ test('of a text that the records lost no letter and no sign is left in the index
 });
 
 test('a reader that comes while the index is made says that there is none, and leaves it alone', async () => {
-  const folder = join(area(), '../a2');
-  mkdirSync(folder);
-  writeFileSync(join(folder, 'index.sqlite'), '');
-  const reader = start('reader', folder, { AREA: 'Eldmoor' });
-  assert.equal((await reader.ask({ words: ['forklift'] }) as { reason?: string }).reason, 'no-index');
+  const other = join(folder, 'other');
+  cpSync(join(folder, 'cards'), join(other, 'cards'), { recursive: true });
+  const writer = start('writer', other);
+  assert.deepEqual(await writer.ask(take('one', '11-03', 'The forklift.')), { said: 'here', area: 'Halden' });
+  await writer.kill();
+  const its = join(other, 'areas', readdirSync(join(other, 'areas'))[0]!);
+  writeFileSync(join(its, 'index.sqlite'), '');
+  const reader = start('reader', its, { AREA: 'Halden' });
+  assert.equal((await reader.ask(asks('Halden', { words: ['forklift'] })) as { reason?: string }).reason, 'no-index');
   await reader.kill();
-  assert.equal(existsSync(join(folder, 'index.sqlite.damaged')), false);
-  rmSync(folder, { recursive: true });
+  assert.equal(existsSync(join(its, 'index.sqlite.damaged')), false);
 });
 
 test('an index with damaged bytes, which only the reader sees, is told by it, and the writer makes it again', async () => {

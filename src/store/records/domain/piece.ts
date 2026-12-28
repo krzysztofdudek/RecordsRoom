@@ -2,17 +2,17 @@ import { createHash } from 'node:crypto';
 import type { Holds } from '../../../both/conversations/offers.ts';
 import { isBrought, type FileOf } from '../../../both/line/offers.ts';
 
-/** What a source gave at once. `computer` is the one the key named, `came` when the store took it, `project` the one in which it was said, `sum` that of the text as it came, `files` those that it names and does not hold. */
+/** What a source gave at once. `key` opens it, and `within` the conversation in which it stands. `computer` is the one the key named, `came` when the store took it, `project` the one in which it was said, `sum` that of the text as it came, `files` those that it names and does not hold. */
 export type Piece = {
   source: string; place: string; id: string; version: string;
-  computer: string; said?: string; came: string; names?: string[]; files?: FileOf[]; project?: string; sum: string; holds?: Holds; text: string;
+  key?: string; within?: string; computer: string; said?: string; came: string; names?: string[]; files?: FileOf[]; project?: string; sum: string; holds?: Holds; text: string;
 };
 export type Numbered = Piece & { number: number };
 /** `unread`: the numbers of pieces that are there and are no longer what was written. */
 export type Read = { pieces: Numbered[]; unread: number[] };
 type Named = Pick<Piece, 'source' | 'place' | 'id' | 'version' | 'names' | 'files' | 'sum'>;
 /** What the register and the places note of a piece. `file` is the week and its part, such as `2026-12-14.1`. */
-export type Noted = Named & { computer: string; number: number; file: string };
+export type Noted = Named & { key?: string; within?: string; came: string; computer: string; number: number; file: string };
 
 const sum = (...parts: string[]) => createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 export const textSum = (text: string) => sum(text);
@@ -33,5 +33,8 @@ export function sumsOf({ source, place, id, version, names = [], files = [], sum
 }
 /** What all texts of one file or row share. */
 export const thingSum = ({ source, place, id }: Pick<Piece, 'source' | 'place' | 'id'>) => sum(source, place, id);
+/** By which a file is found again under another name. One without words is like many others. */
+export const wordsSum = ({ source, sum: text }: Pick<Piece, 'source' | 'sum'>) => sum('words', source, text);
+export const nameSum = (name: string) => sum('name', name);
 /** A conversation or a file, without its words. */
 export const placeSum = ({ source, place }: Pick<Piece, 'source' | 'place'>) => sum(source, place);

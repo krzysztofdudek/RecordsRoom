@@ -1,11 +1,11 @@
 import { areaBroughtTo, mayBring, signOf, type CardFiles, type Cards } from '../../both/areas/offers.ts';
 import type { Answered, FilePart, Said, Thing, Told, WriterLine } from '../../both/line/offers.ts';
-import type { Clock } from '../../both/time/offers.ts';
+import type { Chance, Clock } from '../../both/time/offers.ts';
 import type { Orders } from '../person/offers.ts';
 import { follower } from '../search/offers.ts';
 import { catchUp, isChanging, placeSum, takeIn, takePart, thingSum, type Files, type Places, type Records, type Register, type Stands } from '../records/offers.ts';
 
-type Ports = { clock: Clock; cards: CardFiles; records: Records; files: Files; register: Register; places: Places; orders: Orders; index: Parameters<typeof follower>[0]['index']; tell(said: Told): void };
+type Ports = { clock: Clock; chance: Chance; here: string; cards: CardFiles; records: Records; files: Files; register: Register; places: Places; orders: Orders; index: Parameters<typeof follower>[0]['index']; tell(said: Told): void };
 
 /** The writer reads the cards and the keys for each line, and tells the store what they say before it answers. */
 export async function makeWriter(ports: Ports) {

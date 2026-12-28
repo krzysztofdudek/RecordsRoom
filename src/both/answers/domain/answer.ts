@@ -1,2 +1,57 @@
 /** Whatever somebody else wrote, a title, a name and an id too. Only the fence takes it out. */
 export type Outside = { readonly outside: string };
+
+/**
+ * Why nobody could look. `done`: so many percent of the index are made. `given`: the conversation went to another area.
+ * `on`: the store there is the older one. `here`: the asker's own computer does not answer.
+ */
+export type Reason =
+  | { reason: 'store-away'; since?: string }
+  | { reason: 'late' | 'no-key' | 'not-noted' }
+  | { reason: 'no-index'; done: number }
+  | { reason: 'area-unknown'; given?: true }
+  | { reason: 'not-allowed'; area: string }
+  | { reason: 'key-taken-back'; at: string }
+  | { reason: 'too-old'; on?: string }
+  | { reason: 'failed'; here?: true };
+
+/** Why an answer looked at a part only. `from`: the day from which on the index knows everything. `week`: its Monday. */
+export type Gap =
+  | { reason: 'not-brought'; computer: string; since: string }
+  | { reason: 't3-unread'; computer: string; since?: string; changed?: true }
+  | { reason: 'not-searched-yet'; since: string }
+  | { reason: 'index-again'; from: string }
+  | { reason: 'damaged'; week: string };
+/** What an answer says although it looked through. `things` could not be read, and those that `wait` are still on their computer. `inDoubt`: nobody knows whose something there is. */
+export type Note =
+  | { note: 'away'; computer: string; since: string }
+  | { note: 'common-word'; word: string }
+  | { note: 'little-word'; words: string[] }
+  | { note: 'left-out'; things: number }
+  | { note: 'left-out'; computer: string; wait: number }
+  | { note: 'left-out'; computer: string; inDoubt: true };
+
+/** How far somebody looked: everything up to `upTo`, but for the gaps. */
+export type Reach = { looked: 'through' | 'part'; area: string; upTo: string; gaps: Gap[]; notes: Note[] };
+/** `kind`: what it stands in, `with` which agent's program if it is a conversation. `without`: the words that it does not have. */
+export type Result = {
+  key: string; kind: 'conversation' | 'workspace' | 'document' | 'other'; with?: string; source: string; who: string; name?: Outside; at: string; computer: string;
+  back?: true; title: Outside; text: Outside; before?: true; after?: true; without: string[];
+  /** By what its source knows it. */
+  place?: Outside; id?: Outside; names?: Outside[]; project?: Outside;
+};
+/** `leftNothing`: the filters without which something would stand there, and `filters` all that were asked for. */
+export type Finding = { words: string[]; filters: Record<string, string>; leftNothing: string[]; results: Result[]; more: boolean; limit: number };
+
+/** One entry of a page. `who` wrote it, by `name` when that is known. `did` is what an agent did, with `about` what. `on`: it goes on from the page before. */
+export type Entry = { key: string; at: string; who: string; name?: string | Outside; did?: string; about?: Outside; back?: true; on?: true; text?: Outside };
+/** What a text lacks. `first` and `last`: so many `letters` of it were kept. `middle`: so many are gone. `named`: there was a file with all of it. */
+export type Lacks = { how: 'first' | 'last' | 'middle'; letters: number; named?: true };
+/**
+ * A part of one thing. `first`, `last` and `of` count its entries, and `asked` is how many before the opened one were asked for. `next` opens
+ * the rest. `keys`: all that is shown here.
+ */
+export type Page = {
+  key: string; opened: string; kind: Result['kind']; with?: string; source: string; computer: string; title: Outside;
+  from: string; to: string; first: number; last: number; of: number; asked: number; next?: string; keys: string[]; entries: Entry[];
+};

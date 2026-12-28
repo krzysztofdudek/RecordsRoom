@@ -206,6 +206,19 @@ test('a change in a table that nobody reads changes nothing, and T3 of another f
   assert.deepEqual([held(), trouble()], [['a'], CALM]);
 });
 
+test('of threads that wait the one that T3 changed last comes first, also when all were copied in one look', async () => {
+  const { kestrel, does, minute, held } = await open([]);
+  await kestrel.taker('kill');
+  for (const [n, thread] of ['old', 'middle', 'new'].entries()) {
+    await does('thread', thread, 'returns', 'The pilot');
+    await does('says', thread, thread, 'When?');
+    if (n < 2) await minute();
+  }
+  await kestrel.taker('start');
+  await minute();
+  assert.deepEqual(held(), ['new', 'middle', 'old']);
+});
+
 test('a row of a kind that nobody knows comes in whole, and only it is strange', async () => {
   const { kestrel, does, minute, find, held } = await open();
   await does('entry', 'one', 'new', 'hologram', { shape: 'a pallet' });
@@ -214,7 +227,7 @@ test('a row of a kind that nobody knows comes in whole, and only it is strange',
   const piece = kestrel.held('Halden').find(({ id }) => id === 'turn_items/new')!;
   assert.match(piece.text, /hologram.*a pallet/);
   assert.deepEqual([byWhom(await find('ramps')), held()], [[['messages/a', 'the person, typed or pasted']], ['a']]);
-  const { entries } = (await kestrel.ask('Halden', { open: { source: 't3', place: 'one', id: 'turn_items/new' } })).said as { entries: { holds?: { strange?: true } }[] };
+  const entries = await kestrel.entries('Halden', { source: 't3', place: 'one', id: 'turn_items/new' });
   assert.deepEqual(entries.map(({ holds }) => holds?.strange), [true]);
 });
 
@@ -618,4 +631,25 @@ test('killed at any step the taker loses no row, puts none in another area and b
     const { steps: _, kills: __, ...one } = await hour({ at, how });
     assert.deepEqual({ at, how, ...one }, { at, how, ...whole });
   }
+});
+
+test('each beat says of each area up to when nothing that was seen there waits, also after a kill, and how many things the store cannot take', async () => {
+  const { world, kestrel, taker, takers, does, minute } = await open();
+  const before = takers.note().at;
+  assert.deepEqual(takers.note().upTo, { Halden: before, Studio: before });
+  await taker('unplugs', true);
+  await does('says', 'one', 'asks', 'Who counts the crates?');
+  for (let n = 0; n < 3; n++) await minute();
+  await taker('kill');
+  await taker('start');
+  await minute();
+  assert.deepEqual(takers.note().upTo, { Halden: before, Studio: takers.note().at });
+  await taker('unplugs', false);
+  await taker('hears', 'bring', { said: 'failed' }, 9, 'messages/asks');
+  for (let n = 0; n < 4; n++) await minute();
+  const notes = async (area: string) => ((await kestrel.ask(area, { words: ['forklift'] })).said as { notes: object[] }).notes.filter((one) => 'wait' in one);
+  assert.deepEqual([await notes('Halden'), await notes('Studio')], [[{ note: 'left-out', computer: 'kestrel', wait: 1 }], []]);
+  await taker('hears', 'bring', { said: 'failed' }, 0, 'messages/asks');
+  await world.pass(2 * HOUR);
+  assert.deepEqual([await notes('Halden'), takers.note().upTo.Halden, takers.note().at > before], [[], takers.note().at, true]);
 });
