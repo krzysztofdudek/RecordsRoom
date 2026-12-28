@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { areaOf, bringersOf, mayRead } from '../../both/areas/offers.ts';
-import { ENDED, type Answer, type Answered, type FilePart, type Helper, type HelperLines, type Question, type Said, type Thing, type Told, type WriterLine } from '../../both/line/offers.ts';
+import { ENDED, type Answer, type Answered, type FilePart, type Helper, type HelperLines, type Order, type Question, type Reported, type Said, type Thing, type Told, type WriterLine } from '../../both/line/offers.ts';
 import type { Clock } from '../../both/time/offers.ts';
-import { bringerFrom, heardFrom, type Beat, type Heard, type Standing } from '../answering/offers.ts';
+import { bringerFrom, heardFrom, type Beat, type Standing } from '../answering/offers.ts';
 
 const LATE = 5_000;
 /** How long a reader may be at one question. */
@@ -31,7 +31,7 @@ function inTurn() {
   };
 }
 
-type NoAnswer = 'late' | 'not-allowed' | 'failed';
+type NoAnswer = 'late' | 'not-allowed' | 'not-set-up' | 'failed';
 type Caller = { computer: string };
 type Refused = { said: 'no-key' } | { said: 'key-taken-back'; at: string };
 type Reading = { turn: ReturnType<typeof inTurn>; open: number; reader?: Helper; quiet?: () => void };
@@ -48,7 +48,7 @@ export async function makeStore({ clock, helpers }: { clock: Clock; helpers: Hel
     }
   };
 
-  let known: Told = { cards: [], unread: [], unknown: [], computers: [] };
+  let known: Told = { cards: [], unread: [], unknown: [], computers: [], heard: {}, isSetUp: false };
   for (;;) {
     const stop = clock.later(STILL, () => helpers.writer.end());
     const first = await helpers.told((said) => { known = said; });
@@ -97,8 +97,8 @@ export async function makeStore({ clock, helpers }: { clock: Clock; helpers: Hel
   indexSoon();
 
   const since = clock.now();
-  /** What each computer said last of how far it is. */
-  const beats = new Map<string, Heard>();
+  /** What each computer said last of how far it is, also before this start. */
+  const beats = new Map<string, Reported>(Object.entries(known.heard));
   const standingIn = (area: string): Standing => ({ since, bringers: bringersOf(known.cards, area).map((name) => bringerFrom(name, area, beats.get(name), known.computers.some((one) => one.name === name && one.takenBack === undefined), !known.computers.some((one) => one.name === name))) });
 
   /** Answers that came too late, or are still being looked for, by who asks and what. */
@@ -190,10 +190,20 @@ export async function makeStore({ clock, helpers }: { clock: Clock; helpers: Hel
         queued -= 1;
       }
     },
-    heard: (computer: string, beat: Beat) => { beats.set(computer, heardFrom(beats.get(computer), clock.now(), beat)); },
+    heard: (computer: string, beat: Beat) => {
+      const said = heardFrom(beats.get(computer), clock.now(), beat);
+      beats.set(computer, said);
+      void toWriter(() => writer({ do: 'heard', computer, said }));
+    },
+    /** A word of the person, which the writer looks at. */
+    order: async (computer: string, order: Order): Promise<Answer | 'failed'> => {
+      const said = await toWriter(() => writer({ do: 'order', computer, order }));
+      return said === ENDED ? 'failed' : said as Answer;
+    },
     /** Whoever hears `late` may ask the same again, and gets what was found meanwhile. */
     ask: async (computer: string, question: Question): Promise<Answer | NoAnswer> => {
       const { area } = question;
+      if (!known.isSetUp) return 'not-set-up';
       const leave = mayRead(known.cards, computer, area);
       if (!leave) return 'not-allowed';
       const same = JSON.stringify([computer, question]);

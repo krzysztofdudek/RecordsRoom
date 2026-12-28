@@ -1,11 +1,13 @@
 import { areaBroughtTo, mayBring, signOf, type CardFiles, type Cards } from '../../both/areas/offers.ts';
+import { ordered } from '../../both/answers/offers.ts';
 import type { Answered, FilePart, Said, Thing, Told, WriterLine } from '../../both/line/offers.ts';
 import type { Chance, Clock } from '../../both/time/offers.ts';
-import type { Orders } from '../person/offers.ts';
+import { order, type Orders, type Proof } from '../person/offers.ts';
+import { stateOf, type Computers } from '../state/offers.ts';
 import { follower } from '../search/offers.ts';
 import { catchUp, isChanging, placeSum, takeIn, takePart, thingSum, type Files, type Places, type Records, type Register, type Stands } from '../records/offers.ts';
 
-type Ports = { clock: Clock; chance: Chance; here: string; cards: CardFiles; records: Records; files: Files; register: Register; places: Places; orders: Orders; index: Parameters<typeof follower>[0]['index']; tell(said: Told): void };
+type Ports = { clock: Clock; chance: Chance; here: string; cards: CardFiles; records: Records; files: Files; register: Register; places: Places; orders: Orders; proof: Proof; computers: Computers; index: Parameters<typeof follower>[0]['index']; tell(said: Told): void };
 
 /** The writer reads the cards and the keys for each line, and tells the store what they say before it answers. */
 export async function makeWriter(ports: Ports) {
@@ -62,11 +64,24 @@ export async function makeWriter(ports: Ports) {
 
   return async (line: WriterLine) => {
     const read = await ports.cards.read();
-    ports.tell({ ...read, computers: await ports.orders.keys() });
+    const tell = async () => {
+      const isSetUp = await ports.proof.chosen() !== undefined;
+      ports.tell({ ...read, computers: await ports.orders.keys(), heard: await ports.computers.all(), isSetUp });
+      return isSetUp;
+    };
+    if (line.do === 'heard') await ports.computers.note(line.computer, line.said);
+    if (line.do === 'order') {
+      const state = async (setAnew?: string) => stateOf({ on: ports.here, cards: read.cards, keys: await ports.orders.keys(), heard: await ports.computers.all(), setAnew });
+      const what = await order({ proof: ports.proof, here: ports.here, isEmpty: async () => !(await ports.records.areas()).length, state }, line.computer, line.order);
+      await tell();
+      return ordered(what, ports.clock.now(), line.order.zone);
+    }
+    const isSetUp = await tell();
+    if (line.do === 'heard') return 'noted';
     if (line.do === 'look') return 'told';
     if (line.do === 'index') return follow();
-    if (line.do === 'take') return takeAll(read, line.computer, line.things);
-    if (line.do === 'part') return put(read, line.computer, line.part);
+    if (line.do === 'take') return isSetUp ? takeAll(read, line.computer, line.things) : line.things.map((): Answered => ({ said: 'later' }));
+    if (line.do === 'part') return isSetUp ? put(read, line.computer, line.part) : { said: 'later' };
     return await ports.records.tidy(ports.clock.now()) ? 'packed' : 'tidied';
   };
 }

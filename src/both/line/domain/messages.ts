@@ -55,12 +55,17 @@ export type Answer = { lines: string[] } & Record<string, unknown>;
 /** How far a computer is with what it brings into an area: since when nothing that it had seen by then waits there, and how many things the store cannot take. `inDoubt`: something waits there of which nobody knows whose it is, so it may belong here. */
 export type Brought = { area: string; upTo?: string; waits: number; inDoubt?: true };
 
+const ORDERS = ['open', 'choose', 'passphrase'] as const;
+/** A word of the person, with what proves it. `open` shows the state, `choose` sets the first passphrase and `passphrase` a new one. `zone` is that of the asker. */
+export type Order = { order: typeof ORDERS[number]; proof?: string; zone: string };
+
 /** What the store says to a message. `taken` has one answer for each thing, `parts` how many bytes of a file are there from its beginning, `clock-off` the milliseconds by which that computer's clock is ahead, `key-taken-back` the moment of it. */
 export type Said = { said: 'taken'; things: Answered[] } | { said: 'parts'; upTo: number } | { said: 'answered'; answer: Answer } | { said: 'clock-off'; ahead: number } | { said: 'key-taken-back'; at: string } | { said: typeof OF_A_MESSAGE[number] };
 
 /** The version stands in the path and not in the text, so that a store hears it of a message that it could not read. */
-export const pathOf = (name: 'beat' | 'bring' | 'file' | 'ask') => `/${VERSION}/${name}`;
+export const pathOf = (name: 'beat' | 'bring' | 'file' | 'ask' | 'order') => `/${VERSION}/${name}`;
 export const beatOf = (now: string, trouble?: Trouble, areas?: Brought[]) => written({ now, trouble, areas });
+export const orderOf = (order: Order) => written(order);
 export const askOf = (question: Question) => written(question);
 export const deliveryOf = (things: Thing[]) => written({ things });
 export const partOf = (part: FilePart) => written(part);
@@ -146,6 +151,11 @@ export function questionFrom({ area, conversations, zone, day, question }: Recor
   if (!isField(area) || !isField(zone) || !isField(day) || !Array.isArray(conversations) || conversations.length > MOST_CONVERSATIONS) return null;
   const names = conversations.map(fieldsOf).flatMap(({ source, place }) => isField(source) && isField(place) ? [{ source, place }] : []);
   return names.length === conversations.length ? { area, conversations: names, zone, day, question } : null;
+}
+
+export function orderFrom({ order, proof, zone }: Record<string, unknown>): Order | null {
+  if (!isOf(ORDERS, order) || !isField(zone) || proof !== undefined && !isField(proof)) return null;
+  return { order, zone, ...proof === undefined ? {} : { proof } };
 }
 
 /** Looked at field by field, and what nobody knows is left out. A kind of a later release may have other fields, so it is asked first. */

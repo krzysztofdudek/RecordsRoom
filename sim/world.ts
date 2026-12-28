@@ -72,6 +72,8 @@ export async function openWorld({ firstDay, seed, computers }: World, first: Mov
       beat: (...says: Parameters<typeof on.beat>) => { move(name, 'beat', ...says); return answered(on.beat(...says)); },
       /** A delivery over the network. `bring` hands it to the store behind the door. */
       send: (things: Parameters<typeof on.send>[0], from?: string) => { move(name, 'send', things, ...from ? [from] : []); return answered(on.send(things, from)); },
+      /** A word of the person, with the passphrase that they typed. */
+      order: (...given: Parameters<typeof on.order>) => { move(name, 'order', ...given); return answered(on.order(...given)); },
       /** What becomes of the next message of a computer, or of the one after so many others. */
       breaks: (how: Break, from?: string, later?: number) => made(['breaks', how, ...from ? [from, ...later ? [later] : []] : []], () => on.breaks(how, from, later)),
       arrive: (from?: string) => made(['arrive', ...from ? [from] : []], () => on.arrive(from)),
@@ -98,6 +100,8 @@ export async function openWorld({ firstDay, seed, computers }: World, first: Mov
       ask: (area: string, question: unknown, asks?: Parameters<typeof on.ask>[2]) => { move(name, 'ask', area, question, ...asks ? [asks] : []); return answered(on.ask(area, question, asks)); },
       /** An agent types `records` in the conversation with these names, in that zone. */
       records: (conversations: Parameters<typeof on.records>[0], question: object, zone?: string) => { move(name, 'records', conversations, question, ...zone ? [zone] : []); return answered(on.records(conversations, question, zone)); },
+      /** The person types a word that is only theirs, and what it asks for. */
+      opens: (...given: Parameters<typeof on.opens>) => { move(name, 'opens', ...given); return answered(on.opens(...given)); },
       /** Somebody types this line after `records`. */
       types: (...given: Parameters<typeof on.types>) => { move(name, 'types', ...given); return answered(on.types(...given)); },
       given: on.given,

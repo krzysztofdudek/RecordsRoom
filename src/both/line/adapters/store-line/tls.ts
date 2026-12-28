@@ -2,7 +2,7 @@ import { Agent, request } from 'node:https';
 import type { TLSSocket } from 'node:tls';
 import type { Clock } from '../../../time/offers.ts';
 import { certificateOf } from '../../domain/certificate.ts';
-import { answerFrom, askOf, beatOf, deliveryOf, LONGEST_MESSAGE, partOf, pathOf, PATIENCE, TO_A_MESSAGE } from '../../domain/messages.ts';
+import { answerFrom, askOf, beatOf, deliveryOf, LONGEST_MESSAGE, orderOf, partOf, pathOf, PATIENCE, TO_A_MESSAGE } from '../../domain/messages.ts';
 import type { Heard, StoreLine } from '../../ports/store-line.ts';
 
 /** `store` is the store's certificate, taken when this computer joined. Whoever answers with another key hears nothing. */
@@ -37,5 +37,6 @@ export function tlsLine({ host, port, key, store, clock }: { host: string; port:
     bring: (things) => say(pathOf('bring'), deliveryOf(things), things.length),
     file: (part) => say(pathOf('file'), partOf(part), 0),
     ask: (question) => say(pathOf('ask'), askOf(question), 0),
+    order: (order) => say(pathOf('order'), orderOf(order), 0),
   };
 }

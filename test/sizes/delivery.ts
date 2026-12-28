@@ -11,6 +11,7 @@ import { deliveryOf, LONGEST_MESSAGE } from '../../src/both/line/domain/messages
 import { written, type Thing } from '../../src/both/line/offers.ts';
 import { ordersIn } from '../../src/store/person/adapters/orders/file.ts';
 import { startedStore } from '../driver/store.ts';
+import { hasChosen } from '../driver/person.ts';
 
 const clock = { now: () => new Date().toISOString(), later: () => () => {} };
 const MB = 1024 * 1024;
@@ -45,6 +46,7 @@ const measured = await Promise.all(Object.entries(KINDS).map(async ([what, make]
   writeFileSync(join(folder, '.config/areas/This computer.txt'), 'kestrel\n');
   writeFileSync(join(folder, '.config/areas/Halden.json'), JSON.stringify({ area: 1, name: 'Halden', agents_on: [...LONG, ...SMALL] }));
   const computers = [...LONG, ...SMALL].map((name) => ({ name, key: keyFrom(randomBytes(32)) }));
+  hasChosen(folder);
   const orders = ordersIn(folder);
   for (const { name, key } of computers) await orders.give(name, publicHalf(key));
   orders.close();

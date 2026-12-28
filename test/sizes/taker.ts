@@ -13,6 +13,7 @@ import { sumOfCards } from '../../src/taker/app/taker.ts';
 import { startedStore } from '../driver/store.ts';
 import { openT3 } from '../driver/t3.ts';
 import { startedTaker } from '../driver/taker.ts';
+import { hasChosen } from '../driver/person.ts';
 
 const MB = 1024 * 1024;
 const size = Number(process.argv[2] ?? 500) * MB;
@@ -33,6 +34,7 @@ const measured = await Promise.all(KINDS.map(async ({ what, long, picture, most,
     writeFileSync(join(folder, 'Halden.json'), JSON.stringify({ area: 1, name: 'Halden', agents_on: ['this computer'] }));
   }
   const own = join(home, '.local/share/records-room');
+  hasChosen(archive);
   const orders = ordersIn(archive);
   await orders.give('kestrel', publicHalf(keyIn(own, { bytes: randomBytes })));
   orders.close();

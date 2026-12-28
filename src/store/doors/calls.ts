@@ -1,6 +1,6 @@
 import type { Log } from '../../both/faults/offers.ts';
 import { nobody } from '../../both/answers/offers.ts';
-import { areasFrom, beatFrom, FINDS_ROOM, LONGEST_MESSAGE, messageFrom, namedBy, partFrom, questionFrom, thingsFrom, TO_A_MESSAGE, troubleFrom, type Said, type Trouble } from '../../both/line/offers.ts';
+import { areasFrom, beatFrom, FINDS_ROOM, LONGEST_MESSAGE, messageFrom, namedBy, orderFrom, partFrom, questionFrom, thingsFrom, TO_A_MESSAGE, troubleFrom, type Said, type Trouble } from '../../both/line/offers.ts';
 import type { Clock } from '../../both/time/offers.ts';
 import type { Store } from '../app/store.ts';
 
@@ -13,7 +13,7 @@ const TO_SHOW_A_KEY = 10_000;
 /** The bytes of all long messages that are coming in or wait for their answer. */
 const AT_ONCE = LONGEST_MESSAGE;
 /** The longest of each message, in bytes. There are no others. */
-const MESSAGES: ReadonlyMap<string, number> = new Map([['beat', 64 * 1024], ['bring', LONGEST_MESSAGE], ['file', FINDS_ROOM], ['ask', 64 * 1024]]);
+const MESSAGES: ReadonlyMap<string, number> = new Map([['beat', 64 * 1024], ['bring', LONGEST_MESSAGE], ['file', FINDS_ROOM], ['ask', 64 * 1024], ['order', 64 * 1024]]);
 /** How far a computer's clock may be off. */
 const FAR = 5 * 60_000;
 
@@ -41,6 +41,12 @@ export function callsDoor({ store, clock, log }: { store: Store; clock: Clock; l
       const { area, zone } = question;
       const answer = await store.ask(computer, question);
       return { said: { said: 'answered', answer: typeof answer !== 'string' ? answer : { area, ...nobody(answer === 'not-allowed' ? { reason: answer, area } : { reason: answer }, zone) } }, last: false };
+    }
+    if (name === 'order') {
+      const order = orderFrom(fields);
+      if (!order) return { said: { said: 'no-message' }, last: false };
+      const answer = await store.order(computer, order);
+      return { said: answer === 'failed' ? { said: answer } : { said: 'answered', answer }, last: false };
     }
     if (name === 'beat') {
       const before = beats.get(computer);

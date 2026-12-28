@@ -10,6 +10,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test, { after } from 'node:test';
 import { connect as connectTls } from 'node:tls';
 import { startedStore } from '../driver/store.ts';
+import { hasChosen } from '../driver/person.ts';
 
 type Shown = { key: string; cert: string };
 /** Made by another program than ours, and with a name in it. */
@@ -29,6 +30,7 @@ function archive(name: string) {
   mkdirSync(join(folder, '.config/areas'), { recursive: true });
   writeFileSync(join(folder, '.config/areas/This computer.txt'), 'kestrel\n');
   writeFileSync(join(folder, '.config/areas/Halden.json'), JSON.stringify({ area: 1, name: 'Halden', agents_on: ['this computer', 'finch'] }));
+  hasChosen(folder);
   const orders = new DatabaseSync(join(folder, 'orders.sqlite'));
   orders.exec('create table keys (key text primary key, name text not null, takenback text) strict');
   for (const [shown, name, takenBack] of [[KESTREL, 'kestrel', null], [FINCH, 'finch', '2026-12-15T08:34:00.000Z']] as const) orders.prepare('insert into keys values (?, ?, ?)').run(publicHalf(shown), name, takenBack);

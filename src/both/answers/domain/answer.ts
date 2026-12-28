@@ -7,7 +7,7 @@ export type Outside = { readonly outside: string };
  */
 export type Reason =
   | { reason: 'store-away'; since?: string }
-  | { reason: 'late' | 'no-key' | 'not-noted' }
+  | { reason: 'late' | 'no-key' | 'not-noted' | 'not-set-up' }
   | { reason: 'no-index'; done: number }
   | { reason: 'area-unknown'; given?: true }
   | { reason: 'not-allowed'; area: string }
@@ -55,3 +55,14 @@ export type Page = {
   key: string; opened: string; kind: Result['kind']; with?: string; source: string; computer: string; title: Outside;
   from: string; to: string; first: number; last: number; of: number; asked: number; next?: string; keys: string[]; entries: Entry[];
 };
+
+/** Each computer with a key, the areas that it brings for, and `at` which moment it spoke last. `setAnew`: since then another passphrase holds than the first one. */
+export type State = { on: string; computers: { name: string; areas: string[]; at?: string }[]; setAnew?: string };
+/** What came of a word of the person. `on`: the store's own computer. */
+export type Ordered =
+  | { ordered: 'asks for a first one'; isEmpty: boolean }
+  | { ordered: 'asks for the passphrase'; on: string }
+  | { ordered: 'begun' | 'set anew' | 'wrong' | 'nothing typed' | 'chosen already' }
+  | { ordered: 'wait'; computer: string; until: string }
+  | { ordered: 'not here'; on: string; isFirst: boolean }
+  | { ordered: 'state' } & State;

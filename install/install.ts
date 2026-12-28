@@ -103,7 +103,7 @@ function layCommand() {
   const there = readIf(COMMAND);
   if (there !== undefined && !there.includes(MARK)) return say(`${COMMAND} belongs to another program and stays as it is, so the command records is missing here.`);
   folder(join(home, '.local/bin'));
-  put(COMMAND, `#!/bin/sh\n${MARK}\nexec "$HOME/.local/lib/records-room/current/node" --disable-warning=ExperimentalWarning "$HOME/.local/lib/records-room/current/${program}" "$@"\n`, 0o755);
+  put(COMMAND, `#!/bin/sh\n${MARK}\nexec "$HOME/.local/lib/records-room/current/node" --disable-warning=ExperimentalWarning "$HOME/.local/lib/records-room/current/${program}" "$HOME" 127.0.0.1 7373 "$(cat "$HOME/.config/areas/This computer.txt")" "$@"\n`, 0o755);
 }
 
 /** The name of this computer, and whether it had none so far. */
@@ -160,7 +160,7 @@ async function install(asksStore: boolean) {
   // The one before stays, for a program that still runs from it.
   if (before && before !== name) for (const old of readdirSync(LIB)) if (![name, before, 'current'].includes(old)) rmSync(join(LIB, old), { recursive: true });
 
-  if (withStore) say(`Records Room ${version} runs on ${here}, under your name. Every program that runs under your name here, agents too,`, "can open the archive's files, with all areas.");
+  if (withStore) say(`Records Room ${version} runs on ${here}, under your name. Every program that runs under your name here, agents too,`, "can open the archive's files, with all areas. In a terminal of your own type: records open");
   else say(`Records Room ${version} runs on ${here}. Not joined yet. What is said here waits here until it is.`);
   if (!stays) say('It starts when you sign in, and not with the computer, because this computer does not let you decide that.', LEAVE);
 }

@@ -10,6 +10,7 @@ import { connect } from 'node:tls';
 import { startedStore } from '../driver/store.ts';
 import { openT3 } from '../driver/t3.ts';
 import { startedTaker } from '../driver/taker.ts';
+import { hasChosen } from '../driver/person.ts';
 
 const scratch = mkdtempSync(join(tmpdir(), 'taker-'));
 const running: { kill(): Promise<void> }[] = [];
@@ -73,6 +74,7 @@ test('the shipped taker copies before its computer has a name and has joined, an
   mkdirSync(join(folder, '.config/areas'), { recursive: true });
   writeFileSync(join(folder, '.config/areas/This computer.txt'), 'harbor\n');
   writeFileSync(join(folder, '.config/areas/Halden.json'), JSON.stringify({ area: 1, name: 'Halden', agents_on: ['kestrel'] }));
+  hasChosen(folder);
   const orders = new DatabaseSync(join(folder, 'orders.sqlite'));
   orders.exec('create table keys (key text primary key, name text not null, takenback text) strict');
   orders.prepare('insert into keys values (?, ?, null)').run(createPublicKey(readFileSync(join(own, 'key.pem'), 'utf8')).export({ type: 'spki', format: 'der' }).toString('base64'), 'kestrel');

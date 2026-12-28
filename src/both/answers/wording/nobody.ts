@@ -7,6 +7,7 @@ function because(why: Reason, zone: string) {
   switch (why.reason) {
     case 'store-away': return `the archive cannot be reached${why.since === undefined ? '' : ` since ${full(why.since)}`}.`;
     case 'late': return 'the archive did not answer in time. Ask the same again, it goes on looking.';
+    case 'not-set-up': return 'the person has not set the archive up yet. Tell them: records open.';
     case 'no-index': return `the index is being made for the first time, ${why.done}% is done.`;
     case 'area-unknown': return why.given ? 'this conversation was given to another area. Ask again in two minutes. If this line comes back, this computer may not ask there.' : 'it is not known which area this conversation belongs to. The person names its folder on a card.';
     case 'not-allowed': return `this computer may not read the archive of ${plain(why.area)}. The card of ${plain(why.area)} says which may.`;

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test, { after } from 'node:test';
 import { started } from '../driver/program.ts';
+import { hasChosen } from '../driver/person.ts';
 
 const made: string[] = [];
 const archive = () => {
@@ -13,6 +14,7 @@ const archive = () => {
   mkdirSync(join(folder, '.config/areas'), { recursive: true });
   writeFileSync(join(folder, '.config/areas/This computer.txt'), 'kestrel\n');
   writeFileSync(join(folder, '.config/areas/Halden.json'), JSON.stringify({ area: 1, name: 'Halden', agents_on: ['this computer'] }));
+  hasChosen(folder);
   return folder;
 };
 const folder = archive();

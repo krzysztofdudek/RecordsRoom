@@ -70,15 +70,42 @@ async function whole() {
   assert.match((await lena('XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user list-timers --all; crontab -l 2>&1')).text, /0 timers listed/);
   proved('another account opens nothing, and no timer stands');
 
+  // A taker trusts a card only once it saw it twice, a minute apart.
+  await until('records does not say what is missing', '~/.local/bin/records find start', /has not set the archive up yet\. Tell them: records open/, 120_000);
+  assert.equal((await lena(`ls ${OWN}/archive/areas`)).code, 2);
+  assert.deepEqual([(await lena('CLAUDECODE=1 ~/.local/bin/records open')).code, (await lena('~/.local/bin/records open < /dev/null')).code], [4, 4]);
+  const window = (word: string) => lena(`(sleep 3; printf 'crate on the quay\\r'; sleep 5) | script -qec '$HOME/.local/bin/records ${word}' /dev/null`);
+  const chosen = await window('open');
+  console.log(chosen.text);
+  assert.match(chosen.text, /This archive is new and empty\.[^]*Passphrase:[^]*It begins now/);
+  assert.doesNotMatch(chosen.text, /quay/);
+  proved('nothing comes in and no agent may open it, until a passphrase is chosen in a window');
+  const finds = async () => assert.match(await until('records finds nothing', '~/.local/bin/records find start', /When does the pilot start\?/, 180_000), /^Looked /);
+  // What the person reads on the way there, each line once.
+  const onTheWay: string[] = [];
+  for (const end = performance.now() + 180_000; performance.now() < end && !/^Looked through/.test(onTheWay.at(-1) ?? ''); await sleep(1_000)) {
+    const head = (await lena('~/.local/bin/records find start')).text.split('\nWhat follows')[0]!;
+    if (head !== onTheWay.at(-1)) onTheWay.push(head);
+  }
+  console.log(onTheWay.join('\n---\n'));
+  await finds();
+  assert.doesNotMatch(onTheWay.at(-1)!, /could not be read/);
+  proved('`records find` answers');
+  const state = await window('open');
+  console.log(state.text);
+  assert.match(state.text, /Passphrase for harbor:[^]*COMPUTERS[^]*harbor +Studio/);
+  proved('the passphrase opens the state');
+
   execFileSync('docker', ['restart', id], { stdio: 'ignore' });
   await isUp();
   await until('the services do not start with the computer', 'XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user is-active records-room records-room-taker', /^active\nactive$/);
   assert.equal((await as('root', 'loginctl list-sessions --no-legend | grep -v manager')).text, '');
   await until('the taker does not reach the store', `cat ${OWN}/note.json`, /"heard":"heard"/, 90_000);
   proved('after a restart both run and speak with each other, with nobody signed in');
+  await finds();
+  proved('and `records find` answers again');
   await until('nothing came in', `find ${OWN}/archive/areas -name '2026-*.sqlite'`, /11-30\.1\.sqlite[^]*12-14\.1\.sqlite|12-14\.1\.sqlite[^]*11-30\.1\.sqlite/, 90_000);
   proved('what T3 and Claude Code had before is in the archive');
-
 }
 
 async function changes() {
@@ -103,7 +130,7 @@ async function changes() {
 
   const kept = `cd ${OWN} && cat key.pem archive/key.pem | cksum && ls archive`;
   const before = await lena(kept);
-  const gone = await lena('sh /releases/newer/install --remove');
+  const gone = await lena('sh ~/.local/lib/records-room/current/install --remove');
   assert.match(gone.text, /stay in \/home\/lena\/\.local\/share\/records-room$/);
   assert.equal((await lena(kept)).text.split('\n')[0], before.text.split('\n')[0]);
   assert.equal((await lena('ls ~/.local/lib ~/.config/systemd/user | grep -i records; pgrep -u lena node')).text, '');
@@ -131,7 +158,7 @@ function before() {
   const at = '2026-12-01T08:30:00.000Z';
   const t3 = openT3(join(scratch, 't3/statev2.sqlite'));
   t3.project('returns', 'Returns', '/home/lena/returns');
-  t3.put('threads', { thread_id: 'thread', project_id: 'returns', title: 'The pilot', created_at: at, updated_at: at, payload_json: '{}' });
+  t3.put('threads', { thread_id: 'thread', project_id: 'returns', title: 'The pilot', created_at: at, updated_at: at, payload_json: JSON.stringify({ id: 'thread', projectId: 'returns', title: 'The pilot' }) });
   t3.put('messages', { message_id: 'asks', thread_id: 'thread', run_id: 'run-1', role: 'user', streaming: 0, created_at: at, updated_at: at, payload_json: JSON.stringify({ id: 'asks', role: 'user', text: 'When does the pilot start?', createdBy: 'user', creationSource: 'web' }) });
   t3.close();
 }

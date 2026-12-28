@@ -18,6 +18,7 @@ import { ordersIn } from '../../../../src/store/person/adapters/orders/file.ts';
 import { startedStore } from '../../../driver/store.ts';
 import { openT3 } from '../../../driver/t3.ts';
 import { startedTaker } from '../../../driver/taker.ts';
+import { hasChosen } from '../../../driver/person.ts';
 
 const AWAY = '2026-12-15T07:50:00.000Z';
 const KNOWN: Record<string, Whose> = { scanner: { area: 'Halden' }, letter: { area: 'Studio', away: AWAY }, stranger: {} };
@@ -108,10 +109,11 @@ test('the shipped taker answers records of its own account alone, also after a k
 test('all of it as it is shipped: what stands in T3 is found by an agent that asks in its thread, and opens by its key', async () => {
   const { home, own } = homeWith('whole', [['asks', 'user', 'When does the pilot start?'], ['answers', 'assistant', 'On Monday, with three scanners.']]);
   const archive = join(scratch, 'archive');
-  mkdirSync(join(archive, 'cards'), { recursive: true });
-  writeFileSync(join(archive, 'cards/This computer.txt'), 'harbor\n');
-  writeFileSync(join(archive, 'cards/Halden.json'), JSON.stringify({ area: 1, name: 'Halden', agents_on: ['kestrel'], read_by: ['kestrel'] }));
+  mkdirSync(join(archive, '.config/areas'), { recursive: true });
+  writeFileSync(join(archive, '.config/areas/This computer.txt'), 'harbor\n');
+  writeFileSync(join(archive, '.config/areas/Halden.json'), JSON.stringify({ area: 1, name: 'Halden', agents_on: ['kestrel'], read_by: ['kestrel'] }));
   const key = keyIn(own, systemChance);
+  hasChosen(archive);
   const orders = ordersIn(archive);
   await orders.give('kestrel', publicHalf(key));
   orders.close();

@@ -8,6 +8,8 @@ import { systemClock } from '../../both/time/adapters/clock/system.ts';
 import { makeWriter } from '../app/writer.ts';
 import { linesDoor, tellStore } from '../doors/lines.ts';
 import { ordersIn } from '../person/adapters/orders/file.ts';
+import { passphraseIn } from '../person/adapters/proof/passphrase.ts';
+import { computersIn } from '../state/adapters/computers/file.ts';
 import { attachmentsIn } from '../records/adapters/files/folder.ts';
 import { placesIn } from '../records/adapters/places/file.ts';
 import { recordsIn } from '../records/adapters/records/weeks.ts';
@@ -26,7 +28,7 @@ await linesDoor(async () => {
   // This computer needs nobody to join it: whoever starts the store could open the files anyway.
   await orders.give(here, publicHalf(keyIn(`${homedir()}/.local/share/records-room`, systemChance)));
   const index = wordsInto((area) => filesIn(`${folder}/areas/${area}`), systemChance);
-  const writer = await makeWriter({ clock: systemClock, chance: systemChance, here, cards: cardsIn(cards, here), records, files: attachmentsIn(folder), register: registersIn(folder), places: placesIn(folder), orders, index, tell: tellStore });
+  const writer = await makeWriter({ clock: systemClock, chance: systemChance, here, cards: cardsIn(cards, here), records, files: attachmentsIn(folder), register: registersIn(folder), places: placesIn(folder), orders, proof: passphraseIn(folder, systemClock, systemChance), computers: computersIn(folder), index, tell: tellStore });
   await writer({ do: 'look' });
   return (line) => writer(line as WriterLine);
 });

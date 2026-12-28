@@ -4,6 +4,7 @@ import { existsSync, globSync, mkdirSync, readFileSync, readdirSync, rmSync, wri
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { connect } from 'node:tls';
+import { hasChosen } from './person.ts';
 import { started } from './program.ts';
 import { startedStore } from './store.ts';
 import { openT3 } from './t3.ts';
@@ -20,7 +21,7 @@ export function openPair(folder: string) {
   const own = join(home, '.local/share/records-room');
   const running: { kill(): Promise<void> }[] = [];
   const run = <T extends { kill(): Promise<void> }>(one: T) => { running.push(one); return one; };
-  for (const [cards, name] of [[join(archive, 'cards'), 'harbor'], [join(home, '.config/areas'), 'kestrel']] as const) {
+  for (const [cards, name] of [[join(archive, '.config/areas'), 'harbor'], [join(home, '.config/areas'), 'kestrel']] as const) {
     mkdirSync(cards, { recursive: true });
     writeFileSync(join(cards, 'This computer.txt'), `${name}\n`);
     writeFileSync(join(cards, 'Halden.json'), JSON.stringify(CARD));
@@ -57,6 +58,7 @@ export function openPair(folder: string) {
     /** kestrel joins harbor, and the taker brings all it has. */
     brings: async () => {
       rmSync(join(archive, 'orders.sqlite'), { force: true });
+      hasChosen(archive);
       const orders = new DatabaseSync(join(archive, 'orders.sqlite'));
       orders.exec('create table keys (key text primary key, name text not null, takenback text) strict');
       orders.prepare('insert into keys values (?, ?, null)').run(createPublicKey(readFileSync(join(own, 'key.pem'), 'utf8')).export({ type: 'spki', format: 'der' }).toString('base64'), 'kestrel');

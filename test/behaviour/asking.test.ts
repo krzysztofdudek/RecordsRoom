@@ -193,14 +193,17 @@ test('an area into which nothing came yet was looked through once each of its co
   assert.deepEqual([looked, results, lines], ['through', [], ['Looked through Halden up to 15 December 2026, 09:30.', 'Nothing here holds this word: forklift.', 'Left out: what commands printed (kept, not searched).']]);
 });
 
-test('a store that was started again looked through nothing until each computer spoke anew, whatever came before', async () => {
+test('a store that was started again knows how far each computer had brought everything, and says no more than that until they speak anew', async () => {
   const first = await open();
   await first.bring(user('one', 'The audit.'));
-  assert.equal((await first.find('forklift')).looked, 'through');
-  const again = [await open(true, first.world.saves()), await open(false, first.world.saves())];
-  for (const { world } of again) await world.pass(2);
-  assert.deepEqual(await Promise.all(again.map(async ({ find }) => (await find('forklift')).looked)), ['part', 'through']);
-  assert.deepEqual(await Promise.all(again.map(async ({ find }) => (await find('audit')).results!.length)), [1, 1]);
+  const { upTo } = await first.find('forklift');
+  const silent = await open(true, first.world.saves());
+  await silent.world.pass(10 * MINUTE);
+  const before = await silent.find('forklift');
+  assert.deepEqual([before.looked, before.upTo, (await silent.find('audit')).results!.length], ['through', upTo, 1]);
+  for (const computer of ['kestrel', 'mill']) await silent.kestrel.beat(computer);
+  const { looked, upTo: now } = await silent.find('forklift');
+  assert.deepEqual([looked, now! > upTo!], ['through', true]);
 });
 
 test('a computer that is away is named with its time, after three days it should have come, and what the others brought counts', async () => {

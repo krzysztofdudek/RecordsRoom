@@ -5,11 +5,13 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test, { after } from 'node:test';
 import { asks, started } from '../driver/program.ts';
+import { hasChosen } from '../driver/person.ts';
 
 const folder = mkdtempSync(join(tmpdir(), 'search-'));
 mkdirSync(join(folder, '.config/areas'), { recursive: true });
 writeFileSync(join(folder, '.config/areas/This computer.txt'), 'kestrel\n');
 writeFileSync(join(folder, '.config/areas/Halden.json'), JSON.stringify({ area: 1, name: 'Halden', agents_on: ['this computer'] }));
+hasChosen(folder);
 const running: { kill(): Promise<void> }[] = [];
 after(async () => {
   for (const one of running) await one.kill();
@@ -99,6 +101,7 @@ test('of a text that the records lost no letter and no sign is left in the index
 test('a reader that comes while the index is made says that there is none, and leaves it alone', async () => {
   const other = join(folder, 'other');
   cpSync(join(folder, '.config/areas'), join(other, '.config/areas'), { recursive: true });
+  hasChosen(other);
   const writer = start('writer', other);
   assert.deepEqual(await writer.ask(take('one', '11-03', 'The forklift.')), [{ said: 'here', area: 'Halden' }]);
   await writer.kill();

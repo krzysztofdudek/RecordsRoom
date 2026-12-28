@@ -13,7 +13,7 @@ import { ENDED, type Told } from '../../../../src/both/line/domain/lines.ts';
 import type { Helper, HelperLines } from '../../../../src/both/line/ports/helper-lines.ts';
 
 const card = (name: string) => ({ name, read_by: ['kestrel'], agents_on: ['kestrel'], sources: [] });
-const TOLD: Told = { cards: [card('Halden'), card('Studio')], unread: [], unknown: [], computers: [{ name: 'kestrel', key: 'the key of kestrel' }] };
+const TOLD: Told = { cards: [card('Halden'), card('Studio')], unread: [], unknown: [], computers: [{ name: 'kestrel', key: 'the key of kestrel' }], heard: {}, isSetUp: true };
 const leave = (area: string) => mayRead(TOLD.cards, 'kestrel', area)!;
 /** A helper answers how many lines this start of it has had, for which area, and the text of the line. The line says how it fails. */
 const askAgain = async (helper: Helper) => { const said = await helper.ask({}); return said === ENDED ? helper.ask({}) : said; };

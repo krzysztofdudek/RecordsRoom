@@ -1,4 +1,4 @@
-import { momentIn } from '../../time/offers.ts';
+import { dayIn, momentIn } from '../../time/offers.ts';
 
 /** The times as somebody in that zone reads them. */
 export function timesIn(zone: string) {
@@ -20,3 +20,11 @@ export const counted = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, ',')
 export type Times = ReturnType<typeof timesIn>;
 /** A day that has no zone, such as the Monday of a week. */
 export const dayOf = (day: string) => momentIn(`${day}T00:00:00Z`, 'UTC').day;
+
+/** A moment as the state has it: `today, 09:29`, `yesterday, 22:40`, or `6 December, 17:05`, with its year when that is another one. */
+export const recentIn = (now: string, zone: string) => (at: string) => {
+  const daysAgo = (Date.parse(dayIn(now, zone)) - Date.parse(dayIn(at, zone))) / (24 * 60 * 60_000);
+  const { day, time } = momentIn(at, zone);
+  const year = momentIn(now, zone).day.slice(-5);
+  return `${daysAgo === 0 ? 'today' : daysAgo === 1 ? 'yesterday' : day.endsWith(year) ? day.slice(0, -5) : day}, ${time}`;
+};

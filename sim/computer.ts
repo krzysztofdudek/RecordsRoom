@@ -1,7 +1,7 @@
 import type { Chance } from '../src/both/time/ports/chance.ts';
 import type { Clock } from '../src/both/time/ports/clock.ts';
 import { signOf } from '../src/both/areas/offers.ts';
-import { written, type Brought, type Thing, type Trouble, type WriterLine } from '../src/both/line/offers.ts';
+import { written, type Brought, type Order, type Thing, type Trouble, type WriterLine } from '../src/both/line/offers.ts';
 import { forget, proven } from '../src/store/search/offers.ts';
 import { makeReader } from '../src/store/app/reader.ts';
 import { makeStore } from '../src/store/app/store.ts';
@@ -16,9 +16,13 @@ import { takerWith } from './ports/asker/asking/own-taker.ts';
 import { givenOn, type GivenFile } from './ports/store/handing/given.ts';
 import { ordersOn } from './ports/store/person/orders.ts';
 import { filesOn } from './ports/store/records/files.ts';
+import { makeOpen } from '../src/asker/app/open.ts';
 import { makeRecords } from '../src/asker/app/records.ts';
+import { proofOn } from './ports/store/person/proof.ts';
+import { computersOn } from './ports/store/state/computers.ts';
 import type { Caller } from '../src/asker/asking/offers.ts';
 import { terminalDoor } from '../src/asker/doors/terminal.ts';
+import { terminalWith } from './ports/asker/asking/terminal.ts';
 import { callerWith } from './ports/asker/asking/caller.ts';
 import { placesOn } from './ports/store/records/places.ts';
 import { readingOn } from './ports/store/records/reading.ts';
@@ -27,17 +31,18 @@ import { registerOn } from './ports/store/records/register.ts';
 import { ALWAYS_REAL } from './real-only.ts';
 import { openTaker, type TakersThings } from './taker.ts';
 
-/** `keys` names the computers that have joined. `weighed`: of so many texts with a word a search finds the best, when it is not as many as in the program. */
-export type Computer = { cards: Record<string, unknown>; keys: string[]; weighed?: number };
+/** `keys` names the computers that have joined. `weighed`: of so many texts with a word a search finds the best, when it is not as many as in the program. `isNew`: nobody has chosen a passphrase. Else it is `the passphrase`. */
+export type Computer = { cards: Record<string, unknown>; keys: string[]; weighed?: number; isNew?: true };
 /** What of a computer outlives its programs. The index is made anew from the records. */
 export type Things = { disk: Disk; given: GivenFile; taker: TakersThings };
 type Fault = { name: string; about: string; times: number | 'always' };
 
 /** One computer: its disk, its programs, and what may go wrong with each of them. */
-export function openComputer(name: string, { cards, keys, weighed }: Computer, clock: Clock & { set(to: string): void }, chance: Chance, stir: () => void, saved?: Things) {
+export function openComputer(name: string, { cards, keys, weighed, isNew }: Computer, clock: Clock & { set(to: string): void }, chance: Chance, stir: () => void, saved?: Things) {
   const files = { ...cards };
   const [log, life]: string[][] = [[], []];
   const disk = { ...emptyDisk(), ...saved?.disk };
+  if (!isNew) disk.passphrase ??= { shown: 'the passphrase', at: clock.now(), isAnew: false };
   const keyOf = (computer: string) => `the key of ${computer}`;
   const orders = ordersOn(disk);
   for (const one of keys) void orders.give(one, keyOf(one));
@@ -98,7 +103,7 @@ export function openComputer(name: string, { cards, keys, weighed }: Computer, c
       // The one before is gone, and the system gave up what it held.
       disk.held = false;
       const places = placesOn(disk);
-      const writer = await makeWriter({ clock, chance, here: name, cards: cardsOf(files, name), records: recordsOn(disk), files: filesOn(disk), register: registerOn(disk), places: { ...places, of: (sum) => { stir(); return places.of(sum); } }, orders, index: indexWriting(), tell: (told) => say(written({ told })) });
+      const writer = await makeWriter({ clock, chance, here: name, cards: cardsOf(files, name), records: recordsOn(disk), files: filesOn(disk), register: registerOn(disk), places: { ...places, of: (sum) => { stir(); return places.of(sum); } }, orders, proof: proofOn(disk, clock), computers: computersOn(disk), index: indexWriting(), tell: (told) => say(written({ told })) });
       await writer({ do: 'look' });
       return (line) => writer(line as WriterLine);
     }),
@@ -140,6 +145,7 @@ export function openComputer(name: string, { cards, keys, weighed }: Computer, c
   const ended: number[] = [];
 
   const recordsOf = async (who: Awaited<ReturnType<Caller['who']>>, zone = 'Europe/Berlin') => makeRecords({ clock, caller: callerWith(who), taker: takerWith(taker.whoseIs), store: await network(name), on: name, zone });
+  const openOf = async (who: Awaited<ReturnType<Caller['who']>>, typed: string[] | undefined, shown: string[], from = name) => makeOpen({ caller: callerWith(who), terminal: terminalWith(typed, shown), store: await network(from), on: name, zone: 'Europe/Berlin' });
   return {
     log,
     life,
@@ -160,6 +166,8 @@ export function openComputer(name: string, { cards, keys, weighed }: Computer, c
     /** Without a word of how far it is there, it brought everything of each area that has a card. */
     beat: async (from = name, now = clock.now(), trouble?: Trouble, areas: Brought[] = Object.values(files).flatMap((card) => { const { name: area } = (card ?? {}) as { name?: unknown }; return typeof area === 'string' ? [{ area, upTo: now, waits: 0 }] : []; })) => (await network(from)).beat(now, trouble, areas),
     send: async (things: Thing[], from = name) => (await network(from)).bring(things),
+    /** The person types a word at this computer, or at the one of this name. */
+    order: async (order: Order['order'], proof?: string, from = name) => (await network(from)).order({ order, zone: 'Europe/Berlin', ...proof === undefined ? {} : { proof } }),
     breaks: async (how: Break, from = name, later = 0) => (await network(from)).breaks(how, later),
     arrive: async (from = name) => (await network(from)).arrive(),
     hangUp: async (from = name) => (await network(from)).close(),
@@ -215,7 +223,13 @@ export function openComputer(name: string, { cards, keys, weighed }: Computer, c
     /** What `records` does for an agent in the conversation with these names. */
     records: async (conversations: { source: string; place: string }[], question: object, zone?: string) => (await recordsOf({ conversations }, zone))(question),
     /** The line that somebody types after `records`. */
-    types: async (who: Awaited<ReturnType<Caller['who']>>, ...typed: string[]) => terminalDoor(await recordsOf(who), typed),
+    types: async (who: Awaited<ReturnType<Caller['who']>>, ...typed: string[]) => terminalDoor({ records: await recordsOf(who), open: await openOf(who, undefined, []) }, typed),
+    /** The person types `records` and this word in a window of their own, or in this one, and then these lines, at this computer or at the one of this name. */
+    opens: async (word: string, typed: string[] | undefined, { who = "nobody's", from = name }: { who?: Awaited<ReturnType<Caller['who']>>; from?: string } = {}) => {
+      const shown: string[] = [];
+      const { code, text } = await terminalDoor({ records: await recordsOf(who), open: await openOf(who, typed, shown, from) }, word.split(' '));
+      return { code, shown: [...shown, ...text ? text.split('\n') : []] };
+    },
     /** What the index has of a thing, also when no search finds it. */
     entries: async (area: string, { source, place, id }: { source: string; place: string; id: string }) => {
       const all = (disk.areas.get(signOf(area)) ?? []).flatMap(({ pieces }) => pieces).filter((one) => one.source === source && one.place === place);

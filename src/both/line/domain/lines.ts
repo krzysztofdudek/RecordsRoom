@@ -1,6 +1,7 @@
 import type { Cards } from '../../areas/offers.ts';
 import { LOG_LINES, type LogLine } from '../../faults/offers.ts';
 import { fieldsOf, fromJson } from '../../json.ts';
+import type { Order } from './messages.ts';
 
 /** A thing on its way into the archive, as far as the store's programs look at it. `moved`: its computer saw the conversation go to this area, and what it brings of it from then on was said here. `unsure`: its computer cannot tell in which area it was said, so only a store that has it already from the same computer takes it. `project`: how the one is called in which it was said. */
 export type Thing = { area: string; source: string; place: string; id: string; version: string; said?: string; names?: string[]; moved?: true; unsure?: true; project?: string; files?: FileOf[]; text: string };
@@ -14,11 +15,13 @@ export const MISSING = ['gone', 'like-a-key', 'too-long', 'elsewhere', 'no-room'
 export const isBrought = (file: FileOf): file is Extract<FileOf, { sum: string }> => 'sum' in file;
 /** Bytes of a file from there on, in base64. Without any it only asks how much of the file is there. */
 export type FilePart = { area: string; source: string; sum: string; size: number; from: number; bytes: string };
-/** What the store asks of the writer. `look`: the cards may have changed. `take`: one answer for each thing, once all of them are on the disk. `tidy`: pack what takes nothing in any more. `index`: read on for the search. `part`: put a part of a file to the others. */
-export type WriterLine = { do: 'look' } | { do: 'tidy' } | { do: 'index' } | { do: 'take'; computer: string; things: Thing[] } | { do: 'part'; computer: string; part: FilePart };
+/** What the store asks of the writer. `look`: the cards may have changed. `take`: one answer for each thing, once all of them are on the disk. `tidy`: pack what takes nothing in any more. `index`: read on for the search. `part`: put a part of a file to the others. `heard`: what a computer reported. `order`: a word of the person. */
+export type WriterLine = { do: 'look' } | { do: 'tidy' } | { do: 'index' } | { do: 'take'; computer: string; things: Thing[] } | { do: 'part'; computer: string; part: FilePart } | { do: 'heard'; computer: string; said: Reported } | { do: 'order'; computer: string; order: Order };
 
-/** What the writer tells the store: the cards, and which computer has which key, by its public half. */
-export type Told = Cards & { computers: { name: string; key: string; takenBack?: string }[] };
+/** What the store keeps of a computer's beats. `at`: when it spoke last, and `refused` when nothing is taken from there. `areas`: of each area how far it is there, by the store's clock. `t3`: that cannot be read there. */
+export type Reported = { at?: string; refused?: true; t3?: { since?: string; changed?: true }; areas: Record<string, { upTo?: string; waits: number; inDoubt?: true }> };
+/** What the writer tells the store: the cards, which computer has which key, by its public half, what each of them reported last, and whether the person has chosen a passphrase. */
+export type Told = Cards & { computers: { name: string; key: string; takenBack?: string }[]; heard: Record<string, Reported>; isSetUp: boolean };
 
 export const ENDED = 'ended';
 /** No line is longer, in bytes. */
@@ -56,6 +59,6 @@ export function saidFrom(text: string): { told: Told } | { n: number; answer: un
     const log = LOG_LINES.find((one) => one === fields.log);
     return log ? { log } : null;
   }
-  const { cards, unread, unknown, computers } = fieldsOf(fields.told);
-  return [cards, unread, unknown, computers].every(Array.isArray) ? { told: fields.told as Told } : null;
+  const { cards, unread, unknown, computers, heard, isSetUp } = fieldsOf(fields.told);
+  return [cards, unread, unknown, computers].every(Array.isArray) && typeof heard === 'object' && heard && typeof isSetUp === 'boolean' ? { told: fields.told as Told } : null;
 }

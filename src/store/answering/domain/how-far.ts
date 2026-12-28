@@ -1,4 +1,5 @@
 import type { Gap, Note, Reach, Reason } from '../../../both/answers/offers.ts';
+import type { Reported } from '../../../both/line/offers.ts';
 import type { State } from '../../search/offers.ts';
 
 /**
@@ -6,7 +7,7 @@ import type { State } from '../../search/offers.ts';
  * when it had looked through everything and brought what it found. `waits`: things of the area that the store cannot take.
  * `t3`: that cannot be read there. `refused`: nothing is taken from it now. `isUnfinished`: it has not said, since the store runs, that it came to an end. `isStranger`: it has no key and never had one. `inDoubt`: something waits there of which nobody knows whose it is.
  */
-export type Bringer = { computer: string; at?: string; upTo?: string; waits?: number; t3?: { since?: string; changed?: true }; refused?: true; isUnfinished?: true; isStranger?: true; inDoubt?: true };
+export type Bringer = { computer: string; at?: string; upTo?: string; waits?: number; t3?: Reported['t3']; refused?: true; isUnfinished?: true; isStranger?: true; inDoubt?: true };
 /** `since`: the store runs from then on. */
 export type Standing = { since: string; bringers: Bringer[] };
 /** `came`: when the last thing of each computer came, by its name. `behind`: the first thing that is not in the index, and when the last one before it came. `open`: the files of the records that the index has not read to their end, and `unread` those that cannot be read, which it may not know. `count`: all things that came. */
@@ -60,13 +61,11 @@ export function howFar(area: string, facts: Facts): Reach | Reason {
   return { looked: gaps.length ? 'part' : 'through', area, upTo: earliest(limits)!, gaps, notes: [...notes, ...waiting] };
 }
 
-/** What the store keeps of a computer's beats. `areas`: of each area how far it is there, by the store's clock. */
-export type Heard = { at?: string; refused?: true; t3?: Bringer['t3']; areas: Record<string, { upTo?: string; waits: number; inDoubt?: true }> };
 /** What a beat says, and by how many milliseconds the clock there is ahead. `isOff`: too many, so nothing is taken from there. */
 export type Beat = { ahead: number; isOff: boolean; areas: { area: string; upTo?: string; waits: number; inDoubt?: true }[]; t3?: Bringer['t3'] };
 
 /** The beat before counts where this one does not know: while something is on its way there, it only says that. */
-export function heardFrom(before: Heard | undefined, now: string, { ahead, isOff, areas, t3 }: Beat): Heard {
+export function heardFrom(before: Reported | undefined, now: string, { ahead, isOff, areas, t3 }: Beat): Reported {
   if (isOff) return { areas: {}, ...before, refused: true };
   const ours = (at: string) => new Date(Math.min(time(at) - ahead, time(now))).toISOString();
   const told = areas.map(({ area, upTo, waits, inDoubt }) => {
@@ -75,7 +74,7 @@ export function heardFrom(before: Heard | undefined, now: string, { ahead, isOff
   });
   return { at: now, areas: { ...before?.areas, ...Object.fromEntries(told) }, ...t3 ? { t3: { ...t3, ...t3.since === undefined ? {} : { since: ours(t3.since) } } } : {} };
 }
-export function bringerFrom(computer: string, area: string, heard: Heard | undefined, mayBring: boolean, isStranger: boolean): Bringer {
+export function bringerFrom(computer: string, area: string, heard: Reported | undefined, mayBring: boolean, isStranger: boolean): Bringer {
   const { at, refused, t3, areas = {} } = heard ?? {};
   const { upTo, waits, inDoubt } = areas[area] ?? {};
   return {
