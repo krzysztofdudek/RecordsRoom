@@ -46,9 +46,9 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
   let upTo = { ...last?.upTo };
   let reached = { ...last?.tools };
   let ofDesk = last?.desk;
-  /** What of Front Desk went to the store since this start, and how many of its answers nobody could read at the last asking. */
-  const sentOfDesk = new Set<string>();
-  let unreadOfDesk = 0;
+  /** What of Front Desk went to the store since this start, and what was heard of the desk at the last asking that said something. */
+  const sentOfDesk = new Map<string, string>();
+  let heardOfDesk: { unread: number; refused?: true; waits?: number } = { unread: 0 };
   /** Of each tool, the look at which what waits there was tried last. */
   const tried = new Map<string, number>();
   /** What the person said of things in the older archive here, and for each tool what of it was heeded since this start. */
@@ -174,7 +174,7 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
     const late = refusedIn(now).filter(({ since }) => Date.parse(tries.now) - Date.parse(since) >= HOUR * MINUTE);
     const [free, taken, doubted, threads, notHere] = [untaken(nobodys), untaken(claimed), untaken(unsure), fitting(moved), untaken(kept)];
     const common: Omit<Trouble, 'ofNoArea' | 'claimed' | 'notHere' | 'unsure' | 'gone' | 'moved'> = {
-      noFolder: stays.get('no-folder') ?? 0, missing: [...not === 'missing' ? ['t3'] : [], ...missing ? ['claude-code'] : []], tooLong, unread: unread + lost + ofT3.lost + aside + ofTools.unread + unreadOfDesk,
+      noFolder: stays.get('no-folder') ?? 0, missing: [...not === 'missing' ? ['t3'] : [], ...missing ? ['claude-code'] : []], tooLong, unread: unread + lost + ofT3.lost + aside + ofTools.unread + heardOfDesk.unread,
       ...not === 'changed' || not === 'unreadable' || not === 'busy' && held >= HOUR || not === 'missing' && last?.t3 ? { t3: { why: not, ...last?.t3 ? { since: last.t3 } : {} } } : {},
       ...newestRest(ofT3)?.named === false ? { cuts: true } : {},
       ...deletes ? { deletes } : {},
@@ -368,7 +368,7 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
     }
     if (takes) {
       const taken = await takeAnswers({ now: tries.now, desk, seen, here, send, isOver: () => over, sent: sentOfDesk }, sum, ofDesk);
-      [ofDesk, unreadOfDesk, takes] = [taken.desk, taken.unread, !taken.stop];
+      [ofDesk, heardOfDesk, takes] = [taken.desk, taken.told ?? heardOfDesk, !taken.stop];
     }
     // A card that somebody replaces is gone for a moment, and what names no area would be another's.
     const mayAsk = (await seen()).stand;
@@ -414,7 +414,7 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
       if (held && !await isThere(held)) aloneInFiles += held.read;
     }
     const { own, notTaken } = await troubleOf(after, found, ofT3, deletes);
-    await write({ at: now, ...last, ...stuck === undefined ? {} : { stuck }, waits: waits(copied.filter((one) => after.whose.get(one) !== 'stays')) + inFiles, alone: waits(copied.filter(isAlone)) + aloneInFiles, free: await room.free(), floor, ...notTaken.length ? { notTaken } : {}, ...proposed ? { proposed } : {}, trouble: { ...own, ...olderWaits ? { olderWaits } : {} } });
+    await write({ at: now, ...last, ...stuck === undefined ? {} : { stuck }, waits: waits(copied.filter((one) => after.whose.get(one) !== 'stays')) + inFiles, alone: waits(copied.filter(isAlone)) + aloneInFiles, free: await room.free(), floor, ...notTaken.length ? { notTaken } : {}, ...proposed ? { proposed } : {}, trouble: { ...own, ...olderWaits ? { olderWaits } : {}, ...heardOfDesk.refused || heardOfDesk.waits ? { desk: { ...heardOfDesk.refused ? { refused: true as const } : {}, ...heardOfDesk.waits ? { waits: heardOfDesk.waits } : {} } } : {} } });
     return takes && over || ofT3.more;
   };
   /** Whose a thread is while T3 cannot be read, for it may have gone to another project since. That is the same only where there is one card, no client's was taken away, and the store has none of it in another area. */

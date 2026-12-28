@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { openWorld } from '../../sim/world.ts';
 import { LAPTOP } from '../../sim/worlds/laptop.ts';
+import { troublesIn } from '../../src/asker/asking/domain/health.ts';
+import { healthLines } from '../../src/both/answers/offers.ts';
+import type { Left } from '../../src/both/line/offers.ts';
+import { deskLine } from '../../src/both/conversations/domain/desk.ts';
 
 type Quoted = { who: string; source: string; back?: { why: string }; beforeIt?: { text: { outside: string } }; text: { outside: string } };
 type Answer = { first: Quoted[]; count: number; lines: string[] };
@@ -17,8 +21,8 @@ const answered = (mark: string, at: string, words: string | null, more: { area?:
 };
 const REFUND = answered('41/1', '2026-12-14T10:00:00Z', 'But only up to the price on the receipt.', { pick: 1 });
 
-async function open() {
-  const world = await openWorld({ ...LAPTOP, computers: { kestrel: { keys: ['kestrel'], cards: { 'Halden.json': card('Halden') } } } });
+async function open(cards: Record<string, unknown> = { 'Halden.json': card('Halden') }) {
+  const world = await openWorld({ ...LAPTOP, computers: { kestrel: { keys: ['kestrel'], cards } } });
   const kestrel = world.on('kestrel');
   await kestrel.taker('start');
   await world.pass(3 * MINUTE);
@@ -100,4 +104,45 @@ test('the same answer from an older archive stands once, and the one of Front De
   await world.pass(2 * MINUTE);
   const found = await ask(['refunds', 'receipt']);
   assert.deepEqual([found.count, found.first.map(({ source }) => source)], [1, ['front-desk']]);
+});
+
+const WORDS = { mark: 'W1', person: 'Lena Brandt', at: '2026-12-14T12:00:00Z', question: null, to: { id: null, title: 'Lead' }, proof: { text: { area: null, words: 'Count the ramps.' }, signed: null }, ended: null, use: null, replies: [], here: null };
+const note = (kestrel: Awaited<ReturnType<typeof open>>['kestrel']) => kestrel.takers.note() as Left & { desk?: { since: string; open?: Record<string, unknown> } };
+
+test('words to the coordinator name no area, and beside a second card they wait and the state says it', async () => {
+  const one = await open();
+  await one.gives([WORDS]);
+  assert.deepEqual(one.held().map(({ id }) => id), ['W1']);
+  const two = await open({ 'Halden.json': card('Halden'), 'Mill.json': { area: 1, name: 'Mill', agents_on: ['mill'] } });
+  await two.gives([WORDS]);
+  assert.deepEqual([two.held(), note(two.kestrel).trouble.desk, note(two.kestrel).desk?.since.slice(0, 4)], [[], { waits: 1 }, '2000']);
+});
+
+test('a desk that does not give its answers to this computer is told in one line, and nothing is broken', async () => {
+  const { kestrel, world } = await open();
+  await kestrel.taker('desk', { says: 'refused' });
+  await world.pass(2 * MINUTE);
+  const found = troublesIn(note(kestrel), note(kestrel).at, false).filter(({ why }) => why === 'desk');
+  assert.deepEqual([found.map(({ is }) => is), found.flatMap((one) => healthLines(one, 'kestrel', 'kestrel', note(kestrel).at, 'UTC'))], [['works'], ['Front Desk does not give its answers to kestrel. Its settings have to name kestrel under "answers".']]);
+});
+
+test('an end that did not arrive is not forgotten, and after the desk went back the moment that was asked stays until all is here', async () => {
+  const { gives, held, kestrel, world } = await open();
+  await gives([REFUND]);
+  const ended = { at: '2026-12-15T08:35:00Z', why: 'taken-back' };
+  await kestrel.taker('hears', 'bring', { said: 'failed' }, 1000);
+  await gives([{ mark: '41/1', person: 'Lena Brandt', at: ended.at, question: null, to: null, proof: null, ended, use: null, replies: [], here: null }], { wentBack: ended.at });
+  assert.deepEqual([Object.keys(note(kestrel).desk!.open!), note(kestrel).desk!.since.slice(0, 4)], [['41/1'], '2000']);
+  await kestrel.taker('hears', 'bring', { said: 'failed' }, 0);
+  await world.pass(2 * MINUTE);
+  assert.deepEqual([held().length, note(kestrel).desk!.open], [2, undefined]);
+});
+
+test('when an end is undone, the newest text is the one that counts', async () => {
+  const { gives, held, ask } = await open();
+  await gives([REFUND]);
+  await gives([{ ...REFUND, ended: { at: '2026-12-15T08:35:00Z', why: 'taken-back' } }]);
+  await gives([REFUND], { wentBack: '2026-12-15T08:40:00Z' });
+  assert.deepEqual([held().length, (await ask(['refunds', 'receipt'])).first.map(({ back }) => back)], [3, [undefined]]);
+  assert.equal(deskLine(held().at(-1)!.text)!.back, undefined);
 });

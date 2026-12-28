@@ -119,6 +119,10 @@ export function healthLines(one: Health, on: string, store: string, now: string,
       `Waits for a person. Nothing more comes in from the older archive. ${counted(Math.floor(one.free / GIB))} GiB are free on ${here}, and it needs ${counted(Math.ceil(one.needs / GIB))}.`,
       'Make room here, and it goes on by itself.',
     ];
+    case 'desk': return [
+      ...one.refused ? [`Front Desk does not give its answers to ${here}. Its settings have to name ${here} under "answers".`] : [],
+      ...one.waits ? [`${counted(one.waits)} ${one.waits === 1 ? 'message' : 'messages'} to the coordinator of Front Desk ${one.waits === 1 ? 'waits' : 'wait'} on ${here}: no area is named for ${one.waits === 1 ? 'it' : 'them'}, and more than one card stands here.`] : [],
+    ];
     case 'kept': {
       const long = one.tooLong ? [`${counted(one.tooLong)} ${one.tooLong === 1 ? 'thing here is' : 'things here are'} too long for the archive`] : [];
       const unread = one.unread ? [`${counted(one.unread)} ${long.length ? '' : one.unread === 1 ? 'thing here ' : 'things here '}cannot be read`] : [];

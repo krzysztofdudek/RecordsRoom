@@ -1,6 +1,6 @@
 import type { SourceFrontDesk } from '../../../../src/taker/sources/ports/source-front-desk.ts';
 
-/** A computer's Front Desk. Without `answers` it has no command. `says`: this in place of what it prints, and `silent` when it gives nothing. `asked` is from which moments it was asked. */
+/** A computer's Front Desk. Without `answers` it has no command. `says`: this in place of what it prints, `silent` when it gives nothing, and `refused` when the desk says no. `asked` is from which moments it was asked. */
 export type DeskThere = { answers?: Record<string, unknown>[]; wentBack?: string; says?: unknown; asked: string[] };
 
 export const frontDeskOf = (there: DeskThere): SourceFrontDesk => ({

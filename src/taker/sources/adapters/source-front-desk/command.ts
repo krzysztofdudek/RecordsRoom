@@ -12,7 +12,9 @@ export const frontDeskAt = (places: readonly string[], home: string, clock: Cloc
   answers: async (since) => {
     const command = places.find((path) => statSync(path, { throwIfNoEntry: false })?.isFile());
     if (command === undefined) return 'missing';
-    const said = await printed(command, ['answers', '--since', since, '--json'], home, MOST, clock);
-    return said === undefined ? 'silent' : fromJson(said) ?? 'silent';
+    const { code, said } = await printed(command, ['answers', '--since', since, '--json'], home, MOST, clock);
+    // It ends with 1 when the desk says no, and with another number when the desk is away or this computer is not set up.
+    if (code === 1) return 'refused';
+    return code === 0 ? fromJson(said) ?? 'silent' : 'silent';
   },
 });

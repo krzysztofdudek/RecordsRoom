@@ -20,8 +20,8 @@ export const textSum = (text: string) => sum(text);
 /** Their version is the checksum of the text, so one that was changed back has the version it had before. */
 const FILES: ReadonlySet<string> = new Set(['documents', 'workspace']);
 export const isFile = (source: string) => FILES.has(source);
-/** Of these only the newest text counts. The time that T3 gives a row says that it changed and not which text is the newer one, for a clock may go back. */
-export const isChanging = (source: string) => isFile(source) || source === 't3';
+/** Of these only the newest text counts. An answer of Front Desk may go back to what it was, when its end is undone. The time that T3 gives a row says that it changed and not which text is the newer one, for a clock may go back. */
+export const isChanging = (source: string) => isFile(source) || source === 't3' || source === 'front-desk';
 /**
  * By which the same thing is found again. `thing`: its own sum, and of a file, a document or a row of T3 also the one that all its
  * texts share. It stands here when all of them were last noted with one number. Another text under the same version is another

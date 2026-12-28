@@ -22,12 +22,12 @@ function contract(side: string, make: (there: There) => { desk: SourceFrontDesk;
     assert.deepEqual([await desk.answers(SINCE), asked()], [PRINTED, [SINCE]]);
   });
   test(`${side} source-front-desk: one that refuses gives nothing`, async () => {
-    assert.equal(await make('refuses').desk.answers(SINCE), 'silent');
+    assert.equal(await make('refuses').desk.answers(SINCE), 'refused');
   });
 }
 
 contract('simulated', (there) => {
-  const its = { asked: [] as string[], ...there === 'answers' ? { answers: PRINTED.answers, says: PRINTED } : there === 'refuses' ? { says: 'silent' } : {} };
+  const its = { asked: [] as string[], ...there === 'answers' ? { answers: PRINTED.answers, says: PRINTED } : there === 'refuses' ? { says: 'refused' } : {} };
   return { desk: frontDeskOf(its), asked: () => its.asked };
 });
 

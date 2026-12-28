@@ -30,10 +30,9 @@ function repliesOf(queries: Query[], look: Look, isLate: () => boolean) {
   const all = queries.flat();
   const holds = (texts: string[]) => holdsAll(texts.flatMap(wordsOf), all);
   const [strict, leading]: [Candidate[], Candidate[]] = [[], []];
-  const weigh = ({ its, before }: Exchange) => {
+  const weigh = ({ its, before, asks }: Exchange) => {
     const number = its[0]!.number;
-    // A piece that holds the question beside the answer is replied to there.
-    const own = its.filter(({ who }) => OTHERS.has(who));
+    const own = asks ? its.filter(({ who }) => OTHERS.has(who)) : [];
     const replied = own.length ? own : before;
     if (!holding.every((some) => some.has(number) || replied.length > 0 && some.has(replied[0]!.number))) return;
     for (const { id, at, who } of its) {

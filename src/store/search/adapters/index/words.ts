@@ -80,12 +80,14 @@ function lookInto(file: File, weighed: number): Look {
         return new Set(rows.map((row) => row.number));
       });
       const turns = file.prepare(`select unit as id, number, who, at from things join units on unit between number * ${UNITS} and number * ${UNITS} + ${UNITS - 1} where conversation = ? and listed is not null and text <> '' order by at, number, unit`);
-      const latest = file.prepare('select number, conversation from things where conversation in (select value from json_each(?)) and given is null order by at desc, number desc');
+      // An answer of Front Desk, one that was handed to another tool, and a box of T3 that asked hold their question themselves. A quotation in a message does not.
+      const asks = "source in ('front-desk', 'assistant') or source = 't3' and things.id >= 'turn_items/' and things.id < 'turn_items0'";
+      const latest = file.prepare(`select number, conversation, ${asks} as asks from things join conversations on conversations.id = conversation where conversation in (select value from json_each(?)) and given is null order by at desc, number desc`);
       /** A conversation is read once it is reached. */
       function* newest(of: typeof latest) {
         const read = new Map<number, Map<number, Exchange>>();
         for (const row of of.iterate(JSON.stringify([...inAll ?? []]))) {
-          const { number, conversation } = row as { number: number; conversation: number };
+          const { number, conversation, asks } = row as { number: number; conversation: number; asks: number };
           let exchanges = read.get(conversation);
           if (!exchanges) {
             exchanges = new Map();
@@ -98,10 +100,10 @@ function lookInto(file: File, weighed: number): Look {
             read.set(conversation, exchanges);
           }
           const exchange = exchanges.get(number);
-          if (exchange) yield exchange;
+          if (exchange) yield asks ? { ...exchange, asks: true as const } : exchange;
         }
       }
-      const ofDesk = file.prepare("select number, conversation from things where conversation in (select value from json_each(?)) and given is null and conversation in (select id from conversations where source = 'front-desk') order by at desc, number desc");
+      const ofDesk = file.prepare(`select number, conversation, ${asks} as asks from things join conversations on conversations.id = conversation where conversation in (select value from json_each(?)) and given is null and source = 'front-desk' order by at desc, number desc`);
       return { holding, newest: newest(latest), desk: newest(ofDesk) };
     },
     words: (id) => unit(id).text,

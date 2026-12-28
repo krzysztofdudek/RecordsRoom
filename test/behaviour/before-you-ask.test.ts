@@ -71,6 +71,16 @@ test('a short reply to a message that has the words leads the second heading', a
   assert.match(found.closest[0]!.beforeIt!.text.outside, /Refunds in cash/);
 });
 
+test('a quotation in a message does not take the place of the question that the message replies to', async () => {
+  const { bring, ask } = await open();
+  await bring(
+    agent('asked', 'Are refunds paid in cash?', 'quoting'),
+    person('yes', '[that](t3-citation:x?text=The+floor+plan+is+new.) Yes.', 'quoting'),
+  );
+  const found = await ask('Are refunds paid in cash?', ['refunds', 'cash']);
+  assert.deepEqual([found.count, ids(found.first)], [1, ['yes']]);
+});
+
 test('one word alone puts everything under the second heading', async () => {
   const { bring, ask } = await open();
   await bring(person('one', 'The refunds wait.'));

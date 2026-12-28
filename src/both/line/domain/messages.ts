@@ -34,8 +34,9 @@ export const PATIENCE = 2 * 60_000;
  * `notLet`: so many conversations of the person's own areas stay because the store does not let this computer bring them. `late`: something of so many conversations was offered to the store an hour ago, since that moment, and it has not taken it. `olderWaits`: an older archive stands here, and nothing more is taken from it, because only `free` bytes are free where it `needs` so many, or the person wrote something else than a number. These three stand in the note alone.
  * `stays`: of these conversations the store hears nothing but their number and why they stay there, because they belong to an area
  * that it does not let this computer bring into, or may belong to one. In a beat they stand under no other name.
+ * `desk`: Front Desk does not give its answers to this computer, or so many words to its coordinator wait here without an area. It stands in the note alone.
  */
-export type Trouble = { ofNoArea: Untaken[]; claimed?: Untaken[]; notHere?: Untaken[]; unsure: Untaken[]; gone?: { folders: string[]; many: number }; noFolder: number; missing: string[]; tooLong: number; unread: number; lostFrom?: string; t3?: { why: typeof OF_T3[number]; since?: string }; moved?: Moved[]; cuts?: true; deletes?: true; notLet?: number; late?: { conversations: number; since: string }; olderWaits?: { free: number; needs?: number }; stays?: Staying[] };
+export type Trouble = { ofNoArea: Untaken[]; claimed?: Untaken[]; notHere?: Untaken[]; unsure: Untaken[]; gone?: { folders: string[]; many: number }; noFolder: number; missing: string[]; tooLong: number; unread: number; lostFrom?: string; t3?: { why: typeof OF_T3[number]; since?: string }; moved?: Moved[]; cuts?: true; deletes?: true; notLet?: number; late?: { conversations: number; since: string }; olderWaits?: { free: number; needs?: number }; stays?: Staying[]; desk?: { refused?: true; waits?: number } };
 export type Untaken = { folder: string; conversations: number };
 export type Moved = { conversation: string; from: string; to: string; since: string; until: string };
 /** `changed`: it has another form than this release reads. `busy`: somebody held it for an hour. `missing`: it was read, and is not there any more. */
@@ -127,7 +128,8 @@ export function beatFrom({ now }: Record<string, unknown>) {
 const isCount = (one: unknown): one is number => typeof one === 'number' && Number.isSafeInteger(one) && one >= 0;
 /** What stands in a beat besides the time. Whatever is no trouble in our form is left out. */
 export function troubleFrom({ trouble }: Record<string, unknown>): Trouble | undefined {
-  const { ofNoArea, claimed, unsure, gone, noFolder, missing, tooLong, unread, lostFrom, t3, moved, cuts, deletes, notLet, late, olderWaits, stays } = fieldsOf(trouble);
+  const { ofNoArea, claimed, unsure, gone, noFolder, missing, tooLong, unread, lostFrom, t3, moved, cuts, deletes, notLet, late, olderWaits, stays, desk } = fieldsOf(trouble);
+  const { refused, waits } = fieldsOf(desk);
   const { free, needs } = fieldsOf(olderWaits);
   const { conversations: ofLate, since: lateSince } = fieldsOf(late);
   const { why, since } = fieldsOf(t3);
@@ -150,6 +152,7 @@ export function troubleFrom({ trouble }: Record<string, unknown>): Trouble | und
     ...isCount(ofLate) && isField(lateSince) ? { late: { conversations: ofLate, since: lateSince } } : {},
     ...typeof free === 'number' ? { olderWaits: { free, ...typeof needs === 'number' ? { needs } : {} } } : {},
     ...told.length ? { stays: told } : {},
+    ...refused === true || isCount(waits) && waits ? { desk: { ...refused === true ? { refused } : {}, ...isCount(waits) && waits ? { waits } : {} } } : {},
   };
 }
 
