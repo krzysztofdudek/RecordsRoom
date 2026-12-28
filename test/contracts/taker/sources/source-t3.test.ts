@@ -415,8 +415,8 @@ test('real source-t3: a file that is no database, or a damaged one, cannot be re
   assert.deepEqual(await all(t3At(path, scratch)), Array(5).fill('unreadable'));
 });
 
-/** Nobody can set back when a real name was last changed, so what a row names here was looked at long after that. */
-const [SOON, FAR] = ['2998-01-01T00:00:00.000Z', '2999-01-01T00:00:00.000Z'];
+/** Nobody can set back when a real name was last changed, so what a row names here was looked at long after that. A file gets no time after 2037, for some disks keep an earlier one in its place. */
+const [SOON, FAR] = ['2037-01-01T00:00:00.000Z', '2999-01-01T00:00:00.000Z'];
 const LONG_AGO = '2001-01-01T00:00:00.000Z';
 type Beside = Pick<SourceT3, 'file' | 'deletes'>;
 /** `on` gives the path at which this stands now, below the person's home or in one of the folders of the two programs. */
@@ -442,7 +442,7 @@ function named(side: string, make: () => OnDisk) {
     const { source, on } = make();
     const path = on('pictures/plan.png', { bytes: WORDS, changed: SOON });
     assert.equal(said(await source.file(picture(path), 0, 99)), WORDS.toString());
-    for (const at of ['2997-01-01T00:00:00.000Z', LONG_AGO, '', 'on Tuesday']) assert.equal(await source.file(picture(path, { at }), 0, 99), 'gone', at);
+    for (const at of ['2036-01-01T00:00:00.000Z', LONG_AGO, '', 'on Tuesday']) assert.equal(await source.file(picture(path, { at }), 0, 99), 'gone', at);
     // Its own time was set back, and the disk knows better.
     const back = on('pictures/back.png', { bytes: WORDS });
     assert.deepEqual([await source.file(picture(back, { at: '2011-01-01T00:00:00.000Z' }), 0, 99), await source.file(picture(`${path}.old`), 0, 99)], ['gone', 'gone']);
