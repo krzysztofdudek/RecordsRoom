@@ -179,9 +179,9 @@ test('all of it as it is shipped: what stands in T3 is found by an agent that as
   await program.noted(undefined, ({ heard, waits, cards }) => heard === 'heard' && waits === 0 && cards !== '');
   const line = tlsLine({ host: '127.0.0.1', port: store.port, key, store: certificate, clock: systemClock });
   const asks = async (question: object) => await ask({ clock: systemClock, taker: takerAt(join(own, 'taker.sock'), systemClock), store: line, on: 'harbor' }, { conversations: [{ source: 't3', place: 'one' }], zone: 'UTC', question }) as { looked: string; reason?: string; results?: { key: string }[]; lines: string[] };
-  // The index is made a moment after something came in, and until then the answer says that it is not there.
+  // The index is made a moment after something came in, and until then the answer says that it is not there, or that not all of it is.
   let found = await asks({ words: ['pilot start'] });
-  for (; !found.results?.length; found = await asks({ words: ['pilot start'] })) assert.ok(found.reason === 'no-index' || found.looked !== 'nobody', found.lines[0]);
+  for (; !found.results?.length || found.looked === 'part'; found = await asks({ words: ['pilot start'] })) assert.ok(found.reason === 'no-index' || found.looked !== 'nobody', found.lines[0]);
   const page = await asks({ read: found.results[0]!.key, whole: true });
   assert.match(found.lines.join('\n'), /^Looked through Halden up to .*When does the pilot start\?/s);
   assert.match(page.lines.join('\n'), /When does the pilot start\?.*On Monday, with three scanners\./s);
