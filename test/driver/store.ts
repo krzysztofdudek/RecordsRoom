@@ -23,6 +23,9 @@ const HANGS_MS = 15_000;
 /** Its input ends with the program that started it, also when that one is killed. */
 const ENDS_WITH_US = "process.stdin.on('close', () => process.exit()).resume();";
 
+/** Run before its own code, it leaves out the second for which the store waits after a delivery until it makes its index. */
+export const INDEXES_AT_ONCE = 'const { setTimeout: after } = globalThis; globalThis.setTimeout = (does, ms, ...more) => after(does, ms === 1000 ? 0 : ms, ...more);';
+
 /** The shipped store on a port that the system gives, with its folder as the person's home. `log` is what the system's own log would hold, and `first` is run before its own code. */
 export async function startedStore(folder: string, first = '') {
   const program = spawn(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(ENDS_WITH_US + first)}`, 'src/store/programs/store.ts', folder, '0'], { env: { ...process.env, HOME: folder }, stdio: ['pipe', 'ignore', 'pipe'] });
