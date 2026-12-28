@@ -209,8 +209,13 @@ test('while an older archive comes in nothing is read a second time, and an hour
     await world.pass(20);
     assert.deepEqual(await quay(), [], id);
   }
-  // Nothing comes any more, and nobody asks for it.
-  await world.pass(2 * 60 * 60);
+  // Nothing new comes any more. One thing is here already, and one waits for a file that never comes.
+  const waits = { ...older('four'), files: [{ of: 'plan.png', sum: 'a'.repeat(64), size: 7 }] };
+  for (let n = 0; n < 3; n++) {
+    await world.pass(40 * 60);
+    assert.deepEqual((await kestrel.bring([older('one'), waits])).said, ['here', 'no-file']);
+  }
+  await world.pass(60);
   assert.deepEqual(await quay(), ['both']);
 });
 

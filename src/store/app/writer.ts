@@ -81,10 +81,12 @@ export async function makeWriter(ports: Ports) {
     for (const one of all) await one.hold();
     const isWithApart = callsApart(things);
     const isOlders = things.length > 0 && things.every(({ source }) => source === OLDER);
-    if (isOlders && !isShort) olderComes();
+    const before = await ports.records.last();
     const taken: Awaited<ReturnType<typeof take>>[] = [];
     // The files of the weeks are written one after the other, and each change from one to another costs a wait for the disk.
     for (const n of isOlders ? byWeek(things, ports.clock.now()) : things.keys()) taken[n] = await take(read, computer, things[n]!, isWithApart, isShort);
+    // What waits there is offered every hour, and what is known is offered again too. Only what is written shows that one is coming in.
+    if (isOlders && await ports.records.last() > before) olderComes();
     for (const one of all) await one.settle();
     // One in each delivery, so that whoever waits behind it does not wait for long. It frees more than a delivery takes.
     if (things.some(({ source }) => source === OLDER)) await ports.records.press(ports.unpacked);

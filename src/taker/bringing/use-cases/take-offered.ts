@@ -1,6 +1,6 @@
 import { mayBring } from '../../../both/areas/offers.ts';
 import type { Areas, FilePart, Heard, Later, Nobodys, Reached, Thing } from '../../../both/line/offers.ts';
-import { OLDER } from '../../../both/conversations/offers.ts';
+import { OLDER, opensBy } from '../../../both/conversations/offers.ts';
 import { bytesFrom, offerFrom, type NotOffered, type Offer, type Offered, type SourceTools, type Tool } from '../../sources/offers.ts';
 import { fits, fitsOlder, isLarge, MOST_OLDER, ROOM_OLDER } from '../domain/delivery.ts';
 import { lighter, sizeOf } from '../domain/lighter.ts';
@@ -34,14 +34,19 @@ function areaFor({ cards: { cards, unread }, isTaken }: Seen, here: string, { ar
   return its !== undefined && isTaken(its, source) ? its : undefined;
 }
 
+/** A thing whose file is not in the store yet is written after the rest of its group. So nothing behind it that shares a key with it goes in the same one, or the key would open the earlier of the two. */
 function* groupsOf(ready: Ready[], isTogether: (all: Ready[], more: Ready[]) => boolean) {
   let group: Ready[] = [];
+  let withFiles = new Set<string>();
   for (const one of ready) {
-    if (!isTogether(group, [one])) {
+    const keys = withFiles.size || one.thing.files ? opensBy(one.thing) : [];
+    if (!isTogether(group, [one]) || keys.some((key) => withFiles.has(key))) {
       yield group;
       group = [];
+      withFiles = new Set();
     }
     group.push(one);
+    if (one.thing.files) for (const key of keys) withFiles.add(key);
   }
   if (group.length) yield group;
 }

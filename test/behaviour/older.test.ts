@@ -3,7 +3,7 @@ import test from 'node:test';
 import { openWorld } from '../../sim/world.ts';
 import { LAPTOP } from '../../sim/worlds/laptop.ts';
 import { olderFloorFrom } from '../../src/both/room/offers.ts';
-import type { Heard, Thing } from '../../src/both/line/offers.ts';
+import type { FilePart, Heard, Thing } from '../../src/both/line/offers.ts';
 import { sumOf as sumOfBytes } from '../../src/taker/bringing/domain/copy.ts';
 import { fitsOlder } from '../../src/taker/bringing/domain/delivery.ts';
 import { takeOffered, type Seen } from '../../src/taker/bringing/offers.ts';
@@ -471,9 +471,10 @@ test('a thing that its area does not take holds back none of the answers before 
   assert.deepEqual([ids().length + ids('Studio').length, reached().here], [100, 100]);
 });
 
+/** What a taker sees whose cards let it bring from an older archive into both areas. */
+const seenOf = async () => ({ cards: { cards: ['Halden', 'Studio'].map((name) => ({ name, agents_on: ['kestrel'], sources: [{ kind: 'older', on: 'kestrel' }] })), unread: [], unknown: [] }, stand: true, isTaken: () => true }) as unknown as Seen;
+
 test('a store that takes no large delivery, or has no room for one now, gets the same in small ones', async () => {
-  const cards = { cards: [{ name: 'Halden', agents_on: ['kestrel'], sources: [{ kind: 'older', on: 'kestrel' }] }], unread: [], unknown: [] };
-  const seen = async () => ({ cards, stand: true, isTaken: () => true }) as unknown as Seen;
   const all = Array.from({ length: 1000 }, (_, n) => line(n + 1, 'x'));
   for (const [said, large] of [['no-message', 1], ['later', 2]] as const) {
     const [sent, kept]: [number[], number[]] = [[], []];
@@ -490,8 +491,47 @@ test('a store that takes no large delivery, or has no room for one now, gets the
       for (const { id } of things) came.add(id);
       return { said: 'taken', things: things.map(() => ({ said: 'here' })) };
     };
-    const { how, reached } = await takeOffered({ now: '2026-12-15T08:00:00.000Z', tools: { ask }, seen, here: 'kestrel', store: '', send, say: async () => ({ said: 'later' }), isOver: () => false }, { name: 'cabinet', older: true }, undefined, false);
+    const { how, reached } = await takeOffered({ now: '2026-12-15T08:00:00.000Z', tools: { ask }, seen: seenOf, here: 'kestrel', store: '', send, say: async () => ({ said: 'later' }), isOver: () => false }, { name: 'cabinet', older: true }, undefined, false);
     assert.deepEqual([how, reached?.here, came.size, sent.filter((one) => one > 100).length, kept.at(-1)], ['done', 1000, 1000, large, 1000]);
+  }
+});
+
+test('what waits for its file comes before all that shares a key with it, in a large delivery and in the small ones that go in its place', async () => {
+  const waits = (more: Item) => line(1, 'first', { files: [attached('words', 'a plan')], ...more });
+  const files = { 'line/1 words': 'a plan' };
+  const between = many(201).slice(1);
+  for (const [first, last] of [[waits({}), line(202, 'last', { id: 'line/1', version: 2 })], [waits({ was: ['c-17'] }), line(202, 'last', { was: ['c-17'] })]] as const) {
+    const all = [first, ...between, last];
+    const { does, kestrel } = await open(all, { files });
+    await does('start');
+    const held = kestrel.older('Halden').held.toSorted((a, b) => a.number - b.number).filter(({ text }) => /"(first|last)"/.test(text));
+    assert.deepEqual(held.map(({ text }) => (JSON.parse(text) as Item).words), ['first', 'last']);
+
+    for (const [between, most] of [[200, 450], [200, 100], [50, 100]] as const) {
+      const some = [first, ...many(between + 1).slice(1), { ...last, at: between + 2 }];
+      const came: string[] = [];
+      let isThere = false;
+      const ask = async (_: string, call: object) => {
+        const { call: what, after = 0, most: count = 0 } = call as { call: string; after?: number; most?: number };
+        if (what === 'file') return { bytes: Buffer.from('a plan').subarray(after).toString('base64') };
+        const items = some.slice(after, after + count);
+        return what === 'kept' ? {} : { series: 'one', items, up_to: after + items.length };
+      };
+      const send = async (things: Thing[]): Promise<Heard> => {
+        if (things.length > most) return { said: 'later' };
+        return { said: 'taken', things: things.map(({ text, files }) => {
+          if (files && !isThere) return { said: 'no-file' };
+          came.push((JSON.parse(text) as { words: string }).words);
+          return { said: 'here' };
+        }) };
+      };
+      const say = async ({ from, bytes }: FilePart): Promise<Heard> => {
+        isThere ||= bytes !== '';
+        return { said: 'parts', upTo: from + Buffer.from(bytes, 'base64').length };
+      };
+      await takeOffered({ now: '2026-12-15T08:00:00.000Z', tools: { ask }, seen: seenOf, here: 'kestrel', store: '', send, say, isOver: () => false }, { name: 'cabinet', older: true }, undefined, false);
+      assert.deepEqual([came.length, came.filter((one) => one === 'first' || one === 'last')], [between + 2, ['first', 'last']]);
+    }
   }
 });
 

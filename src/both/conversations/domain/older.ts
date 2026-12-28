@@ -70,6 +70,12 @@ export function standOf({ source, place, id, text }: Stand & { text: string }): 
   return { ...itself, source: OTHERS.get(kind) ?? source };
 }
 
+/** By what a thing is opened: where it stands, and each name that it had. Of things that share one of these the last that was written is opened. */
+export const opensBy = ({ names = [], ...thing }: Parameters<typeof standOf>[0] & { names?: string[] }) => {
+  const { source, place, id } = standOf(thing);
+  return [JSON.stringify([source, place, id]), ...names];
+};
+
 const PERSONS: ReadonlyMap<unknown, Who> = new Map<unknown, Who>([['typed', 'the person, typed'], ['pasted', 'pasted by the person'], ['answering', 'the person, answering'], ['spoken', 'the person, spoken']]);
 const OF_OTHERS: ReadonlyMap<unknown, Who> = new Map((['an agent', 'a program', 'another person'] as const).map((who) => [who, who]));
 /** For whom the older archive took whoever wrote a thing. T3 does not tell a paste from typing. */

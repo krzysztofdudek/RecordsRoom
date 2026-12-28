@@ -1,4 +1,4 @@
-import { standOf } from '../../../both/conversations/offers.ts';
+import { opensBy } from '../../../both/conversations/offers.ts';
 import type { Thing } from '../../../both/line/offers.ts';
 import { weekOf } from './week.ts';
 
@@ -10,8 +10,7 @@ export function byWeek(things: Thing[], came: string): number[] {
   const last = new Map<string, { round: number; file: string }>();
   const all = things.map((thing, at) => {
     const file = `${thing.area}\n${weekOf(thing.said, came)}`;
-    const { source, place, id } = standOf(thing);
-    const keys = [JSON.stringify([source, place, id]), ...thing.names ?? []];
+    const keys = opensBy(thing);
     const round = Math.max(0, ...keys.flatMap((key) => { const before = last.get(key); return before ? [before.round + Number(file < before.file)] : []; }));
     for (const key of keys) last.set(key, { round, file });
     return { at, round, file };
