@@ -1,7 +1,7 @@
 import { holdsOf, lineOf } from '../../../both/conversations/offers.ts';
 import type { Thing } from '../../../both/line/offers.ts';
 import { holdsIdNumber } from './id-numbers.ts';
-import { isFile, type Piece } from './piece.ts';
+import { callSum, isFile, type Piece } from './piece.ts';
 
 const APART = '/apart';
 /** The folder inside an area for what is kept apart. It has its own records, register, files and index, and is named like an area, so whatever keeps one keeps it too. No reader for agents is told of it. */
@@ -38,7 +38,8 @@ export function goesApart({ source, text }: Words) {
 }
 
 /** The calls whose command or result this piece holds, by the ids that the agent's program gave them. */
-export const callsIn = ({ holds }: Pick<Piece, 'holds'>) => [...new Set((holds?.parts ?? []).flatMap(({ is, id }) => isWork(is) && id !== undefined ? [id] : []))];
+const callsIn = ({ holds }: Pick<Piece, 'holds'>) => [...new Set((holds?.parts ?? []).flatMap(({ is, id }) => isWork(is) && id !== undefined ? [id] : []))];
+export const callSumsIn = (piece: Pick<Piece, 'source' | 'place' | 'holds'>) => callsIn(piece).map((id) => callSum(piece, id));
 /** Of things that come together, the calls of which something goes apart. A command and its result go together. */
 export function callsApart(things: Said[]) {
   const all = new Set(things.filter(goesApart).flatMap(({ source, place, text }) => callsIn({ holds: holdsOf(source, text) }).map((id) => JSON.stringify([source, place, id]))));

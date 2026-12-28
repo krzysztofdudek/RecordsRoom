@@ -27,8 +27,8 @@ export function pieceFrom(row: Row, line: Uint8Array | null): Numbered {
 
 /** Without the line nothing holds it against the seal, so one that says no longer what it has to is left out. */
 export function notedFrom({ number, about }: Pick<Row, 'number' | 'about'>, file: string): Noted[] {
-  const { source, place, id, version, computer, names, files, sum, came, key, within } = fieldsOf(fromJson(about)) as Piece;
-  return [source, place, id, version, computer, sum, came, key ?? '', within ?? '', ...names === undefined ? [] : Array.isArray(names) ? names : [names, null], ...files === undefined ? [] : Array.isArray(files) ? files.map((one) => fieldsOf(one).of) : [null]].every((one) => typeof one === 'string') ? [{ source, place, id, version, computer, names, ...files === undefined ? {} : { files }, sum, came, key, within, number, file }] : [];
+  const { source, place, id, version, computer, names, files, sum, came, key, within, holds } = fieldsOf(fromJson(about)) as Piece;
+  return [source, place, id, version, computer, sum, came, key ?? '', within ?? '', ...names === undefined ? [] : Array.isArray(names) ? names : [names, null], ...files === undefined ? [] : Array.isArray(files) ? files.map((one) => fieldsOf(one).of) : [null], ...holds === undefined ? [] : Array.isArray(fieldsOf(holds).parts) ? holds.parts.map((one) => fieldsOf(one).id ?? '') : [null]].every((one) => typeof one === 'string') ? [{ source, place, id, version, computer, names, ...files === undefined ? {} : { files }, sum, came, key, within, ...holds === undefined ? {} : { holds }, number, file }] : [];
 }
 
 /** Whether work on a file failed because it is not what was written. A number too big for a number is damage too. */

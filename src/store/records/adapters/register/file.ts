@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { openDerived, together } from '../../../../both/database.ts';
 import type { Register } from '../../ports/register.ts';
 
-/** An earlier form had no keys, and `reach` under another name. So nothing is noted there, and it is made again. */
+/** An earlier form had no keys, and `reach` under another name. So nothing is noted there, and it is made again. A later one had no `calls`, and forgets how far it was for the same reason. */
 const TABLES = `
   create table if not exists things (sum text primary key, number integer not null) strict, without rowid;
   create table if not exists reach (name text primary key, number integer not null) strict;
@@ -12,6 +12,9 @@ const TABLES = `
   create index if not exists by_within on kept (within, number) where within is not null;
   create table if not exists computers (name text primary key, came text not null) strict;
   create table if not exists making (is_so integer primary key) strict;
+  insert or ignore into making select 1 where exists (select 1 from kept) and not exists (select 1 from sqlite_master where name = 'calls');
+  delete from reach where not exists (select 1 from sqlite_master where name = 'calls');
+  create table if not exists calls (sum text not null, number integer not null, primary key (sum, number)) strict, without rowid;
 `;
 
 export function registersIn(folder: string): Register & { close(): void } {
@@ -35,21 +38,26 @@ export function registersIn(folder: string): Register & { close(): void } {
       const saw = file.prepare('insert or replace into computers values (?, ?)');
       const put = file.prepare('insert into things values (?, ?) on conflict (sum) do update set number = max(number, excluded.number)');
       const note = file.prepare('insert into reach values (?, ?) on conflict (name) do update set number = max(number, excluded.number)');
+      const call = file.prepare('insert or ignore into calls values (?, ?)');
       begin(file);
       for (const { sum, number, file: name } of things) {
         put.run(sum, number);
         note.run(name, number);
       }
-      for (const { number, key, within, file: name, came, computer } of pieces) {
+      for (const { number, key, within, file: name, came, computer, calls = [] } of pieces) {
         keep.run(number, key, within ?? null, name, came);
         saw.run(computer, came);
+        for (const sum of calls) call.run(sum, number);
       }
       file.exec(isMore ? 'insert or ignore into making values (1)' : 'delete from making');
       end(file);
     },
     hold,
     settle,
-    filesOf: async (area, within) => of(area).prepare('select distinct file from kept where within = ?').all(within).map(({ file }) => String(file)),
+    withCalls: async (area, calls) => {
+      const found = !calls.length ? [] : of(area).prepare('select distinct number, file from calls join kept using (number) where sum in (select value from json_each(?)) order by number').all(JSON.stringify(calls)) as { number: number; file: string }[];
+      return [...Map.groupBy(found, ({ file }) => file)].map(([file, all]) => ({ file, numbers: all.map(({ number }) => number) }));
+    },
     highestIn: async (area, name, without) => (of(area).prepare('select coalesce(max(number), 0) as n from kept where file = ? and number not in (select value from json_each(?))').get(name, JSON.stringify(without)) as { n: number }).n,
     remove: async (area, name, gone, upTo) => {
       const file = of(area);
@@ -57,7 +65,11 @@ export function registersIn(folder: string): Register & { close(): void } {
       begin(file);
       file.prepare('delete from kept where number in (select value from json_each(?))').run(numbers);
       const forget = file.prepare('delete from things where sum = ? and number in (select value from json_each(?))');
-      for (const sum of gone.flatMap(({ sums }) => sums)) forget.run(sum, numbers);
+      const drop = file.prepare('delete from calls where sum = ? and number in (select value from json_each(?))');
+      for (const sum of gone.flatMap(({ sums }) => sums)) {
+        forget.run(sum, numbers);
+        drop.run(sum, numbers);
+      }
       file.prepare('update reach set number = ? where name = ?').run(upTo, name);
       end(file);
     },
@@ -68,6 +80,7 @@ export function registersIn(folder: string): Register & { close(): void } {
       const drop = file.prepare('delete from kept where file not in (select value from json_each(?))');
       file.exec('begin; insert or ignore into making values (1); delete from things; delete from reach');
       drop.run(JSON.stringify(damaged));
+      file.exec('delete from calls where number not in (select number from kept)');
       file.exec('commit');
     },
     close: () => {

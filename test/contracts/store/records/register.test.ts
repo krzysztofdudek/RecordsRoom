@@ -15,10 +15,10 @@ import { movedTime } from '../../../../sim/ports/both/time/clock.ts';
 import { mayBring } from '../../../../src/both/areas/offers.ts';
 import { placesIn } from '../../../../src/store/records/adapters/places/file.ts';
 import { recordsIn } from '../../../../src/store/records/adapters/records/weeks.ts';
-import { catchUp, letGo, takeIn, type Files, type Places, type Records, type Register } from '../../../../src/store/records/offers.ts';
+import { callsApart, catchUp, letGo, takeIn, type Files, type Places, type Records, type Register } from '../../../../src/store/records/offers.ts';
 
 /** `open` is a writer's start on the same disk. */
-type Side = { open(): Register; spoil(): void };
+type Side = { open(): Register; spoil(): void; /** As a release left it that noted no calls. */ ages(): void };
 
 function contract(side: string, make: () => Side) {
   test(`${side} register: knows what stands in an area and how far each file was, also after a start`, async () => {
@@ -44,8 +44,8 @@ function contract(side: string, make: () => Side) {
     const at = make();
     const first = at.open();
     const file = '2026-12-14.1';
-    const kept = (number: number) => ({ number, key: 'ha-one', file, came: '2026-12-15T08:30:00.000Z', computer: 'kestrel' });
-    const seen = async (register: Register) => [await register.numberOf('a1', 'one'), await register.keyOf('a1', 4), await register.lastOf('a1', 'ha-one'), await register.files('a1'), await register.numberOf('a2', 'one')];
+    const kept = (number: number) => ({ number, key: 'ha-one', file, came: '2026-12-15T08:30:00.000Z', computer: 'kestrel', calls: ['c1'] });
+    const seen = async (register: Register) => [(await register.withCalls('a1', ['c1'])).flatMap(({ numbers }) => numbers).toSorted(), await register.numberOf('a1', 'one'), await register.keyOf('a1', 4), await register.lastOf('a1', 'ha-one'), await register.files('a1'), await register.numberOf('a2', 'one')];
     await first.add('a1', [{ sum: 'one', number: 3, file }], [kept(3)]);
     const holding = async (register: Register) => {
       await register.hold();
@@ -54,25 +54,27 @@ function contract(side: string, make: () => Side) {
       await register.add('a2', [{ sum: 'one', number: 6, file }]);
     };
     await holding(first);
-    assert.deepEqual(await seen(first), [4, 'ha-one', 5, { [file]: 5 }, 6]);
+    assert.deepEqual(await seen(first), [[3, 4, 5], 4, 'ha-one', 5, { [file]: 5 }, 6]);
     const again = at.open();
-    assert.deepEqual(await seen(again), [3, undefined, 3, { [file]: 3 }, undefined]);
+    assert.deepEqual(await seen(again), [[3], 3, undefined, 3, { [file]: 3 }, undefined]);
     await holding(again);
     await again.settle();
-    assert.deepEqual(await seen(at.open()), [4, 'ha-one', 5, { [file]: 5 }, 6]);
+    assert.deepEqual(await seen(at.open()), [[3, 4, 5], 4, 'ha-one', 5, { [file]: 5 }, 6]);
   });
-  test(`${side} register: tells in which files a conversation stands, and forgets what is taken out of one, also after a start`, async () => {
+  test(`${side} register: tells which pieces hold a call, and forgets what is taken out of a file, also after a start`, async () => {
     const at = make();
     const first = at.open();
     const [file, other] = ['2026-12-14.1', '2026-12-07.1'];
-    const kept = (number: number, key: string, file: string, within = 'ha-returns') => ({ number, key, within, file, came: '2026-12-15T08:30:00.000Z', computer: 'kestrel' });
-    await first.add('a1', [{ sum: 'one', number: 3, file }, { sum: 'two', number: 5, file }, { sum: 'again', number: 3, file }, { sum: 'again', number: 5, file }, { sum: 'far', number: 4, file: other }], [kept(3, 'ha-one', file), kept(5, 'ha-two', file), kept(4, 'ha-far', other, 'ha-audit')]);
-    assert.deepEqual([await first.filesOf('a1', 'ha-returns'), await first.filesOf('a1', 'ha-none'), await first.filesOf('a2', 'ha-returns')], [[file], [], []]);
+    const kept = (number: number, key: string, file: string, ...calls: string[]) => ({ number, key, file, came: '2026-12-15T08:30:00.000Z', computer: 'kestrel', calls });
+    await first.add('a1', [{ sum: 'one', number: 3, file }, { sum: 'two', number: 5, file }, { sum: 'again', number: 3, file }, { sum: 'again', number: 5, file }, { sum: 'far', number: 4, file: other }], [kept(3, 'ha-one', file, 'c1'), kept(5, 'ha-two', file, 'c1', 'c2'), kept(4, 'ha-far', other, 'c1', 'c3')]);
+    const having = async (register: Register, ...calls: string[]) => (await register.withCalls('a1', calls)).map(({ file, numbers }) => [file, ...numbers.toSorted()]).toSorted();
+    assert.deepEqual([await having(first, 'c1'), await having(first, 'c3', 'c2'), await having(first, 'none'), await first.withCalls('a2', ['c1'])], [[[other, 4], [file, 3, 5]], [[other, 4], [file, 5]], [], []]);
     assert.deepEqual([await first.highestIn('a1', file, [5]), await first.highestIn('a1', file, []), await first.highestIn('a1', file, [3, 5])], [3, 5, 0]);
-    await first.remove('a1', file, [{ number: 5, sums: ['two', 'one', 'again'] }], 3);
+    await first.remove('a1', file, [{ number: 5, sums: ['two', 'one', 'again', 'c1', 'c2'] }], 3);
     for (const register of [first, at.open()]) {
       assert.deepEqual(await Promise.all(['one', 'two', 'again', 'far'].map((sum) => register.numberOf('a1', sum))), [3, undefined, undefined, 4]);
       assert.deepEqual([await register.keyOf('a1', 5), await register.lastOf('a1', 'ha-two'), await register.keyOf('a1', 3), await register.files('a1')], [undefined, undefined, 'ha-one', { [file]: 3, [other]: 4 }]);
+      assert.deepEqual([await having(register, 'c1'), await having(register, 'c2')], [[[other, 4], [file, 3]], []]);
     }
   });
   test(`${side} register: says that it is being made, from when it is cleared until no more comes, also after a start`, async () => {
@@ -87,12 +89,24 @@ function contract(side: string, make: () => Side) {
     await at.open().add('a1', [{ sum: 'two', number: 2, file: '2026-12-14.1' }]);
     assert.deepEqual([cleared, half, await isMade()], [false, false, true]);
   });
-  test(`${side} register: when it is cleared, only the keys of what stands in a damaged file stay`, async () => {
+  test(`${side} register: when it is cleared, only the keys and the calls of what stands in a damaged file stay`, async () => {
     const register = make().open();
-    const kept = (number: number, file: string) => ({ number, key: `ha-${number}`, file, came: '2026-12-15T08:30:00.000Z', computer: 'kestrel' });
+    const kept = (number: number, file: string) => ({ number, key: `ha-${number}`, file, came: '2026-12-15T08:30:00.000Z', computer: 'kestrel', calls: ['c1'] });
     await register.add('a1', [{ sum: 'one', number: 1, file: '2026-12-07.1' }, { sum: 'two', number: 2, file: '2026-12-14.1' }], [kept(1, '2026-12-07.1'), kept(2, '2026-12-14.1')]);
     await register.clear('a1', ['2026-12-07.1']);
-    assert.deepEqual([await register.keyOf('a1', 1), await register.keyOf('a1', 2), await register.numberOf('a1', 'one'), await register.files('a1')], ['ha-1', undefined, undefined, {}]);
+    assert.deepEqual([await register.keyOf('a1', 1), await register.keyOf('a1', 2), await register.numberOf('a1', 'one'), await register.files('a1'), await register.withCalls('a1', ['c1'])], ['ha-1', undefined, undefined, {}, [{ file: '2026-12-07.1', numbers: [1] }]]);
+  });
+  test(`${side} register: one of a release that noted no calls is made again from the records, and until then it says so`, async () => {
+    const at = make();
+    const file = '2026-12-14.1';
+    const one = (number: number) => ({ number, key: 'ha-one', file, came: '2026-12-15T08:30:00.000Z', computer: 'kestrel', calls: ['c1'] });
+    await at.open().add('a1', [{ sum: 'one', number: 3, file }], [one(3)]);
+    at.ages();
+    const again = at.open();
+    assert.deepEqual([await again.files('a1'), await again.isMade('a1'), await again.keyOf('a1', 3)], [{}, false, 'ha-one']);
+    await again.add('a1', [{ sum: 'one', number: 3, file }], [one(3)]);
+    const made = at.open();
+    assert.deepEqual([await made.files('a1'), await made.isMade('a1'), await made.withCalls('a1', ['c1'])], [{ [file]: 3 }, true, [{ file, numbers: [3] }]]);
   });
   for (const how of ['damaged', 'cleared'] as const) {
     test(`${side} register: one that is ${how} is empty, to be made again from the records`, async () => {
@@ -109,7 +123,7 @@ function contract(side: string, make: () => Side) {
 
 contract('simulated', () => {
   const disk = emptyDisk();
-  return { open: () => registerOn(disk), spoil: () => { disk.registers.clear(); } };
+  return { open: () => registerOn(disk), spoil: () => { disk.registers.clear(); }, ages: () => { for (const one of disk.registers.values()) delete one.calls; } };
 });
 
 const scratch = mkdtempSync(join(tmpdir(), 'register-'));
@@ -131,7 +145,34 @@ contract('real', () => {
       for (const one of opened.splice(0)) one.close();
       writeFileSync(join(folder, 'areas/a1/register.sqlite'), 'no database, but long enough to be read as the head of one.'.repeat(4));
     },
+    ages: () => {
+      for (const one of opened.splice(0)) one.close();
+      const file = new DatabaseSync(join(folder, 'areas/a1/register.sqlite'));
+      file.exec('drop table calls');
+      file.close();
+    },
   };
+});
+
+test('real register: once nothing holds a call no row of it stays in the file', async () => {
+  const folder = mkdtempSync(join(scratch, 'archive-'));
+  const register = registersIn(folder);
+  const file = '2026-12-14.1';
+  const kept = (number: number, ...calls: string[]) => ({ number, key: `ha-${number}`, file, came: '2026-12-15T08:30:00.000Z', computer: 'kestrel', calls });
+  await register.add('a1', [{ sum: 'one', number: 1, file }], [kept(1, 'c1'), kept(2, 'c1', 'c2')]);
+  const noted = () => {
+    const reads = new DatabaseSync(join(folder, 'areas/a1/register.sqlite'), { readOnly: true });
+    try {
+      return reads.prepare('select sum, number from calls order by number, sum').all().map(({ sum, number }) => [sum, number]);
+    } finally {
+      reads.close();
+    }
+  };
+  await register.remove('a1', file, [{ number: 2, sums: ['c1', 'c2'] }], 1);
+  assert.deepEqual(noted(), [['c1', 1]]);
+  await register.clear('a1');
+  assert.deepEqual(noted(), []);
+  register.close();
 });
 
 const KEYS = { chance: seededChance('keys'), here: 'harbor' };
@@ -169,6 +210,18 @@ function decided(side: string, make: () => { open(): Ports; /** Somebody reads t
       assert.equal((await held(ports)).length, before.length + 1);
     });
   }
+  test(`${side} register: a command that comes with its result goes apart without a look into the week, however much stands there`, async () => {
+    const { records, ...others } = make().open();
+    const ports = { ...others, records: { ...records, these: async () => { throw new Error('looked into the week'); } } };
+    const line = (id: string, role: string, block: object) => ({ area: 'Halden', source: 'claude-code', place: 'returns', id, version: '1', said: '2026-12-15T08:30:00.000Z', text: JSON.stringify({ type: role, uuid: id, message: { role, id, content: [block] } }) });
+    const pair = (n: number) => [line(`asks ${n}`, 'assistant', { type: 'tool_use', id: `c${n}`, name: 'Bash', input: { command: 'cat drivers.csv' } }), line(`hears ${n}`, 'user', { type: 'tool_result', tool_use_id: `c${n}`, content: n ? 'Lena Brandt,44051401359' : 'three crates' })];
+    const said: unknown[] = [];
+    for (const things of [pair(0), pair(1), pair(2)]) for (const thing of things) {
+      said.push(await takeIn({ clock, ...KEYS, ...ports }, LEAVE, 'kestrel', thing, callsApart(things)));
+      if (said.at(-1) === 'apart') said.push(await letGo({ ...ports, ...KEYS, hide: async () => {} }, LEAVE, thing));
+    }
+    assert.deepEqual(said, ['here', 'here', 'apart', true, 'apart', true, 'apart', true, 'apart', true]);
+  });
   test(`${side} register: while somebody reads the week, a command alone in its file is asked for again each time, also after a start, and goes once they have read`, async () => {
     const at = make();
     const line = (id: string, role: string, block: object) => ({ area: 'Halden', source: 'claude-code', place: 'returns', id, version: '1', said: '2026-12-15T08:30:00.000Z', text: JSON.stringify({ type: role, uuid: id, message: { role, id, content: [block] } }) });

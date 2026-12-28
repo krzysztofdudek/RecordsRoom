@@ -101,16 +101,15 @@ function contract(side: string, make: () => Side) {
     assert.deepEqual(all.slice(0, 2), before);
     assert.deepEqual(all.map((one) => one.id), ['one', 'two', 'late']);
   });
-  on('gives the pieces with one of these calls, takes them out for good, and what comes later opens the next part', async (_at, open) => {
+  on('gives the pieces of these numbers, takes them out for good, and what comes later opens the next part', async (_at, open) => {
     const records = open();
     const file = `${WEEK}.1`;
-    const calls = (...ids: string[]) => ({ holds: { parts: ids.map((id) => ({ is: 'command' as const, id })) } });
-    for (const [id, more] of Object.entries({ one: {}, two: calls('call-1'), three: calls('call-2', 'call-3'), four: { holds: { parts: [{ is: 'words' as const }] } } })) await records.add(A1, piece(id, more));
-    const found = async (...ids: string[]) => (await records.withCalls(A1, file, ids)).map(({ id }) => id);
-    assert.deepEqual([await found('call-1'), await found('call-3', 'call-1'), await found('call-4'), await records.withCalls(A1, 'none.1', ['call-1'])], [['two'], ['two', 'three'], [], []]);
+    for (const id of ['one', 'two', 'three', 'four']) await records.add(A1, piece(id));
+    const found = async (...numbers: number[]) => (await records.these(A1, file, numbers)).map(({ id }) => id);
+    assert.deepEqual([await found(2), await found(3, 2), await found(9), await records.these(A1, 'none.1', [2])], [['two'], ['two', 'three'], [], []]);
     assert.equal(await records.remove(A1, file, [2, 9]), true);
     assert.equal(await records.remove(A1, 'none.1', [2]), true);
-    assert.deepEqual([await found('call-1'), (await records.add(A1, piece('five'))).valueOf()], [[], { number: 5, file: `${WEEK}.2` }]);
+    assert.deepEqual([await found(2), (await records.add(A1, piece('five'))).valueOf()], [[], { number: 5, file: `${WEEK}.2` }]);
     records.close();
     const again = open();
     assert.deepEqual((await allIn(again, A1)).map(({ id, number }) => [id, number]), [['one', 1], ['three', 3], ['four', 4], ['five', 5]]);
@@ -119,10 +118,9 @@ function contract(side: string, make: () => Side) {
   });
   on('takes out what still waited, and a file of which everything goes is not named again', async (_at, open) => {
     const records = open();
-    const all = { holds: { parts: [{ is: 'command' as const, id: 'call-1' }] } };
     await records.hold();
-    const { file } = await records.add(A1, piece('one', all)) as { file: string };
-    assert.equal((await records.withCalls(A1, file, ['call-1'])).length, 1);
+    const { file } = await records.add(A1, piece('one')) as { file: string };
+    assert.equal((await records.these(A1, file, [1])).length, 1);
     assert.equal(await records.remove(A1, file, [1]), true);
     await records.settle();
     assert.deepEqual(await allIn(records, A1), []);
@@ -152,9 +150,10 @@ function contract(side: string, make: () => Side) {
     assert.equal(at.packed(), 1);
   });
   on('tells what came in without the words, so many at a time, and how far each file is', async (_at, open) => {
+    const HOLDS = { parts: [{ is: 'command' as const, id: 'c1' }] };
     const records = open();
-    for (const id of ['one', 'two', 'three']) await records.add(A1, piece(id, { key: `ha-${id}`, within: 'ha-returns', ...id === 'two' ? { said: '2026-11-02T10:00:00.000Z' } : id === 'one' ? { names: ['old/1'] } : {} }));
-    const noted = (id: string, number: number, file: string) => ({ source: 'claude-code', place: 'returns', id, version: '1', computer: 'kestrel', names: id === 'one' ? ['old/1'] : undefined, sum: `sum of ${id}`, key: `ha-${id}`, within: 'ha-returns', came: '2026-12-15T08:30:00.000Z', number, file });
+    for (const id of ['one', 'two', 'three']) await records.add(A1, piece(id, { key: `ha-${id}`, within: 'ha-returns', ...id === 'two' ? { said: '2026-11-02T10:00:00.000Z', holds: HOLDS } : id === 'one' ? { names: ['old/1'] } : {} }));
+    const noted = (id: string, number: number, file: string) => ({ source: 'claude-code', place: 'returns', id, version: '1', computer: 'kestrel', names: id === 'one' ? ['old/1'] : undefined, sum: `sum of ${id}`, key: `ha-${id}`, within: 'ha-returns', came: '2026-12-15T08:30:00.000Z', ...id === 'two' ? { holds: HOLDS } : {}, number, file });
     assert.deepEqual(await records.notedAfter(A1, 0, 2), [noted('one', 1, `${WEEK}.1`), noted('two', 2, '2026-11-02.1')]);
     assert.deepEqual(await records.notedAfter(A1, 2, 2), [noted('three', 3, `${WEEK}.1`)]);
     assert.deepEqual([await records.files(A1), await records.files(A2)], [{ [`${WEEK}.1`]: 3, '2026-11-02.1': 2 }, {}]);
@@ -435,11 +434,12 @@ test('real records: pieces that cannot be read do not end the reading of what ca
   const folder = mkdtempSync(join(scratch, 'unread-'));
   const records = recordsIn(folder);
   try {
-    for (const id of ['one', 'two', 'three']) await records.add(A1, piece(id));
+    const damages = ["'{}'", "json_set(about, '$.names', 7)", "json_set(about, '$.holds', json('{\"parts\":7}'))", "json_set(about, '$.holds', json('{\"parts\":[{\"id\":7}]}'))"];
+    for (const id of [...damages, 'whole']) await records.add(A1, piece(id));
     const week = new DatabaseSync(join(folder, `areas/${A1}/records/${WEEK}.1.sqlite`));
-    week.exec("update pieces set about = iif(number = 1, '{}', json_set(about, '$.names', 7)) where number < 3");
+    for (const [n, about] of damages.entries()) week.exec(`update pieces set about = ${about} where number = ${n + 1}`);
     week.close();
-    assert.deepEqual((await records.notedAfter(A1, 0, 1)).map((one) => one.id), ['three']);
+    assert.deepEqual((await records.notedAfter(A1, 0, 1)).map((one) => one.id), ['whole']);
   } finally {
     records.close();
   }

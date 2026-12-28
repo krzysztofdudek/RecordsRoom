@@ -17,7 +17,7 @@ export type Disk = {
   noted: number;
   areas: Map<string, Part[]>;
   seal?: Seal;
-  registers: Map<string, { sums: Map<string, number>; files: Record<string, number>; pieces?: Map<number, Omit<Kept, 'number'>>; computers?: Map<string, string>; isMaking?: boolean }>;
+  registers: Map<string, { sums: Map<string, number>; files: Record<string, number>; pieces?: Map<number, Omit<Kept, 'number' | 'calls'>>; /** The numbers by the sum of a call. */ calls?: Map<string, Set<number>>; computers?: Map<string, string>; isMaking?: boolean }>;
   places: { of: Map<string, { area: string; computer: string; number: number }[]>; upTo: Map<string, number> };
   keys: Key[];
   /** By area and checksum. */
@@ -135,16 +135,16 @@ export function recordsOn(disk: Disk, full: number = FULL): Records & { close():
       return part && whole(part) ? part.pieces.find((one) => one.number > number)?.number : undefined;
     },
     notedAfter: async (area, after, most) => wholeOf(area)
-      .flatMap((part) => part.pieces.map(({ source, place, id, version, computer, names, files, sum, came, key, within, number }) => ({ source, place, id, version, computer, names, ...files === undefined ? {} : { files }, sum, came, key, within, number, file: nameOf(part) })))
+      .flatMap((part) => part.pieces.map(({ source, place, id, version, computer, names, files, sum, came, key, within, holds, number }) => ({ source, place, id, version, computer, names, ...files === undefined ? {} : { files }, sum, came, key, within, ...holds === undefined ? {} : { holds }, number, file: nameOf(part) })))
       .filter((one) => one.number > after).toSorted((a, b) => a.number - b.number).slice(0, most),
     files: async (area) => Object.fromEntries((disk.areas.get(area) ?? []).filter((part) => whole(part) || part.damaged === 'shut').map((part) => [nameOf(part), part.damaged === 'shut' ? Infinity : highest(part)])),
     expect: async (area, files) => { for (const [name, number] of Object.entries(files)) last.saw(area, name, number); },
     areas: async () => [...disk.areas.keys()],
-    withCalls: async (area, name, ids) => {
+    these: async (area, name, numbers) => {
       settleWaiting();
       const part = partOf(area, name);
       const pieces = part && whole(part) ? part.pieces.filter((one) => !part.damaged || one !== part.pieces.at(-1)) : [];
-      return structuredClone(pieces.filter(({ holds }) => holds?.parts.some(({ id }) => id !== undefined && ids.includes(id))));
+      return structuredClone(pieces.filter(({ number }) => numbers.includes(number)));
     },
     remove: async (area, name, numbers) => {
       settleWaiting();

@@ -3,7 +3,7 @@ import { holdsOf } from '../../../both/conversations/offers.ts';
 import { isBrought, type FilePart, type Thing } from '../../../both/line/offers.ts';
 import type { Chance, Clock } from '../../../both/time/offers.ts';
 import type { Seal } from '../domain/key.ts';
-import { apartOf, callsApart, callsIn, goesApart, isMessage } from '../domain/apart.ts';
+import { apartOf, callsApart, callSumsIn, goesApart, isMessage } from '../domain/apart.ts';
 import { isFile, sumsOf, textSum, thingSum, wordsSum, type Piece } from '../domain/piece.ts';
 import type { Files } from '../ports/files.ts';
 import type { Places } from '../ports/places.ts';
@@ -35,12 +35,8 @@ type Kept = { records: Records; register: Register; places: Places };
 export const isKnown = async (register: Register, area: string, sum: string) => await register.numberOf(area, sum) !== undefined || await register.numberOf(apartOf(area), sum) !== undefined;
 
 /** The pieces of an area that hold one of these calls, by the files in which they lie. */
-async function withCalls({ records, register }: Kept, seal: Seal, area: string, piece: Pick<Piece, 'source' | 'place' | 'id' | 'sum'>, calls: string[]) {
-  const { source, place } = piece;
-  const { within } = { within: undefined, ...firstKeys(seal, piece) };
-  const files = calls.length && within !== undefined ? await register.filesOf(area, within) : [];
-  return Promise.all(files.map(async (file) => ({ file, pieces: (await records.withCalls(area, file, calls)).filter((one) => one.source === source && one.place === place) })));
-}
+const withCalls = async ({ records, register }: Kept, area: string, calls: string[]) =>
+  Promise.all((await register.withCalls(area, calls)).map(async ({ file, numbers }) => ({ file, pieces: await records.these(area, file, numbers) })));
 
 /**
  * The area is the one the leave is for, whatever the thing says. `here` says that it is on the disk, with each file that it names.
@@ -68,12 +64,13 @@ export async function takeIn(ports: { clock: Clock; chance: Chance; here: string
   if (await stands(apart)) return 'apart';
   const seal = await ports.records.seal(ports.chance, ports.here);
   const holds = holdsOf(source, text);
+  const calls = isFile(source) ? [] : callSumsIn({ source, place, holds });
   // What belongs to a call of which something lies apart goes there too: a command behind its result, and a later text of the same row, whose result may be cut by then.
-  const goes = goesApart(thing) || isWithApart({ source, place, holds }) || (await withCalls(ports, seal, apart, named, callsIn({ holds }))).some(({ pieces }) => pieces.length) || hasFileApart && !isMessage(thing);
+  const goes = goesApart(thing) || isWithApart({ source, place, holds }) || (await ports.register.withCalls(apart, calls)).length > 0 || hasFileApart && !isMessage(thing);
   const where = goes ? apart : area;
   const piece = { ...named, ...await keysFor(ports.register, seal, where, { ...named, text }), ...project === undefined ? {} : { project }, computer, said, came: ports.clock.now(), holds, text };
   // First, so that they stand there before the newer text of the same row. `letGo` takes them out of the area.
-  for (const { pieces } of goes ? await withCalls(ports, seal, area, piece, callsIn(piece)) : []) {
+  for (const { pieces } of goes ? await withCalls(ports, area, calls) : []) {
     for (const { number: _, ...one } of pieces) {
       if (await ports.register.numberOf(apart, sumsOf(one).thing[0]!) !== undefined) continue;
       const put = await ports.records.add(apart, one);
@@ -92,13 +89,13 @@ export type Hide = (area: string, file: string, numbers: number[], upTo: number)
  * Once this thing went apart, takes the commands to which it belongs out of the ordinary records, where they may have stood for
  * long. Asked once all of it is on the disk. The index goes first, so that no answer names what is not there. False when it has to be asked again.
  */
-export async function letGo(ports: Kept & { chance: Chance; here: string; hide: Hide }, leave: MayBring, { source, place, id, text }: Thing) {
+export async function letGo(ports: Kept & { chance: Chance; here: string; hide: Hide }, leave: MayBring, { source, place, text }: Thing) {
   const area = signOf(areaBroughtTo(leave));
-  const calls = isFile(source) ? [] : callsIn({ holds: holdsOf(source, text) });
+  const calls = isFile(source) ? [] : callSumsIn({ source, place, holds: holdsOf(source, text) });
   if (!calls.length) return true;
   const seal = await ports.records.seal(ports.chance, ports.here);
-  for (const { file, pieces } of await withCalls(ports, seal, area, { source, place, id, sum: textSum(text) }, calls)) {
-    const gone = pieces.map((one) => ({ number: one.number, sums: sumsIn(one) }));
+  for (const { file, pieces } of await withCalls(ports, area, calls)) {
+    const gone = pieces.map((one) => ({ number: one.number, sums: [...sumsIn(one), ...callSumsIn(one)] }));
     const numbers = gone.map(({ number }) => number);
     if (!numbers.length) continue;
     const upTo = await ports.register.highestIn(area, file, numbers);

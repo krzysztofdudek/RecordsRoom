@@ -28,8 +28,8 @@ export type Records = {
   expect(area: string, files: Record<string, number>): Promise<void>;
   /** Of each area, and of what is kept apart in it. */
   areas(): Promise<string[]>;
-  /** The pieces of one file that hold a part with one of these ids. What waits is settled first. It gives words without a leave too. */
-  withCalls(area: string, file: string, ids: string[]): Promise<Numbered[]>;
+  /** The pieces of one file with these numbers. What waits is settled first. It gives words without a leave too. */
+  these(area: string, file: string, numbers: number[]): Promise<Numbered[]>;
   /** Writes the file anew without these, and it takes nothing in any more. What waits is settled first. False while somebody reads the old one, and then nothing changed. */
   remove(area: string, file: string, numbers: number[]): Promise<boolean>;
   /** Packs one file that takes nothing in any more, and says whether there was one. */

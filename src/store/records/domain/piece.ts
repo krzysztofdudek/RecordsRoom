@@ -12,7 +12,7 @@ export type Numbered = Piece & { number: number };
 export type Read = { pieces: Numbered[]; unread: number[] };
 type Named = Pick<Piece, 'source' | 'place' | 'id' | 'version' | 'names' | 'files' | 'sum'>;
 /** What the register and the places note of a piece. `file` is the week and its part, such as `2026-12-14.1`. */
-export type Noted = Named & { key?: string; within?: string; came: string; computer: string; number: number; file: string };
+export type Noted = Named & { key?: string; within?: string; holds?: Holds; came: string; computer: string; number: number; file: string };
 
 const sum = (...parts: string[]) => createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 export const textSum = (text: string) => sum(text);
@@ -35,6 +35,8 @@ export function sumsOf({ source, place, id, version, names = [], files = [], sum
 export const thingSum = ({ source, place, id }: Pick<Piece, 'source' | 'place' | 'id'>) => sum(source, place, id);
 /** By which a file is found again under another name. One without words is like many others. */
 export const wordsSum = ({ source, sum: text }: Pick<Piece, 'source' | 'sum'>) => sum('words', source, text);
+/** By which the command and the result of a call are found, from its id. An agent's program gives an id anew in another conversation. */
+export const callSum = ({ source, place }: Pick<Piece, 'source' | 'place'>, id: string) => sum('call', source, place, id);
 export const nameSum = (name: string) => sum('name', name);
 /** A conversation or a file, without its words. */
 export const placeSum = ({ source, place }: Pick<Piece, 'source' | 'place'>) => sum(source, place);
