@@ -545,7 +545,7 @@ kestrel keeps 12 things of a kind this archive does not know yet: whiteboard. Th
 No agent reads Halden, and nothing comes in for it. Its card Halden.json on harbor breaks off, or a sign in it is wrong.
 The card of Halden names a source that Records Room on harbor does not know: whiteboard. The rest of the card holds.
   Mend the word, or type there: records update
-The card of Studio now lets mill read it. If that is right: records open computers allow mill Studio
+The card of Studio on harbor now lets mill read it and bring into it. That waits for your yes.
 A key signs as Lena Brandt in Front Desk, and you have let in none yet. If it is yours: records open signing allow "Lena Brandt"
 A new key signs as Lena Brandt in Front Desk since today, 08:12. Your key of 3 September vouched for it.
   If you did not make it: records open signing take-back "Lena Brandt"
@@ -565,6 +565,19 @@ Whether a newer Records Room is out could not be looked up.
 ```
 
 A card can fail for six reasons, each with its own words ([architecture.md](architecture.md), "The wall"). What an agent put in or stopped stands here for a week, and so does a new key that signs for you. An agent is not told any of these reasons (section 12, `not-brought`).
+
+**What a card newly gives** waits, because an agent can write a card. After the state `records open` asks for your yes:
+
+```
+If a card gives too much, change the card first.
+Type the passphrase again to allow all that the cards newly give, or press Enter to leave it:
+Passphrase for harbor:
+mill may read Studio and bring into it now.
+```
+
+- The yes is for what you were shown, as far as a card still gives it. When none of it is left: `The cards on harbor have changed meanwhile, and nothing was allowed. Look once more: records open`
+- Until then mill hears what every computer hears that may not read Studio (section 12, `not-allowed`), and agents there hear nothing of mill. After your yes it may take an hour until mill offers again what was refused.
+- What a card takes away and gives back later waits again. What the cards say when you choose the first passphrase counts as it is.
 
 ### `records check`
 
@@ -631,14 +644,15 @@ $ records join                                    (on wren)
 Not joined yet. On the computer that keeps the archive type: records computers add wren <wren's key>
 
 $ records computers add wren <wren's key>         (on harbor)
-wren has a key to the archive on harbor now, and no right with it. That comes from the cards here: it brings into Studio, and reads Studio.
+wren has a key to the archive on harbor now, and no right with it. That comes from the cards here: it brings into nothing, and reads nothing.
+The card of Studio here now lets wren read it and bring into it. The person says yes to that in a terminal of their own: records open
 On wren type: records join harbor 192.0.2.7 <harbor's key>
 
 $ records join harbor 192.0.2.7 <harbor's key>    (on wren)
 wren belongs to the archive on harbor now, and begins to bring within a minute.
 ```
 
-Nothing in these lines is secret, but nobody may change them on the way (section 6).
+Nothing in these lines is secret, but nobody may change them on the way (section 6). When wren was set up anew, `--anew` behind the second line ends its old key, and asks for your passphrase.
 
 The assistant gets its own key like this:
 
@@ -885,7 +899,7 @@ Each begins with `Nobody could look:` and ends with `This does not mean there is
 - `no-index`: `the index is being made for the first time, 41% is done.`
 - `area-unknown`: `it is not known which area this conversation belongs to. The person names its folder on a card.` · `Records Room has just started here. Ask the same again in a minute.` · `this conversation was given to another area. Ask again in two minutes. If this line comes back, this computer may not ask there.`
 - `no-archive`: `the card of Halden names no archive.`
-- `not-allowed`: `this computer may not read the archive of Halden. The card of Halden says which may.`
+- `not-allowed`: `this computer may not read the archive of Halden. The card of Halden says which may, and a computer that is new on it waits until the person says yes: records open.`
 - `no-key`: `this computer has no key to the archive.`
 - `key-taken-back`: `the key of this computer was taken back on 15 December 2026, 09:34.`
 - `not-noted`: `the archive could not write down what it gives to whom, and gives nothing without that.`

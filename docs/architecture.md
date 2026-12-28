@@ -4,8 +4,8 @@
 
 - the taker for Claude Code and for T3, with the files that T3 only names;
 - the store with the wall, the records, the index and the search by words, and with what goes apart for a Polish or a British ID number;
-- `records find`, `read`, `passphrase`, `join` and `computers add`, and of `records open` the first passphrase and a state that shows only the computers;
-- the installer for Linux, and further computers that bring to the store and ask it. A right that a card newly gives does not wait for the passphrase yet, it counts at once;
+- `records find`, `read`, `passphrase`, `join` and `computers add`, and of `records open` the first passphrase, a state that shows only the computers and what the cards newly give, and the yes to that;
+- the installer for Linux, and further computers that bring to the store and ask it;
 - the simulator, with the part of the world that these need.
 
 What people and agents see stands in [design.md](design.md). What another tool offers stands in [handing-over.md](handing-over.md), and what an older archive offers in [older-archive.md](older-archive.md). This document says how the promises there are kept, in the same invented world: harbor is the small server that keeps the archive, mill the computer for Halden's work, kestrel Lena Brandt's laptop with the assistant, finch an old laptop.
@@ -95,7 +95,7 @@ Whoever typed the command reads at once how it ended:
 ### A computer's key
 
 - **Made** on the computer that uses it. It never leaves it.
-- **Given.** `records join`, typed on wren by the person or an agent, prints `records computers add wren <key>`. Typed on harbor, that prints `records join harbor <address> <key>` for wren. Each key is a public half with its signature, so nothing secret travels, and one that was not copied whole is refused. Only the store's own computer lets another one in. One name has one key: a new one for wren needs `--anew`, and the old one then never counts again.
+- **Given.** `records join`, typed on wren by the person or an agent, prints `records computers add wren <key>`. Typed on harbor, that prints `records join harbor <address> <key>` for wren. Each key is a public half with its signature, so nothing secret travels, and one that was not copied whole is refused. Only the store's own computer lets another one in. One name has one key, and one key has one name. Only `--anew` changes that, with the passphrase, and a key that it ends never counts again.
 - **Turned to another store.** Before `records join` changes anything, it asks the store at that address, so a slip changes nothing. Then the taker sends that store everything that it still has. An archive that the computer kept itself stays on its disk.
 - **Taken back.** The store crosses the public half out. From then on it answers this key with `key-taken-back`, with the day and time, and nothing else.
 
@@ -106,7 +106,7 @@ Whoever typed the command reads at once how it ended:
 1. **The key says which computer it is.** The card says which areas that computer may read and bring. The name of a computer inside a message counts for nothing.
 2. **The computer says which conversation asks,** and so which of those areas. The store checks that the area is one of that computer's, and that the conversation, when it knows it, stands there. Which conversation it really is, the store cannot check.
 3. **The person proves it themselves,** for each word that changes something. `proof` is a port: it gets what was sent as the proof and the order it is for, and answers yes, no, or not before a certain time. Its one real side is the passphrase, kept as a slow checksum. Another kind of proof changes nothing else. After the first proof `records open` holds a random word that the store forgets after 15 quiet minutes. **Three things need only the key of the store's own computer:** a new computer, which gets no right with it, a new passphrase, and the lists of an older archive without what is kept apart. Whoever types there could open the files anyway.
-4. **The yes is for the list that was read.** Each list before a yes has a number, and the yes carries it. Both hold up to the last line that was read, and what is said meanwhile stays, as a new conversation. When the thing was handed to somebody meanwhile, the list is another one. Then the new one is shown, and nothing has happened.
+4. **The yes is for the list that was read.** Each list before a yes has a number, and the yes carries it. Both hold up to the last line that was read, and what is said meanwhile stays, as a new conversation. When the thing was handed to somebody meanwhile, the list is another one. Then the new one is shown, and nothing has happened. The yes to what the cards newly give carries those rights themselves, and only those that a card still gives count.
 
 ### The messages
 
@@ -197,9 +197,9 @@ The taker also reads `recognise` and `workspace_folder`. They say whose a new co
 | questions | a question of an agent has one area. When the person asks over all of them, each reader answers for itself, and the lists meet in the store's memory for this one answer |
 | refusals | a key from another area, a deleted one, one of something kept apart and an invented one take the same path in the code and get the same words |
 
-**The store keeps its own copy of what the cards allow.** The cards lie in the person's home, where an agent can write. Only the cards on the store's own computer count, and the writer reads them there each minute. A card that takes a right away holds at once. A card that gives one, such as a new computer that may read Studio, waits for the passphrase, and the state shows it. On the first day the cards count as they are.
+**The store keeps its own copy of what the cards allow.** The cards lie in the person's home, where an agent can write. Only the cards on the store's own computer count, and the writer reads them there each minute. A card that takes a right away holds at once. One that a card newly gives, such as Studio to another computer, waits until the person has seen it in `records open` and typed the passphrase again. Until then the wall gets the card without it. On the first day the cards count as they are. A line of `sources` that only narrows what the computers in `agents_on` bring may go without a yes, because they bring into that area already.
 
-A card that cannot be read takes nothing out of this copy. Its area is shut until the card is whole again, and then the same rights hold without a new yes.
+A card that cannot be read takes nothing out of this copy, and neither does one that is gone for a minute at most, because somebody may be replacing it. Its area is shut until the card is whole again, and then the same rights hold without a new yes.
 
 **Kept apart** is a second folder inside the area, with its own records and index. The reader that serves agents is not told that it exists. A second reader, started only for the person or the assistant, gets both folders. The writer looks at each document and each result of a command before it writes it, so what it recognises never enters the ordinary records. T3 keeps a command and its result in one entry, so both go together. In Claude Code's lines they are two: the taker brings a command only together with its result, or after an hour without one. What stands behind it goes on, but `here` stays before it. When a result goes apart and its command already stands, the writer puts the command apart too. The forms of ID numbers and the words beside them stand in one small file for each country, in `src/store/records/domain/id-numbers/`, with cases that only look alike.
 
