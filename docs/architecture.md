@@ -673,6 +673,8 @@ It runs the real code of all programs in one process, in an invented world. Only
 - the disk fills up; one byte in a file changes; an agent deletes a file of the archive; "Blue" is pulled out in the middle;
 - night comes, file by file, and other moves fall between; the person deletes, moves, takes a key back, goes back to a copy.
 
+**After each move the world comes to rest:** no program can go on before the next one. Node runs a `setImmediate` only then, so one in `rest` of `sim/world.ts` says it exactly. It is the only one that the law allows in the simulator, and no time is in it.
+
 **After each move, these hold:**
 
 1. Whoever may not read an area gets nothing from it: no word, title, name, count or date, in no answer, refusal, error or log.

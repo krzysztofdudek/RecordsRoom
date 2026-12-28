@@ -18,8 +18,8 @@ function reads(node, parent, text) {
   return parent?.type !== 'binary_expression';
 }
 
-/** Every place of a file that starts a timer, reads the clock or rolls a die: { line, kind, what }. */
-export async function timeIn(file) {
+/** Every place of a file that starts a timer, reads the clock or rolls a die: { line, kind, what }. `isFine`: this name of a timer may stand there. */
+export async function timeIn(file, isFine = () => false) {
   const { root } = await file.tree();
   const text = textIn(file);
   const out = new Map();
@@ -30,7 +30,7 @@ export async function timeIn(file) {
       const [, how] = child(node, 'arguments')?.children.filter((one) => one.named) ?? [];
       if (!how || (how.type === 'object' && !/\btimeZone\b|\.\.\./.test(text(how)))) say(node.line, 'clock', 'takes the day of this machine, because DateTimeFormat was given no timeZone');
     }
-    if (!NAMED.has(node.type)) continue;
+    if (!NAMED.has(node.type) || isFine(node, text)) continue;
     const name = text(node);
     // A socket has a `setTimeout` of its own. The machine's comes alone or from `window`.
     const owner = parent?.type === 'member_expression' && node.field === 'property' ? text(child(parent, 'object')) : undefined;
