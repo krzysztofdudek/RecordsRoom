@@ -3,13 +3,15 @@
 // Copies of the project take the faults side by side: as many as PLANTED_COPIES says, else as LEASE_CORES says (the cores
 // that a job queue gave the run), else as the run may use processors.
 // PLANTED_PART=2/4 takes the second of four parts: every fourth fault of the list, from the second.
+// The test files that hold the words of a fault run first, by themselves, and all tests only when those do not say them. A
+// file that is red by itself would catch everything, so each such choice of files has to be green before anything is planted.
 // A run ends as soon as a failed test or a red group has said the words of the fault, and only then; without them it is
 // whole. The calm run is always whole. A test that failed with the words is enough, also when a later one would hang.
 // A run that the limit of time of test/run.mjs ended proves nothing. It is done once more, alone, after all others.
 // No run judges the budget of time, but for the one with the fault that asks for it.
 // The faults of the law are planted by .lawcheck/faults/run.mjs.
 import { spawn } from 'node:child_process';
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { availableParallelism, constants, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -56,8 +58,8 @@ function copy(n) {
   return { project, temporary };
 }
 
-const run = ({ project, temporary }, env) => new Promise((done, failed) => {
-  const child = spawn(process.execPath, ['test/run.mjs'], { cwd: project, detached: true, stdio: ['ignore', 'pipe', 'pipe', 'pipe'], env: { ...process.env, PLANTED_BY: '', PLANTED_ANY_TIME: 'yes', TMPDIR: temporary, ...env } });
+const run = ({ project, temporary }, env, files = []) => new Promise((done, failed) => {
+  const child = spawn(process.execPath, ['test/run.mjs', ...files], { cwd: project, detached: true, stdio: ['ignore', 'pipe', 'pipe', 'pipe'], env: { ...process.env, PLANTED_BY: '', PLANTED_ANY_TIME: 'yes', TMPDIR: temporary, ...env } });
   running.add(child);
   let stdout = '';
   let stderr = '';
@@ -83,6 +85,14 @@ let calm = await run(first);
 if (calm.stopped) calm = await run(first);
 if (calm.status !== 0) { console.log(`red before anything was planted\n${calm.stdout}${calm.stderr}`); process.exit(1); }
 
+const tests = globSync('test/**/*.test.ts', { cwd: root }).map((file) => ({ file, text: readFileSync(join(root, file), 'utf8') }));
+/** The test files that hold the words of a fault, or the one in which it is planted. A test that takes its name from its side holds only the rest of it. */
+const holding = ({ at, by }) => {
+  if (at?.endsWith('.test.ts')) return [at];
+  const words = by.replace(/^(FAILED )?((real|simulated) )?/, '');
+  return tests.filter(({ file, text }) => file === words || text.includes(words)).map(({ file }) => file);
+};
+
 let caught = 0;
 
 /** Plants one fault in a copy, takes it out again, and says how it went. */
@@ -95,11 +105,15 @@ async function plant(where, { what, at, add, swap, env, by }) {
     made = mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, swap ? before.replace(swap[0], () => swap[1]) : `${before ?? ''}${add}\n`);
   }
-  const { status, stdout, stopped, caughtAtOnce } = await run(where, { ...env, PLANTED_BY: by });
+  const isRight = ({ status, stdout, caughtAtOnce }) => caughtAtOnce || (status !== 0 && stdout.includes(by));
+  const few = holding({ at, by });
+  let ended = few.length ? await run(where, { ...env, PLANTED_BY: by }, few) : undefined;
+  if (!ended || !ended.stopped && !isRight(ended)) ended = await run(where, { ...env, PLANTED_BY: by });
+  const { stdout, stopped } = ended;
   // The folders made for the fault go too: what a copy holds must not depend on the faults it had before.
   if (path) { if (before === undefined) rmSync(made ?? path, { recursive: true }); else writeFileSync(path, before); }
   if (stopped) return { stopped: `STOPPED ${what}\n${stdout}` };
-  const right = caughtAtOnce || (status !== 0 && stdout.includes(by));
+  const right = isRight(ended);
   caught += right;
   return right ? `ok     ${what}` : `MISSED ${what}\n${stdout}`;
 }
@@ -114,6 +128,14 @@ const tell = (n, line) => {
   while (said[told] !== undefined) console.log(said[told++]);
 };
 const copies = Array.from({ length: Math.min(asked, faults.length) }, (_, n) => (n ? copy(n) : first));
+const choices = [...new Set(faults.map((one) => JSON.stringify(holding(one).filter((file) => existsSync(join(root, file))))))].map((one) => JSON.parse(one)).filter((files) => files.length);
+await Promise.all(copies.map(async (where) => {
+  for (let files = choices.pop(); files; files = choices.pop()) {
+    let alone = await run(where, {}, files);
+    if (alone.stopped) alone = await run(where, {}, files);
+    if (alone.status !== 0) { console.log(`red by itself before anything was planted: ${files.join(' ')}\n${alone.stdout}${alone.stderr}`); process.exit(1); }
+  }
+}));
 await Promise.all(copies.map(async (where) => {
   while (next < faults.length) {
     const n = next++;

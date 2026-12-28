@@ -18,22 +18,14 @@ jobs:
           - node test/sizes/days.ts 200 $GITHUB_RUN_ID
           - lawcheck check --full --strict
           - node .lawcheck/faults/run.mjs
-          - PLANTED_PART=1/16 node test/planted.mjs
-          - PLANTED_PART=2/16 node test/planted.mjs
-          - PLANTED_PART=3/16 node test/planted.mjs
-          - PLANTED_PART=4/16 node test/planted.mjs
-          - PLANTED_PART=5/16 node test/planted.mjs
-          - PLANTED_PART=6/16 node test/planted.mjs
-          - PLANTED_PART=7/16 node test/planted.mjs
-          - PLANTED_PART=8/16 node test/planted.mjs
-          - PLANTED_PART=9/16 node test/planted.mjs
-          - PLANTED_PART=10/16 node test/planted.mjs
-          - PLANTED_PART=11/16 node test/planted.mjs
-          - PLANTED_PART=12/16 node test/planted.mjs
-          - PLANTED_PART=13/16 node test/planted.mjs
-          - PLANTED_PART=14/16 node test/planted.mjs
-          - PLANTED_PART=15/16 node test/planted.mjs
-          - PLANTED_PART=16/16 node test/planted.mjs
+          - PLANTED_PART=1/8 node test/planted.mjs
+          - PLANTED_PART=2/8 node test/planted.mjs
+          - PLANTED_PART=3/8 node test/planted.mjs
+          - PLANTED_PART=4/8 node test/planted.mjs
+          - PLANTED_PART=5/8 node test/planted.mjs
+          - PLANTED_PART=6/8 node test/planted.mjs
+          - PLANTED_PART=7/8 node test/planted.mjs
+          - PLANTED_PART=8/8 node test/planted.mjs
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

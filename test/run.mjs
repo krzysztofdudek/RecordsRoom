@@ -72,13 +72,9 @@ const all = GROUPS.flatMap(({ pattern }) => found(pattern));
 const groups = GROUPS.map((group) => ({ ...group, files: found(group.pattern).filter((file) => !asked.length || asked.includes(file)) }));
 const red = ({ code, failed }) => code !== 0 || failed.length > 0;
 const report = ({ name, code, failed, said }) => [`FAILED ${name}, ended with ${code}`, ...failed.map((one) => `FAILED ${one.name}\n  ${one.why ?? ''}`), said].join('\n');
-/** The files that hold the words go first, and their group before the others. All still run when the words are not said. */
-const word = wanted?.replace(/^(FAILED )?((real|simulated) )?/, '');
-const holds = (file) => Boolean(word) && (file === word || readFileSync(join(root, file), 'utf8').includes(word));
-const first = (of, holding) => of.toSorted((a, b) => holding(b) - holding(a));
 const results = [];
-for (const group of first(groups.filter(({ files }) => files.length), ({ files }) => files.some(holds))) {
-  const result = { ...group, ...run({ files: first(group.files, holds) }) };
+for (const group of groups.filter(({ files }) => files.length)) {
+  const result = { ...group, ...run(group) };
   results.push(result);
   if (!red(result)) continue;
   console.log(report(result));
