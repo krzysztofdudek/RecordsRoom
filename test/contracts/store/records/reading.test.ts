@@ -153,6 +153,18 @@ function contract(side: string, make: () => Side) {
     loseRegister();
     assert.equal(await reading.files(HALDEN), 'unknown');
   });
+
+  test(`${side} reading: a register of an older archive that is gone or being made says nothing against that of the area`, async () => {
+    const { reading, bring, register } = open();
+    await bring('one');
+    await bring('line/1', { source: 'older', place: '["cabinet","line/1"]', text: '{"kind":"line"}' });
+    const older = `${signOf('Halden')}/older`;
+    const far = { '2026-12-14.1': 1, 'older/2026-12-14.1': Infinity };
+    await register.clear(older);
+    const gone = await reading.files(HALDEN);
+    await register.add(older, [{ sum: 'two', number: 2, file: '2026-12-14.1' }], [{ number: 2, file: '2026-12-14.1', came: '2026-12-15T08:30:00.000Z', computer: 'mill', key: 'ha-two' }], true);
+    assert.deepEqual([gone, await reading.files(HALDEN), await reading.unread(HALDEN)], [far, far, []]);
+  });
 }
 
 contract('simulated', () => {

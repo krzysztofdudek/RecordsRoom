@@ -1,7 +1,7 @@
 import type { Call, SourceTools } from '../../../../src/taker/sources/ports/source-tools.ts';
 
 /** A tool, with all that it has: its things by rising numbers, and its files by the id of the thing and their name. `torn`: its file says nothing. `says`: this in place of every answer, and `broken` when it ends instead. `cannot`: asked for one of these alone, it says that it cannot, and `ends`: over one of these it ends. `asked` is what it heard. */
-export type ToolThere = { series: string; items: Record<string, unknown>[]; files: Record<string, string>; older?: boolean; torn?: boolean; says?: unknown; cannot?: number[]; ends?: number[]; asked: Call[] };
+export type ToolThere = { series: string; items: Record<string, unknown>[]; files: Record<string, string>; older?: boolean; called?: string; torn?: boolean; says?: unknown; cannot?: number[]; ends?: number[]; asked: Call[] };
 
 function answerOf({ series, items, files, cannot = [] }: ToolThere, call: Call): unknown {
   if (call.call === 'kept') return {};
@@ -17,7 +17,7 @@ function answerOf({ series, items, files, cannot = [] }: ToolThere, call: Call):
 export const toolsOf = (there: Map<string, ToolThere>): SourceTools => ({
   all: async () => {
     const all = [...there].toSorted(([a], [b]) => a < b ? -1 : 1);
-    return { tools: all.filter(([, { torn }]) => !torn).map(([name, { older = false }]) => ({ name, older })), unread: all.filter(([, { torn }]) => torn).length };
+    return { tools: all.filter(([, { torn }]) => !torn).map(([name, { older = false, called }]) => ({ name, older, ...called === undefined ? {} : { called } })), unread: all.filter(([, { torn }]) => torn).length };
   },
   ask: async (tool, call) => {
     const one = there.get(tool);

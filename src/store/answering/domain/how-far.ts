@@ -1,17 +1,20 @@
 import type { Gap, Note, Reach, Reason } from '../../../both/answers/offers.ts';
 import type { Reported } from '../../../both/line/offers.ts';
+import { isBeside, lyingIn } from '../../records/offers.ts';
 import type { State } from '../../search/offers.ts';
 
 /**
  * What the store heard of a computer that brings for the area. `at`: when it spoke last, since the store runs, and `upTo`
  * when it had looked through everything and brought what it found. `waits`: things of the area that the store cannot take.
  * `t3`: that cannot be read there. `refused`: nothing is taken from it now. `isUnfinished`: it has not said, since the store runs, that it came to an end. `isStranger`: it has no key and never had one. `inDoubt`: something waits there of which nobody knows whose it is.
+ * `older`: what these older archives there have for the area is still coming over.
  */
-export type Bringer = { computer: string; at?: string; upTo?: string; waits?: number; t3?: Reported['t3']; refused?: true; isUnfinished?: true; isStranger?: true; inDoubt?: true };
+export type Bringer = { computer: string; at?: string; upTo?: string; waits?: number; t3?: Reported['t3']; refused?: true; isUnfinished?: true; isStranger?: true; inDoubt?: true; older?: string[] };
 /** `since`: the store runs from then on. */
 export type Standing = { since: string; bringers: Bringer[] };
-/** `came`: when the last thing of each computer came, by its name. `behind`: the first thing that is not in the index, and when the last one before it came. `open`: the files of the records that the index has not read to their end, and `unread` those that cannot be read, which it may not know. `count`: all things that came. */
-export type Facts = { now: string; standing: Standing; came: Record<string, string>; state: State; open: string[]; unread: string[]; behind?: { came: string; before?: string }; count: number };
+/** `came`: when the last thing of each computer came, by its name. `behind`: the first thing that is not in the index, and when the last one before it came. `open`: the files of the records that the index has not read to their end, and `unread` those that cannot be read, which it may not know. `older`: the same as `behind`, of what older archives handed over, or `unknown` where the register cannot tell. `count`: all things that came. */
+export type Facts = { now: string; standing: Standing; came: Record<string, string>; state: State; open: string[]; unread: string[]; behind?: Behind; older?: Behind | 'unknown'; count: number };
+type Behind = { came: string; before?: string };
 
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
@@ -24,7 +27,7 @@ function bringing({ now, standing, came }: Facts) {
   const notes: Note[] = [];
   const waiting: Note[] = [];
   const [inTouch, others]: string[][] = [[], []];
-  for (const { computer, at, upTo, waits, t3, refused, isUnfinished, isStranger, inDoubt } of standing.bringers) {
+  for (const { computer, at, upTo, waits, t3, refused, isUnfinished, isStranger, inDoubt, older = [] } of standing.bringers) {
     // A card names it, and it never joined.
     if (isStranger && at === undefined && came[computer] === undefined) continue;
     const last = at ?? came[computer] ?? standing.since;
@@ -33,6 +36,7 @@ function bringing({ now, standing, came }: Facts) {
     else if (isAway) notes.push({ note: 'away', computer, since: last });
     if (isUnfinished && !t3 && !isAway && at !== undefined) gaps.push({ reason: 'filling', computer });
     else if (t3 || isUnfinished) gaps.push({ reason: 't3-unread', computer, ...t3 });
+    for (const name of older) gaps.push({ reason: 'older-coming', name });
     if (waits) waiting.push({ note: 'left-out', computer, wait: waits });
     if (inDoubt) waiting.push({ note: 'left-out', computer, inDoubt });
     if (!isUnfinished) (refused || isAway ? others : inTouch).push(upTo ?? last);
@@ -40,46 +44,52 @@ function bringing({ now, standing, came }: Facts) {
   return { gaps, notes, waiting, upTo: earliest(inTouch) ?? latest(others) ?? now };
 }
 
+/** Two may come at one moment, and once a clock was set back the later one came earlier. */
+const lastBefore = ({ came, before }: Behind) => before !== undefined && before < came ? before : new Date(time(came) - 1).toISOString();
+
 /** Worked out from what the store and the register know, and never from what was found, nor from what the index says of itself. */
 export function howFar(area: string, facts: Facts): Reach | Reason {
-  const { now, state, open, unread, behind, count } = facts;
+  const { now, state, unread, behind, older, count } = facts;
   const { gaps, notes, waiting, upTo } = bringing(facts);
   const limits = [upTo, now];
-  const newest = open.toSorted().at(-1);
+  const newest = facts.open.filter((name) => !isBeside(name)).toSorted().at(-1);
   if (newest !== undefined && !state.isWhole) {
     // The newest is read first, so once something was read nothing is missing of what came after this week.
     const from = new Date(time(newest.slice(0, 10)) + 7 * DAY).toISOString();
-    if (from > now || !Object.values(state.files).some(Boolean)) return { reason: 'no-index', done: Math.min(99, Math.floor(100 * state.things / count)) };
+    if (from > now || !Object.entries(state.files).some(([name, upTo]) => upTo && !isBeside(name))) return { reason: 'no-index', done: Math.min(99, Math.floor(100 * state.things / count)) };
     gaps.push({ reason: 'index-again', from: from.slice(0, 10) });
   } else if (behind) {
-    const { before, came } = behind;
-    // Two may come at one moment, and once a clock was set back the later one came earlier.
-    limits.push(before !== undefined && before < came ? before : new Date(time(came) - 1).toISOString());
+    limits.push(lastBefore(behind));
     if (time(now) - time(behind.came) > HOUR) gaps.push({ reason: 'not-searched-yet', since: behind.came });
   }
-  for (const week of new Set([...state.passed, ...unread].map((name) => name.slice(0, 10)).toSorted())) gaps.push({ reason: 'damaged', week });
+  // Whoever is sent to the older archive finds there what is not searched here.
+  if (older && !gaps.some(({ reason }) => reason === 'older-coming')) {
+    if (older !== 'unknown' && state.isWhole && time(now) - time(older.came) <= HOUR) limits.push(lastBefore(older));
+    else gaps.push({ reason: 'older-coming' });
+  }
+  for (const week of new Set([...state.passed, ...unread].map((name) => lyingIn('', name).file.slice(0, 10)).toSorted())) gaps.push({ reason: 'damaged', week });
   if (state.leftOut) waiting.unshift({ note: 'left-out', things: state.leftOut });
   return { looked: gaps.length ? 'part' : 'through', area, upTo: earliest(limits)!, gaps, notes: [...notes, ...waiting] };
 }
 
 /** What a beat says, and by how many milliseconds the clock there is ahead. `isOff`: too many, so nothing is taken from there. */
-export type Beat = { ahead: number; isOff: boolean; areas: { area: string; upTo?: string; waits: number; inDoubt?: true }[]; t3?: Bringer['t3']; stays?: Reported['stays'] };
+export type Beat = { ahead: number; isOff: boolean; areas: { area: string; upTo?: string; waits: number; inDoubt?: true; older?: string[] }[]; t3?: Bringer['t3']; stays?: Reported['stays'] };
 
 /** The beat before counts where this one does not know: while something is on its way there, it only says that. */
 export function heardFrom(before: Reported | undefined, now: string, { ahead, isOff, areas, t3, stays }: Beat): Reported {
   if (isOff) return { areas: {}, ...before, refused: true };
   const ours = (at: string) => new Date(Math.min(time(at) - ahead, time(now))).toISOString();
-  const told = areas.map(({ area, upTo, waits, inDoubt }) => {
+  const told = areas.map(({ area, upTo, waits, inDoubt, older }) => {
     const known = upTo === undefined ? before?.areas[area]?.upTo : ours(upTo);
-    return [area, { ...known === undefined ? {} : { upTo: known }, waits, ...inDoubt ? { inDoubt } : {} }] as const;
+    return [area, { ...known === undefined ? {} : { upTo: known }, waits, ...inDoubt ? { inDoubt } : {}, ...older ? { older } : {} }] as const;
   });
   return { at: now, areas: { ...before?.areas, ...Object.fromEntries(told) }, ...t3 ? { t3: { ...t3, ...t3.since === undefined ? {} : { since: ours(t3.since) } } } : {}, ...stays ? { stays } : {} };
 }
 export function bringerFrom(computer: string, area: string, heard: Reported | undefined, mayBring: boolean, isStranger: boolean): Bringer {
   const { at, refused, t3, areas = {} } = heard ?? {};
-  const { upTo, waits, inDoubt } = areas[area] ?? {};
+  const { upTo, waits, inDoubt, older } = areas[area] ?? {};
   return {
-    computer, ...at === undefined ? {} : { at }, ...upTo === undefined ? {} : { upTo }, ...waits ? { waits } : {}, ...inDoubt ? { inDoubt } : {}, ...isStranger ? { isStranger } : {}, ...t3 ? { t3 } : {},
+    computer, ...at === undefined ? {} : { at }, ...upTo === undefined ? {} : { upTo }, ...waits ? { waits } : {}, ...inDoubt ? { inDoubt } : {}, ...older ? { older } : {}, ...isStranger ? { isStranger } : {}, ...t3 ? { t3 } : {},
     ...refused || !mayBring ? { refused: true } : {}, ...!refused && mayBring && upTo === undefined ? { isUnfinished: true } : {},
   };
 }

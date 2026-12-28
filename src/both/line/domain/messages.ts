@@ -57,8 +57,8 @@ const OF_A_MESSAGE = ['beat-first', 'later', 'too-long', 'no-message', 'too-old'
 export type Question = { area: string; conversations: { source: string; place: string }[]; zone: string; day: string; question: unknown };
 /** An answer as data, with the lines to print. */
 export type Answer = { lines: string[] } & Record<string, unknown>;
-/** How far a computer is with what it brings into an area: since when nothing that it had seen by then waits there, and how many things the store cannot take. `inDoubt`: something waits there of which nobody knows whose it is, so it may belong here. */
-export type Brought = { area: string; upTo?: string; waits: number; inDoubt?: true };
+/** How far a computer is with what it brings into an area: since when nothing that it had seen by then waits there, and how many things the store cannot take. `inDoubt`: something waits there of which nobody knows whose it is, so it may belong here. `older`: what these older archives have for it is still coming over. */
+export type Brought = { area: string; upTo?: string; waits: number; inDoubt?: true; older?: string[] };
 
 const ORDERS = ['open', 'choose', 'passphrase'] as const;
 /**
@@ -159,8 +159,8 @@ export function partFrom({ area, source, sum, size, from, bytes, apart }: Record
 }
 
 /** The areas of a beat. A taker of an earlier release names none. How far one is counts only for the life of the archive in which it was brought. */
-export const areasFrom = ({ areas, life: its }: Record<string, unknown>, life: string | undefined): Brought[] => (Array.isArray(areas) ? areas.map(fieldsOf) : []).flatMap(({ area, upTo, waits, inDoubt }) =>
-  isField(area) && isCount(waits) ? [{ area, waits, ...Number.isNaN(momentOf(upTo)) || its !== life ? {} : { upTo: String(upTo) }, ...inDoubt === true ? { inDoubt } : {} }] : []);
+export const areasFrom = ({ areas, life: its }: Record<string, unknown>, life: string | undefined): Brought[] => (Array.isArray(areas) ? areas.map(fieldsOf) : []).flatMap(({ area, upTo, waits, inDoubt, older }) =>
+  isField(area) && isCount(waits) ? [{ area, waits, ...Number.isNaN(momentOf(upTo)) || its !== life ? {} : { upTo: String(upTo) }, ...inDoubt === true ? { inDoubt } : {}, ...isNames(older) && older.length ? { older } : {} }] : []);
 
 /** The marks of a beat. Whoever names one had it from the store. */
 export const marksFrom = ({ marks }: Record<string, unknown>): string[] => isNames(marks) ? marks : [];

@@ -112,7 +112,7 @@ export function toolsIn(folder: string, clock: Clock): SourceTools {
           continue;
         }
         ways.set(name, tool.start);
-        tools.push({ name, older: tool.older });
+        tools.push({ name, older: tool.older, ...tool.called === undefined ? {} : { called: tool.called } });
       }
       return { tools, unread };
     },

@@ -186,13 +186,13 @@ export async function takeOffered({ now, tools, seen, here, store, send, say, is
       reached = undefined;
       continue;
     }
-    if (reached && upTo === after) return { how: 'done', reached };
+    if (reached && upTo === after) return { how: 'done', reached: isOlder ? { ...reached, whole: true } : reached };
     const settled = await settle(items);
     if (typeof settled === 'string') return { how: settled, reached };
     const { later, gone } = passed({ later: [...reached?.later ?? [], ...settled.later], ...reached?.gone ? { gone: reached.gone } : {} }, settled.here);
     const more = withMore(reached ?? {}, settled);
     if (later.length > MOST_LATER || (more.unread?.length ?? 0) > MOST_UNREAD) return { how: 'stuck', reached };
-    reached = { series, here: upTo, ...last === undefined ? {} : { last }, ...more, ...isOlder ? { older: isOlder } : {}, ...reached?.broke === undefined ? {} : { broke: reached.broke }, later, ...gone.length ? { gone } : {} };
+    reached = { series, here: upTo, ...last === undefined ? {} : { last }, ...more, ...isOlder ? { older: isOlder } : {}, ...reached?.whole ? { whole: true } : {}, ...reached?.broke === undefined ? {} : { broke: reached.broke }, later, ...gone.length ? { gone } : {} };
     if (!await kept(reached)) return { how: 'broken', reached };
   }
 }

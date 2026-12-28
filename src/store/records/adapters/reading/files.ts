@@ -1,7 +1,7 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { areaOf, signOf } from '../../../../both/areas/offers.ts';
 import { openToWrite } from '../../../../both/database.ts';
-import { besideOf, lyingIn, searchedIn } from '../../domain/apart.ts';
+import { besideOf, isOlder, lyingIn, searchedIn } from '../../domain/apart.ts';
 import { nameSum, placeSum } from '../../domain/piece.ts';
 import type { Reading } from '../../ports/reading.ts';
 import type { Kept } from '../../ports/register.ts';
@@ -37,8 +37,9 @@ export function readingIn(archive: string, picked: (path: string, numbers: numbe
       for (const area of foldersOf(leave)) {
         const isMade = inRegister(area, false, (file) => !file.prepare('select 1 from making').get());
         const noted = inRegister(area, [], (file) => file.prepare('select name, number from reach').all()) as { name: string; number: number }[];
-        if (!(isMade && noted.length) && filesIn(area).length) return 'unknown';
-        for (const { name, number } of noted) all[calledIn(area, name)] = number;
+        const isUnknown = !(isMade && noted.length) && filesIn(area).length > 0;
+        if (isUnknown && !isOlder(area)) return 'unknown';
+        for (const { name, number } of isUnknown ? filesIn(area).map((name) => ({ name, number: Infinity })) : noted) all[calledIn(area, name)] = number;
       }
       return all;
     },

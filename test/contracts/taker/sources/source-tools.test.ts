@@ -24,9 +24,9 @@ function contract(side: string, make: () => Side) {
   test(`${side} source-tools: each tool is found by its file, an older archive says so, and a file that says nothing is counted`, async () => {
     const { tools, puts } = make();
     puts('teams', {});
-    puts('cabinet', { older: true });
+    puts('cabinet', { older: true, called: 'Cabinet' });
     puts('half', { torn: true });
-    assert.deepEqual(await tools.all(), { tools: [{ name: 'cabinet', older: true }, { name: 'teams', older: false }], unread: 1 });
+    assert.deepEqual(await tools.all(), { tools: [{ name: 'cabinet', older: true, called: 'Cabinet' }, { name: 'teams', older: false }], unread: 1 });
   });
   test(`${side} source-tools: it answers one question after the other, and gives every sign as it stands`, async () => {
     const { tools, puts, asked } = make();
@@ -86,13 +86,13 @@ function real(clock = clockOfOne().clock) {
   return {
     folder,
     tools: toolsIn(join(folder, 'tools'), clock),
-    puts: (name: string, { older, torn, ...more }: Partial<ToolThere> & { raw?: string }) => {
+    puts: (name: string, { older, called, torn, ...more }: Partial<ToolThere> & { raw?: string }) => {
       // Whatever the account gives others by itself, nobody else may write these.
       mkdirSync(join(folder, 'tools'), { recursive: true, mode: 0o755 });
       has.set(name, { series: 'one', items: [], files: {}, ...has.get(name), ...more });
       writeFileSync(stateOf(name), JSON.stringify(has.get(name)), { mode: 0o644 });
       const start = [process.execPath, TOOL, stateOf(name)];
-      writeFileSync(join(folder, 'tools', `${name}.json`), torn ? '{ "tool": "half' : JSON.stringify({ tool: name, start, ...older ? { older } : {} }), { mode: 0o644 });
+      writeFileSync(join(folder, 'tools', `${name}.json`), torn ? '{ "tool": "half' : JSON.stringify({ tool: called ?? name, start, ...older ? { older } : {} }), { mode: 0o644 });
     },
     asked: (name: string) => existsSync(`${stateOf(name)}.asked`) ? readFileSync(`${stateOf(name)}.asked`, 'utf8').trim().split('\n').map((line) => JSON.parse(line) as Call) : [],
   };

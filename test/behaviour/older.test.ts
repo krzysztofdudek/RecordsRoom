@@ -66,17 +66,22 @@ test('whatever an older archive has comes over whole, each kind of it, and lies 
   ].toSorted());
   assert.deepEqual(kestrel.older('Halden').files, [sumOf('Seven shelves.')]);
   assert.deepEqual([kestrel.held('Halden'), kestrel.files('Halden'), kestrel.held('Studio'), kestrel.places()], [[], [], [], {}]);
-  assert.deepEqual([reached(), takers.faults, takers.copies()], [{ series: 'one', here: 11, older: true, later: [] }, [], []]);
+  assert.deepEqual([reached(), takers.faults, takers.copies()], [{ series: 'one', here: 11, older: true, whole: true, later: [] }, [], []]);
 });
 
 test('each of up to 3,000 older keys of a thing comes over, and one with more stays named', async () => {
   const keysOf = (at: number, length: number) => Array.from({ length }, (_, n) => sumOf(`${at}/${n}`).slice(0, 24));
   // Together they have more values than one message may have.
   const all = Array.from({ length: 7 }, (_, n) => thing(n + 1, 'meeting', { words: 'Not before the audit.', was: keysOf(n + 1, 3000) }));
-  const { kestrel, does, takers, reached } = await open([...all, thing(8, 'meeting', { was: keysOf(8, 3001) }), thing(9, 'reason', { was: ['c-17'] })]);
+  const { kestrel, does, takers, reached, world } = await open([...all, thing(8, 'meeting', { was: keysOf(8, 3001) }), thing(9, 'reason', { was: ['c-17'] })]);
   await does('start');
   assert.deepEqual(kestrel.older('Halden').held.map(({ id, names: was }) => [id, was]).toSorted(), [...all.map(({ id, was }) => [`meeting/${String(id)}`, was]), ['reason/reason/9', ['c-17']]].toSorted());
-  assert.deepEqual([reached(), takers.faults], [{ series: 'one', here: 9, unread: [8], older: true, later: [] }, []]);
+  assert.deepEqual([reached(), takers.faults], [{ series: 'one', here: 9, unread: [8], older: true, whole: true, later: [] }, []]);
+  await world.pass(HOUR);
+  for (const key of [keysOf(1, 1)[0], keysOf(7, 3000)[2999]]) {
+    const answer = JSON.stringify(await kestrel.ask('Halden', { read: key }));
+    assert.deepEqual([answer.includes('Not before the audit.'), answer.length < 5000], [true, true]);
+  }
 });
 
 test('what stood apart there stands apart here, with its file, and so does what holds an ID number where it goes apart', async () => {
@@ -122,7 +127,7 @@ test('from the first thing on whose area does not take it nothing more is asked,
   await kestrel.card('Studio.json', card('Studio', 'older'));
   await kestrel.allows();
   await world.pass(2 * MINUTE);
-  assert.deepEqual([ids(), ids('Studio'), reached()], [['line/line/1', 'line/line/3'], ['line/line/2'], { series: 'one', here: 3, older: true, later: [] }]);
+  assert.deepEqual([ids(), ids('Studio'), reached()], [['line/line/1', 'line/line/3'], ['line/line/2'], { series: 'one', here: 3, older: true, whole: true, later: [] }]);
 });
 
 test('until the person has said yes nothing of it is noted, and then all of it comes in', async () => {
@@ -133,7 +138,7 @@ test('until the person has said yes nothing of it is noted, and then all of it c
   assert.deepEqual([ids(), reached()], [[], undefined]);
   await kestrel.allows();
   await world.pass(2 * MINUTE);
-  assert.deepEqual([ids().length, reached()], [250, { series: 'one', here: 250, older: true, later: [] }]);
+  assert.deepEqual([ids().length, reached()], [250, { series: 'one', here: 250, older: true, whole: true, later: [] }]);
 });
 
 test('where the yes was taken back after the store had named the areas, nothing of it is noted either', async () => {
@@ -173,7 +178,7 @@ test('a text that no message would hold comes in beside its thing, and nothing o
   await does('start');
   const [long] = kestrel.older('Halden').held.filter(({ id }) => id === 'line/line/1');
   assert.deepEqual([long?.files, JSON.parse(long!.text), kestrel.older('Halden').files], [[{ of: 'words', sum: sumOf(words), size: words.length }], short, [sumOf(words)]]);
-  assert.deepEqual([reached(), takers.faults], [{ series: 'one', here: 2, older: true, later: [] }, []]);
+  assert.deepEqual([reached(), takers.faults], [{ series: 'one', here: 2, older: true, whole: true, later: [] }, []]);
 });
 
 test('while the disk of this computer is short it waits, and goes on once there is room', async () => {
@@ -256,7 +261,7 @@ test('a number that the tool cannot give now goes on waiting, and holds back non
   await world.pass(HOUR + MINUTE);
   const { later: [first], ...more } = reached();
   const { no, ...its } = first;
-  assert.deepEqual([ids().toSorted(), its, Date.parse(no) < Date.parse(kestrel.now()), more, takers.note().trouble.unread], [['conversation/conversation/2', 'conversation/conversation/3', 'line/line/4'], { at: 1, id: 'conversation/1', version: 1 }, true, { series: 'one', here: 4, older: true }, 0]);
+  assert.deepEqual([ids().toSorted(), its, Date.parse(no) < Date.parse(kestrel.now()), more, takers.note().trouble.unread], [['conversation/conversation/2', 'conversation/conversation/3', 'line/line/4'], { at: 1, id: 'conversation/1', version: 1 }, true, { series: 'one', here: 4, older: true, whole: true }, 0]);
 });
 
 test('what the tool cannot give for three days waits no longer, stands apart by its name and version, is still named to it as waiting, and comes in all the same once it can', async () => {
@@ -301,7 +306,7 @@ test('one over which the tool ends or hangs each time holds up none of the other
   assert.deepEqual([ids().toSorted(), reached().later.map(({ at }: { at: number }) => at)], [['conversation/conversation/2', 'conversation/conversation/3'], [1]]);
   await does('tool', 'cabinet', { ends: [] });
   await world.pass(HOUR + MINUTE);
-  assert.deepEqual([ids().length, reached()], [3, { series: 'one', here: 3, older: true, later: [] }]);
+  assert.deepEqual([ids().length, reached()], [3, { series: 'one', here: 3, older: true, whole: true, later: [] }]);
 });
 
 test('an older version that the tool cannot give any more is no gap once a newer one is here, whichever waited first', async () => {
@@ -334,7 +339,7 @@ test('one that waited and then cannot be read is named to the older archive in e
   await does('start');
   await does('tool', 'cabinet', { items: [thing(1, 'conversation', { version: 'two' }), line(2, 'x', { version: 'two' }), line(3, 'y')] });
   await world.pass(MINUTE);
-  assert.deepEqual([first, kept(), reached()], [[2, [1], [2]], [3, [], [2, 1]], { series: 'one', here: 3, older: true, later: [], unread: [2, 1] }]);
+  assert.deepEqual([first, kept(), reached()], [[2, [1], [2]], [3, [], [2, 1]], { series: 'one', here: 3, older: true, whole: true, later: [], unread: [2, 1] }]);
 });
 
 test('one that waited and names an area that does not take it holds back none of those behind it', async () => {

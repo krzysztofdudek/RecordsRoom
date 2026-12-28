@@ -4,7 +4,7 @@ import type { Kept } from './register.ts';
 
 /** What a reader sees of the records and of the register, of what came from its own source and of what an older archive handed over. A file of the latter has `older/` in front of its name. It changes nothing there, and gives nothing without a leave, and then only of the area that the leave is for. */
 export type Reading = {
-  /** The highest number that was noted for each file. `unknown`: something lies in the records, and the register is gone or still being made. */
+  /** The highest number that was noted for each file. `unknown`: something lies in the records, and the register is gone or still being made. Where that is so of an older archive alone, each of its files goes on to `Infinity`, for it refuses nothing to the area itself. */
   files(leave: MayRead): Promise<Record<string, number> | 'unknown'>;
   /** The files that lie in the records or hold noted pieces, and that cannot be read and are not among `files`. After a loss the register knows how far the others are, and not these. */
   unread(leave: MayRead): Promise<string[]>;

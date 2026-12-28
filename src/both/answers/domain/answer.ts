@@ -17,14 +17,15 @@ export type Reason =
   | { reason: 'too-old'; on?: string }
   | { reason: 'failed'; here?: true };
 
-/** Why an answer looked at a part only. `from`: the day from which on the index knows everything. `week`: its Monday. `filling`: its first look is not over. */
+/** Why an answer looked at a part only. `from`: the day from which on the index knows everything. `week`: its Monday. `filling`: its first look is not over. `older-coming`: what an older archive has is not all here, or not searched yet. */
 export type Gap =
   | { reason: 'not-brought'; computer: string; since: string }
   | { reason: 't3-unread'; computer: string; since?: string; changed?: true }
   | { reason: 'filling'; computer: string }
   | { reason: 'not-searched-yet'; since: string }
   | { reason: 'index-again'; from: string }
-  | { reason: 'damaged'; week: string };
+  | { reason: 'damaged'; week: string }
+  | { reason: 'older-coming'; name?: string };
 /** What an answer says although it looked through. `things` could not be read, and those that `wait` are still on their computer. `inDoubt`: nobody knows whose something there is. */
 export type Note =
   | { note: 'away'; computer: string; since: string }

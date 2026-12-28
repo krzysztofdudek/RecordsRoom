@@ -9,7 +9,7 @@ const card = (name: string) => ({ area: 1, name, agents_on: ['this computer'], r
 type Item = Record<string, unknown>;
 type Outside = { outside: string };
 type Result = { key: string; who: string; kind: string; source: string; computer: string; at: string; name?: Outside; title: Outside; text: Outside; id: Outside; names: Outside[] };
-type Said = { looked: string; lines: string[]; results: Result[]; notes: { note: string; things?: number }[]; entries?: { key: string; who: string; name?: Outside; text?: Outside }[]; refused?: string; title?: Outside };
+type Said = { looked: string; upTo: string; lines: string[]; results: Result[]; gaps: object[]; notes: { note: string; things?: number }[]; entries?: { key: string; who: string; name?: Outside; text?: Outside }[]; refused?: string; title?: Outside };
 const thing = (at: number, kind: string, more: Item = {}): Item => ({ at, from: 'cabinet', id: `${kind}/${at}`, version: 1, kind, area: 'Halden', said: SAID, ...more });
 const words = (id: string, content: string, more: Item = {}) => JSON.stringify({ type: 'user', uuid: id, sessionId: 'returns', message: { role: 'user', content }, ...more });
 const line = (at: number, text: string, more: Item = {}) => thing(at, 'line', { program: 'Claude Code', conversation: 'returns', computer: 'finch', line: at, words: text, ...more });
@@ -60,6 +60,13 @@ test('a line that came from both stands once and has one key, whichever was firs
     if (first) assert.equal(found[0]!.key, first);
     assert.equal((await ask({ read: found[0]!.key, whole: true })).entries!.length, 1);
   }
+});
+
+test('an agent that another one sent out has a conversation of its own, as in the files of its program', async () => {
+  const { find, bring, ask } = await open([line(1, words('l1', 'The scanners land in January.', { agentId: 'a7' })), line(2, words('l2', 'Count the scanners.'))]);
+  await bring({ ...own('l1', 'The scanners land in January.'), place: 'returns/subagents/agent-a7' });
+  const [one, ...more] = (await find('scanners')).filter(({ id }) => id.outside === 'l1');
+  assert.deepEqual([more, (await ask({ read: one!.key, whole: true })).entries!.length], [[], 1]);
 });
 
 test('where an own source has another text of it, that one stands, whatever number the older archive gave its own', async () => {
@@ -134,7 +141,7 @@ test('a message that was taken back there is no longer found, and a meeting with
 
 test('the title that an own source gave stands, and else the newest of the older archive', async () => {
   const titled = (at: number, version: number, title: string) => row(at, 'threads', 'floor', { title, project_id: 'p1', payload_json: '{}' }, { version });
-  const items = [titled(1, 7, 'Doors and shelves'), titled(2, 3, 'New thread'), row(3, 'messages', 'm1', message('m1', 'The scanners fit.'))];
+  const items = [titled(1, 12, 'Doors and shelves'), titled(2, 9, 'New thread'), row(3, 'messages', 'm1', message('m1', 'The scanners fit.'))];
   const { find, bring } = await open(items);
   assert.equal((await find('scanners'))[0]!.title.outside, 'Doors and shelves');
   await bring({ ...own('threads/floor/p1', ''), source: 't3', place: 'floor', text: JSON.stringify({ id: 'threads/floor/p1', row: { thread_id: 'floor', project_id: 'p1', title: 'The doors', payload_json: '{}' } }) });
@@ -172,4 +179,76 @@ test('once its folder is taken away nothing of it is found, and what came from i
   await kestrel.bring([]);
   await world.pass(MINUTE);
   assert.deepEqual(told(await find('scanners')), [['nobody knows who', text]]);
+});
+
+const COMING = [{ reason: 'older-coming', name: 'Cabinet' }];
+test('until an older archive had no more once, each area into which it may hand something says so by its name', async () => {
+  const { world, kestrel, ask } = await open([line(1, words('l1', 'The scanners land in January.'))], { called: 'Cabinet', says: 'broken' });
+  await kestrel.card('Garden.json', { ...card('Garden'), sources: [] });
+  await kestrel.allows();
+  const gaps = async (area?: string) => { await world.pass(3 * MINUTE); const { looked, gaps } = await ask({ words: ['scanners'] }, area); return [looked, gaps]; };
+  assert.deepEqual([await gaps(), await gaps('Studio'), await gaps('Garden')], [['part', COMING], ['part', COMING], ['through', []]]);
+  await kestrel.taker('tool', 'cabinet', { says: undefined });
+  assert.deepEqual([await gaps(), await gaps('Studio')], [['through', []], ['through', []]]);
+  await kestrel.taker('tool', 'cabinet', { items: [line(1, words('l1', 'The scanners land in January.')), line(2, words('l2', 'Then the shelves.'))] });
+  await world.pass(3 * MINUTE);
+  // What it says from now on is as new as with any other source.
+  await kestrel.taker('tool', 'cabinet', { says: 'broken' });
+  await kestrel.taker('kill');
+  await kestrel.taker('start');
+  assert.deepEqual(await gaps(), ['through', []]);
+});
+
+test('an older archive that is gone from the computer before all of it came is still named', async () => {
+  const items = [...Array.from({ length: 100 }, (_, n) => line(n + 1, words(`l${n}`, `Shelf ${n}.`))), line(101, words('last', 'The scanners.'), { area: 'nowhere' })];
+  const { world, kestrel, ask } = await open(items, { called: 'Cabinet' });
+  assert.deepEqual((await ask({ words: ['shelf'] })).gaps, COMING);
+  await kestrel.taker('tool', 'cabinet', { torn: true });
+  await world.pass(3 * MINUTE);
+  assert.deepEqual((await ask({ words: ['shelf'] })).gaps, [{ reason: 'older-coming', name: 'cabinet' }]);
+});
+
+test('while the index is behind with an older archive an answer sends there too, and never says that the own sources are behind', async () => {
+  const { world, kestrel, ask, bring } = await open([]);
+  await bring(own('one', 'The first scanners.'));
+  await kestrel.fault('writer', 'index', 'always');
+  await kestrel.fill('index', 100_000);
+  await kestrel.taker('tool', 'cabinet', { items: [line(1, words('l1', 'The scanners land in January.'))] });
+  await world.pass(3 * MINUTE);
+  const soon = await ask({ words: ['scanners'] });
+  await world.pass(61 * MINUTE);
+  const later = await ask({ words: ['scanners'] });
+  assert.deepEqual([soon.looked, soon.gaps, later.looked, later.gaps], ['through', [], 'part', [{ reason: 'older-coming' }]]);
+  assert.ok(soon.upTo < later.upTo);
+});
+
+test('an index that is made anew has the own sources first, and says of the older archive alone that it is not all there', async () => {
+  const { world, kestrel, ask, bring } = await open([line(1, words('l1', 'The scanners land in January.'))]);
+  await bring(own('one', 'The first scanners.'));
+  await kestrel.spoil('Halden', 'chokes', true);
+  await kestrel.lose('index');
+  await kestrel.kill('writer', 'before');
+  await kestrel.bring([own('two', 'The second scanners.')]);
+  await world.pass(3);
+  const { looked, gaps, results } = await ask({ words: ['scanners'] });
+  assert.deepEqual([looked, gaps, results.map(({ id }) => id.outside).toSorted()], ['part', [{ reason: 'older-coming' }], ['one', 'two']]);
+});
+
+test('a week of an older archive that cannot be read is named by its Monday like any other', async () => {
+  const { world, kestrel, ask } = await open([line(1, words('l1', 'The scanners land in January.')), line(2, words('l2', 'More scanners.'))]);
+  await kestrel.spoil('Halden', 'whole', true);
+  await kestrel.lose('index');
+  await kestrel.kill('writer', 'before');
+  await kestrel.bring([own('one', 'The first scanners.')]);
+  await world.pass(5 * MINUTE);
+  const { gaps } = await ask({ words: ['scanners'] });
+  assert.deepEqual(gaps, [{ reason: 'damaged', week: '2026-06-01' }]);
+});
+
+test('when the register of an older archive is lost the own sources still answer, and the answer sends to the older archive', async () => {
+  const { kestrel, ask, bring } = await open([line(1, words('l1', 'The scanners land in January.'))]);
+  await bring(own('one', 'The first scanners.'));
+  await kestrel.lose('register of the older');
+  const { looked, gaps, results } = await ask({ words: ['first'] });
+  assert.deepEqual([looked, gaps, results.length], ['part', [{ reason: 'older-coming' }], 1]);
 });

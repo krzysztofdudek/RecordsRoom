@@ -71,9 +71,9 @@ export function bytesFrom(answer: unknown): Uint8Array | undefined {
 export const isOnlyOf = (account: number, { uid, mode }: { uid: number; mode: number }) => uid === account && (mode & 0o022) === 0;
 
 /** How a tool is started, by the file that it put down, or nothing when that does not say it. */
-export function toolFrom(said: unknown): { start: [string, ...string[]]; older: boolean } | undefined {
+export function toolFrom(said: unknown): { start: [string, ...string[]]; older: boolean; called?: string } | undefined {
   const { tool, start, older } = fieldsOf(said);
   if (!isText(tool) || !Array.isArray(start) || !start.every((one) => typeof one === 'string')) return undefined;
   const [program, ...given] = start;
-  return program?.startsWith('/') ? { start: [program, ...given], older: older === true } : undefined;
+  return program?.startsWith('/') ? { start: [program, ...given], older: older === true, ...older === true ? { called: tool } : {} } : undefined;
 }

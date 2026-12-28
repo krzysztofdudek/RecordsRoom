@@ -3,7 +3,7 @@ import type { Chance } from '../src/both/time/ports/chance.ts';
 import type { Clock } from '../src/both/time/ports/clock.ts';
 import { signOf, type Right } from '../src/both/areas/offers.ts';
 import { addressAs, certificateOf, joinedIn, keyFrom, publicHalf, shownOf, written, type Address, type Brought, type FilePart, type Order, type Thing, type Trouble, type WriterLine } from '../src/both/line/offers.ts';
-import { apartOf, olderOf } from '../src/store/records/domain/apart.ts';
+import { apartOf, isOlder, olderOf } from '../src/store/records/domain/apart.ts';
 import type { Own } from '../src/store/copies/domain/night.ts';
 import { forget, proven } from '../src/store/search/offers.ts';
 import { makeReader } from '../src/store/app/reader.ts';
@@ -317,16 +317,17 @@ export function openComputer(name: string, { cards, keys, weighed, isNew, at, ke
     /** What a deletion does to the index. */
     forget: (area: string, numbers: number[]) => forget(indexWriting(), signOf(area), numbers),
     proven: (area: string, numbers: number[]) => proven(indexWriting(), signOf(area), numbers),
-    lose: (what: 'register' | 'places' | 'index' | 'files') => {
+    lose: (what: 'register' | 'register of the older' | 'places' | 'index' | 'files') => {
       if (what === 'index') for (const files of indexes.values()) files.forms().forEach(files.remove);
       else if (what === 'files') disk.files.clear();
       else if (what === 'register') disk.registers.clear();
+      else if (what === 'register of the older') for (const area of disk.registers.keys()) { if (isOlder(area)) disk.registers.delete(area); }
       else disk.places = { of: new Map(), upTo: new Map() };
     },
     readsLess: (does: boolean) => { readsLess = does; },
     /** What can happen to the last file of an area on the disk, while the writer is not there or does not look. */
-    spoil: (area: string, how: 'a line' | 'whole' | 'shut' | 'chokes' | 'mended' | 'gone' | 'older') => {
-      const parts = disk.areas.get(signOf(area))!;
+    spoil: (area: string, how: 'a line' | 'whole' | 'shut' | 'chokes' | 'mended' | 'gone' | 'older', isOlder = false) => {
+      const parts = disk.areas.get(isOlder ? olderOf(signOf(area)) : signOf(area))!;
       if (how === 'gone') parts.pop();
       else if (how === 'older') parts.push({ ...parts.at(-1)!, pieces: parts.pop()!.pieces.slice(0, -1) });
       else if (how === 'mended') for (const part of parts) part.damaged = undefined;

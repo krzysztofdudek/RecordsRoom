@@ -1,11 +1,12 @@
 import { areaOf, signOf, type MayRead } from '../../../../src/both/areas/offers.ts';
-import { besideOf, searchedIn } from '../../../../src/store/records/domain/apart.ts';
+import { besideOf, isOlder, searchedIn } from '../../../../src/store/records/domain/apart.ts';
 import { nameSum, placeSum } from '../../../../src/store/records/domain/piece.ts';
 import type { Reading } from '../../../../src/store/records/ports/reading.ts';
 import { nameOf, type Disk } from './records.ts';
 
 export function readingOn(disk: Disk): Reading {
   const foldersOf = (leave: MayRead) => [signOf(areaOf(leave)), besideOf(signOf(areaOf(leave)))].map((area) => ({
+    mayBeUnknown: isOlder(area),
     parts: disk.areas.get(area) ?? [], register: disk.registers.get(area), called: (file: string) => searchedIn(area, file).file,
   }));
   /** In the order of their numbers. */
@@ -13,10 +14,11 @@ export function readingOn(disk: Disk): Reading {
   return {
     files: async (leave) => {
       const all: Record<string, number> = {};
-      for (const { parts, register, called } of foldersOf(leave)) {
+      for (const { parts, register, called, mayBeUnknown } of foldersOf(leave)) {
         const { files = {}, pieces, isMaking = false } = register ?? {};
-        if (parts.length && (isMaking || !pieces || !Object.keys(files).length)) return 'unknown';
-        for (const [file, number] of Object.entries(files)) all[called(file)] = number;
+        const isUnknown = parts.length > 0 && (isMaking || !pieces || !Object.keys(files).length);
+        if (isUnknown && !mayBeUnknown) return 'unknown';
+        for (const [file, number] of isUnknown ? parts.map((part) => [nameOf(part), Infinity] as const) : Object.entries(files)) all[called(file)] = number;
       }
       return all;
     },

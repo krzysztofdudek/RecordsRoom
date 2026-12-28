@@ -38,6 +38,8 @@ for (const [gap, line] of [
   [{ reason: 'not-searched-yet', since: at(15, '07:10') }, 'What came since 15 December 2026, 07:10 is not searched yet.'],
   [{ reason: 'index-again', from: '2026-11-03' }, 'The index is being made again. It knows everything from 3 November 2026 on.'],
   [{ reason: 'damaged', week: '2026-11-23' }, 'Part of the week of 23 November 2026 cannot be read.'],
+  [{ reason: 'older-coming', name: 'Cabinet' }, 'What Cabinet has is still coming over. Look there too.'],
+  [{ reason: 'older-coming' }, 'What an older archive has is still coming over. Look there too.'],
 ] as [Gap, string][]) {
   test(`looked at part, ${gap.reason}: ${line}`, () => {
     assert.deepEqual(reachLines(reach({ looked: 'part', upTo: at(15, '09:28'), gaps: [gap] }), ZONE), ['Looked at part of Halden, up to 15 December 2026, 09:28.', line]);

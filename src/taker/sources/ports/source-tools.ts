@@ -1,5 +1,5 @@
-/** Another program that put down a file to say how it is started, by the name of that file. `older`: all its things are an older archive's. */
-export type Tool = { name: string; older: boolean };
+/** Another program that put down a file to say how it is started, by the name of that file. `older`: all its things are an older archive's, and it is `called` so where a person or an agent reads of it. */
+export type Tool = { name: string; older: boolean; called?: string };
 /** What is asked of a tool, in the words of docs/handing-over.md. */
 export type Call =
   | { call: 'items'; after: number; most: number }

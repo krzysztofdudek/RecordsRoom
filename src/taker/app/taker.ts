@@ -4,7 +4,7 @@ import type { Brought, FilePart, Heard, Moved, NotTaken, Opens, StoreLine, Taker
 import type { DiskRoom } from '../../both/room/offers.ts';
 import type { Clock } from '../../both/time/offers.ts';
 import { areaFor, bring, eitherOf, fetchAgain, filesAgain, findFolders, goesTo, heldFile, isFileGone, isGone, layOf, look, lookAtT3, mayGoAlong, noteLays, pathIn, roomFor, sendFiles, stayOf, sumOf, takeOffered, tellFolder, triesFrom, turnTo, waitsOf, wantedOf, type Copy, type IsTaken, type Look, type LookAtT3, type Note, type Seen, type Shelf, type Waiting } from '../bringing/offers.ts';
-import { HANDED, type SourceSessions, type SourceT3, type SourceTools, type Thread } from '../sources/offers.ts';
+import { HANDED, type SourceSessions, type SourceT3, type SourceTools, type Thread, type Tool } from '../sources/offers.ts';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -174,8 +174,15 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
   /** The areas into which a tool on this computer may hand something. */
   const handedInto = ({ cards: { cards } }: Seen, sources = HANDED) => cards.map(({ name }) => name).filter((name) => sources.some((source) => mayBring(cards, here, name, source)));
 
+  /** The older archives of which an area may still get something. One that lost its file on the way counts by the name of that. */
+  const olderFor = ({ cards: { cards } }: Seen, area: string, all: Tool[]) => {
+    if (!mayBring(cards, here, area, OLDER)) return [];
+    const lost = Object.entries(reached).flatMap(([name, { older }]) => older && !all.some((one) => one.name === name) ? [{ name, older, called: name }] : []);
+    return [...all, ...lost].flatMap(({ name, older, called = name }) => older && !reached[name]?.whole ? [called] : []);
+  };
+
   /** How far each area is that this computer brings for. `at`: everything that was there by then has been seen, or nobody can say. */
-  const broughtBy = (now: SeenWhole, at: string | undefined): Brought[] => {
+  const broughtBy = (now: SeenWhole, at: string | undefined, all: Tool[]): Brought[] => {
     const [open, stuck] = [new Set<string>(), new Map<string, number>()];
     let isKnown = at !== undefined;
     const inDoubt = [...now.whose.values()].some((whose) => whose === 'moved' || whose === 'unsure' || whose === 'two cards') || [...shelf.copies.values()].some(({ left }) => left.some(({ why }) => why === 'place')) || Object.values(reached).some(({ older, later }) => !older && later.some(({ area }) => area === undefined));
@@ -194,7 +201,8 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
       // The clock was set back. What was said since has times before this look, and nobody knows how long before.
       if (tries.now < (upTo[area] ?? '')) upTo[area] = new Date(Date.parse(tries.now) - DAY).toISOString();
       if (isKnown && !open.has(area) && at! <= tries.now && at! > (upTo[area] ?? '')) upTo[area] = at!;
-      return { area, ...upTo[area] === undefined ? {} : { upTo: upTo[area] }, waits: stuck.get(area) ?? 0, ...inDoubt ? { inDoubt } : {} };
+      const older = olderFor(now, area, all);
+      return { area, ...upTo[area] === undefined ? {} : { upTo: upTo[area] }, waits: stuck.get(area) ?? 0, ...inDoubt ? { inDoubt } : {}, ...older.length ? { older } : {} };
     });
   };
 
@@ -255,7 +263,7 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
     const { own: trouble, told } = await troubleOf(whose, found, ofT3, deletes);
     // What of T3 is told as trouble holds up no other source. One that is gone may have had words that no look saw.
     const at = found.behind.length ? undefined : trouble.t3 && trouble.t3.why !== 'missing' || ofT3.not === 'missing' && !trouble.t3 ? tries.now : seenAt;
-    const brought = broughtBy(whose, at);
+    const brought = broughtBy(whose, at, all);
     const beat = async (): Promise<Heard> => {
       const heard = await line.beat(clock.now(), told, brought.filter(({ area }) => opens?.brings.some((one) => one.area === area)), life, Object.values(reached).flatMap(({ marks = [] }) => marks));
       if (heard.said === 'heard' || heard.said === 'clock-off') opens = heard.opens;
@@ -355,7 +363,7 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
     if (!(takes && over)) await tools.end();
     stop();
     const after = await seenWhole();
-    broughtBy(after, at);
+    broughtBy(after, at, all);
 
     const now = clock.now();
     const rest = newestRest(ofT3);

@@ -10,6 +10,7 @@ function gapLine(gap: Gap, { full }: Times) {
     case 'not-searched-yet': return `What came since ${full(gap.since)} is not searched yet.`;
     case 'index-again': return `The index is being made again. It knows everything from ${dayOf(gap.from)} on.`;
     case 'damaged': return `Part of the week of ${dayOf(gap.week)} cannot be read.`;
+    case 'older-coming': return `What ${gap.name === undefined ? 'an older archive' : plain(gap.name)} has is still coming over. Look there too.`;
   }
 }
 
