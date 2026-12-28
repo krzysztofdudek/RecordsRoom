@@ -77,6 +77,7 @@ const FOUND_LINES = 'src/both/answers/wording/found.ts';
 const PAGE_LINES = 'src/both/answers/wording/page.ts';
 const REACH = 'src/both/answers/wording/reach.ts';
 const ASK = 'src/asker/asking/use-cases/ask.ts';
+const WHY = 'src/asker/asking/domain/why.ts';
 const SOCKET = 'src/asker/asking/adapters/own-taker/socket.ts';
 const ASKERS = 'src/taker/doors/asker.ts';
 const DOES = 'src/both/conversations/domain/does.ts';
@@ -372,7 +373,7 @@ export const FAULTS = [
   { what: 'the store makes a new key beside one that it had at its first start', at: 'src/store/programs/store.ts', swap: ['(stands(\'writer.sqlite\') || stands(\'areas\'))', 'stands(\'areas\')'], by: 'lost its key or its orders' },
   { what: 'the store makes new orders beside an archive', at: 'src/store/programs/store.ts', swap: ['if (stands(\'areas\') && !stands(\'orders.sqlite\')) endOver(\'the orders are gone\');', ''], by: 'lost its key or its orders' },
   { what: 'the writer does not say in which area a thing stands', at: WRITER, swap: ['{ said: answer, area: areaBroughtTo(next) } :', '{ said: answer } :'], by: 'the area that a thing stands in' },
-  { what: 'a key that was taken back is given again', at: ORDERS, swap: ['insert or ignore into keys values (?, ?, null)', 'insert or replace into keys values (?, ?, null)'], by: 'taken back stays so' },
+  { what: 'a key that was taken back is given again', at: ORDERS, swap: ['do update set name = excluded.name', 'do update set name = excluded.name, takenback = null'], by: 'taken back stays so' },
   { what: 'whose: a folder that only begins with the same signs fits', at: WHOSE, swap: ["at.startsWith(`${plain(folder).replace(/\\/$/, '')}/`)", 'at.startsWith(plain(folder))'], by: 'whose name only begins the same' },
   { what: 'whose: capitals and marks tell folders apart', at: WHOSE, swap: ["text.normalize('NFD').replace(/\\p{M}/gu, '').toLowerCase()", 'text'], by: 'other capitals and another spelling' },
   { what: 'whose: of two cards on one line the first one has it', at: WHOSE, swap: ['fitting.length === 1 ? fitting[0]', 'fitting.length ? fitting[0]'], by: 'two cards that name one folder' },
@@ -787,7 +788,7 @@ export const FAULTS = [
   { what: 'on the line: how far a computer is stays at home', at: LINE, swap: ['beatOf(now, trouble, areas)', 'beatOf(now, trouble)'], by: 'real store-line: a beat says how far each area is' },
   { what: 'on the line: an answer without lines is one', at: MESSAGES, swap: ["Array.isArray(lines) && lines.every((one) => typeof one === 'string') ?", 'lines !== null ?'], by: TYPES },
   { what: 'the asker: without a taker the area is not known', at: ASK, swap: ["{ reason: 'failed', here: true }", "{ reason: 'area-unknown' }"], by: 'the line says that it is this computer' },
-  { what: 'the asker: a store that is away sounds as if nothing were there', at: ASK, swap: ["{ reason: 'store-away', ...away === undefined ? {} : { since: away } }", "{ reason: 'failed' }"], by: 'the store cannot be reached: since when' },
+  { what: 'the asker: a store that is away sounds as if nothing were there', at: WHY, swap: ["{ reason: 'store-away', ...away === undefined ? {} : { since: away } }", "{ reason: 'failed' }"], by: 'the store cannot be reached: since when' },
   { what: 'the asker: a taker that stands still is waited for', at: SOCKET, swap: ['clock.later(PATIENCE, () => line.destroy())', 'clock.later(PATIENCE * 1e6, () => line.destroy())'], by: 'stands still is away' },
   { what: 'the taker: a socket that a killed one left is in the way', at: ASKERS, swap: ['  rmSync(path, { force: true });\n', ''], by: 'the shipped taker answers records' },
   { what: 'the command: an agent that names no conversation gets the area of the computer', at: RECORDS, swap: ["  if (who === 'an agent') return nobody({ reason: 'area-unknown' }, zone);\n", "  if (who === 'an agent') return ask(ports, { conversations: [], zone, question });\n"], by: 'an agent without a conversation still has none' },
