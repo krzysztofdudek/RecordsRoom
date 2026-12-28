@@ -17,8 +17,8 @@ import { stretchIn } from './stretch.ts';
 
 const NAME = /^((\d{4}-\d\d-\d\d)\.(\d+))\.sqlite$/;
 const MARK = 'mark-';
-/** So many files stay open. One conversation goes on in one week, and only an old archive comes in for many at once. */
-const OPEN = 8;
+/** So many files stay open. One conversation goes on in one week, and only an old archive comes in for many at once. To close one and open it again costs more waits for the disk than what is written into it. */
+const OPEN = 32;
 type Held = { file: File; path: string; name: string; week: string; bytes: number; lastCame?: string };
 /** The files over which the writer's own work goes on, and why. */
 type Passed = 'damaged' | 'shut';

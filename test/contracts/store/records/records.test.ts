@@ -288,9 +288,9 @@ function contract(side: string, make: () => Side) {
     on(`the same for a week that this writer wrote, closed when others came, and that is ${how} since`, async (at, open) => {
       const records = open();
       for (const id of ['one', 'two']) await records.add(A1, piece(id));
-      for (let week = 1; week < 9; week++) await records.add(A2, piece(`${week}`, { said: new Date(Date.parse(WEEK) - week * 7 * 24 * 60 * 60_000).toISOString() }));
+      for (let week = 1; week <= 32; week++) await records.add(A2, piece(`${week}`, { said: new Date(Date.parse(WEEK) - week * 7 * 24 * 60 * 60_000).toISOString() }));
       at.spoil(how);
-      assert.deepEqual(await records.add(A1, piece('three')), { number: 11, file: `${WEEK}.2` });
+      assert.deepEqual(await records.add(A1, piece('three')), { number: 35, file: `${WEEK}.2` });
     });
   }
   for (const how of ['changed', 'torn', 'empty', 'shut'] as const) {
@@ -631,9 +631,9 @@ test('real records: things of many weeks do not leave a file open for each', asy
   const open = () => readdirSync('/dev/fd').length;
   try {
     const before = open();
-    for (let week = 0; week < 10; week++) await records.add(A1, piece(`${week}`, { said: new Date(Date.parse(LATER) - (week + 1) * 7 * 24 * 60 * 60_000).toISOString() }));
-    assert.ok(open() - before <= 3 * 8, `${open() - before} more are open`);
-    assert.equal((await allIn(records, A1)).length, 10);
+    for (let week = 0; week < 40; week++) await records.add(A1, piece(`${week}`, { said: new Date(Date.parse(LATER) - (week + 1) * 7 * 24 * 60 * 60_000).toISOString() }));
+    assert.ok(open() - before <= 3 * 32, `${open() - before} more are open`);
+    assert.equal((await allIn(records, A1)).length, 40);
   } finally {
     records.close();
   }
