@@ -1,5 +1,5 @@
-import { mayBring, type Cards } from '../../../both/areas/offers.ts';
-import { MOST_THINGS, type FilePart, type Heard, type Reached, type Thing } from '../../../both/line/offers.ts';
+import { mayBring } from '../../../both/areas/offers.ts';
+import { MOST_THINGS, type FilePart, type Heard, type Later, type Reached, type Thing } from '../../../both/line/offers.ts';
 import { OLDER } from '../../../both/conversations/offers.ts';
 import { bytesFrom, offerFrom, type NotOffered, type Offered, type SourceTools, type Tool } from '../../sources/offers.ts';
 import { fits } from '../domain/delivery.ts';
@@ -9,20 +9,25 @@ import type { Seen } from './whose-is-it.ts';
 
 /** Of a tool from which the store cannot take so many things, nothing more is asked. Something is wrong then that somebody has to mend. */
 const MOST_LATER = 1000;
+/** The same for those that nobody can read. All of them are named to the tool each time. */
+const MOST_UNREAD = 10_000;
+/** What a tool could not give for so long it has only under another number, or not at all. For an hour or a day it may be busy. */
+const DAYS = 3 * 24 * 60 * 60_000;
 
 /** `store` is a sign that tells one store from another. */
-type Ports = { tools: Pick<SourceTools, 'ask'>; seen(): Promise<Seen>; here: string; store: string; send(things: Thing[]): Promise<Heard>; say(part: FilePart): Promise<Heard>; isOver(): boolean };
+type Ports = { now: string; tools: Pick<SourceTools, 'ask'>; seen(): Promise<Seen>; here: string; store: string; send(things: Thing[]): Promise<Heard>; say(part: FilePart): Promise<Heard>; isOver(): boolean };
 /** `done`: it has no more. `over`: the time was over before. `stop`: the store takes no more in this look. `broken`: it did not answer, or not in our form. `stuck`: too much of it waits. `refused`: the areas of an older archive do not take it in, or not yet. */
 type How = 'done' | 'over' | 'stop' | 'broken' | 'stuck' | 'refused';
 type Ends = 'over' | 'stop' | 'refused';
 type Ready = { one: Offered; beside: ReturnType<typeof lighter>['beside']; thing: Thing; size: number };
-type Settled = { later: Reached['later']; unreadable: number[] };
+type Settled = { later: Reached['later']; unreadable: number[]; marks: Set<string> };
+const laterOf = ({ at, area, its, numbered }: Offered | NotOffered, whose = area): Later => ({ at, ...whose === undefined ? {} : { area: whose }, ...its === undefined ? {} : { id: its }, ...numbered === undefined ? {} : { version: numbered } });
 
-/** Whose a thing is that a tool offers: the area that it names, else the only one whose card has this computer bring such things. An older archive knows itself whose each thing is, and without a name nobody does. */
-function areaFor({ cards, unread }: Cards, here: string, { area, source }: Offered) {
+/** Whose a thing is that a tool offers: the area that it names, else the only one whose card has this computer bring such things. An older archive knows itself whose each thing is, and without a name nobody does. Nor does anybody beside a client's card that was taken away. Whatever the store does not let this computer bring stays here. */
+function areaFor({ cards: { cards, unread }, isTaken }: Seen, here: string, { area, source }: Pick<Offered, 'area' | 'source'>) {
   const all = cards.map(({ name }) => name).filter((name) => mayBring(cards, here, name, source));
-  if (area !== undefined) return all.includes(area) ? area : undefined;
-  return source !== OLDER && all.length === 1 && !unread.length ? all[0] : undefined;
+  const its = area !== undefined ? all.find((name) => name === area) : source !== OLDER && all.length === 1 && !unread.length && !cards.some(({ isGone }) => isGone) ? all[0] : undefined;
+  return its !== undefined && isTaken(its, source) ? its : undefined;
 }
 
 function* groupsOf(ready: Ready[]) {
@@ -38,16 +43,18 @@ function* groupsOf(ready: Ready[]) {
 }
 
 /** Brings what a tool offers behind the number that was reached. The tool keeps its things itself, so no copy of them is made here. `again`: what the store could not take before is tried once more. */
-export async function takeOffered({ tools, seen, here, store, send, say, isOver }: Ports, { name: tool, older: isOlder }: Tool, before: Reached | undefined, again: boolean): Promise<{ how: How; reached: Reached | undefined }> {
+export async function takeOffered({ now, tools, seen, here, store, send, say, isOver }: Ports, { name: tool, older: isOlder }: Tool, before: Reached | undefined, again: boolean): Promise<{ how: How; reached: Reached | undefined }> {
   let reached = before;
 
   const deliver = async (group: Ready[], settled: Settled, hasFiles = false): Promise<Ends | undefined> => {
+    // A card came or went since this look began. The next one asks again whose these are.
+    if (!(await seen()).stand) return 'over';
     const heard = await send(group.map(({ thing }) => thing));
     if (heard.said !== 'taken') {
       if (heard.said !== 'failed' && heard.said !== 'too-long' && heard.said !== 'no-message') return 'stop';
       const [{ one, thing }] = group as [Ready];
       if (group.length === 1) {
-        if (heard.said === 'failed') settled.later.push({ at: one.at, area: thing.area });
+        if (heard.said === 'failed') settled.later.push(laterOf(one, thing.area));
         else settled.unreadable.push(one.at);
         return undefined;
       }
@@ -62,8 +69,9 @@ export async function takeOffered({ tools, seen, here, store, send, say, isOver 
     if (heard.things.some(({ said }) => said === 'later')) return 'stop';
     // It is all or nothing, so the first one that may not come in is no reason to note what comes behind it, one by one.
     if (isOlder && heard.things.some(({ said }) => said === 'not-allowed')) return 'refused';
-    for (const [n, { said, area }] of heard.things.entries()) {
+    for (const [n, { said, area, mark }] of heard.things.entries()) {
       const { one, thing } = group[n]!;
+      if (mark !== undefined) settled.marks.add(mark);
       if (said === 'here') continue;
       if (said === 'unreadable') {
         settled.unreadable.push(one.at);
@@ -75,7 +83,7 @@ export async function takeOffered({ tools, seen, here, store, send, say, isOver 
         if (after === 'over' || after === 'stop') return after;
         if (how === 'sent') continue;
       }
-      settled.later.push({ at: one.at, area: thing.area });
+      settled.later.push(laterOf(one, thing.area));
     }
     return undefined;
   };
@@ -88,17 +96,17 @@ export async function takeOffered({ tools, seen, here, store, send, say, isOver 
   };
 
   const settle = async (items: (Offered | NotOffered)[]): Promise<Settled | Ends> => {
-    const { cards } = await seen();
-    const settled: Settled = { later: [], unreadable: [] };
+    const now = await seen();
+    const settled: Settled = { later: [], unreadable: [], marks: new Set() };
     const ready: Ready[] = [];
     for (const one of items) {
-      const later = { at: one.at, ...one.area === undefined ? {} : { area: one.area } };
+      const later = laterOf(one);
       if ('not' in one) {
         if (one.not === 'later') settled.later.push(later);
         else settled.unreadable.push(one.at);
         continue;
       }
-      const area = areaFor(cards, here, one);
+      const area = areaFor(now, here, one);
       if (area === undefined) {
         if (isOlder && one.area !== undefined) return 'refused';
         settled.later.push(later);
@@ -117,20 +125,35 @@ export async function takeOffered({ tools, seen, here, store, send, say, isOver 
     }
     return settled;
   };
-  const kept = async ({ here, later }: Reached, unreadable: number[]) =>
-    await tools.ask(tool, { call: 'kept', store, here, safe: 0, later: later.map(({ at }) => at), unreadable, deleted: [], done: [] }) !== 'broken';
+  const kept = async ({ here, later, unread = [] }: Reached) =>
+    await tools.ask(tool, { call: 'kept', store, here, safe: 0, later: later.map(({ at }) => at), unreadable: unread, deleted: [], done: [] }) !== 'broken';
+  /** What could not be read and where the rest went, with what was known of that before. */
+  const withMore = ({ unread = [], marks = [] }: Partial<Reached>, settled: Settled) => {
+    const [all, stand] = [[...unread, ...settled.unreadable], [...new Set([...marks, ...settled.marks])]];
+    return { ...all.length ? { unread: all } : {}, ...stand.length ? { marks: stand } : {} };
+  };
 
-  for (const { at } of again && reached ? reached.later : []) {
+  for (const waited of again && reached ? [...reached.later, ...reached.gone ?? []] : []) {
+    const { at } = waited;
     if (isOver()) return { how: 'over', reached };
-    const offer = offerFrom(await tools.ask(tool, { call: 'items', after: at - 1, most: 1 }), at - 1, isOlder);
-    if (!offer) return { how: 'broken', reached };
+    const said = await tools.ask(tool, { call: 'items', after: at - 1, most: 1 });
+    if (said === 'broken') return { how: 'broken', reached };
+    const offer = offerFrom(said, at - 1, isOlder);
     // The numbers mean other things now, and below all of them are asked anew.
-    if (offer.series !== reached!.series) break;
-    const settled = await settle(offer.items.filter((one) => one.at === at));
-    if (typeof settled === 'string') return { how: settled, reached };
+    if (offer && offer.series !== reached!.series) break;
+    const [its] = (offer?.items ?? []).filter((one) => one.at === at);
+    const settled = its && await settle([its]);
+    if (settled === 'over' || settled === 'stop') return { how: settled, reached };
+    // An answer without it, or one that is none, says nothing of it, and an area that does not take it is no matter of the others.
+    const still = { ...waited, no: waited.no ?? now };
+    const isGone = !settled && Date.parse(now) - Date.parse(still.no) >= DAYS;
+    const waits = settled === 'refused' ? [laterOf(its!)] : settled?.later ?? [still];
+    const { later, gone = [], ...rest } = reached!;
+    const others = (all: Later[]) => all.filter((one) => one.at !== at);
     // At the end, so that each has its turn when the time does not last for all.
-    reached = { ...reached!, later: [...reached!.later.filter((one) => one.at !== at), ...settled.later] };
-    if (!await kept(reached, settled.unreadable)) return { how: 'broken', reached };
+    const [on, off] = isGone ? [others(later), [...others(gone), still]] : [[...others(later), ...waits], others(gone)];
+    reached = { ...rest, later: on, ...off.length ? { gone: off } : {}, ...typeof settled === 'object' ? withMore(reached!, settled) : {} };
+    if (!await kept(reached)) return { how: 'broken', reached };
   }
 
   for (;;) {
@@ -147,9 +170,9 @@ export async function takeOffered({ tools, seen, here, store, send, say, isOver 
     const settled = await settle(items);
     if (typeof settled === 'string') return { how: settled, reached };
     const later = [...reached?.later ?? [], ...settled.later];
-    if (later.length > MOST_LATER) return { how: 'stuck', reached };
-    const unread = (reached?.unread ?? 0) + settled.unreadable.length;
-    reached = { series, here: upTo, ...last === undefined ? {} : { last }, ...unread ? { unread } : {}, ...isOlder ? { older: isOlder } : {}, later };
-    if (!await kept(reached, settled.unreadable)) return { how: 'broken', reached };
+    const more = withMore(reached ?? {}, settled);
+    if (later.length > MOST_LATER || (more.unread?.length ?? 0) > MOST_UNREAD) return { how: 'stuck', reached };
+    reached = { series, here: upTo, ...last === undefined ? {} : { last }, ...more, ...isOlder ? { older: isOlder } : {}, later, ...reached?.gone ? { gone: reached.gone } : {} };
+    if (!await kept(reached)) return { how: 'broken', reached };
   }
 }

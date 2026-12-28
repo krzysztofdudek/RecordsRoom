@@ -1,7 +1,7 @@
 export { certificateOf, keyFrom, publicHalf, shownIn, shownOf } from './domain/certificate.ts';
 export { addressAs, addressIn, joinedAs, joinedIn, type Address, type Joined } from './domain/joined.ts';
 export { ENDED, isBrought, LONGEST, linesOf, written, type FileOf, type FilePart, type Reported, type Thing, type Told, type WriterLine } from './domain/lines.ts';
-export { answerFrom, areasFrom, beatFrom, FINDS_ROOM, LONGEST_FILE, LONGEST_MESSAGE, messageFrom, MOST_THINGS, namedBy, orderFrom, partFrom, questionFrom, thingsFrom, TO_A_MESSAGE, troubleFrom, type Answer, type Answered, type Brought, type Order, type Question, type Said, type Moved, type Opens, type Trouble, type Untaken } from './domain/messages.ts';
-export { leftIn, noteBefore, type Before, type Left, type NotTaken, type Reached, type Rest, type TakersNote } from './domain/note.ts';
+export { answerFrom, areasFrom, beatFrom, FINDS_ROOM, LONGEST_FILE, LONGEST_MESSAGE, marksFrom, messageFrom, MOST_THINGS, namedBy, orderFrom, partFrom, questionFrom, thingsFrom, TO_A_MESSAGE, troubleFrom, type Answer, type Answered, type Brought, type Order, type Question, type Said, type Moved, type Opens, type Trouble, type Untaken } from './domain/messages.ts';
+export { leftIn, noteBefore, type Before, type Later, type Left, type NotTaken, type Reached, type Rest, type TakersNote } from './domain/note.ts';
 export type { Helper, HelperLines } from './ports/helper-lines.ts';
 export type { Heard, StoreLine } from './ports/store-line.ts';

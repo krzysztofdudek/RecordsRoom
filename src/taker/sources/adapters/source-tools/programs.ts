@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { constants } from 'node:fs';
 import { open, readdir, stat } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { fromJson } from '../../../../both/json.ts';
 import { linesOf, written } from '../../../../both/line/offers.ts';
 import type { Clock } from '../../../../both/time/offers.ts';
@@ -9,13 +10,15 @@ import type { SourceTools, Tool } from '../../ports/source-tools.ts';
 
 /** A tool that says nothing for so long hangs. */
 const HANGS = 60_000;
+/** Where a tool finds the programs of the system by their names. */
+const SYSTEM = '/usr/local/bin:/usr/bin:/bin';
 /** `say` gives the answer to a line, or `broken`. */
 type Run = { say(line: string): Promise<unknown>; end(): void };
 
-/** Without a shell, and with nothing but what stands in its own file. `gone` is called once, as soon as nothing more comes from it. */
+/** Without a shell, and with nothing but what stands in its own file, the home of the person and where the programs of the system lie. `gone` is called once, as soon as nothing more comes from it. */
 function started([program, ...given]: [string, ...string[]], clock: Clock, gone: () => void): Run {
   // What it writes beside its answers is thrown away, for it may quote a thing, and other accounts may read the log.
-  const child = spawn(program, given, { stdio: ['pipe', 'pipe', 'ignore'] });
+  const child = spawn(program, given, { stdio: ['pipe', 'pipe', 'ignore'], env: { HOME: homedir(), PATH: SYSTEM } });
   const read = linesOf();
   let answer: ((said: unknown) => void) | undefined;
   const over = () => {
@@ -67,12 +70,25 @@ export function toolsIn(folder: string, clock: Clock): SourceTools {
       return [];
     }
   };
+  /** Whether nobody else may have written this file. The programs of the system belong to its own account. */
+  const isSafe = async (path: string) => {
+    try {
+      const facts = await stat(path);
+      return !facts.isFile() || [process.getuid!(), 0].some((account) => isOnlyOf(account, facts));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      return true;
+    }
+  };
   const toolAt = async (path: string) => {
     try {
       const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
       try {
         const facts = await file.stat();
-        return facts.isFile() && isOnlyOf(process.getuid!(), facts) ? toolFrom(fromJson(await file.readFile('utf8'))) : undefined;
+        const tool = facts.isFile() && isOnlyOf(process.getuid!(), facts) ? toolFrom(fromJson(await file.readFile('utf8'))) : undefined;
+        // What stands behind the program may be the script that it runs.
+        for (const one of tool?.start ?? []) if (one.startsWith('/') && !await isSafe(one)) return undefined;
+        return tool;
       } finally {
         await file.close();
       }

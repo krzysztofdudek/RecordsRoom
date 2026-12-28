@@ -12,8 +12,8 @@ import { areaAround, callsApart, catchUp, isChanging, isKnown, letGo, placeSum, 
 
 /** So long nobody asks for a copy again while there is no passphrase. */
 const HOUR = 60 * 60_000;
-/** `zone`: in which the night is one. `at`: where other computers reach the store, `unpacked` how many bytes of older archives may lie unpacked, and `shown` what it shows them of its key. */
-type Ports = { clock: Clock; chance: Chance; here: string; at?: string; shown: string; unpacked: number; cards: CardFiles; records: Records; files: Files; register: Register; places: Places; orders: Orders; proof: Proof; computers: Computers; copy: NightCopy; way: WayBack; room: DiskRoom; there: DiskRoom; floor: number; zone: string; index: Parameters<typeof follower>[0]['index']; tell(said: Told): void };
+/** `zone`: in which the night is one. `at`: where other computers reach the store, `unpacked` how many bytes of older archives may lie unpacked, `olderFloor` how many stay free while one comes in, and `shown` what it shows them of its key. */
+type Ports = { clock: Clock; chance: Chance; here: string; at?: string; shown: string; unpacked: number; cards: CardFiles; records: Records; files: Files; register: Register; places: Places; orders: Orders; proof: Proof; computers: Computers; copy: NightCopy; way: WayBack; room: DiskRoom; there: DiskRoom; floor: number; olderFloor: number; zone: string; index: Parameters<typeof follower>[0]['index']; tell(said: Told): void };
 
 /** The writer reads the cards and the keys for each line, counts of the cards what the person has let count, and tells the store what they say before it answers. */
 export async function makeWriter(ports: Ports) {
@@ -32,7 +32,8 @@ export async function makeWriter(ports: Ports) {
   };
 
   /** A known place decides, whatever the thing says, unless its computer saw it go to another area. One that another computer brought first takes nothing for another area. */
-  const take = async ({ cards }: Cards, computer: string, thing: Thing, isWithApart: ReturnType<typeof callsApart>): Promise<Answered & { apart?: MayBring }> => {
+  const take = async ({ cards }: Cards, computer: string, thing: Thing, isWithApart: ReturnType<typeof callsApart>, isShort: boolean): Promise<Answered & { apart?: MayBring }> => {
+    if (isShort && thing.source === OLDER) return { said: 'later' };
     const all = await ports.places.of(placeSum(thing));
     // Whether a thing is here, a computer hears only of what it brought itself. Else an id would tell what lies in another area.
     const brought = all.filter((one) => one.computer === computer);
@@ -54,16 +55,20 @@ export async function makeWriter(ports: Ports) {
     const answer = taken === 'apart' ? 'here' : taken;
     if (answer === 'no-file') return { said: answer, area: areaBroughtTo(leave) };
     const next = leaveFor(goesOn);
-    return { said: answer, ...answer === 'here' && next ? { area: areaBroughtTo(next) } : {}, ...taken === 'apart' ? { apart: leave } : {} };
+    const mark = answer === 'here' && thing.source === OLDER ? await ports.records.mark(signOf(areaBroughtTo(leave)), ports.chance) : undefined;
+    return { said: answer, ...answer === 'here' && next ? { area: areaBroughtTo(next) } : {}, ...mark === undefined ? {} : { mark }, ...taken === 'apart' ? { apart: leave } : {} };
   };
+
+  const isShortFor = async (all: { source: string }[]) => all.some(({ source }) => source === OLDER) && await ports.room.free() < ports.olderFloor;
 
   /** What came together is settled together, and answered after that. The register comes last, for it says that the others are complete. A fault ends this program before anything was answered. */
   const takeAll = async (read: Cards, computer: string, things: Thing[]) => {
     const all = things.length > 1 ? [ports.records, ports.places, ports.register] : [];
+    const isShort = await isShortFor(things);
     for (const one of all) await one.hold();
     const isWithApart = callsApart(things);
     const taken = [];
-    for (const thing of things) taken.push(await take(read, computer, thing, isWithApart));
+    for (const thing of things) taken.push(await take(read, computer, thing, isWithApart, isShort));
     for (const one of all) await one.settle();
     // One in each delivery, so that whoever waits behind it does not wait for long. It frees more than a delivery takes.
     if (things.some(({ source }) => source === OLDER)) await ports.records.press(ports.unpacked);
@@ -73,6 +78,7 @@ export async function makeWriter(ports: Ports) {
   };
 
   const put = async ({ cards }: Cards, computer: string, part: FilePart): Promise<Said> => {
+    if (await isShortFor([part])) return { said: 'later' };
     const leave = mayBring(cards, computer, part.area, part.source);
     return leave ? { said: 'parts', upTo: await takePart(ports.files, leave, part) } : { said: 'not-allowed' };
   };
@@ -85,7 +91,7 @@ export async function makeWriter(ports: Ports) {
       const { cards, waits } = isSetUp ? await rights.count(read) : { cards: read.cards, waits: [] };
       const counts = { ...read, cards };
       const { life } = await ports.copy.noted();
-      ports.tell({ ...counts, computers: await ports.orders.keys(), heard: await ports.computers.all(), isSetUp, ...life === undefined ? {} : { life } });
+      ports.tell({ ...counts, computers: await ports.orders.keys(), heard: await ports.computers.all(), isSetUp, marks: await ports.records.marks(), ...life === undefined ? {} : { life } });
       return { counts, waits, isSetUp };
     };
     if (line.do === 'heard') await ports.computers.note(line.computer, line.said);
@@ -125,7 +131,14 @@ export async function makeWriter(ports: Ports) {
     if (line.do === 'look') return 'told';
     if (line.do === 'index') return follow();
     if (line.do === 'copy') return isSetUp ? copies() : HOUR;
-    if (line.do === 'take') return isSetUp ? takeAll(counts, line.computer, line.things) : line.things.map((): Answered => ({ said: 'later' }));
+    if (line.do === 'take') {
+      if (!isSetUp) return line.things.map((): Answered => ({ said: 'later' }));
+      const known = await ports.records.marks();
+      const answers = await takeAll(counts, line.computer, line.things);
+      // The store has to know a mark before a computer does, or it would call that folder gone.
+      if (answers.some(({ mark }) => mark !== undefined && !known.includes(mark))) await tell();
+      return answers;
+    }
     if (line.do === 'part') return isSetUp ? put(counts, line.computer, line.part) : { said: 'later' };
     return await ports.records.tidy(ports.clock.now()) ? 'packed' : 'tidied';
   };

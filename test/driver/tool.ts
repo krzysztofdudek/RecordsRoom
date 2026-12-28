@@ -1,10 +1,11 @@
 // A program that hands something over, as another one on the computer would: a question on a line, an answer on a line.
 //   node test/driver/tool.ts <a file with what it has>
-// It reads the file anew at each question, and notes in files beside it what it was asked and with what it was started.
-import { appendFileSync, readFileSync } from 'node:fs';
+// It reads the file anew at each question, and notes in files beside it what it was asked, with what it was started and what its environment was.
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
 const [, , path = ''] = process.argv;
+writeFileSync(`${path}.given`, JSON.stringify(process.env));
 appendFileSync(`${path}.started`, `${JSON.stringify(process.argv.slice(2))}\n`);
 createInterface({ input: process.stdin }).on('line', (line) => {
   const { series, items, files, says, raw } = JSON.parse(readFileSync(path, 'utf8'));

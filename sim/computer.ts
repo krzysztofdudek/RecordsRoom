@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Chance } from '../src/both/time/ports/chance.ts';
 import type { Clock } from '../src/both/time/ports/clock.ts';
 import { signOf, type Right } from '../src/both/areas/offers.ts';
-import { addressAs, certificateOf, joinedIn, keyFrom, publicHalf, shownOf, written, type Address, type Brought, type Order, type Thing, type Trouble, type WriterLine } from '../src/both/line/offers.ts';
+import { addressAs, certificateOf, joinedIn, keyFrom, publicHalf, shownOf, written, type Address, type Brought, type FilePart, type Order, type Thing, type Trouble, type WriterLine } from '../src/both/line/offers.ts';
 import { apartOf, olderOf } from '../src/store/records/domain/apart.ts';
 import type { Own } from '../src/store/copies/domain/night.ts';
 import { forget, proven } from '../src/store/search/offers.ts';
@@ -20,7 +20,7 @@ import { takerWith } from './ports/asker/asking/own-taker.ts';
 import { givenOn, type GivenFile } from './ports/store/handing/given.ts';
 import { copiesOn } from './ports/store/copies/night-copy.ts';
 import { goBackOn, wayBackOn } from './ports/store/copies/way-back.ts';
-import { FLOOR } from '../src/both/room/offers.ts';
+import { FLOOR, olderFloorFrom } from '../src/both/room/offers.ts';
 import { roomOn } from './ports/both/room/disk-room.ts';
 import { ordersOn } from './ports/store/person/orders.ts';
 import { filesOn } from './ports/store/records/files.ts';
@@ -156,7 +156,7 @@ export function openComputer(name: string, { cards, keys, weighed, isNew, at, ke
         await standIn({ do: 'look' });
         return (line) => standIn(line as WriterLine);
       }
-      const writer = await makeWriter({ clock, chance, here: name, ...at === undefined ? {} : { at }, shown: shownBy(name), unpacked: UNPACKED, cards: cardsOf(files, name), records: recordsOn(disk), files: filesOn(disk), register: registerOn(disk), places: placesOn(disk), orders, proof: proofOn(disk, clock), computers: computersOn(disk), index: indexWriting(), copy: copiesOn(disk), way, room: roomOn(room), there: roomOn(room), floor: FLOOR, zone: 'Europe/Berlin', tell: (told) => say(written({ told })) });
+      const writer = await makeWriter({ clock, chance, here: name, ...at === undefined ? {} : { at }, shown: shownBy(name), unpacked: UNPACKED, cards: cardsOf(files, name), records: recordsOn(disk), files: filesOn(disk), register: registerOn(disk), places: placesOn(disk), orders, proof: proofOn(disk, clock), computers: computersOn(disk), index: indexWriting(), copy: copiesOn(disk), way, room: roomOn(room), there: roomOn(room), floor: FLOOR, olderFloor: olderFloorFrom(undefined), zone: 'Europe/Berlin', tell: (told) => say(written({ told })) });
       await writer({ do: 'look' });
       return (line) => writer(line as WriterLine);
     }),
@@ -248,7 +248,7 @@ export function openComputer(name: string, { cards, keys, weighed, isNew, at, ke
     /** Without a word of how far it is there, it brought everything of each area that has a card. */
     /** Every message that goes from that computer to the store here from now on, word for word. */
     listens: async (from = name) => (await network(from)).listens(),
-    beat: async (from = name, now = clock.now(), trouble?: Trouble, areas: Brought[] = Object.values(files).flatMap((card) => { const { name: area } = (card ?? {}) as { name?: unknown }; return typeof area === 'string' ? [{ area, upTo: now, waits: 0 }] : []; })) => (await network(from)).beat(now, trouble, areas),
+    beat: async (from = name, now = clock.now(), trouble?: Trouble, areas: Brought[] = Object.values(files).flatMap((card) => { const { name: area } = (card ?? {}) as { name?: unknown }; return typeof area === 'string' ? [{ area, upTo: now, waits: 0 }] : []; }), marks?: string[]) => (await network(from)).beat(now, trouble, areas, undefined, marks),
     send: async (things: Thing[], from = name) => (await network(from)).bring(things),
     /** The person types a word at this computer, or at the one of this name. */
     order: async (order: Exclude<Order['order'], 'add' | 'restore'>, proof?: string, from = name, rights: Right[] = []) => (await network(from)).order({ ...order === 'allow' ? { order, rights } : { order }, zone: 'Europe/Berlin', ...proof === undefined ? {} : { proof } }),
@@ -290,6 +290,13 @@ export function openComputer(name: string, { cards, keys, weighed, isNew, at, ke
       const [own, apart] = [olderOf(signOf(area)), apartOf(olderOf(signOf(area)))];
       return { held: heldIn(own), files: filesIn(own), apart: { held: heldIn(apart), files: filesIn(apart) } };
     },
+    /** Somebody takes away the folder of an area with what an older archive handed over. The writer has its files open until its next start. */
+    dropOlder: (area: string) => {
+      const own = olderOf(signOf(area));
+      delete disk.marks?.[signOf(area)];
+      for (const all of [disk.areas, disk.registers, disk.files]) for (const name of [...all.keys()]) if (name.startsWith(own)) all.delete(name);
+    },
+    sendPart: async (part: FilePart) => (await network(name)).file(part),
     places: () => Object.fromEntries(disk.places.of),
     fill: (what: keyof Disk['full'], times: number) => { disk.full[what] = times; },
     /** The copy that counts: when it was begun, and the ids that it holds of an area. */

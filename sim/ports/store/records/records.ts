@@ -28,6 +28,8 @@ export type Disk = {
   noted: number;
   areas: Map<string, Part[]>;
   seal?: Seal;
+  /** Of the folders of older archives, by their areas. */
+  marks?: Record<string, string>;
   registers: Map<string, { sums: Map<string, number>; files: Record<string, number>; pieces?: Map<number, Omit<Kept, 'number' | 'calls'>>; /** The numbers by the sum of a call. */ calls?: Map<string, Set<number>>; computers?: Map<string, string>; isMaking?: boolean }>;
   places: { of: Map<string, { area: string; computer: string; number: number }[]>; upTo: Map<string, number> };
   keys: Key[];
@@ -88,6 +90,7 @@ export function recordsOn(disk: Disk, full: number = FULL): Records & { close():
     writing(disk, 'note');
     disk.noted = upTo;
   });
+  const marks = { ...disk.marks };
   let isHeld = false;
   /** The pieces that wait for one part. */
   let waiting: { part: Part; pieces: Numbered[] } | undefined;
@@ -107,6 +110,8 @@ export function recordsOn(disk: Disk, full: number = FULL): Records & { close():
       settleWaiting();
     },
     seal: async (chance, computer) => disk.seal ??= { sign: signFor(computer), secret: Buffer.from(chance.bytes(32)).toString('hex') },
+    mark: async (area, chance) => marks[area] ??= (disk.marks ??= {})[area] = Buffer.from(chance.bytes(8)).toString('hex'),
+    marks: async () => Object.values(marks),
     add: async (area, piece) => {
       if (!piece.text.isWellFormed()) return 'unreadable';
       const number = next();

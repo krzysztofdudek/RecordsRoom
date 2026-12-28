@@ -15,6 +15,8 @@ export { ATTACHED, RESULTS } from './ports/taker/sources/files-of-t3.ts';
 
 /** The floor of free room. A disk is as big as this and what the taker may use. */
 const FLOOR = 1000;
+/** What stays free while an older archive comes in. */
+const OLDER_FLOOR = 5000;
 /** A look that read T3. `whole`: the taker noted that it went through all of it. */
 export type Looked = Stood & { at: string; whole: boolean };
 /** What of it outlives its programs: T3, its own folder and its note. */
@@ -160,6 +162,7 @@ export function openTaker({ name, home, saved, clock, cards, line, store = () =>
       store: store().certificate,
       isJoined: 'on' in store(),
       floor: FLOOR,
+      olderFloor: OLDER_FLOOR,
     });
     whoseIs = taker.whoseIs;
     keepLooking(taker, own, (error) => { faults.push(error); });
@@ -191,6 +194,8 @@ export function openTaker({ name, home, saved, clock, cards, line, store = () =>
       opens: () => program.shut.clear(),
       /** The disk has room for so many bytes above the floor, besides what waits there already. */
       room: (bytes: number) => { room.size = FLOOR + usedOn(disk) + bytes; },
+      /** The same above what stays free while an older archive comes in. */
+      roomForOlder: (bytes: number) => { room.size = OLDER_FLOOR + usedOn(disk) + bytes; },
       /** No write succeeds, whatever the system says about the room, or there is only too little to give room back. */
       full: (is: boolean | 'to shrink') => {
         disk.full = is;

@@ -20,8 +20,8 @@ export type WriterLine = { do: 'look' } | { do: 'tidy' } | { do: 'index' } | { d
 
 /** What the store keeps of a computer's beats. `at`: when it spoke last, and `refused` when nothing is taken from there. `areas`: of each area how far it is there, by the store's clock. `t3`: that cannot be read there. `stays`: so many conversations stay there, by the reason. */
 export type Reported = { at?: string; refused?: true; stays?: Staying[]; t3?: { since?: string; changed?: true }; areas: Record<string, { upTo?: string; waits: number; inDoubt?: true }> };
-/** What the writer tells the store: the cards, which computer has which key, by its public half, what each of them reported last, whether the person has chosen a passphrase, and the name of the archive's life. `isBroken`: it stands still until the person mends it. */
-export type Told = Cards & { computers: { name: string; key: string; takenBack?: string }[]; heard: Record<string, Reported>; isSetUp: boolean; life?: string; isBroken?: true };
+/** What the writer tells the store: the cards, which computer has which key, by its public half, what each of them reported last, whether the person has chosen a passphrase, and the name of the archive's life. `marks`: of each folder that holds things of an older archive. `isBroken`: it stands still until the person mends it. */
+export type Told = Cards & { computers: { name: string; key: string; takenBack?: string }[]; heard: Record<string, Reported>; isSetUp: boolean; life?: string; marks?: string[]; isBroken?: true };
 
 export const ENDED = 'ended';
 /** No line is longer, in bytes. */

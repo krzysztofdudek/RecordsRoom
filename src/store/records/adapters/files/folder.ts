@@ -32,11 +32,22 @@ const lookedThrough = (path: string) => on(path, 'r', (file) => {
 /** `archive` is the whole of it. */
 export function attachmentsIn(archive: string): Files {
   const folderOf = (area: string) => `${archive}/areas/${area}/files`;
+  const move = (from: string, own: string, sum: string, ...more: string[]) => {
+    mkdirSync(own, { recursive: true, mode: 0o700 });
+    renameSync(from, `${own}/${sum}`);
+    for (const one of [own, dirname(own), ...more]) on(one, 'r', fsyncSync);
+  };
+  const setApart = async (area: string, sum: string) => move(`${folderOf(area)}/${sum}`, folderOf(apartOf(area)), sum, folderOf(area), `${archive}/areas/${area}`);
   return {
     has: async (area, sum) => existsSync(`${folderOf(area)}/${sum}`),
+    setApart,
     put: async (area, { sum, size, from, bytes, apart }) => {
       const folder = folderOf(apartOf(area));
-      if ([area, apartOf(area)].some((one) => existsSync(`${folderOf(one)}/${sum}`))) return size;
+      if (existsSync(`${folderOf(area)}/${sum}`)) {
+        if (apart) await setApart(area, sum);
+        return size;
+      }
+      if (existsSync(`${folder}/${sum}`)) return size;
       const part = `${folder}/${sum}.part`;
       const came = existsSync(part) ? statSync(part).size : 0;
       // A writer may have been stopped with all of it there, before it looked at the checksum or gave it its name.
@@ -54,10 +65,7 @@ export function attachmentsIn(archive: string): Files {
         rmSync(part);
         return 0;
       }
-      const own = apart || found.holds ? folder : folderOf(area);
-      mkdirSync(own, { recursive: true, mode: 0o700 });
-      renameSync(part, `${own}/${sum}`);
-      for (const one of [own, dirname(own), folder, dirname(folder), `${archive}/areas/${area}`]) on(one, 'r', fsyncSync);
+      move(part, apart || found.holds ? folder : folderOf(area), sum, folder, dirname(folder), `${archive}/areas/${area}`);
       return size;
     },
   };

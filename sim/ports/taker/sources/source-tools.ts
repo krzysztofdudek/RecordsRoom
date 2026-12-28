@@ -1,14 +1,15 @@
 import type { Call, SourceTools } from '../../../../src/taker/sources/ports/source-tools.ts';
 
-/** A tool, with all that it has: its things by rising numbers, and its files by the id of the thing and their name. `torn`: its file says nothing. `says`: this in place of every answer, and `broken` when it ends instead. `asked` is what it heard. */
-export type ToolThere = { series: string; items: Record<string, unknown>[]; files: Record<string, string>; older?: boolean; torn?: boolean; says?: unknown; asked: Call[] };
+/** A tool, with all that it has: its things by rising numbers, and its files by the id of the thing and their name. `torn`: its file says nothing. `says`: this in place of every answer, and `broken` when it ends instead. `cannot`: asked for one of these alone, it says that it cannot. `asked` is what it heard. */
+export type ToolThere = { series: string; items: Record<string, unknown>[]; files: Record<string, string>; older?: boolean; torn?: boolean; says?: unknown; cannot?: number[]; asked: Call[] };
 
-function answerOf({ series, items, files }: ToolThere, call: Call): unknown {
+function answerOf({ series, items, files, cannot = [] }: ToolThere, call: Call): unknown {
   if (call.call === 'kept') return {};
   if (call.call === 'file') {
     const all = Buffer.from(files[`${call.id} ${call.name}`] ?? '');
     return { bytes: all.subarray(call.after, call.after + 4).toString('base64'), size: all.length };
   }
+  if (call.most === 1 && cannot.includes(call.after + 1)) return { error: 'not now' };
   const some = items.filter(({ at }) => Number(at) > call.after).slice(0, call.most);
   return { series, items: some, up_to: Number(some.at(-1)?.at ?? call.after) };
 }

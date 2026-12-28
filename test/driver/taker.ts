@@ -16,7 +16,7 @@ export function startedTaker(home: string, port: number, minute?: number, first 
   const path = join(home, '.local/share/records-room/note.json');
   const text = () => existsSync(path) ? readFileSync(path, 'utf8') : '';
   const before = text();
-  const program = spawn(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(`${minute === undefined ? '' : quickOf(minute)}${ENDS_WITH_US}${first}`)}`, 'src/taker/programs/taker.ts', home, '127.0.0.1', `${port}`], { stdio: ['pipe', 'ignore', 'pipe'] });
+  const program = spawn(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(`${minute === undefined ? '' : quickOf(minute)}${ENDS_WITH_US}${first}`)}`, 'src/taker/programs/taker.ts', home, '127.0.0.1', `${port}`], { env: { ...process.env, HOME: home }, stdio: ['pipe', 'ignore', 'pipe'] });
   let log = '';
   program.stderr!.setEncoding('utf8').on('data', (part) => { log += part; });
   const gone = once(program, 'close');

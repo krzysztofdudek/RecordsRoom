@@ -71,6 +71,8 @@ export async function openWorld({ firstDay, seed, computers }: World, first: Mov
       listens: on.listens,
       apart: on.apart,
       older: on.older,
+      dropOlder: (area: string) => made(['dropOlder', area], () => on.dropOlder(area)),
+      sendPart: (part: Parameters<typeof on.sendPart>[0]) => { move(name, 'sendPart', part); return answered(on.sendPart(part)); },
       writes: on.writes,
       files: on.files,
       places: on.places,

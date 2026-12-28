@@ -21,7 +21,7 @@ import { catchUp, type Piece } from '../../../../src/store/records/offers.ts';
 
 type Records = ReturnType<typeof recordsIn>;
 /** `open` is a writer's start on the same disk. `packed` counts the packed files. */
-type Side = { open(full?: number): Records; packed(): number; spoil(how: 'changed' | 'torn' | 'empty' | 'without its table' | 'shut' | 'gone' | 'older'): void; loseState(): void; failNote(): void; leaveEmpty(): void };
+type Side = { open(full?: number): Records; packed(): number; spoil(how: 'changed' | 'torn' | 'empty' | 'without its table' | 'shut' | 'gone' | 'older'): void; loseState(): void; failNote(): void; leaveEmpty(): void; /** The folder of the older archive in the first area is taken away. */ dropOlder(): void };
 
 const A1 = 'a1a1a1a1a1a1';
 const A2 = 'a2a2a2a2a2a2';
@@ -56,6 +56,23 @@ function contract(side: string, make: () => Side) {
     assert.deepEqual([await records.add(A1, one), await records.add(A2, piece('three')), await records.add(A1, two)], [1, 2, 3].map((number) => ({ number, file: number === 3 ? '2026-11-02.1' : `${WEEK}.1` })));
     assert.deepEqual(await allIn(records, A1), [{ ...one, number: 1 }, { ...two, number: 3 }]);
     assert.deepEqual((await records.areas()).toSorted(), [A1, A2]);
+  });
+  on('the folder of an older archive has a mark of its own, which nobody made before and which goes with it', async (at, open) => {
+    const chance = seededChance('marks');
+    const first = open();
+    assert.deepEqual(await first.marks(), []);
+    const [one, other] = [await first.mark(A1, chance), await first.mark(A2, chance)];
+    assert.deepEqual([one === other, await first.mark(A1, chance), (await first.marks()).toSorted()], [false, one, [one, other].toSorted()]);
+    first.close();
+    const second = open();
+    assert.deepEqual([(await second.marks()).toSorted(), await second.mark(A1, chance)], [[one, other].toSorted(), one]);
+    at.dropOlder();
+    // Its files are open still, so for this writer nothing changed.
+    assert.equal(await second.mark(A1, chance), one);
+    second.close();
+    const third = open();
+    assert.deepEqual(await third.marks(), [other]);
+    assert.notEqual(await third.mark(A1, chance), one);
   });
   on('what an older archive brought stands behind all areas, and its largest file is packed once too much lies unpacked, also after a start', async (_at, open) => {
     const [old, apart] = [`${A1}/older`, `${A1}/older/apart`];
@@ -318,6 +335,7 @@ contract('simulated', () => {
       else if (how === 'older') disk.areas.get(A1)!.at(-1)!.pieces.pop();
       else for (const part of disk.areas.get(A1)!) part.damaged = how === 'changed' ? 'a line' : how === 'shut' ? 'shut' : 'whole';
     },
+    dropOlder: () => { delete disk.marks?.[A1]; },
     loseState: () => { disk.noted = 0; },
     failNote: () => { disk.full.note = 1; },
     leaveEmpty: () => { disk.areas.set(A1, [{ week: WEEK, part: 1, packed: false, pieces: [] }]); },
@@ -366,6 +384,7 @@ contract('real', () => {
       mkdirSync(dirname(week()), { recursive: true });
       make(week());
     },
+    dropOlder: () => rmSync(join(folder, `areas/${A1}/older`), { recursive: true }),
     loseState: () => { for (const name of ['state.sqlite', 'state.sqlite-wal']) rmSync(join(folder, name), { force: true }); },
   };
 });

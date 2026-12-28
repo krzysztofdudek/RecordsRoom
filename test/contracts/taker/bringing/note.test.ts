@@ -31,11 +31,11 @@ function contract(side: string, make: () => Side) {
   });
   test(`${side} note: how far each tool is stands there, with what waits of it, and one that cannot be read is asked from its beginning`, async () => {
     const { note, text, put } = make();
-    const tools = { mail: { series: 'one', here: 41, later: [{ at: 7, area: 'Halden' }, { at: 9 }] }, chat: { series: 'b', here: 0, later: [] } };
+    const tools = { mail: { series: 'one', here: 41, later: [{ at: 7, area: 'Halden' }, { at: 9 }] }, chat: { series: 'b', here: 0, later: [] }, cabinet: { series: 'c', here: 9, unread: [4, 7], older: true as const, marks: ['3f9c'], later: [], gone: [{ at: 3, id: 'file/3', version: 7, no: AT }] } };
     await note.write({ ...SAYS, tools });
     assert.deepEqual((await note.read())?.tools, tools);
     put(text().replace('"here":41', '"here":"41"'));
-    assert.deepEqual((await note.read())?.tools, { chat: tools.chat });
+    assert.deepEqual((await note.read())?.tools, { chat: tools.chat, cabinet: tools.cabinet });
   });
   test(`${side} note: one that somebody else wrote over is as good as none, and gives way to the next`, async () => {
     const { note, text, put } = make();

@@ -15,6 +15,7 @@ import { aboutOf, countedFrom, highestIn, isDamaged, isWhole, make, notedFrom, o
 import { linesAt, linesIn, pack } from './pack.ts';
 
 const NAME = /^((\d{4}-\d\d-\d\d)\.(\d+))\.sqlite$/;
+const MARK = 'mark-';
 /** So many files stay open. One conversation goes on in one week, and only an old archive comes in for many at once. */
 const OPEN = 8;
 type Held = { file: File; path: string; name: string; week: string; bytes: number; lastCame?: string };
@@ -97,6 +98,8 @@ export function recordsIn(archive: string, full: number = FULL): Records & { clo
     if (said !== false) loose?.delete(path);
     return said === true;
   };
+  /** By their areas. Each is the name of an empty folder, which is there or is not and never half of it. One that is taken away while this writer has files open beside it is gone for the next one. */
+  const marks = new Map(areasIn().filter(isSign).flatMap((area) => namesIn(`${folder}/areas/${olderOf(area)}`).filter((name) => name.startsWith(MARK)).map((name) => [area, name.slice(MARK.length)] as const)));
   let isHeld = false;
   /** The one file in which pieces wait. Were there two, a stop could leave a later piece and take the one before it. */
   let waiting: File | undefined;
@@ -151,6 +154,17 @@ export function recordsIn(archive: string, full: number = FULL): Records & { clo
       if (!sealed()) state.prepare('insert into seal values (?, ?)').run(signFor(computer), Buffer.from(chance.bytes(32)).toString('hex'));
       return { ...sealed()! };
     },
+    mark: async (area, chance) => {
+      const known = marks.get(area);
+      if (known !== undefined) return known;
+      const mark = Buffer.from(chance.bytes(8)).toString('hex');
+      const own = `${folder}/areas/${olderOf(area)}`;
+      mkdirSync(`${own}/${MARK}${mark}`, { recursive: true, mode: 0o700 });
+      for (let at = own; at.length >= folder.length; at = dirname(at)) settle(at);
+      marks.set(area, mark);
+      return mark;
+    },
+    marks: async () => [...marks.values()],
     add: async (area, piece) => {
       if (!piece.text.isWellFormed()) return 'unreadable';
       // Before a file is made: files without a noted number are an archive that lost its state.

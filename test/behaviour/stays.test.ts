@@ -67,6 +67,19 @@ test('of an area that the store does not know nothing leaves the computer: no wo
   assert.match((await asks('one')).text, /Count the ramps/);
 });
 
+/** The store takes mail and meetings of Halden from here, the card here has mail and messages brought, and of Studio the store knows nothing. */
+test('of what a tool hands over only that leaves the computer which the store lets it bring', async () => {
+  const from = (...kinds: string[]) => ({ sources: kinds.map((kind) => ({ kind, on: 'kestrel' })) });
+  const cards = { 'Halden.json': { ...HALDEN, ...from('mail', 'teams') }, 'Studio.json': { ...STUDIO, ...from('mail') } };
+  const { does, left, held, note, minutes } = await open(cards, { 'Halden.json': { ...HALDEN, ...from('mail', 'meetings') } });
+  const thing = (at: number, kind: string, area: string, words: string) => ({ at, from: 'office-account', id: `${kind}/${at}`, version: 1, kind, said: '2026-12-14T09:00:00+01:00', person: 'Ines Marchetti', in: 'chat/72', area, words });
+  await does('tool', 'office', { items: [thing(1, 'mail', 'Studio', 'The oak is secret.'), thing(2, 'message', 'Halden', 'The gate stays shut.'), thing(3, 'mail', 'Halden', 'Count the ramps.'), { at: 4, from: 'office-account', id: 'meeting/4', version: 1, kind: 'meeting', begins: '2026-12-14T09:00:00+01:00', area: 'Halden', lines: [{ person: 'Tomas Reyl', words: 'Mind the gate.' }] }] });
+  await does('start');
+  await minutes(130);
+  assert.deepEqual([held(), held('Studio'), ofStudio(left), left.filter((one) => one.includes('gate')).length], [['mail/mail/3'], [], [], 0]);
+  assert.deepEqual((note().tools.office.later as { at: number; area?: string }[]).map((one) => [one.at, one.area]), [[1, 'Studio'], [2, 'Halden'], [4, 'Halden']]);
+});
+
 /** What the taker gathered under the only card there was, before the computer joined: at the end that card names less, and the client has one. */
 for (const [who, hadStore] of [['no store yet', false], ['a store of its own, which took all of it in', true]] as const) {
   test(`what was gathered under a single card, with ${who}, goes to another store only as the cards of today say`, async () => {

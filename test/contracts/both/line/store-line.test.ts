@@ -61,6 +61,12 @@ function contract(side: string, make: (given: Given) => Promise<Side>) {
     await at.line.beat(NOW);
     assert.deepEqual(at.seen.map(({ text }) => JSON.parse(text)), [{ now: NOW, trouble }, { now: NOW }]);
   });
+  test(`${side} store-line: a beat names the marks of what an older archive handed over, and hears which of them are gone, and a thing that is here comes back with its own`, async (t) => {
+    const said = { said: 'taken' as const, things: [{ said: 'here' as const, area: 'Halden', mark: '3f9c' }] };
+    const at = await make({ t, does: (path) => ({ said: path === '/1/beat' ? { said: 'heard', lacks: ['3f9c'] } : said, last: false }) });
+    assert.deepEqual([await at.line.beat(NOW, undefined, undefined, undefined, ['3f9c', '7a']), await at.line.bring([thing('one')])], [{ said: 'heard', lacks: ['3f9c'] }, said]);
+    assert.deepEqual(JSON.parse(at.seen[0]!.text), { now: NOW, marks: ['3f9c', '7a'] });
+  });
   test(`${side} store-line: a beat says how far each area is, a question goes with its names, and its answer comes back whole`, async (t) => {
     const answer = { area: 'Halden', looked: 'through', results: [], lines: ['Looked through Halden up to 15 December 2026, 09:30.'] };
     const at = await make({ t, does: (path) => ({ said: path === '/1/beat' ? { said: 'heard' } : { said: 'answered', answer }, last: false }) });

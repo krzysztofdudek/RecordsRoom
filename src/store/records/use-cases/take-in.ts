@@ -3,7 +3,7 @@ import { holdsOf } from '../../../both/conversations/offers.ts';
 import { isBrought, type FilePart, type Thing } from '../../../both/line/offers.ts';
 import type { Chance, Clock } from '../../../both/time/offers.ts';
 import type { Seal } from '../domain/key.ts';
-import { apartOf, callsApart, folderFor, callSumsIn, goesApart, isMessage } from '../domain/apart.ts';
+import { apartOf, callsApart, folderFor, callSumsIn, goesApart, isMessage, wasApart } from '../domain/apart.ts';
 import { isFile, sumsOf, textSum, thingSum, wordsSum, type Piece } from '../domain/piece.ts';
 import type { Files } from '../ports/files.ts';
 import type { Places } from '../ports/places.ts';
@@ -48,7 +48,11 @@ export async function takeIn(ports: { clock: Clock; chance: Chance; here: string
   const apart = apartOf(area);
   let hasFileApart = false;
   for (const one of files) {
-    if (!isBrought(one) || await ports.files.has(area, one.sum)) continue;
+    if (!isBrought(one)) continue;
+    if (await ports.files.has(area, one.sum)) {
+      if (!wasApart(thing)) continue;
+      await ports.files.setApart(area, one.sum);
+    }
     if (!await ports.files.has(apart, one.sum)) return 'no-file';
     hasFileApart = true;
   }

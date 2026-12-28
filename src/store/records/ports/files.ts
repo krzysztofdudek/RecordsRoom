@@ -5,10 +5,12 @@
 export type Files = {
   /** Whether all of it is there. An area does not tell of one that is kept apart. */
   has(area: string, sum: string): Promise<boolean>;
+  /** Takes a whole file that stands in the area to what is kept apart there. */
+  setApart(area: string, sum: string): Promise<void>;
   /**
    * Puts these bytes behind those that are there, when they begin where those end, and says how many are there now from the
    * beginning: all of them only when they give the checksum, kept apart or not. When they do not, none of them stays. `apart`:
-   * they stay in the folder for what is kept apart, whatever stands in them.
+   * they stay in the folder for what is kept apart, whatever stands in them, and one that is there already goes to it.
    */
   put(area: string, part: { sum: string; size: number; from: number; bytes: Uint8Array; apart?: true }): Promise<number>;
 };

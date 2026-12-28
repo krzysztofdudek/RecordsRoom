@@ -74,7 +74,7 @@ test('a thing goes into the area that it names, or into the only one that takes 
   // The store would refuse the others too, but no word of them leaves the computer.
   assert.deepEqual(takers.sent.flatMap((one) => one === 'beat' ? [] : one), ['message/message/1', 'mail/mail/2', 'mail/mail/3']);
   await world.pass(MINUTE);
-  assert.deepEqual([takers.note().tools.office.later, takers.note().trouble.unread], [[{ at: 4 }, { at: 5, area: 'garden' }, { at: 6, area: 'Studio' }], 0]);
+  assert.deepEqual([takers.note().tools.office.later, takers.note().trouble.unread], [[{ at: 4, id: 'mail/4', version: 1 }, { at: 5, area: 'garden', id: 'mail/5', version: 1 }, { at: 6, area: 'Studio', id: 'message/6', version: 1 }], 0]);
 });
 
 test('what waits is tried again within an hour, and comes in once a card takes it', async () => {
@@ -98,6 +98,28 @@ test('a file comes in parts, and its thing once all of it is there', async () =>
   await does('start');
   assert.deepEqual([kestrel.held('Halden').map(({ id, files }) => [id, files]), kept()], [[['message/message/2', undefined], ['message/message/1', [{ of: 'plan.png', sum: sumOf('the new doors'), size: 13 }]]], heard(2)]);
   assert.deepEqual([takers.parts.map(({ from }) => from), kestrel.files('Halden')], [[0, 0, 4, 8, 12], [sumOf('the new doors')]]);
+});
+
+test('a thing that names no area is not taken for the only one that is left once a client\'s card is gone', async () => {
+  const { world, kestrel, does, ids, kept } = await open([], {}, { 'Halden.json': { ...HALDEN, kind: 'own' }, 'Studio.json': { ...STUDIO, kind: 'client' } });
+  await does('start');
+  await kestrel.uncard('Studio.json');
+  await world.pass(3 * MINUTE);
+  await does('tool', 'office', { items: [mail(1, { area: undefined }), mail(2)] });
+  await world.pass(2 * HOUR);
+  assert.deepEqual([ids(), kept()], [['mail/mail/2'], heard(2, [1])]);
+});
+
+test('no further part of a file goes once another card stands there, nor its thing, and both go on when that one leaves their area alone', async () => {
+  for (const parts of [2, 5]) {
+    const text = 'the new doors';
+    const { world, does, ids, takers } = await open([message(1, { files: [attached('plan.png', text)] })], { files: { 'message/1 plan.png': text } });
+    await does('cardAmid', parts, 'Garden.json', card('Garden', 'mail'));
+    await does('start');
+    const amid = [takers.parts.length, ids()];
+    await world.pass(3 * MINUTE);
+    assert.deepEqual([amid, ids()], [[parts, []], ['message/message/1']]);
+  }
 });
 
 test('a file that is not what the tool said of it does not come in, and its thing waits', async () => {
@@ -175,13 +197,14 @@ test('when the archive goes back to its copy, each tool is asked from the beginn
 });
 
 test('what a tool handed over while the archive went back counts as nothing, and is asked for again before an area is whole', async () => {
-  const { does, world, items, takers } = await open([message(1), message(2)]);
+  const { does, world, items, takers, kestrel } = await open([message(1), message(2)]);
+  const { said } = await kestrel.beat();
   await does('unplugs', true);
   await does('start');
   const upTo = () => takers.note().upTo.Halden;
   const before = upTo();
   // It hears another life first, and the one of the store only with the first delivery.
-  await does('hears', 'beat', { said: 'heard', life: 'another' });
+  await does('hears', 'beat', { ...said as { said: 'heard' }, life: 'another' });
   await does('unplugs', false);
   await world.pass(MINUTE);
   const [first, tools, then] = [items(), takers.note().tools, upTo()];

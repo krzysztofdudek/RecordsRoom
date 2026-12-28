@@ -2,18 +2,20 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash, createPublicKey } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test, { after } from 'node:test';
 import { connect } from 'node:tls';
 import { startedStore } from '../driver/store.ts';
 import { openT3 } from '../driver/t3.ts';
 import { startedTaker } from '../driver/taker.ts';
+import { ownTool } from '../driver/own-tool.ts';
 import { hasChosen } from '../driver/person.ts';
 
 const scratch = mkdtempSync(join(tmpdir(), 'taker-'));
+const TOOL = ownTool(scratch);
 const running: { kill(): Promise<void> }[] = [];
 after(async () => {
   for (const one of running) await one.kill();
@@ -123,9 +125,9 @@ test('the shipped taker starts a tool that put down its file, and brings what it
   const has = join(home, 'has.json');
   const plan = 'The plan of the hall.';
   const mail = { at: 4, from: 'halden-account', id: 'mail/1', version: 1, kind: 'mail', words: 'The one with the new doors.', files: [{ name: 'plan.txt', bytes: plan.length, sum: createHash('sha256').update(plan).digest('hex') }] };
-  writeFileSync(has, JSON.stringify({ series: 'one', items: [mail], files: { 'mail/1 plan.txt': plan } }));
+  writeFileSync(has, JSON.stringify({ series: 'one', items: [mail], files: { 'mail/1 plan.txt': plan } }), { mode: 0o644 });
   mkdirSync(join(own, 'tools'), { recursive: true, mode: 0o755 });
-  writeFileSync(join(own, 'tools/office.json'), JSON.stringify({ tool: 'the office', start: [process.execPath, resolve('test/driver/tool.ts'), has] }), { mode: 0o644 });
+  writeFileSync(join(own, 'tools/office.json'), JSON.stringify({ tool: 'the office', start: [process.execPath, TOOL, has] }), { mode: 0o644 });
   hasChosen(home);
   const store = await startedStore(home);
   running.push(store);
@@ -135,4 +137,50 @@ test('the shipped taker starts a tool that put down its file, and brings what it
   await taker.kill();
   const asked = readFileSync(`${has}.asked`, 'utf8').trim().split('\n').map((one) => JSON.parse(one).call as string);
   assert.deepEqual([asked[0], new Set(asked), asked.filter((one) => one === 'kept').length], ['items', new Set(['items', 'file', 'kept']), 1]);
+});
+
+test('the shipped programs let an older archive in only above what the person wrote down for it, each by itself, and all of it once more when its folder was taken away', async () => {
+  const { home, own } = newHome('older');
+  writeFileSync(join(home, '.config/areas/Halden.json'), JSON.stringify({ ...JSON.parse(card), sources: ['mail', 'older'].map((kind) => ({ kind, on: 'this computer' })) }));
+  mkdirSync(join(own, 'tools'), { recursive: true, mode: 0o755 });
+  const has = (name: string) => join(home, `${name}.json`);
+  for (const [name, thing] of [['office', { kind: 'mail' }], ['cabinet', { kind: 'message', area: 'Halden' }]] as const) {
+    writeFileSync(has(name), JSON.stringify({ series: 'one', items: [{ at: 1, from: 'halden-account', id: 'one', version: 1, words: 'The one with the new doors.', ...thing }], files: {} }), { mode: 0o644 });
+    writeFileSync(join(own, `tools/${name}.json`), JSON.stringify({ tool: name, start: [process.execPath, TOOL, has(name)], ...name === 'cabinet' ? { older: true } : {} }), { mode: 0o644 });
+  }
+  const keeps = (free: string) => writeFileSync(join(own, 'older-floor.txt'), `${free}\n`);
+  const isAsked = () => existsSync(`${has('cabinet')}.asked`);
+  type Tools = Record<string, { here: number; marks?: string[] }>;
+  const toolsIn = (note: Record<string, unknown>) => (note.tools ?? {}) as Tools;
+  const storeOf = async () => { const store = await startedStore(home); running.push(store); return store; };
+  hasChosen(home);
+
+  keeps('1000000');
+  let store = await storeOf();
+  let taker = takerOf(home, store.port, 200);
+  const first = toolsIn(await taker.noted(undefined, (note) => toolsIn(note).office !== undefined));
+  assert.deepEqual([Object.keys(first), isAsked()], [['office'], false]);
+  await taker.kill();
+  // The store was started before this.
+  keeps('0');
+  taker = takerOf(home, store.port, 200);
+  await taker.noted(undefined, isAsked);
+  const looked = await taker.noted(undefined, () => true);
+  assert.equal(toolsIn(looked).cabinet, undefined);
+  await taker.kill();
+  await store.kill();
+
+  const marks: string[][] = [];
+  for (const _ of ['before', 'after']) {
+    store = await storeOf();
+    taker = takerOf(home, store.port, 200);
+    const { cabinet } = toolsIn(await taker.noted(undefined, (note) => { const its = toolsIn(note).cabinet; return its?.here === 1 && its.marks?.[0] !== marks[0]?.[0]; }));
+    marks.push(cabinet!.marks!);
+    await taker.kill();
+    await store.kill();
+    const area = join(home, 'areas', readdirSync(join(home, 'areas'))[0]!);
+    assert.equal(readdirSync(join(area, 'older/records')).some((name) => name.endsWith('.sqlite')), true);
+    rmSync(join(area, 'older'), { recursive: true });
+  }
+  assert.deepEqual(marks.map((one) => one.length), [1, 1]);
 });

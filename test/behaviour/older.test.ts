@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { openWorld } from '../../sim/world.ts';
 import { LAPTOP } from '../../sim/worlds/laptop.ts';
+import { olderFloorFrom } from '../../src/both/room/offers.ts';
 import { sumOf as sumOfBytes } from '../../src/taker/bringing/domain/copy.ts';
 
 const MINUTE = 60;
 const HOUR = 60 * MINUTE;
+const GIB = 1024 ** 3;
 const SAID = '2026-06-03T08:55:00+02:00';
 /** The example that every description of the Polish number gives. It is nobody's. */
 const ID = '44051401359';
@@ -34,7 +36,7 @@ async function open(items: Item[], more: Item = {}, cards: Record<string, unknow
     world, kestrel, takers, does,
     ids: (area = 'Halden') => kestrel.older(area).held.map(({ id }) => id),
     apart: (area = 'Halden') => kestrel.older(area).apart.held.map(({ id }) => id),
-    reached: () => takers.note().tools?.cabinet,
+    reached: () => { const its = takers.note().tools?.cabinet; if (its) delete its.marks; return its; },
     items: () => takers.asked('cabinet').flatMap((one) => one.call === 'items' ? [one.after] : []),
   };
 }
@@ -105,14 +107,14 @@ test('a thing without an area waits, holds up nothing behind it and nothing of t
   await does('start');
   const first = takers.note().upTo.Halden;
   await world.pass(2 * MINUTE);
-  assert.deepEqual([ids(), takers.note().tools.cabinet.later, takers.note().upTo.Halden > first], [['line/line/2'], [{ at: 1 }], true]);
+  assert.deepEqual([ids(), takers.note().tools.cabinet.later, takers.note().upTo.Halden > first], [['line/line/2'], [{ at: 1, id: 'conversation/1', version: 1 }], true]);
   assert.doesNotMatch(JSON.stringify(await world.on('kestrel').ask('Halden', { words: ['forklift'] })), /nobody knows whose/);
 });
 
 test('what the person had it forget stays there until somebody here heeds it, and names no trouble', async () => {
   const { does, ids, takers } = await open([thing(1, 'forgotten', { about: 'message' }), line(2, 'x')]);
   await does('start');
-  assert.deepEqual([ids(), takers.note().tools.cabinet.later], [['line/line/2'], [{ at: 1, area: 'Halden' }]]);
+  assert.deepEqual([ids(), takers.note().tools.cabinet.later], [['line/line/2'], [{ at: 1, area: 'Halden', id: 'forgotten/1', version: 1 }]]);
 });
 
 test('from the first thing on whose area does not take it nothing more is asked, and it goes on once the card does', async () => {
@@ -134,6 +136,15 @@ test('until the person has said yes nothing of it is noted, and then all of it c
   await kestrel.allows();
   await world.pass(2 * MINUTE);
   assert.deepEqual([ids().length, reached()], [250, { series: 'one', here: 250, older: true, later: [] }]);
+});
+
+test('where the yes was taken back after the store had named the areas, nothing of it is noted either', async () => {
+  const { does, ids, reached, world } = await open([line(1, 'x'), line(2, 'y')]);
+  const no = { said: 'not-allowed' as const };
+  await does('hears', 'bring', { said: 'taken', things: [no, no] }, 20);
+  await does('start');
+  await world.pass(5 * MINUTE);
+  assert.deepEqual([ids(), reached()], [[], undefined]);
 });
 
 test('the same line comes in from its own source too, whichever was first', async () => {
@@ -160,22 +171,179 @@ test('each thing stands once, also when the older archive counts anew and the re
 test('a text that no message would hold comes in beside its thing, and nothing of it is lost', async () => {
   const words = '"\\'.repeat(1_500_000);
   const { words: _, ...short } = itself(line(1, words));
-  const { does, kestrel, takers } = await open([line(1, words), line(2, 'x')]);
+  const { does, kestrel, takers, reached } = await open([line(1, words), line(2, 'x')]);
   await does('start');
   const [long] = kestrel.older('Halden').held.filter(({ id }) => id === 'line/line/1');
   assert.deepEqual([long?.files, JSON.parse(long!.text), kestrel.older('Halden').files], [[{ of: 'words', sum: sumOf(words), size: words.length }], short, [sumOf(words)]]);
-  assert.deepEqual([takers.note().tools.cabinet, takers.faults], [{ series: 'one', here: 2, older: true, later: [] }, []]);
+  assert.deepEqual([reached(), takers.faults], [{ series: 'one', here: 2, older: true, later: [] }, []]);
 });
 
-test('while the disk is short it waits, and goes on once there is room', async () => {
+test('while the disk of this computer is short it waits, and goes on once there is room', async () => {
   const { does, ids, world, items } = await open([line(1, 'x')]);
-  await does('room', 4 * 1024 ** 3 - 1);
+  await does('roomForOlder', 4 * GIB - 1);
   await does('start');
   await world.pass(5 * MINUTE);
   assert.deepEqual([ids(), items()], [[], []]);
-  await does('room', 4 * 1024 ** 3);
+  await does('roomForOlder', 4 * GIB);
   await world.pass(MINUTE);
   assert.deepEqual(ids(), ['line/line/1']);
+});
+
+test('while the disk of the store is short it takes no thing and no file of an older archive, and all else', async () => {
+  const { does, ids, world, kestrel, reached, takers } = await open([thing(1, 'file', { files: [attached('words', 'a plan')] }), line(2, 'x')], { files: { 'file/1 words': 'a plan' } });
+  await does('tool', 'office', { items: [thing(1, 'mail', { in: 'thread/310' })] });
+  await kestrel.storeHas(45 * GIB - 1);
+  await does('start');
+  await world.pass(5 * MINUTE);
+  const { said: part } = await kestrel.sendPart({ area: 'Halden', source: 'older', sum: sumOf('a plan'), size: 6, from: 0, bytes: '' });
+  assert.deepEqual([kestrel.held('Halden').map(({ id }) => id), ids(), reached(), part], [['mail/mail/1'], [], undefined, { said: 'later' }]);
+  // What the older archive has to wait for says nothing of the others.
+  const first = takers.note().upTo.Halden;
+  await world.pass(5 * MINUTE);
+  assert.equal(takers.note().upTo.Halden > first, true);
+  await kestrel.storeHas(45 * GIB);
+  await world.pass(2 * MINUTE);
+  assert.deepEqual([ids().toSorted(), kestrel.older('Halden').files], [['file/file/1', 'line/line/2'], [sumOf('a plan')]]);
+});
+
+test('without a setting 45 GB stay free for all else, and with one that is no number nothing of an older archive comes in', () => {
+  assert.deepEqual([undefined, '60\n', ' 2.5 ', '0'].map(olderFloorFrom), [45 * GIB, 60 * GIB, 2.5 * GIB, 0]);
+  for (const other of ['', 'sixty', '60 GB', '-1', '1e3', '0x10']) assert.equal(olderFloorFrom(other), Infinity);
+});
+
+test('what waits is asked for until the tool answers with that very thing', async () => {
+  const { does, ids, world, reached } = await open([thing(1, 'conversation', { area: undefined }), line(2, 'x')], {}, { 'Halden.json': card('Halden', 'older') });
+  await does('start');
+  await does('tool', 'cabinet', { says: { series: 'one', items: [], up_to: 0, last: 2 } });
+  await world.pass(HOUR + MINUTE);
+  await does('tool', 'cabinet', { says: undefined });
+  assert.deepEqual(reached().later.map(({ at }: { at: number }) => at), [1]);
+  await does('tool', 'cabinet', { items: [thing(1, 'conversation'), line(2, 'x')] });
+  await world.pass(HOUR + MINUTE);
+  assert.deepEqual([ids(), reached().later], [['line/line/2', 'conversation/conversation/1'], []]);
+});
+
+test('a number that the tool cannot give now goes on waiting, and holds back none of those behind it', async () => {
+  const waiting = [1, 2, 3].map((n) => thing(n, 'conversation', { area: undefined }));
+  const { does, ids, world, reached, takers, kestrel } = await open(waiting, {}, { 'Halden.json': card('Halden', 'older') });
+  await does('start');
+  await does('tool', 'cabinet', { items: [thing(2, 'conversation'), thing(3, 'conversation'), line(4, 'x')], cannot: [1] });
+  await world.pass(HOUR + MINUTE);
+  const { later: [first], ...more } = reached();
+  const { no, ...its } = first;
+  assert.deepEqual([ids().toSorted(), its, Date.parse(no) < Date.parse(kestrel.now()), more, takers.note().trouble.unread], [['conversation/conversation/2', 'conversation/conversation/3', 'line/line/4'], { at: 1, id: 'conversation/1', version: 1 }, true, { series: 'one', here: 4, older: true }, 0]);
+});
+
+test('what the tool cannot give for three days waits no longer, stands apart by its name and version, and comes in all the same once it can', async () => {
+  const DAY = 24 * HOUR;
+  const { does, ids, world, reached } = await open([thing(1, 'file', { area: undefined, version: 7 }), thing(2, 'conversation', { area: undefined })], {}, { 'Halden.json': card('Halden', 'older') });
+  await does('start');
+  const stand = () => { const { later, gone = [] } = reached(); return [later, gone].map((all) => all.map(({ no, ...one }: { no?: string }) => one)); };
+  const [first, second] = [{ at: 1, id: 'file/1', version: 7 }, { at: 2, id: 'conversation/2', version: 1 }];
+  await does('tool', 'cabinet', { cannot: [1] });
+  await world.pass(2 * DAY);
+  // For one hour it could, so the days begin again.
+  await does('tool', 'cabinet', { cannot: [] });
+  await world.pass(HOUR + MINUTE);
+  await does('tool', 'cabinet', { cannot: [1] });
+  await world.pass(2 * DAY);
+  const [waits] = stand();
+  assert.deepEqual(waits.toSorted((a: { at: number }, b: { at: number }) => a.at - b.at), [first, second]);
+  await world.pass(DAY + 2 * HOUR);
+  await does('kill');
+  await does('start');
+  assert.deepEqual(stand(), [[second], [first]]);
+  await does('tool', 'cabinet', { items: [thing(1, 'file', { version: 7 }), thing(2, 'conversation')], cannot: [] });
+  await world.pass(HOUR + MINUTE);
+  assert.deepEqual([ids().toSorted(), stand()], [['conversation/conversation/2', 'file/file/1'], [[], []]]);
+});
+
+test('one that waited and then cannot be read is named to the older archive in each word from then on, with those from before', async () => {
+  const { does, world, reached, takers } = await open([thing(1, 'conversation', { area: undefined }), line(2, 'x', { version: 'two' })], {}, { 'Halden.json': card('Halden', 'older') });
+  const kept = () => { const last = takers.asked('cabinet').findLast(({ call }) => call === 'kept'); return last?.call === 'kept' ? [last.here, last.later, last.unreadable] : []; };
+  await does('start');
+  const first = kept();
+  await does('tool', 'cabinet', { items: [thing(1, 'conversation', { version: 'two' }), line(2, 'x', { version: 'two' })] });
+  await world.pass(HOUR + MINUTE);
+  await does('kill');
+  await does('start');
+  await does('tool', 'cabinet', { items: [thing(1, 'conversation', { version: 'two' }), line(2, 'x', { version: 'two' }), line(3, 'y')] });
+  await world.pass(MINUTE);
+  assert.deepEqual([first, kept(), reached()], [[2, [1], [2]], [3, [], [2, 1]], { series: 'one', here: 3, older: true, later: [], unread: [2, 1] }]);
+});
+
+test('one that waited and names an area that does not take it holds back none of those behind it', async () => {
+  const items = [thing(1, 'conversation', { area: undefined }), thing(2, 'conversation', { area: undefined })];
+  const { does, ids, world, reached } = await open(items, {}, { 'Halden.json': card('Halden', 'older') });
+  await does('start');
+  await does('tool', 'cabinet', { items: [thing(1, 'conversation', { area: 'Studio' }), thing(2, 'conversation'), line(3, 'x')] });
+  await world.pass(HOUR + MINUTE);
+  assert.deepEqual([ids().toSorted(), reached().here, reached().later], [['conversation/conversation/2', 'line/line/3'], 3, [{ at: 1, area: 'Studio', id: 'conversation/1', version: 1 }]]);
+});
+
+test('of an older archive too much that cannot be read is no list any more: it is asked no further', async () => {
+  const { does, world, reached } = await open(Array.from({ length: 10_100 }, (_, n) => line(n + 1, 'x', { version: 'two' })));
+  await does('start');
+  await world.pass(2 * MINUTE);
+  assert.deepEqual([reached().here, reached().unread.length], [10_000, 10_000]);
+});
+
+test('what says of being kept apart neither yes nor no cannot be read, and never lies beside the rest', async () => {
+  const { does, ids, apart, reached, kestrel } = await open(['true', 1, null, false, true].map((said, n) => line(n + 1, 'x', { apart: said })));
+  await does('start');
+  assert.deepEqual([ids(), apart(), reached().unread], [['line/line/4'], ['line/line/5'], [1, 2, 3]]);
+  // A taker that did not look.
+  await kestrel.bring([{ area: 'Halden', source: 'older', place: 'returns', id: 'line/line/7', version: '1', text: JSON.stringify({ ...line(7, 'x'), apart: 'true' }) }]);
+  assert.deepEqual([ids(), apart()], [['line/line/4'], ['line/line/5', 'line/line/7']]);
+});
+
+test('a file that lies beside the rest goes apart with the first thing that has to be kept apart and names it', async () => {
+  const files = [attached('words', 'a contract')];
+  const { does, kestrel, ids, apart, world } = await open([thing(1, 'file', { files })], { files: { 'file/1 words': 'a contract', 'file/2 words': 'a contract' } });
+  await does('start');
+  const before = kestrel.older('Halden').files;
+  await does('tool', 'cabinet', { items: [thing(1, 'file', { files }), thing(2, 'file', { files, apart: true })] });
+  await world.pass(MINUTE);
+  const { files: beside, apart: { files: kept } } = kestrel.older('Halden');
+  assert.deepEqual([before, beside, kept, ids(), apart()], [[sumOf('a contract')], [], [sumOf('a contract')], ['file/file/1'], ['file/file/2']]);
+});
+
+test('once the folder of an older archive was taken away, all of it comes in again, also when that happened to one area alone', async () => {
+  const { does, world, kestrel, ids, items } = await open([line(1, 'x'), line(2, 'y', { area: 'Studio' }), line(3, 'z', { apart: true })]);
+  await does('start');
+  await world.pass(5 * MINUTE);
+  const [before, calm] = [[ids(), ids('Studio'), kestrel.older('Halden').apart.held.length], items()];
+  for (const runs of [true, false]) {
+    if (!runs) await does('kill');
+    await kestrel.dropOlder('Halden');
+    await kestrel.kill('writer', 'before');
+    const gone = ids();
+    if (!runs) await does('start');
+    await world.pass(5 * MINUTE);
+    assert.deepEqual([gone, [ids(), ids('Studio'), kestrel.older('Halden').apart.held.length]], [[], before]);
+  }
+  // Nothing was asked twice while all of it stood there.
+  assert.deepEqual(calm.filter((at) => at === 0), [0]);
+});
+
+test('whoever hears where the things of an older archive went may name it at once, and the store knows it', async () => {
+  const { does, kestrel } = await open([]);
+  await does('start');
+  const { area, source, place, id, version, said: when, text } = { area: 'Halden', source: 'older', place: '["cabinet","line/1"]', id: 'line/1', version: '1', said: SAID, text: JSON.stringify(itself(line(1, 'x'))) };
+  const { said } = await kestrel.send([{ area, source, place, id, version, said: when, text }]) as { said: { things: { mark?: string }[] } };
+  const mark = said.things[0]?.mark;
+  assert.ok(mark);
+  const heard = await kestrel.beat(undefined, undefined, undefined, undefined, [mark, 'another']);
+  assert.deepEqual((heard.said as { lacks?: string[] }).lacks, ['another']);
+});
+
+test('a store that says nothing of an older archive has lost none of it', async () => {
+  const { does, world, items, reached } = await open([line(1, 'x')]);
+  await does('start');
+  const had = reached();
+  await does('hears', 'beat', { said: 'heard', opens: { brings: [{ area: 'Halden', kinds: ['older'] }], reads: [] } }, 3);
+  await world.pass(5 * MINUTE);
+  assert.deepEqual([reached(), items().filter((at) => at === 0).length], [had, 1]);
 });
 
 test('it goes behind every other tool, and what it still has says nothing of how far these are', async () => {
@@ -196,7 +364,7 @@ test('it goes behind every other tool, and what it still has says nothing of how
   // The look that took so long is the last one that can say it.
   await does('unplugs', true);
   await does('releases');
-  assert.equal(takers.note().upTo.Halden > broken.upTo.Halden, true);
+  assert.equal(takers.note().upTo.Halden, new Date(Date.parse(broken.at) + MINUTE * 1000).toISOString());
 });
 
 test('its weeks are packed while it comes in, and what comes for a packed week begins another file', async () => {
@@ -227,6 +395,19 @@ test('wherever the taker is killed, all of it is here once afterwards, with its 
     assert.deepEqual(standsIn(one), wanted, `killed at ${at}`);
   }
   assert.ok(steps > 20);
+});
+
+test('a file that the older archive kept away lies apart from the first moment, also when its thing never comes', async () => {
+  const things = [thing(1, 'file', { apart: true, files: [attached('words', 'a contract')] })];
+  const lies = async (at: number) => {
+    const { kestrel, does, takers } = await open(things, { files: { 'file/1 words': 'a contract' } });
+    await does('kill', at, 'after');
+    await does('start');
+    const { files, held, apart } = kestrel.older('Halden');
+    return { files, held, isAlone: apart.files.length === 1 && !apart.held.length, steps: takers.steps() };
+  };
+  const all = await Promise.all(Array.from({ length: (await lies(999)).steps }, (_, n) => lies(n + 1)));
+  assert.deepEqual([all.flatMap(({ files, held }) => [...files, ...held]), all.some(({ isAlone }) => isAlone)], [[], true]);
 });
 
 test('when the archive goes back to its copy, which has nothing of an older archive, all of that comes in again', async () => {

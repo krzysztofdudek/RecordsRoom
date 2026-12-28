@@ -9,7 +9,7 @@ export type OfferedFile = { name: string; sum: string; size: number };
 /** What a tool has under this number. `place` is that to which it belongs, such as a chat, and `text` the thing as the tool said it, without its number and its area. `apart`: an older archive kept it away from agents. */
 export type Offered = { at: number; from: string; its: string; numbered: number; source: string; place: string; id: string; area?: string; said?: string; names: string[]; files: OfferedFile[]; apart?: true; text: string };
 /** `later`: this release has no place for it. */
-export type NotOffered = { at: number; not: 'later' | 'unreadable'; area?: string };
+export type NotOffered = { at: number; not: 'later' | 'unreadable'; area?: string; its?: string; numbered?: number };
 /** Everything up to `upTo` was offered now or before. In another `series` the numbers mean other things. `last` is the highest one that the tool has. */
 export type Offer = { series: string; upTo: number; last?: number; items: (Offered | NotOffered)[] };
 
@@ -32,10 +32,12 @@ function offeredFrom(at: number, item: Record<string, unknown>, isOlder: boolean
   const { at: _, area: whose, was, ...thing } = item;
   const { kind, from, id, version, said, begins, seen, apart } = thing;
   const area = isText(whose) ? { area: whose } : {};
+  // Taken for a no, it would come in beside all else.
+  if (apart !== undefined && typeof apart !== 'boolean') return { at, not: 'unreadable', ...area };
   // An older archive hands over whatever it has. What the person had it forget says what may not come, and nobody heeds that yet.
   const source = isOlder ? isText(kind) && kind !== 'forgotten' ? OLDER : undefined : SOURCES.get(kind);
   // What a tool kept away from agents may not come in beside all else. An older archive has a folder for it.
-  if (isText(kind) && source === undefined || !isOlder && apart !== undefined && apart !== false) return { at, not: 'later', ...area };
+  if (isText(kind) && source === undefined || !isOlder && apart === true) return { at, not: 'later', ...area, ...isText(id) ? { its: id } : {}, ...isCount(version) ? { numbered: version } : {} };
   const [names, listed] = [listOf(was), listOf(thing.files)];
   const files = listed?.flatMap(fileFrom);
   if (source === undefined || !isText(from) || !isText(id) || !isCount(version) || !names?.every(isText) || !files || files.length !== listed?.length) return { at, not: 'unreadable', ...area };

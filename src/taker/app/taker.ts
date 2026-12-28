@@ -10,7 +10,7 @@ const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 /** So many looks in a row at which somebody held T3 are told. One is no fault. */
 const HOUR = 60;
-/** An older archive is asked only while there are so many bytes more than the floor: what the store has unpacked of it, and as much again. */
+/** An older archive is asked only while there are so many bytes more than what stays free beside it: what the store has unpacked of it, and as much again. */
 const FOR_OLDER = 4 * 1024 ** 3;
 /** The folders in one beat, in signs. All of a beat may have 64 KiB, and a sign may need three bytes. */
 const MOST_OF_FOLDERS = 16 * 1024;
@@ -18,13 +18,13 @@ const MOST_OF_FOLDERS = 16 * 1024;
 const LAST_DAY = Date.parse('9999-12-31');
 
 /** `homes` are the names of the person's home folder, and `store` tells the store at the other end of the line from any other. `isJoined`: that one is on another computer. */
-type Ports = { clock: Clock; here: string; homes: string[]; cards: CardFiles; repositories: Repositories; sessions: SourceSessions; t3: SourceT3; tools: SourceTools; waiting: Waiting; note: Note; room: DiskRoom; line: Pick<StoreLine, 'beat' | 'bring' | 'file'>; store: string; isJoined: boolean; floor: number };
+type Ports = { clock: Clock; here: string; homes: string[]; cards: CardFiles; repositories: Repositories; sessions: SourceSessions; t3: SourceT3; tools: SourceTools; waiting: Waiting; note: Note; room: DiskRoom; line: Pick<StoreLine, 'beat' | 'bring' | 'file'>; store: string; isJoined: boolean; floor: number; olderFloor: number };
 
 /** The same for the same cards, in whatever order the disk lists them. */
 export const sumOfCards = ({ cards, unread }: Cards) => sumOf(Buffer.from([...cards, ...unread].map((one) => JSON.stringify(one)).toSorted().join('\n')));
 
 /** The taker: what it does in each minute. */
-export async function makeTaker({ clock, here, homes, cards, repositories, sessions, t3, tools, waiting, note, room, line, store, isJoined, floor }: Ports) {
+export async function makeTaker({ clock, here, homes, cards, repositories, sessions, t3, tools, waiting, note, room, line, store, isJoined, floor, olderFloor }: Ports) {
   const { copies, conversations, aside } = await waiting.all();
   const numbered = (files: boolean) => new Map(copies.filter(({ source }) => (source === 'file') === files).map((one) => [one.number, one]));
   const shelf: Shelf = { copies: numbered(false), files: numbered(true), fresh: new Set(), conversations };
@@ -239,7 +239,7 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
     const whose = await seenWhole();
     const { tools: all, unread } = await tools.all();
     // An older archive has more than all others, and goes last. While the disk is short it waits, for it has its things itself.
-    const olderGoes = handedInto(whose, [OLDER]).length > 0 && await room.free() >= floor + FOR_OLDER;
+    const olderGoes = handedInto(whose, [OLDER]).length > 0 && await room.free() >= olderFloor + FOR_OLDER;
     const asked = [...handedInto(whose).length ? all.filter(({ older }) => !older) : [], ...olderGoes ? all.filter(({ older }) => older) : []];
     ofTools = { unread: ofTools.unread, isOpen: asked.some(({ older }) => !older) || unread > 0 };
     const { own: trouble, told } = await troubleOf(whose, found, ofT3, deletes);
@@ -247,7 +247,7 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
     const at = found.behind.length ? undefined : trouble.t3 && trouble.t3.why !== 'missing' || ofT3.not === 'missing' && !trouble.t3 ? tries.now : seenAt;
     const brought = broughtBy(whose, at);
     const beat = async (): Promise<Heard> => {
-      const heard = await line.beat(clock.now(), told, brought.filter(({ area }) => opens?.brings.some((one) => one.area === area)), life);
+      const heard = await line.beat(clock.now(), told, brought.filter(({ area }) => opens?.brings.some((one) => one.area === area)), life, Object.values(reached).flatMap(({ marks = [] }) => marks));
       if (heard.said === 'heard' || heard.said === 'clock-off') opens = heard.opens;
       if (heard.said === 'heard' && heard.life !== life) {
         // The archive went back to a copy, and nobody here knows what it still has.
@@ -255,6 +255,9 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
         [upTo, reached] = [{}, {}];
         if (await turnTo(waiting, shelf, false)) notedLife = life;
       }
+      // Somebody took away what an older archive had handed over, so it has to do that once more. What is still there is only counted again.
+      const lacks = heard.said === 'heard' && heard.lacks || [];
+      if (lacks.length) reached = Object.fromEntries(Object.entries(reached).filter(([, { marks = [] }]) => !marks.some((mark) => lacks.includes(mark))));
       const said = heard.said === 'heard' && !opens ? { said: 'store-too-old' } as const : heard;
       refused = opens ? undefined : said;
       return said;
@@ -328,7 +331,7 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
       const again = tries.look - (tried.get(name) ?? -HOUR) >= HOUR;
       if (again) tried.set(name, tries.look);
       const its = reached;
-      const taken = await takeOffered({ tools, seen, here, store, send, say: sendPart, isOver: () => over }, tool, its[name], again);
+      const taken = await takeOffered({ now: tries.now, tools, seen, here, store, send, say: sendPart, isOver: () => over }, tool, its[name], again);
       // When the archive went back meanwhile, this counts as nothing.
       if (taken.reached) its[name] = taken.reached;
       takes = taken.how !== 'stop';
@@ -338,7 +341,7 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
       behind -= Number(!older && !over);
       if (!takes || over) break;
     }
-    if (takes && mayAsk && !behind) ofTools = { unread: unread + broken, isOpen: open || unread > 0 };
+    if (mayAsk && !behind) ofTools = { unread: unread + broken, isOpen: open || unread > 0 };
     if (!(takes && over)) await tools.end();
     stop();
     const after = await seenWhole();

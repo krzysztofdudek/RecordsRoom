@@ -11,6 +11,10 @@ import type { Noted, Numbered, Piece, Read } from '../domain/piece.ts';
 export type Records = {
   /** With what the keys of this archive are made. It is made once, by chance and from the name of the store's computer, and goes with the archive wherever that goes. */
   seal(chance: Chance, computer: string): Promise<Seal>;
+  /** The mark of the folder in this area for what an older archive hands over, made by chance when there is none. It goes with the folder, so whoever knows it can tell that this one is gone. */
+  mark(area: string, chance: Chance): Promise<string>;
+  /** All of them, as they were at the start or were made since. */
+  marks(): Promise<string[]>;
   /** From here on what is added may wait for `settle`, and a stop loses it: never a piece without those that were added behind it, so what is left is always a beginning. A file that is found damaged while pieces wait in it is a fault. */
   hold(): Promise<void>;
   /** When this returns, all that was added is on the disk. */

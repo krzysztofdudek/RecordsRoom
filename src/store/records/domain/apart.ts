@@ -36,8 +36,11 @@ export const isMessage = ({ source, text }: Words) => {
   return parts.some(({ is }) => is === 'words') && !parts.some(({ is }) => isWork(is));
 };
 
-/** Whether the older archive kept it away from agents. */
-export const wasApart = ({ source, text }: Words) => source === OLDER && fieldsOf(fromJson(text)).apart === true;
+/** Whether the older archive kept it away from agents, or said something of that which nobody understands. */
+export function wasApart({ source, text }: Words) {
+  const { apart } = source === OLDER ? fieldsOf(fromJson(text)) : {};
+  return apart !== undefined && apart !== false;
+}
 /** Whether an ID number stands in it where it goes apart: in a file, in a command or its result, or in a form that nobody knows. A message keeps its place, whatever it says. What an older archive kept away from agents goes apart too. */
 export function goesApart({ source, text }: Words): boolean {
   if (source === OLDER) {

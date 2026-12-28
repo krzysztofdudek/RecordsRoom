@@ -1,6 +1,6 @@
 import type { Log } from '../../both/faults/offers.ts';
 import { nobody } from '../../both/answers/offers.ts';
-import { areasFrom, beatFrom, FINDS_ROOM, LONGEST_MESSAGE, messageFrom, namedBy, orderFrom, partFrom, questionFrom, thingsFrom, TO_A_MESSAGE, troubleFrom, type Said, type Trouble } from '../../both/line/offers.ts';
+import { areasFrom, beatFrom, FINDS_ROOM, LONGEST_MESSAGE, marksFrom, messageFrom, namedBy, orderFrom, partFrom, questionFrom, thingsFrom, TO_A_MESSAGE, troubleFrom, type Said, type Trouble } from '../../both/line/offers.ts';
 import type { Clock } from '../../both/time/offers.ts';
 import type { Store } from '../app/store.ts';
 
@@ -70,8 +70,8 @@ export function callsDoor({ store, clock, log }: { store: Store; clock: Clock; l
     const opens = name === 'beat' && Array.isArray(fields.areas) ? { opens: store.opens(computer) } : {};
     if (Math.abs(beat.ahead) > FAR) return { said: { said: 'clock-off', ahead: beat.ahead, ...opens }, last: false };
     if (name === 'beat') {
-      const life = store.life();
-      return { said: { said: 'heard', ...life === undefined ? {} : { life }, ...opens }, last: false };
+      const [life, lacks] = [store.life(), store.lacks(marksFrom(fields))];
+      return { said: { said: 'heard', ...life === undefined ? {} : { life }, ...lacks.length ? { lacks } : {}, ...opens }, last: false };
     }
     if (name === 'file') {
       const part = partFrom(fields);

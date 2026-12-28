@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test, { after } from 'node:test';
 import { toolsOf, type ToolThere } from '../../../../sim/ports/taker/sources/source-tools.ts';
+import { ownTool } from '../../../driver/own-tool.ts';
 import type { Clock } from '../../../../src/both/time/offers.ts';
 import { isOnlyOf } from '../../../../src/taker/sources/domain/offered.ts';
 import { toolsIn } from '../../../../src/taker/sources/adapters/source-tools/programs.ts';
@@ -69,6 +70,7 @@ contract('simulated', () => {
 
 const scratch = mkdtempSync(join(tmpdir(), 'tools-'));
 after(() => rmSync(scratch, { recursive: true, force: true }));
+const TOOL = ownTool(scratch);
 let made = 0;
 /** Nobody waits for its minute: `passes` says that it is over. */
 function clockOfOne() {
@@ -88,8 +90,8 @@ function real(clock = clockOfOne().clock) {
       // Whatever the account gives others by itself, nobody else may write these.
       mkdirSync(join(folder, 'tools'), { recursive: true, mode: 0o755 });
       has.set(name, { series: 'one', items: [], files: {}, ...has.get(name), ...more });
-      writeFileSync(stateOf(name), JSON.stringify(has.get(name)));
-      const start = [process.execPath, resolve('test/driver/tool.ts'), stateOf(name)];
+      writeFileSync(stateOf(name), JSON.stringify(has.get(name)), { mode: 0o644 });
+      const start = [process.execPath, TOOL, stateOf(name)];
       writeFileSync(join(folder, 'tools', `${name}.json`), torn ? '{ "tool": "half' : JSON.stringify({ tool: name, start, ...older ? { older } : {} }), { mode: 0o644 });
     },
     asked: (name: string) => existsSync(`${stateOf(name)}.asked`) ? readFileSync(`${stateOf(name)}.asked`, 'utf8').trim().split('\n').map((line) => JSON.parse(line) as Call) : [],
@@ -111,6 +113,22 @@ test('real source-tools: a file that somebody else may have written starts nothi
   assert.deepEqual(await tools.all(), { tools: [], unread: 1 });
   assert.deepEqual([{ uid: 7, mode: 0o100600 }, { uid: 0, mode: 0o100600 }, { uid: 7, mode: 0o100620 }].map((one) => isOnlyOf(7, one)), [true, false, false]);
 });
+test('real source-tools: a program or a script that somebody else may have written is not started, and those of the system are', async () => {
+  const { tools, folder, puts } = real();
+  puts('ours', {});
+  const put = (name: string, ...start: string[]) => writeFileSync(join(folder, 'tools', `${name}.json`), JSON.stringify({ tool: name, start }), { mode: 0o644 });
+  for (const [name, mode] of [['safe', 0o755], ['group', 0o775], ['others', 0o757]] as const) {
+    const path = join(folder, name);
+    writeFileSync(path, '#!/bin/sh\n');
+    chmodSync(path, mode);
+    put(name, path);
+    put(`${name} script`, '/bin/sh', path);
+  }
+  symlinkSync(join(folder, 'others'), join(folder, 'link'));
+  put('link', join(folder, 'link'));
+  assert.deepEqual(await tools.all(), { tools: ['ours', 'safe script', 'safe'].map((name) => ({ name, older: false })), unread: 5 });
+  assert.equal(await tools.ask('others', items(0)), 'broken');
+});
 test('real source-tools: a tool is started without a shell, and with what stands in its file alone, whatever was offered and asked', async () => {
   const { tools, folder, puts } = real();
   puts('mail', { items: [{ ...MAIL, id: '--from a row' }], files: { '--from a row --name': 'abc' } });
@@ -124,6 +142,16 @@ test('real source-tools: a tool is started without a shell, and with what stands
   assert.deepEqual([readFileSync(`${has}.started`, 'utf8').trim().split('\n').map((one) => JSON.parse(one)), existsSync('made')], [[[has], [has]], false]);
 });
 
+test('real source-tools: of the environment a tool gets the home of the person and the programs of the system, and nothing else that the taker has', async () => {
+  const { tools, folder, puts } = real();
+  puts('mail', {});
+  await tools.all();
+  process.env.RECORDS_ROOM_OF_THE_TAKER = 'nobody else hears it';
+  await tools.ask('mail', items(0)).finally(() => { delete process.env.RECORDS_ROOM_OF_THE_TAKER; });
+  await tools.end();
+  const { __CF_USER_TEXT_ENCODING: _, ...given } = JSON.parse(readFileSync(join(folder, 'mail.has.given'), 'utf8')) as Record<string, string>;
+  assert.deepEqual(given, { HOME: homedir(), PATH: '/usr/local/bin:/usr/bin:/bin' });
+});
 test('real source-tools: only a file that names a program by its whole way is one, and what cannot be started is broken', async () => {
   const { tools, folder, puts } = real();
   puts('mail', {});

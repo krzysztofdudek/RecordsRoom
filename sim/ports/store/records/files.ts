@@ -4,11 +4,21 @@ import { holdsIdNumber } from '../../../../src/store/records/domain/id-numbers.t
 import type { Files } from '../../../../src/store/records/ports/files.ts';
 import { writing, type Disk } from './records.ts';
 
+const setApart = (disk: Disk, area: string, sum: string) => {
+  writing(disk, 'part');
+  const its = disk.files.get(`${area} ${sum}`)!;
+  disk.files.delete(`${area} ${sum}`);
+  disk.files.set(`${apartOf(area)} ${sum}`, its);
+};
 export const filesOn = (disk: Disk): Files => ({
+  setApart: async (area, sum) => setApart(disk, area, sum),
   has: async (area, sum) => disk.files.get(`${area} ${sum}`)?.whole === true,
   put: async (area, { sum, size, from, bytes, apart }) => {
     const name = `${apartOf(area)} ${sum}`;
-    if (disk.files.get(`${area} ${sum}`)?.whole) return size;
+    if (disk.files.get(`${area} ${sum}`)?.whole) {
+      if (apart) setApart(disk, area, sum);
+      return size;
+    }
     const there = disk.files.get(name) ?? { bytes: new Uint8Array(), whole: false };
     const came = there.bytes.length;
     if (there.whole) return size;
