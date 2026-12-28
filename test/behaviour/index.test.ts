@@ -219,6 +219,23 @@ test('while an older archive comes in nothing is read a second time, and an hour
   assert.deepEqual(await quay(), ['both']);
 });
 
+test('many pieces that an earlier release could not read, with others between them, are all read once a newer one starts', async () => {
+  const { world, kestrel, find, restart } = await open();
+  for (let turn = 0; turn < 10; turn++) {
+    for (const [less, count] of [[true, 12], [false, 5]] as const) {
+      await kestrel.readsLess(less);
+      await kestrel.bring(Array.from({ length: count }, (_, n) => user(`${turn}-${less}-${n}`, `The audit ${turn} of shelf ${n}.`)));
+      await world.pass(20);
+    }
+  }
+  assert.equal(leftOut(await find('audit')), 120);
+  await kestrel.readsLess(false);
+  await restart();
+  await world.pass(60);
+  const found = await find('audit', { limit: 50 });
+  assert.deepEqual([leftOut(found), found.looked, ids(await find('(cut)'))], [0, 'through', []]);
+});
+
 test('a film that an earlier release counted as not read is counted no more once a newer one starts, and a printout still is', async () => {
   const { world, kestrel, find, restart } = await open();
   const gives = (id: string, text: string, name: string, mimeType: string) => ({

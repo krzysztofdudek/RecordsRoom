@@ -6,7 +6,7 @@ import type { Attempt, IndexWriting, Known, Passed } from '../ports/index-writin
 /** In one step, so that it stays well under a second. */
 const PIECES = 512;
 const BYTES = 4 * 1024 * 1024;
-/** Each of them is looked for in its file by itself. */
+/** So many are read again in one step. */
 const ANEW = 64;
 const TIMES = 3;
 const FEWER = 8;
@@ -102,14 +102,17 @@ export function follower({ records: all, register, index, room, floor, mayTryAne
       const numbers = [first, ...others].slice(0, attempt.most).filter((number) => number <= its.upTo);
       const isTooMuch = attempt.times > TIMES;
       if (attempt !== before && !isTooMuch && await index.begin(area, file, attempt) === 'full') return 'full';
+      let last = first;
       const entries: Entry[] = [];
-      let [last, size] = [first, 0];
-      if (!isTooMuch) for (const number of numbers) {
-        const found = await records.after(area, file, number - 1, 1);
-        const piece = typeof found === 'string' ? undefined : found.pieces.find((one) => one.number === number);
-        if (piece) entries.push(entryOf(piece));
-        [last, size] = [number, size + (piece?.text.length ?? 0)];
-        if (size >= BYTES) break;
+      if (!isTooMuch) {
+        // In one stretch, so that pieces which are packed together are unpacked once.
+        const found = await records.after(area, file, first - 1, numbers.at(-1)! - first + 1, BYTES);
+        const { pieces, unread } = typeof found === 'string' ? { pieces: [], unread: [] } : found;
+        // Where the room ran out before the last of them, the next step goes on from there.
+        const reached = Math.max(0, ...pieces.map(({ number }) => number), ...unread) || numbers.at(-1)!;
+        const wanted = new Set(numbers.filter((number) => number <= reached));
+        entries.push(...pieces.filter(({ number }) => wanted.has(number)).map(entryOf));
+        last = Math.max(first, ...wanted);
       }
       state.full = await index.add(area, file, last, entries.filter(({ unread }) => !unread), isTooMuch ? [{ number: first, why: 'failed' }] : [], Math.min(PIECES, attempt.most * FEWER)) === 'full';
       if (state.full) return 'full';
