@@ -675,6 +675,8 @@ export const FAULTS = [
   { what: 'T3: a node without its turn is no reason to stop', at: SOURCE_T3, swap: ["{ node_id: 'TEXT', run_id: 'TEXT' })", "{ node_id: 'TEXT' })"], by: 'is gone or of another type' },
   { what: 'T3: a thread was in no project that is deleted', at: SOURCE_T3, swap: ["coalesce(title, '') as title from ${PROJECTS}`", "coalesce(title, '') as title from ${PROJECTS} where deleted_at is null`"], by: 'also of a deleted one' },
   { what: 'the simulated T3: the row of a box was said when it was written', at: 'sim/ports/taker/sources/source-t3.ts', swap: ['runtime_requests: asked }', 'runtime_requests: row.created_at }'], by: 'but a question box never says so' },
+  { what: 'the simulator: nobody is killed beside a call that goes over the line', at: 'sim/taker.ts', swap: ['(!isSeen || onDisk() !== was)', 'onDisk() !== was'], by: 'is one beside which a kill counts' },
+  { what: 'the simulator: nobody is killed beside a call that fails', at: 'sim/taker.ts', swap: ['    } finally {\n      if (changed && (', '    } catch (error) {\n      changed = undefined;\n      throw error;\n    } finally {\n      if (changed && ('], by: 'is one beside which a kill counts' },
   { what: 'T3: the table of the commands is gone, and that is no reason to stop', at: SOURCE_T3, swap: ["\n  && isFormed(file, COMMANDS,", "\n  && !!COMMANDS || isFormed(file, COMMANDS,"], by: 'is gone or of another type' },
   { what: 'the taker: a thread that waits between two areas is told to nobody', at: TAKER, swap: ['...threads.length ? { moved: threads } : {},', ''], by: 'the state names the thread' },
   { what: 'the taker: nothing says that a thread is in two areas', at: BRING, swap: ['...moved ? { moved } : {}, ', ''], by: 'each word where it was said' },

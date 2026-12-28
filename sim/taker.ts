@@ -26,6 +26,9 @@ export function openTaker({ name, home, clock, cards, line, stir, hangUp }: Give
   let run = 0;
   let started = 0;
   let steps = 0;
+  /** The steps of this run that changed the disk or went over the line, once somebody asked for them. */
+  let changed: number[] | undefined;
+  const onDisk = () => JSON.stringify([disk, note], (_, one) => one instanceof Uint8Array ? Buffer.from(one).toString('latin1') : one instanceof Map || one instanceof Set ? [...one] : one);
   let killed: { at: number; how: 'before' | 'after' } | undefined;
   const faults: unknown[] = [];
   let unplugged = false;
@@ -62,8 +65,8 @@ export function openTaker({ name, home, clock, cards, line, stir, hangUp }: Give
     return instead.heard;
   };
 
-  /** Every call of a port of this run. A killed program does nothing any more: what it called reached the disk or did not, and nobody hears of it. */
-  const watched = <P extends object>(port: P, mine: number): P => Object.fromEntries(Object.entries(port).map(([call, does]) => [call, async (...given: unknown[]) => {
+  /** Every call of a port of this run. `isSeen`: the port only reads, or all that it changes stands on the disk or in the note. A call of any other counts as one that changes something. A killed program does nothing any more: what it called reached the disk or did not, and nobody hears of it. */
+  const watched = <P extends object>(port: P, mine: number, isSeen = false): P => Object.fromEntries(Object.entries(port).map(([call, does]) => [call, async (...given: unknown[]) => {
     const never = new Promise<never>(() => {});
     if (run !== mine) return never;
     steps += 1;
@@ -74,26 +77,32 @@ export function openTaker({ name, home, clock, cards, line, stir, hangUp }: Give
       killed = undefined;
     }
     if (dies === 'before') return never;
-    const answer = await does(...given);
-    stir();
-    return run === mine ? answer : never;
+    const [at, was] = [steps, changed && onDisk()];
+    try {
+      const answer = await does(...given);
+      stir();
+      return run === mine ? answer : never;
+    } finally {
+      if (changed && (!isSeen || onDisk() !== was)) changed.push(at);
+    }
   }])) as P;
 
   const start = async () => {
     const mine = started = ++run;
     steps = 0;
+    if (changed) changed.length = 0;
     hangUp();
     const own: Clock = { now: clock.now, later: (ms, does) => clock.later(ms, () => { if (run === mine) does(); }) };
     const taker = await makeTaker({
       clock: own,
       here: name,
       homes: [home],
-      cards: watched(cardsOf(cards, name, home, links), mine),
-      sessions: watched(sessionsOf(program), mine),
-      t3: watched(rows(t3Of(t3)), mine),
-      waiting: watched(waitingOn(() => disk), mine),
-      note: watched(noteOn(note), mine),
-      room: watched(roomOn(room), mine),
+      cards: watched(cardsOf(cards, name, home, links), mine, true),
+      sessions: watched(sessionsOf(program), mine, true),
+      t3: watched(rows(t3Of(t3)), mine, true),
+      waiting: watched(waitingOn(() => disk), mine, true),
+      note: watched(noteOn(note), mine, true),
+      room: watched(roomOn(room), mine, true),
       line: watched(outside, mine),
       floor: FLOOR,
     });
@@ -164,6 +173,11 @@ export function openTaker({ name, home, clock, cards, line, stir, hangUp }: Give
     files: () => Object.fromEntries([...program.files].map(([way, { bytes }]) => [way, bytes.toString()])),
     /** So many calls of its ports since its start, and whether it lives. */
     steps: () => steps,
+    /**
+     * Those of them, from the next start on, that changed its disk or went over the line, in their order. All others only read, so a
+     * program that dies beside one of them leaves what it leaves before the next change or after the last one.
+     */
+    changes: () => changed ??= [],
     lives: () => run === started,
     sent,
     faults,

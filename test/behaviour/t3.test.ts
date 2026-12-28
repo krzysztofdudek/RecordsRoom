@@ -582,7 +582,7 @@ test('a minute in which nothing happens reads no row, however many threads there
   assert.equal(await quiet(1), await quiet(9));
 });
 
-/** What happens in T3 while the taker is killed at each step of its own, before the step reached the disk or the store and after it. */
+/** What happens in T3 while the taker is killed at a step of its own, before the step reached the disk or the store or after it. `kills`: the steps beside which that makes a difference. */
 async function hour(kill?: { at: number; how: 'before' | 'after' }) {
   const { world, does, minute, taker, takers, held } = await open([]);
   await taker('kill');
@@ -591,6 +591,7 @@ async function hour(kill?: { at: number; how: 'before' | 'after' }) {
   await does('thread', 'one', 'returns');
   for (const id of ['a', 'b', 'c', 'd', 'e', 'f']) await does('says', 'one', id, `After the audit, ${id}.`);
   await does('says', 'one', 'half', 'The lam', { streaming: true });
+  if (!kill) takers.changes();
   if (kill) await taker('kill', kill.at, kill.how);
   await taker('start');
   await revived();
@@ -603,18 +604,18 @@ async function hour(kill?: { at: number; how: 'before' | 'after' }) {
   await does('says', 'one', 'half', 'The lamps are dim.');
   await does('says', 'one', 'x', 'The poster is blue.');
   await then();
-  const steps = takers.steps();
+  const [steps, kills] = [takers.steps(), kill ? [] : [...takers.changes()]];
   await world.pass(5 * MINUTE);
   await revived();
   await minute();
-  return { steps, halden: held().toSorted(), studio: held('Studio'), waits: takers.note().waits, trouble: takers.note().trouble, faults: takers.faults };
+  return { steps, kills, halden: held().toSorted(), studio: held('Studio'), waits: takers.note().waits, trouble: takers.note().trouble, faults: takers.faults };
 }
 test('killed at any step the taker loses no row, puts none in another area and brings none twice', async () => {
-  const { steps, ...whole } = await hour();
+  const { steps, kills, ...whole } = await hour();
   assert.deepEqual(whole, { halden: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'half'], studio: ['x'], waits: 0, trouble: CALM, faults: [] });
-  assert.ok(steps > 60);
-  for (let at = 1; at <= steps; at++) for (const how of ['before', 'after'] as const) {
-    const { steps: _, ...one } = await hour({ at, how });
+  assert.ok(steps > 60 && kills.length > 30);
+  for (const at of kills) for (const how of ['before', 'after'] as const) {
+    const { steps: _, kills: __, ...one } = await hour({ at, how });
     assert.deepEqual({ at, how, ...one }, { at, how, ...whole });
   }
 });

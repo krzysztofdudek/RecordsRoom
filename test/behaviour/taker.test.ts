@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Heard } from '../../src/both/line/offers.ts';
+import { openTaker } from '../../sim/taker.ts';
 import { openWorld } from '../../sim/world.ts';
 import { LAPTOP } from '../../sim/worlds/laptop.ts';
 
@@ -814,6 +815,20 @@ test('of a damaged copy the lines are counted that stand nowhere else, also when
   assert.deepEqual([ids().toSorted(), trouble, waits], [['d', 'e', 'x'], { ...CALM, unread: 4 }, lines(words('a'), words('b'), MODE, words('c')).length]);
 });
 
+test('a call that goes over the line is one beside which a kill counts, though the disk shows nothing of it, also when it fails', async () => {
+  const beaten = Promise.withResolvers<void>();
+  const clock = { now: () => LAPTOP.firstDay, later: () => () => {} };
+  const taker = openTaker({ name: 'kestrel', home: '/ada', clock, cards: {}, stir: () => {}, hangUp: () => {}, line: {
+    beat: () => { beaten.resolve(); return Promise.reject(new Error('the line broke')); },
+    bring: async () => ({ said: 'away' }),
+  } });
+  const changes = taker.changes();
+  await taker.moves.start();
+  await beaten.promise;
+  while (!taker.faults.length) await undefined;
+  assert.deepEqual(changes.at(-1), taker.steps());
+});
+
 /** One hour in which much happens, with a kill at each step of the taker, before the step reached the disk or the store and after it. */
 const LATER = parts(result('c', 'call-b'), MODE, command('d'));
 const HAPPENS: Does[] = [
@@ -824,6 +839,7 @@ async function hour(kill?: { at: number; how: 'before' | 'after' }) {
   const { world, does, takers, ids } = await open(HAPPENS);
   /** Whoever killed it starts it again before anything else happens. */
   const revived = async () => { if (!takers.lives()) await does('start'); };
+  if (!kill) takers.changes();
   if (kill) await does('kill', kill.at, kill.how);
   await does('start');
   await revived();
@@ -833,11 +849,11 @@ async function hour(kill?: { at: number; how: 'before' | 'after' }) {
   await does('writes', RETURNS, lines(words('e'), MODE));
   await world.pass(MINUTE);
   await revived();
-  const steps = takers.steps();
+  const [steps, kills] = [takers.steps(), kill ? [] : [...takers.changes()]];
   await does('removes', RETURNS);
   await world.pass(HOUR + MINUTE);
   await revived();
-  return { steps, ids: ids().toSorted(), studio: ids('Studio'), waits: takers.note().waits, faults: takers.faults };
+  return { steps, kills, ids: ids().toSorted(), studio: ids('Studio'), waits: takers.note().waits, faults: takers.faults };
 }
 
 test('a card that came a minute ago and is gone for a moment gives nothing of its own to another area', async () => {
@@ -859,12 +875,13 @@ test('a card that came a minute ago and is gone for a moment gives nothing of it
 
 // Last in the file: it takes the longest, and a planted fault is over at the first test that says its words.
 test('killed at any step, the taker loses nothing and nothing stands twice', async () => {
-  const { steps, ...whole } = await hour();
+  const { steps, kills, ...whole } = await hour();
   assert.deepEqual([whole.ids, whole.studio, whole.faults], [['+1', 'a', 'a+1', 'b', 'b+1', 'c', 'c+1', 'd', 'd+1', 'e', 'e+1'], [], []]);
-  assert.ok(steps > 40);
-  for (let at = 1; at <= steps; at++) {
+  assert.ok(steps > 40 && kills.length > 20);
+  // Beside every other step the same is on the disk and in the store as beside one of these.
+  for (const at of kills) {
     for (const how of ['before', 'after'] as const) {
-      const { steps: _, ...one } = await hour({ at, how });
+      const { steps: _, kills: __, ...one } = await hour({ at, how });
       assert.deepEqual({ at, how, ...one }, { at, how, ...whole });
     }
   }

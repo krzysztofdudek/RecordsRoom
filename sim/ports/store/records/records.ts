@@ -29,7 +29,15 @@ export function writing(disk: Disk, what: keyof Disk['full']) {
   throw new Error('the disk is full');
 }
 
-const size = (part: Part) => part.pieces.reduce((so, one) => so + Buffer.byteLength(one.text), 0);
+/** The bytes of a part up to each piece that was its last one. Each write asks for them, and a part of a busy week holds thousands. */
+const upTo = new WeakMap<Numbered, number>();
+function size({ pieces }: Part) {
+  const [before, last] = [pieces.at(-2), pieces.at(-1)];
+  if (!last) return 0;
+  const known = upTo.get(last) ?? (before && upTo.get(before) || pieces.slice(0, -1).reduce((so, one) => so + Buffer.byteLength(one.text), 0)) + Buffer.byteLength(last.text);
+  upTo.set(last, known);
+  return known;
+}
 const closedAt = (part: Part, now: string, full: number) => isClosed({ week: part.week, bytes: size(part), lastCame: part.pieces.at(-1)?.came }, now, full);
 const highest = (part: Part) => part.pieces.at(-1)?.number ?? 0;
 const nameOf = ({ week, part }: Part) => `${week}.${part}`;

@@ -421,20 +421,21 @@ async function first(kill?: { at: number; how: 'before' | 'after' }) {
     await goes(project);
   }
   await says('d', 'run-d');
+  if (!kill) takers.changes();
   if (kill) await taker('kill', kill.at, kill.how);
   await taker('start');
   await world.pass(MINUTE);
-  const steps = takers.steps();
+  const [steps, kills] = [takers.steps(), kill ? [] : [...takers.changes()]];
   if (!takers.lives()) await taker('start');
   await world.pass(MINUTE);
-  return { steps, held: held(), waits: waits(), faults: takers.faults };
+  return { steps, kills, held: held(), waits: waits(), faults: takers.faults };
 }
 test('killed at any step of its first looks at a moved thread the taker puts each word where it was said, and asks about the same', async () => {
-  const { steps, ...whole } = await first();
+  const { steps, kills, ...whole } = await first();
   assert.deepEqual(whole, { held: [['a'], ['d']], waits: 1, faults: [] });
-  assert.ok(steps > 30);
-  for (let at = 1; at <= steps; at++) for (const how of ['before', 'after'] as const) {
-    const { steps: _, ...one } = await first({ at, how });
+  assert.ok(steps > 30 && kills.length > 15);
+  for (const at of kills) for (const how of ['before', 'after'] as const) {
+    const { steps: _, kills: __, ...one } = await first({ at, how });
     assert.deepEqual({ at, how, ...one }, { at, how, ...whole });
   }
 });
