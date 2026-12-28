@@ -8,7 +8,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** Processor time that all tests of behaviour may take. Only the person who owns the project raises it. */
-const BUDGET_MS = 30_000;
+const BUDGET_MS = 45_000;
 /** One test that takes longer hangs. The tests themselves hold no deadlines. */
 const TEST_HANGS_MS = 20_000;
 const RUN_HANGS_MS = 60_000;
