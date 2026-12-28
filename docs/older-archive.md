@@ -22,7 +22,7 @@ Cabinet, on harbor, offers:
                                           but for 3 of which Cabinet has no checksum any more
 
   All the rest comes, and stays whole whatever you chose under "keep". Nothing changes in Cabinet.
-  Room   3 GB. harbor has 44 GB free and keeps 40, as its card says.
+  Room   3 GiB. harbor has 89 GiB free. Nothing more comes from Cabinet when fewer than 45 are.
          While Cabinet stands, it is the copy of what came from it. The nightly copy leaves that out.
   Time   about 5 hours, by a trial of one minute. Questions and new things go first.
 To begin, type: older begin
@@ -31,6 +31,7 @@ To begin, type: older begin
 ## While both stand
 
 - **It stops and goes on by itself,** after a restart too, and a second time does no harm. When room gets short it waits, and the state says so.
+- **It leaves 45 GiB free on harbor.** Another number of GiB stands in `~/.local/share/records-room/older-floor.txt`, alone in the file. Below the number nothing more of Cabinet is taken. It begins, and goes on after a stop, once 4 GiB more than that are free. When something else than a number stands there, nothing of Cabinet comes in until that is mended.
 - **Both answer.** Until all is here, an answer begins with `Looked at part` and sends the agent to Cabinet as well (section 12, `older-coming`). The state says: `Cabinet: 1,612 of 2,310 conversations are here, back to 2 June 2025. About 2 hours are left.`
 - **Cabinet goes on gathering.** What comes in through it alone, such as mail, follows here each hour. So do conversations held outside T3, for as long as Cabinet stands. Once it has gone, they are counted and not taken, like all others.
 - **Each thing stands once,** also when it came from T3 and from Cabinet.

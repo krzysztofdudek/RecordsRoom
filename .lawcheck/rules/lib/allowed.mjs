@@ -26,7 +26,8 @@ export const OWN_WORDS = {};
 
 /**
  * What stands in one place only, as { name, find, where, why }. `find` looks at the names, the words in quotes and the modules
- * of a file of src/, and `where` holds the beginnings of the paths that may have it.
+ * of a file of src/, and `where` holds the beginnings of the paths that may have it. In `given` it may stand only as a name in
+ * an object, `{ env: … }`: such a file hands it to a program that it starts, and reads nothing from its own.
  */
 export const ONE_PLACE = [
   { name: 'a pragma', find: /^\s*pragma\b|;\s*pragma\b/i, where: ['src/both/database.ts'], why: 'the settings of a database decide whether a deleted text is gone' },
@@ -34,7 +35,7 @@ export const ONE_PLACE = [
   { name: 'the temporary folder of the system', find: /^(tmpdir|mkdtemp|mkdtempSync)$|^\/tmp\b/, where: [], why: 'no deletion reaches it; use a folder of our own' },
   { name: 'a call to somewhere else', find: /^(fetch|node:https?|node:net|node:tls|node:dgram)$/, where: ['src/both/line/adapters/store-line/', 'src/store/doors/', 'src/store/search/adapters/meaning-model/', 'src/taker/doors/', 'src/asker/asking/adapters/own-taker/', 'src/asker/updating/adapters/releases/'], why: 'the store calls nobody, a taker calls only the store, and records fetches nothing but the newest release' },
   { name: 'a line that takes any key', find: /^rejectUnauthorized$/, where: ['src/store/doors/computers.ts'], why: 'whoever answers would pass for the store. The door may, because it compares the key itself' },
-  { name: 'the environment', find: /^env$/, where: ['src/both/line/adapters/helper-lines/', 'src/both/limits.ts', 'src/store/programs/reader.ts', 'src/asker/asking/adapters/caller/'], why: 'every program of the person can read it, so no passphrase and no key comes from there. The store hands a reader its area in it, `records` finds its conversation there, and a program that starts itself anew sets there what the C library reads only at a start' },
+  { name: 'the environment', find: /^env$/, where: ['src/both/line/adapters/helper-lines/', 'src/both/limits.ts', 'src/store/programs/reader.ts', 'src/asker/asking/adapters/caller/'], given: ['src/taker/sources/adapters/source-tools/programs.ts'], why: 'every program of the person can read it, so no passphrase and no key comes from there. The store hands a reader its area in it, `records` finds its conversation there, and a program that starts itself anew sets there what the C library reads only at a start. The taker starts tools that are not ours, and gives each an environment with HOME and a fixed PATH alone, so that nothing of its own reaches them' },
   { name: 'a program put in the place of this one', find: /^execve$/, where: ['src/both/limits.ts'], why: 'it would run under the name of ours, and nobody would see it' },
   { name: 'every address of the machine', find: /^(0\.0\.0\.0|::)$/, where: [], why: 'the store listens only at addresses that somebody named' },
 ];

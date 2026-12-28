@@ -362,6 +362,8 @@ All of these, and every other sign of this kind, stand in one place, beside the 
 
 There is one floor: the free room that the computer's card asks for, or 10 GB without a card. An index of a new form is made only when it fits above the floor. Below the floor the store takes nothing in, and the computers keep what they have. Deleting goes on, because the floor is there for it. A copy is begun only when all that it has to copy fits above the floor, and it looks again before each step. When other programs have taken that room too, a deletion waits before a file or the index is made anew, and the state says so. The forecast in the state comes from the last eight weeks.
 
+What comes from an older archive stops earlier, at a number of its own ("An older archive").
+
 ## The index
 
 **One program part reads the records and fills the index: the follower.** It goes by the numbers. Entries, words and the last number it read are written together, so after a power cut it repeats a step and loses none.
@@ -566,7 +568,7 @@ One week can be fetched alone, `restore 2026-11-23`. All orders are carried out 
 - **It looks each minute** at what has grown, and reads on from the last place. A file that was cut or written anew is seen by the checksums of its beginning and of the last piece that was read, and read from the start.
 - **One text of a file at a time.** A delivery never holds two texts of one file. A text that was sent is offered until the store answered `here`, `unreadable` or `too-long`, also when the file has changed back meanwhile, and only then the next text of that file goes. After `later` and `not-yet` it waits too. Otherwise a delivery that is sent again would bring older texts back as the newest.
 - **It only reads.** It opens a database of another program where it lies, only for reading, in steps of less than a second, never holds it, and tries again when it is locked. A database without a journal beside it belongs to a program that is closed. It is opened as one that nobody changes, because SQLite would otherwise lay files there. One with a journal is opened as usual, also after a crash, because its newest rows stand only there.
-- **Another tool on the same computer** puts down one file that says how it is started. The taker starts it, speaks with it in lines and ends it. For each source the store counts what was offered, what is here and what could not be read.
+- **Another tool on the same computer** puts down one file that says how it is started. The taker starts it, speaks with it in lines and ends it. It gives it an environment with `HOME` and a fixed `PATH` alone, so nothing of the taker's reaches a program that is not ours. For each source the store counts what was offered, what is here and what could not be read.
 - **One computer for each source that a card names.** Two takers on the same Workspace would each declare the other's files gone.
 - **No word leaves for an archive that may not have it.** The answer to each `beat` names the areas into which this computer may bring. The taker sends words and files of these alone, and it names no other area to the store, not in the `beat` either. `records` does the same with a question: when the store did not name the area as one to read, the question stays on the computer, and the answer is `not-allowed`. Before the first answer nothing is sent, and a store that names no areas gets nothing.
 - **Of what stays here the store hears numbers,** one for each reason (design, section 7). It hears no name of a folder, an area or a conversation. Folders and times stand in the taker's note on this computer, for `records check`.
@@ -606,6 +608,7 @@ One week can be fetched alone, `restore 2026-11-23`. All orders are carried out 
 
 Its program is started and asked by the taker, like another tool. What it offers goes into `older/` of its area, in the form of all other records. So the nightly copy can leave it out, shortening passes it by, and `older undo` takes that folder away and nothing else. What T3 brought as well stands in both, and the index shows it once.
 
+- **It leaves more room free than all else,** because it brings in days what otherwise comes in years. The number stands in `~/.local/share/records-room/older-floor.txt`, in GiB, and is 45 without that file. The taker asks an older archive only while 4 GiB more than that are free: 2 may lie unpacked in the store, and as much again is needed to pack them. The store looks as well and takes nothing of it below the number. When something else than a number stands in the file, nothing of an older archive comes in, because a slip there could fill the disk.
 - **Without an area a conversation is not taken.** It waits in the older archive. What an agent proposes and what the person says yes to stands among the person's orders.
 - **The lists to compare by** the writer makes, a step at a time, from the files of `older/`, read anew. It writes them straight into the folder that was named, because it runs on that computer under the same account. No word stands in them. What is kept apart stands only in those of `records open`.
 - **They need the records and not the index,** so it may write them before the index has read all of `older/`. Whether the search finds the same is a line of its own in [older-archive.md](older-archive.md).
@@ -825,6 +828,7 @@ It runs the real code of all programs in one process, in an invented world. Only
 | a leave that somebody kept | the scenario of a card that takes a right away while a question is under way |
 | an adapter that hands out a title as plain text | the type check: the port asks for the wrapped kind |
 | the name of a folder in what an agent or a timer reads of `records check` | the scenes of `records check`, each typed by an agent, by a timer and by the person |
+| a tool that is started without an environment of its own, and so gets the taker's | the contract of `source-tools`, whose tool says what it was given |
 | a statement to the database put together from pieces | the writer killed at 200 places |
 | what the taker removes outside its own folder | the contracts of `waiting` and `laid-out`, with a stranger's file beside theirs |
 | an order that is decided by a clock's time after all | sentence 11 |

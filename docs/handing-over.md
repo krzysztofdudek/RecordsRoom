@@ -8,6 +8,8 @@ A tool only says what it has, and the taker on the same computer fetches it, als
 { "tool": "the assistant", "start": ["/opt/assistant/bin/assistant", "hand-over"], "deletes": true }
 ```
 
+The taker starts it without a shell. The tool gets an environment with two names and nothing else: `HOME`, and `PATH`, which is always `/usr/local/bin:/usr/bin:/bin`. So `start` names whole paths, that of a Node or a Python before a script too. What the tool needs besides, it reads from a file of its own.
+
 `deletes` says that a deletion can start there (below). Without it the person deletes in the archive.
 
 The assistant on kestrel, with a question it put to Lena on 9 December:

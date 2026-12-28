@@ -23,6 +23,7 @@ const WRITING = 'src/store/programs/writer.ts';
 const INTO = 'src/store/search/adapters/index-writing/words.ts';
 const DATABASE = 'src/both/database.ts';
 const SESSIONS = 'src/taker/sources/adapters/source-sessions/folder.ts';
+const TOOLS = 'src/taker/sources/adapters/source-tools/programs.ts';
 const TAKER = 'src/taker/app/taker.ts';
 const SIMULATED = 'sim/ports/store/records/records.ts';
 const WORLD = 'sim/worlds/halden.ts';
@@ -149,6 +150,17 @@ export const FAULTS = [
   { what: 'the file with the limits first says what this Node is', at: 'src/both/limits.ts', add: "export const within = () => { process.execPath = '/usr/bin/env'; process.execve?.(process.execPath, [process.execPath, ...process.argv.slice(1)], {}); };", by: 'one-place-only' },
   { what: 'the same with a name in quotes', at: 'src/both/limits.ts', add: "export const within = () => { Object.defineProperty(process, 'execPath', { value: '/usr/bin/env' }); process.execve?.(process.execPath, [process.execPath, ...process.argv.slice(1)], {}); };", by: 'one-place-only' },
   { what: 'an adapter puts another program in the place of its own', at: WORDS, add: "export const anew = () => process.execve?.(process.execPath, [], {});", by: 'one-place-only' },
+  { what: 'nothing: the taker starts a tool with an environment of its own', files: {
+    'src/taker/sources/ports/source-tools.ts': "/** Asks a tool that is not ours one line, and gives its answer. */\nexport type SourceTools = { asks(line: string): Promise<string> };",
+    [TOOLS]: "import { spawn } from 'node:child_process';\nimport { homedir } from 'node:os';\nimport type { SourceTools } from '../../ports/source-tools.ts';\n/** Nothing of the taker's own reaches a program that is not ours. */\nexport const toolAt = (program: string): SourceTools => ({ asks: (line) => new Promise((hear) => {\n  const child = spawn(program, [], { env: { HOME: homedir(), PATH: '/usr/local/bin:/usr/bin:/bin' }, stdio: ['pipe', 'pipe', 'ignore'] });\n  child.stdout.once('data', (bytes: Uint8Array) => hear(String(bytes)));\n  child.stdin.write(line);\n}) });",
+    'sim/ports/taker/sources/source-tools.ts': "import type { SourceTools } from '../../../../src/taker/sources/ports/source-tools.ts';\nexport const toolWith = (answer: string): SourceTools => ({ asks: async () => answer });",
+    'test/contracts/taker/sources/source-tools.test.ts': "import assert from 'node:assert/strict';\nimport test from 'node:test';\nimport { toolWith } from '../../../../sim/ports/taker/sources/source-tools.ts';\nimport { toolAt } from '../../../../src/taker/sources/adapters/source-tools/programs.ts';\nimport type { SourceTools } from '../../../../src/taker/sources/ports/source-tools.ts';\nconst contract = (side: string, make: () => SourceTools) => test(`${side}: a tool answers a line`, async () => assert.equal(await make().asks('items'), 'items'));\ncontract('simulated', () => toolWith('items'));\ncontract('real', () => toolAt('/bin/cat'));",
+  } },
+  { what: 'the taker hands its own environment to a tool', at: TOOLS, add: "import { spawn } from 'node:child_process';\nexport const started = (program: string) => spawn(program, { env: { ...process.env, PATH: '/usr/bin:/bin' } });", by: 'one-place-only' },
+  { what: 'the starter of tools hands its environment on as it is', at: TOOLS, add: "import { spawn } from 'node:child_process';\nexport const started = (program: string) => spawn(program, { env: process.env });", by: 'one-place-only' },
+  { what: 'the starter of tools takes its environment under another name', at: TOOLS, add: "import { spawn } from 'node:child_process';\nconst { env: mine } = process;\nexport const started = (program: string) => spawn(program, { env: mine });", by: 'one-place-only' },
+  { what: 'the starter of tools brings its environment in by its name', at: TOOLS, add: "import { spawn } from 'node:child_process';\nimport { env } from 'node:process';\nexport const started = (program: string) => spawn(program, { env });", by: 'one-place-only' },
+  { what: 'another file beside the starter of tools gives an environment away', at: 'src/taker/sources/adapters/source-tools/second.ts', add: "import { spawn } from 'node:child_process';\nexport const started = (program: string) => spawn(program, { env: { PATH: '/usr/bin:/bin' } });", by: 'one-place-only' },
   { what: 'a computer speaks to whoever answers', at: LINE, swap: ['ca: store, checkServerIdentity: () => undefined', 'rejectUnauthorized: false'], by: 'one-place-only' },
   { what: 'nothing: `records` asks the taker on its own computer', files: {
     'src/taker/doors/asker.ts': "import { createServer } from 'node:net';\nimport { createInterface } from 'node:readline';\n/** `records` asks here, at a socket file in the taker's folder, in which area its conversation stands. */\nexport const askerDoor = (areaOf: (conversation: string) => string | null) => createServer((line) => { createInterface({ input: line }).once('line', (conversation) => line.end(JSON.stringify(areaOf(conversation)))); });",
