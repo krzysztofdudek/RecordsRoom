@@ -17,13 +17,17 @@ export async function openWorld({ firstDay, seed, computers }: World, first: Mov
   const journal: string[] = [];
   const answers: Said[] = [];
   let stirred = 0;
-  /** At rest when no program has read or written for many turns. */
-  const rest = async () => {
-    for (let seen = -1; seen !== stirred;) {
+  /** At rest when no program has read or written for many turns. A turn is no promise, because the test runner keeps a book of each promise, and that took a third of the time of the tests. */
+  const rest = () => new Promise<void>((done) => {
+    let [seen, quiet] = [stirred, 0];
+    const turn = () => {
+      quiet = seen === stirred ? quiet + 1 : 0;
       seen = stirred;
-      for (let turn = 0; turn < 100; turn++) await null;
-    }
-  };
+      if (quiet < 100) queueMicrotask(turn);
+      else done();
+    };
+    turn();
+  });
   const move = (...what: Move) => { journal.push(JSON.stringify(what)); };
   const answered = async (answer: Promise<unknown>) => {
     const one: Said = {};
