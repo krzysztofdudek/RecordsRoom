@@ -1,8 +1,10 @@
 import { dirname, basename, join } from 'node:path';
-import { mayBring, whose, type Cards, type Found } from '../../../both/areas/offers.ts';
+import { isAtClients, mayBring, whose, type Cards, type Found } from '../../../both/areas/offers.ts';
 import { filesOf, tellsOf } from '../../../both/conversations/offers.ts';
-import type { Copy } from '../domain/copy.ts';
+import type { Copy, Lay } from '../domain/copy.ts';
+import { isChosen } from '../domain/fetched.ts';
 import type { Waiting } from '../ports/waiting.ts';
+import { nameOfFile, pathIn } from './fetch.ts';
 import { giveUp, type Shelf } from './make-room.ts';
 import { linesOf } from './read-lines.ts';
 
@@ -70,15 +72,34 @@ export async function goesTo(seen: Seen, here: string, shelf: Shelf, copy: Copy)
   return { ...area === undefined ? {} : { area }, unsure };
 }
 
-/** The files that a row names by a place which an agent chose, by the field that names each. All others lie where their program puts them. */
-export const chosenIn = (text: string) => new Map(filesOf(text).flatMap(({ of, is, path }) => is === 'picture' || is === 'written' ? [[of, path]] : []));
-/** Whether a file at this place may go along with a row of this area. A row is no leave for a file that lies at another one's. */
-export async function mayGoAlong({ cards, namesOf, repositoryOf }: Seen, here: string, path: string, area: string) {
+/** The files that a row names by a place which an agent chose, each by its name here, under the field that names it. */
+export const chosenIn = (thread: string, row: string, text: string) => new Map(filesOf(text).filter(isChosen).map((one) => [one.of, nameOfFile(thread, row, one)]));
+/** Where a file lies now, and what Git says of its folder. */
+async function lyingAt({ namesOf, repositoryOf }: Pick<Seen, 'namesOf' | 'repositoryOf'>, path: string) {
   const names = await namesOf(path);
   const real = names.at(-1)!;
   const found = await repositoryOf(dirname(real));
-  const said = whose(cards, here, names, typeof found === 'string' || !found.also ? found : { ...found, also: found.also.map((one) => join(one, basename(real))) });
-  return said === 'nobody' || typeof said === 'object' && said.area === area;
+  return { names, found: typeof found === 'string' || !found.also ? found : { ...found, also: found.also.map((one) => join(one, basename(real))) } };
+}
+/** The same, to be noted with the file, unless nobody can tell. A key in an address is not noted. */
+export async function layOf(seen: Pick<Seen, 'namesOf' | 'repositoryOf'>, path: string): Promise<Lay | undefined> {
+  const { names, found } = await lyingAt(seen, path);
+  if (found === 'gone' || found === 'unknown') return undefined;
+  return { names, found: found === 'none' ? found : { ...found, addresses: found.addresses.map((one) => one.replace(/:\/\/[^/@]*@/, '://')) } };
+}
+/**
+ * Whether the file of this name may go along with a row of this area. A row is no leave for a file that lies at another one's. What was
+ * noted when it was fetched counts before what stands there now. `unknown`: nobody can tell whether a client's card names the place, or two of the person's own do.
+ */
+export async function mayGoAlong(seen: Seen, here: string, shelf: Shelf, name: string, area: string): Promise<'yes' | 'no' | 'unknown'> {
+  const noted = [...shelf.files.values()].find(({ path, lay }) => path === name && lay)?.lay;
+  const { names, found } = noted ?? await lyingAt(seen, pathIn(name));
+  const said = whose(seen.cards, here, names, found);
+  if (said === 'nobody' || typeof said === 'object' && said.area === area) return 'yes';
+  // The folder is gone, and a repository of the person's own may have stood there too. The client's card still names it.
+  if (said === 'unsure' && (found === 'gone' || found === 'unknown') && !seen.cards.unread.length && isAtClients(seen.cards, names.at(-1)!)) return 'no';
+  const isByOwn = () => whose({ ...seen.cards, cards: seen.cards.cards.filter(({ isOwn }) => isOwn) }, here, names, found) === said;
+  return said === 'unsure' || said === 'two cards' && isByOwn() ? 'unknown' : 'no';
 }
 
 /**

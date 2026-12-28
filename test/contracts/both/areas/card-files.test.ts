@@ -42,13 +42,13 @@ contract('real', (files) => cardsIn(written(files), 'kestrel'));
 
 /** What a card with these folders names on this computer. `links` are folders that lead to others, where nothing stands. */
 function onComputer(side: string, make: (card: unknown, links: Record<string, string>) => { home: string; cards: CardFiles }) {
-  test(`${side} card-files: a folder on a card is named as it is called here, and as it is called where a link leads, whether anything stands there or not`, async () => {
+  test(`${side} card-files: a folder on a card is named as it is called here, and as it is called behind each link, whether anything stands there or not`, async () => {
     const { home, cards } = make({ area: 1, name: 'Halden', workspace_folder: '~/Halden', recognise: { folders: ['~/work/returns/**', '/nowhere/plans', '~'], computers: ['this computer', 'mill'] } }, { 'work': 'big disk/work', 'big disk/work/returns': 'other disk' });
     const { shows } = (await cards.read()).cards[0]!;
     assert.deepEqual([shows?.workspace.includes(`${home}/Halden`), shows?.computers], [true, ['kestrel', 'mill']]);
     for (const one of ['work/returns', 'other disk']) assert.ok(shows?.folders.includes(`${home}/${one}`), one);
     assert.ok(shows?.folders.includes('/nowhere/plans') && shows.folders.includes(home));
-    assert.deepEqual([await cards.namesOf(`${home}/work/returns/shelves`), await cards.namesOf(`${home}/work/old`)], [[`${home}/work/returns/shelves`, `${home}/other disk/shelves`], [`${home}/work/old`, `${home}/big disk/work/old`]]);
+    assert.deepEqual([await cards.namesOf(`${home}/work/returns/shelves`), await cards.namesOf(`${home}/work/old`)], [[`${home}/work/returns/shelves`, `${home}/big disk/work/returns/shelves`, `${home}/other disk/shelves`], [`${home}/work/old`, `${home}/big disk/work/old`]]);
   });
 }
 onComputer('simulated', (card, links) => ({ home: '/ada', cards: cardsOf({ 'Halden.json': card }, 'kestrel', '/ada', Object.fromEntries(Object.entries(links).map(([from, to]) => [`/ada/${from}`, `/ada/${to}`]))) }));

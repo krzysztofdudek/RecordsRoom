@@ -27,6 +27,9 @@ export function toldAs(folder: string, homes: readonly string[]) {
 /** Whether a card may name a thing by something that nobody can look at here: a repository that is not known, or a folder with a star or without its whole way. */
 const mayClaim = (card: Card, isKnown: boolean) => !isKnown && Boolean(card.shows?.repositories.length) || placesOf(card).some((one) => one.includes('*') || !one.startsWith('/'));
 
+/** Whether a client's card names a folder in which this lies. */
+export const isAtClients = ({ cards }: Cards, folder: string) => cards.some((one) => !one.isOwn && placesOf(one).some((place) => lies(plain(folder), place)));
+
 /** A card, and the places by which it names a folder. */
 type Named = { card: Card; places: string[] };
 /** Of two cards that name a place, the one of a client whose place lies inside that of the person's own. So a mistake keeps something in, and lets nothing out. */
@@ -70,7 +73,8 @@ function byPlace({ cards, unread }: Cards, here: string, names: readonly string[
  * what lies in a Workspace is beyond doubt, for all else may be that card's too. So is what nobody can look at and no card
  * names, beside a client's card.
  *
- * A name that only leads there says nothing, once it is known where the folder really stands. Else each name counts for
+ * A name that only leads there says nothing, once it is known where the folder really stands and a card names that place. When
+ * none does, one that lies in a client's folder makes it `unsure`. Else each name counts for
  * itself, and of a worktree also its place in the repository that it was made from. When two of them are named by different cards, it is nobody's.
  */
 export function whose(all: Cards, here: string, folders: readonly string[] | undefined, found: Found): { area: string } | 'nobody' | 'two cards' | 'unsure' {
@@ -88,6 +92,8 @@ export function whose(all: Cards, here: string, folders: readonly string[] | und
   ].toSorted((a, b) => a.line - b.line);
   if (!first) return 'nobody';
   const isSame = ({ said }: Says) => JSON.stringify(said) === JSON.stringify(first.said);
+  const isIn = (card: Card) => !card.isOwn && !(typeof first.said === 'object' && first.said.area === card.name) && placesOf(card).some((place) => folders.some((name) => lies(plain(name), place)));
+  if (isSeen && first.line > 1 && cards.some(isIn)) return 'unsure';
   const differs = rest.filter((one) => (one.line <= 1 || one.line === first.line) && !isSame(one));
   return differs.length ? [first, ...differs].some(({ said }) => said === 'unsure') ? 'unsure' : 'two cards' : first.said;
 }

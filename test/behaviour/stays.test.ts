@@ -3,7 +3,7 @@ import test from 'node:test';
 import { shownBy } from '../../sim/computer.ts';
 import { ask, type Whose } from '../../src/asker/asking/offers.ts';
 import { openWorld } from '../../sim/world.ts';
-import { ATTACHED } from '../../sim/taker.ts';
+import { ATTACHED, RESULTS } from '../../sim/taker.ts';
 import { THREADS } from '../../sim/worlds/threads.ts';
 
 const MINUTE = 60;
@@ -326,6 +326,138 @@ test('the title that a thread was given at a client\'s stays there, and another 
   }
 });
 
+test('a folder that a link in a client\'s folder leads to stays, unless a card names where it stands', async () => {
+  const all = await laptop();
+  const { does, t3, minutes, note, looksAt } = all;
+  await does('links', '/clones/studio/ext', '/stuff/elsewhere');
+  await does('links', '/work/way', '/clones/studio/more');
+  await does('links', '/clones/studio/more', '/stuff/more');
+  await does('links', '/clones/studio/ours', '/work/plans/hall');
+  const places = [['ext', '/clones/studio/ext'], ['way', '/work/way/shelves'], ['ours', '/clones/studio/ours'], ['stuff', '/stuff/others']] as const;
+  for (const [id, folder] of places) {
+    await t3('project', id, folder, id);
+    await t3('thread', id, id, `About ${id}`);
+    await t3('says', id, id, id === 'ext' || id === 'way' ? 'This is secret.' : 'Count the ramps.');
+  }
+  await t3('file', '/clones/studio/ext/hall.png', DRAWN);
+  await looksAt('/clones/studio/ext/hall.png', 'looks', 'ours');
+  await does('start');
+  await minutes(3);
+  isQuiet(all, ['messages/ours', 'messages/stuff']);
+  assert.deepEqual((note().trouble as { unsure: unknown[] }).unsure, [{ folder: '/clones/studio/ext', conversations: 2 }, { folder: '/work/way/shelves', conversations: 1 }]);
+});
+
+/** What becomes of the files of the person's own thread whose folder was removed before they went. */
+const REMOVED: [string, { by: 'an earlier release' | 'this one'; folder: string; more?: (does: Taker) => Promise<void>; cards?: Cards }, 'goes' | 'waits' | 'stays'][] = [
+  ['a worktree of the person\'s own, noted when it was fetched', { by: 'this one', folder: '/copies/one' }, 'goes'],
+  ['the client\'s folder in such a worktree, noted when it was fetched', { by: 'this one', folder: '/copies/one/easels' }, 'stays'],
+  ['a folder on no card, noted when it was fetched', { by: 'this one', folder: '/desk' }, 'goes'],
+  ['a worktree of which an earlier release noted nothing', { by: 'an earlier release', folder: '/copies/one' }, 'waits'],
+  ['a client\'s folder of which an earlier release noted nothing', { by: 'an earlier release', folder: '/work/easels' }, 'stays'],
+  ['a worktree in a place that the person\'s own card names, of which nobody noted anything', { by: 'an earlier release', folder: '/copies/one', cards: { ...LAPTOP, 'Halden.json': { ...OWN, recognise: { ...OWN.recognise, folders: ['/work/plans', '/copies'] } } } }, 'goes'],
+];
+for (const [what, { by, folder, cards }, becomes] of REMOVED) test(`a picture and a long file from ${what}: ${becomes === 'goes' ? 'both come in with their rows' : becomes === 'waits' ? 'their rows wait, and come in whole once a card names the place' : 'the rows say that they lie elsewhere'}`, async () => {
+  const { does, t3, looksAt, minutes, harbor, takers, note, left, kestrel } = await laptop(cards);
+  // As on a computer that gathers before it has any archive.
+  await does('unplugs', true);
+  await does('worktree', '/copies/one', '/work/plans');
+  await t3('thread', 'one', 'plans', 'The ramps');
+  const long = Array.from({ length: 2000 }, (_, n) => `Ramp ${n} is counted.`).join('\n');
+  const change = `--- /dev/null\n+++ b/ramps.md\n@@ -0,0 +1,2000 @@\n${long.split('\n').map((one) => `+${one}`).join('\n').slice(0, 30_000)}\n… output truncated for transport`;
+  await t3('file', `${folder}/hall.png`, DRAWN);
+  await t3('file', `${folder}/ramps.md`, long);
+  await looksAt(`${folder}/hall.png`, 'looks');
+  await t3('entry', 'one', 'writes', 'file_change', { fileName: `${folder}/ramps.md`, operation: 'create', diffStr: change });
+  await t3('says', 'one', 'ours', 'Count the ramps.');
+  await does('start');
+  await minutes(2);
+  await does('kill');
+  if (by === 'an earlier release') await does('notesNoLay');
+  await does('goes', folder);
+  if (folder !== '/copies/one') await does('goes', '/copies/one');
+  await does('unplugs', false);
+  await does('start');
+  await minutes(4);
+  const saidOf = (id: string) => (harbor.held('Halden').find((one) => one.id === `turn_items/${id}`)?.files as { not?: string; sum?: string }[] | undefined)?.map((one) => one.not ?? 'here')[0];
+  const [both, files] = [() => [saidOf('looks'), saidOf('writes')], () => harbor.files('Halden').length];
+  const doubt = () => (JSON.parse(left.findLast((one) => one.startsWith('/1/beat'))!.slice(8)) as { trouble: { stays?: number }; areas: { inDoubt?: true; waits: number }[] });
+  const HERE = ['here', 'here'];
+  if (becomes === 'goes') assert.deepEqual([both(), files(), note().waits, note().trouble.unsure], [HERE, 2, 0, []]);
+  if (becomes === 'stays') assert.deepEqual([both(), files(), note().waits], [['elsewhere', 'elsewhere'], 0, 0]);
+  if (becomes === 'waits') {
+    assert.deepEqual([both(), files(), note().waits > 0, note().trouble.unsure], [[undefined, undefined], 0, true, [{ folder, conversations: 1 }]]);
+    assert.deepEqual([doubt().trouble.stays, doubt().areas.map(({ inDoubt, waits }) => [inDoubt, waits])], [1, [[true, 0]]]);
+    await minutes(3 * 60);
+    await does('kill');
+    await does('start');
+    await minutes(3);
+    assert.deepEqual([both(), takers.parts], [[undefined, undefined], []]);
+    await kestrel.card('Halden.json', { ...OWN, recognise: { ...OWN.recognise, folders: ['/work/plans', '/copies'] } });
+    await minutes(5);
+    assert.deepEqual([both(), files(), note().waits, note().trouble.unsure, doubt().trouble.stays, doubt().areas[0]!.inDoubt], [HERE, 2, 0, [], undefined, undefined]);
+  }
+  assert.deepEqual([harbor.held('Halden').some(({ id }) => id === 'messages/ours'), takers.faults], [true, []]);
+});
+
+test('what an earlier release fetched is noted at the first start, so it goes also when its folder is removed later', async () => {
+  const { does, t3, looksAt, minutes, harbor, takers } = await laptop();
+  await does('unplugs', true);
+  await does('repository', '/work/plans', ['https://ada:key@git.halden.example/lena/plans.git']);
+  await does('worktree', '/copies/one', '/work/plans');
+  await t3('thread', 'one', 'plans', 'The ramps');
+  await t3('file', '/copies/one/hall.png', DRAWN);
+  await looksAt('/copies/one/hall.png', 'looks');
+  await does('start');
+  await minutes(2);
+  await does('kill');
+  await does('notesNoLay');
+  await does('start');
+  await minutes(2);
+  await does('goes', '/copies/one');
+  // Git may keep a key in an address, and nobody else does.
+  assert.match(JSON.stringify(takers.copies()), /git\.halden\.example\/lena\/plans/);
+  assert.doesNotMatch(JSON.stringify(takers.copies()), /ada:key/);
+  await does('unplugs', false);
+  await minutes(4);
+  assert.deepEqual([harbor.files('Halden').length, takers.faults], [1, []]);
+});
+
+test('a file at a place that two cards of the person\'s own name waits, for it is lost to neither', async () => {
+  const both = (one: typeof OWN) => ({ ...one, recognise: { ...one.recognise, folders: [...one.recognise.folders, '/desk'] } });
+  const { does, t3, looksAt, minutes, harbor, note } = await laptop({ ...LAPTOP, 'Halden.json': both(OWN), 'Garden.json': { ...both({ ...OWN, recognise: { folders: [], repositories: [], computers: [] } }), name: 'Garden' } });
+  await t3('thread', 'one', 'plans', 'The ramps');
+  await t3('file', '/desk/hall.png', DRAWN);
+  await looksAt('/desk/hall.png', 'looks');
+  await does('start');
+  await minutes(4);
+  assert.deepEqual([harbor.held('Halden').some(({ id }) => id === 'turn_items/looks'), note().trouble.unsure], [false, [{ folder: '/desk', conversations: 1 }]]);
+});
+
+test('threads of T3 are judged by their project, whatever became of the worktrees in which they ran', async () => {
+  const all = await laptop({ ...LAPTOP, 'Halden.json': { ...OWN, recognise: { ...OWN.recognise, folders: ['/work/plans', '/work/bare', '/copies'] } } });
+  const { does, t3, minutes, harbor, note } = all;
+  // A repository of the person's own that knows itself by no address, and folders that hold what a program printed.
+  await does('repository', '/work/bare', []);
+  await t3('project', 'bare', '/work/bare', 'Bare');
+  const threads = [['plans', 'plans'], ['bare', 'bare'], ['theirs', 'easels']] as const;
+  for (const [id, project] of threads) {
+    await does('worktree', `/copies/${id}`, project === 'easels' ? '/clones/studio/oak' : `/work/${project}`);
+    const native = `5c1e0000-0000-4000-8000-00000000000${threads.findIndex((one) => one[0] === id)}`;
+    await t3('thread', id, project, id === 'theirs' ? 'The secret oak' : `About ${id}`, { worktreePath: `/copies/${id}` });
+    await t3('session', id, `claude-${id}`, native);
+    await t3('says', id, `word-${id}`, id === 'theirs' ? 'The oak is secret.' : 'Count the ramps.');
+    const rest = `${RESULTS}/-copies-${id}/${native}/tool-results/rest.txt`;
+    await t3('file', rest, id === 'theirs' ? PICTURE.repeat(3000) : `Ramp after ramp of ${id}.\n`.repeat(3000));
+    await t3('entry', id, `runs-${id}`, 'command_execution', { input: 'count', output: 'Ramp.'.repeat(6000), savedOutputPath: rest });
+    await does('goes', `/copies/${id}`);
+  }
+  await does('writes', 'bare/bare.jsonl', line('bare', '/work/bare/shelves'));
+  await does('start');
+  await minutes(4);
+  isQuiet(all, ['bare', 'messages/word-bare', 'messages/word-plans', 'provider_threads/claude-bare', 'provider_threads/claude-plans', 'turn_items/runs-bare', 'turn_items/runs-plans']);
+  assert.deepEqual([harbor.files('Halden').length, all.takers.parts.some(({ bytes }) => Buffer.from(bytes, 'base64').toString().includes(PICTURE)), note().trouble.unsure], [2, false, []]);
+});
+
 test('while T3 cannot be read no question of its threads leaves, for one may have gone to a client\'s project', async () => {
   for (const not of ['busy', 'changed', 'unreadable', 'missing']) {
     const all = await laptop();
@@ -347,6 +479,15 @@ test('while T3 cannot be read no question of its threads leaves, for one may hav
     await t3('not');
     await minutes(3);
     assert.doesNotMatch((await asks('one')).text, /Count the ramps/, not);
+    // The client's card is taken away, and the one that is left names all of this computer.
+    await all.kestrel.uncard('Studio.json');
+    await minutes(3);
+    await t3('not', not);
+    for (const wait of [0, 1, 120]) {
+      await minutes(wait);
+      assert.doesNotMatch((await asks('one')).text, /Count the ramps/, not);
+    }
+    assert.equal(left.filter((one) => one.startsWith('/1/ask')).length, length, not);
   }
 });
 

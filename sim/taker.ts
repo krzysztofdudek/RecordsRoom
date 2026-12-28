@@ -228,6 +228,13 @@ export function openTaker({ name, home, saved, clock, cards, line, store = () =>
       goesOn: () => { gate?.resolve(); },
       /** This happens to T3 or its files once so many more pieces of files were read. */
       during: (reads: number, does: keyof typeof t3Does, ...given: unknown[]) => { meanwhile = { reads, does: () => (t3Does[does] as (...all: unknown[]) => void)(...given) }; },
+      /** What stands there is from a release that did not note where a file lay. */
+      notesNoLay: () => {
+        for (const copy of disk.copies.values()) {
+          const { lay: _, ...about } = JSON.parse(copy.about) as Copy;
+          copy.about = JSON.stringify(about);
+        }
+      },
       /** The disk does not give back what was fetched of any file. */
       spoilsFiles: () => { for (const [number, { about }] of disk.copies) if ((JSON.parse(about) as { source: string }).source === 'file') disk.spoiled.add(number); },
       /** The disk does not give back what was written of any copy. */

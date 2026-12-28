@@ -9,6 +9,9 @@ export type Missing = Extract<FileOf, { not: string }>['not'];
 const PICTURE = /^(\x89PNG|\xff\xd8\xff|GIF8|RIFF[^]{4}WEBP|BM|II\*\0|MM\0\*|[^]{4}ftyp(avi|hei|mif)|\s*(<\?xml[^>]*>\s*)?(<!--(?:(?!-->)[^])*-->\s*)*<svg)/;
 const even = (text: string) => text.replaceAll('\r\n', '\n').trim();
 
+/** An agent chose where it lies. All others lie where their program puts them. */
+export const isChosen = ({ is }: T3File) => is === 'picture' || is === 'written';
+
 /** Looks at a file piece by piece, from its beginning, and tells why it does not go to the archive, if it does not. */
 export function lookedThrough({ is, name = '', begins }: T3File) {
   const all = createHash('sha256');

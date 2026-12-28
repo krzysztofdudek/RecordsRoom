@@ -3,7 +3,7 @@ import { LONGEST_MESSAGE, type FileOf, type Rest } from '../../../both/line/offe
 import type { NotRead, SourceT3, Stamp, Thread } from '../../sources/offers.ts';
 import { begunThread, isSpoiled, lostOf, markOf, settled, stayOf, type Copy, type Noted } from '../domain/copy.ts';
 import type { Waiting } from '../ports/waiting.ts';
-import { fetchFile, nameOfFile } from './fetch.ts';
+import { fetchFile, nameOfFile, type FetchPorts } from './fetch.ts';
 import { keep, type Room, type Shelf } from './make-room.ts';
 
 /** So many bytes of rows are read at once, and so many rows. */
@@ -18,14 +18,14 @@ const MOMENT = 1000;
 /** `not`: why something of T3 was not read. `threads`: all of them by their ids. `more`: the time was over before all were looked at. `behind`: there was no room. `lost`: so many lines stood in a damaged copy and stand nowhere else. `rest`: of the newest long result that was read. */
 export type LookAtT3 = { rest?: Rest; not?: NotRead; threads?: Map<string, Thread>; more: boolean; behind: boolean; lost: number };
 /** `before`: when all of T3 was looked through last. */
-type Ports = { t3: SourceT3; waiting: Waiting; room: Room; now: string; before: string | undefined; isOver(): boolean };
+type Ports = FetchPorts & { now: string; before: string | undefined; isOver(): boolean };
 type How = 'read' | 'behind' | 'over' | NotRead;
 
 /** Enough of a sum to tell the few stays of one thread apart. */
 const signOfStay = (conversation: string) => markOf(conversation).slice(0, 4);
 
 /** Copies the rows that are new since the last look, or another one than then. Each goes to the copy of the project in which it was seen first, or in which the thread was when it was said, so a word stays where it was said. */
-export async function lookAtT3({ t3, waiting, room, now, before, isOver }: Ports, shelf: Shelf, all: Thread[] | NotRead): Promise<LookAtT3> {
+export async function lookAtT3({ t3, waiting, room, layOf, now, before, isOver }: Ports, shelf: Shelf, all: Thread[] | NotRead): Promise<LookAtT3> {
   if (typeof all === 'string') return { not: all, more: false, behind: false, lost: 0 };
   const threads = new Map(all.map((one) => [one.id, one]));
   /** The numbers of the copies of each thread, in the order in which they were begun. */
@@ -142,7 +142,7 @@ export async function lookAtT3({ t3, waiting, room, now, before, isOver }: Ports
                 if (typeof its === 'string') return its;
                 sessions = [...its];
               }
-              const got = await fetchFile({ t3, waiting, room }, shelf, nameOfFile(thread.id, id, file), { ...file, ...file.is === 'result' ? { sessions } : {} });
+              const got = await fetchFile({ t3, waiting, room, layOf }, shelf, nameOfFile(thread.id, id, file), { ...file, ...file.is === 'result' ? { sessions } : {} });
               if (got === 'full') return 'behind';
               its.push(got);
             }

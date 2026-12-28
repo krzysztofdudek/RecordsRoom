@@ -14,7 +14,7 @@ const MINUTE = 60_000;
 
 /**
  * What the taker remembers of its tries while it runs. `look` is the number of the present one, `now` its moment, and `since` the one at which
- * a line was passed or refused. `rests`: before that look nothing more of a copy is tried, and then one thing alone. `files`: rows that the store takes into this area once it has their files, and `chosen` the places of those that an agent chose.
+ * a line was passed or refused. `rests`: before that look nothing more of a copy is tried, and then one thing alone. `files`: rows that the store takes into this area once it has their files, and `chosen` the names of those that an agent chose.
  */
 export type Tries = { look: number; now: string; since: Map<string, number>; rests: Map<number, number>; files: Map<string, { number: number; from: number; area: string; chosen: string[] }> };
 type Ports = { seen(): Promise<Seen>; here: string; waiting: Waiting; send(things: Thing[]): Promise<Heard> };
@@ -58,29 +58,35 @@ export async function bring({ seen, here, waiting, send }: Ports, shelf: Shelf, 
 
   const noted = async (next: Copy): Promise<How> => await keep(waiting, shelf, pending(next)) === 'full' ? 'stop' : 'on';
   const damaged = async (): Promise<How> => await giveUp(waiting, shelf, copy) === 'full' ? 'stop' : 'nothing';
-  const filesAt = async ({ from }: Left, text: string) => {
+  /** The files of a row, and `inDoubt` the first of which nobody knows whether it may go along. What is said of one is said for good, so the row waits. */
+  const filesAt = async ({ from, id }: Left, text: string): Promise<{ files?: FileOf[]; inDoubt?: string }> => {
     const its = copy.files?.find((one) => one.from === from);
     if (!its) return {};
-    const chosen = chosenIn(text);
+    const chosen = chosenIn(place, id, text);
     const all: FileOf[] = [];
     for (const one of its.all) {
-      const path = isBrought(one) ? chosen.get(one.of) : undefined;
-      all.push(path === undefined || await mayGoAlong(cards, here, path, area) ? one : { of: one.of, not: 'elsewhere' });
+      const name = isBrought(one) ? chosen.get(one.of) : undefined;
+      const may = name === undefined ? 'yes' : await mayGoAlong(cards, here, shelf, name, area);
+      if (may === 'unknown') return { inDoubt: name! };
+      all.push(may === 'yes' ? one : { of: one.of, not: 'elsewhere' });
     }
     return { files: all };
   };
   /** A row of T3 has a command together with its result. */
-  const itemAt = async (at: Left, text: string, { version = '1', said }: Tells, free = isRows) => itemOf(at, { area, source, place, id: at.id, version, ...said === undefined ? {} : { said }, ...moved ? { moved } : {}, ...unsure ? { unsure } : {}, ...await filesAt(at, text), ...project === undefined || unsure ? {} : { project }, text }, free);
-  const again = async (one: Left): Promise<Item | 'damaged'> => {
+  const itemAt = (at: Left, text: string, { version = '1', said }: Tells, free = isRows, { files }: { files?: FileOf[] } = {}) => itemOf(at, { area, source, place, id: at.id, version, ...said === undefined ? {} : { said }, ...moved ? { moved } : {}, ...unsure ? { unsure } : {}, ...files ? { files } : {}, ...project === undefined || unsure ? {} : { project }, text }, free);
+  /** One that was passed on the way, unless it waits for the sake of a file. */
+  const again = async (one: Left): Promise<Item | 'damaged' | { inDoubt: string }> => {
     for await (const lines of linesOf(waiting, { ...copy, read: one.from + one.length, over: true }, one.from)) {
       if (lines === 'damaged') break;
       const text = lines[0]?.text;
-      if (text !== undefined) return itemAt(one, text, tellsOf(source, text), true);
+      if (text === undefined) continue;
+      const { inDoubt, files } = await filesAt(one, text);
+      return inDoubt === undefined ? itemAt(one, text, tellsOf(source, text), true, files ? { files } : {}) : { inDoubt };
     }
     return 'damaged';
   };
   const isDue = (one: Left) => {
-    if (one.why === 'given') return true;
+    if (one.why === 'given' || one.why === 'place') return true;
     const at = since.get(keyOf(copy, one));
     // Nobody will know more of it, but a card may put both areas together.
     if (one.why === 'unsure' && at !== undefined) return !unsure;
@@ -96,8 +102,13 @@ export async function bring({ seen, here, waiting, send }: Ports, shelf: Shelf, 
   const isFull = () => rest !== undefined && all.length > 0;
   for (const one of copy.left.filter(isDue)) {
     if (isFull()) break;
+    if (one.why === 'place' && await mayGoAlong(cards, here, shelf, one.file!, area) === 'unknown') continue;
     const item = await again(one);
     if (item === 'damaged') return damaged();
+    if ('inDoubt' in item) {
+      left = left.map((its) => its === one ? { ...one, why: 'place', file: item.inDoubt } : its);
+      continue;
+    }
     if (isGivenThere(one.id, item.thing.text)) continue;
     if (!fits(all, [item])) break;
     all.push(item);
@@ -121,12 +132,19 @@ export async function bring({ seen, here, waiting, send }: Ports, shelf: Shelf, 
       } else if (isGivenThere(id, line.text)) {
         left = [...left.filter((one) => one.id !== id), { ...at, why: 'given' }];
       } else {
-        const item = await itemAt(at, line.text, tells);
+        const { inDoubt, files } = await filesAt(at, line.text);
+        if (inDoubt !== undefined) {
+          left = [...left.filter((one) => one.id !== id), { ...at, why: 'place', file: inDoubt }];
+          next = behind;
+          continue;
+        }
+        const item = itemAt(at, line.text, tells, isRows, files ? { files } : {});
         const commands: Item[] = [];
         for (const one of left) {
           if (!one.calls?.some((call) => item.results.includes(call)) || all.some(({ from }) => from === one.from)) continue;
           const command = await again(one);
           if (command === 'damaged') return damaged();
+          if ('inDoubt' in command) continue;
           commands.push(command);
         }
         if (rest !== undefined && commands[0]) {
@@ -145,7 +163,7 @@ export async function bring({ seen, here, waiting, send }: Ports, shelf: Shelf, 
   const { go, held } = parted(all);
   const isIn = (some: Pick<Left, 'from'>[]) => ({ from }: Left) => some.some((one) => one.from === from);
   const passed = [...left.filter((one) => !isIn(go)(one)), ...held.map((one) => ({ ...one, at: now }))];
-  if (!go.length) return next === copy.next ? 'nothing' : noted({ ...copy, next, left: passed });
+  if (!go.length) return next === copy.next && !left.some((one) => !copy.left.includes(one)) ? 'nothing' : noted({ ...copy, next, left: passed });
 
   const heard = await send(go.map(({ thing }) => thing));
   const said = heard.said === 'taken' ? heard.things.map((one) => one.said) : go.map(() => heard.said);
@@ -168,7 +186,7 @@ export async function bring({ seen, here, waiting, send }: Ports, shelf: Shelf, 
     since.delete(keyOf(copy, one));
     if (isSettled(said[n])) return [];
     const its = heard.said === 'taken' ? heard.things[n]?.area : undefined;
-    if (said[n] === 'no-file' && its !== undefined) files.set(keyOf(copy, one), { number: copy.number, from: one.from, area: its, chosen: [...chosenIn(one.thing.text).values()] });
+    if (said[n] === 'no-file' && its !== undefined) files.set(keyOf(copy, one), { number: copy.number, from: one.from, area: its, chosen: [...chosenIn(place, one.id, one.thing.text).values()] });
     // The row before the writer was full. That is over in a moment.
     since.set(keyOf(copy, one), said[n] === 'later' ? look + 1 - HOUR : look);
     return [{ from: one.from, length: one.length, id: one.id, why: said[n] === 'too-long' || said[n] === 'unsure' ? said[n] : 'refused' }];

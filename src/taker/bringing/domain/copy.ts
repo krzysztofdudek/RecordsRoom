@@ -1,10 +1,13 @@
 import { createHash } from 'node:crypto';
+import type { Found } from '../../../both/areas/offers.ts';
 import type { T3File } from '../../../both/conversations/offers.ts';
 import type { FileOf } from '../../../both/line/offers.ts';
 import { BEGINNING, type At, type SessionFile, type Thread } from '../../sources/offers.ts';
 
-/** A line that was passed on the way and is not settled yet: a command without its result, or what the store said to it. `unsure`: nobody knows in which area it was said. `given`: the row of a thread, with what it was given in another area. `at`: since when a command is held. */
-export type Left = { from: number; length: number; id: string; why: 'held' | 'too-long' | 'refused' | 'unsure' | 'given'; calls?: string[]; at?: string };
+/** A line that was passed on the way and is not settled yet: a command without its result, or what the store said to it. `unsure`: nobody knows in which area it was said. `given`: the row of a thread, with what it was given in another area. `place`: nobody knows whose the file is that it names, by the name of that file. `at`: since when a command is held. */
+export type Left = { from: number; length: number; id: string; why: 'held' | 'too-long' | 'refused' | 'unsure' | 'given' | 'place'; calls?: string[]; at?: string; file?: string };
+/** Where a file lay when it was fetched, by all names of that place, and what Git said of its folder. */
+export type Lay = { names: string[]; found: Exclude<Found, 'gone' | 'unknown'> };
 /**
  * What was read of one file or one thread. Of a file nothing comes to this copy any more once it was cut, written anew or
  * removed, and then the file begins another one, or once it was read to its end, which makes it `whole`. `head` and `tail` are
@@ -35,6 +38,8 @@ export type Copy = {
   lacks?: number;
   /** This is the copy of such a file, and `place` its checksum once it is `whole`. It goes to the store in parts, each beside a row that names it. */
   file?: T3File;
+  /** Of a file that an agent chose, unless nobody could tell. Its folder may be gone when it is sent. */
+  lay?: Lay;
 };
 export type Source = 'claude-code' | 't3' | 'file';
 /** `folder` is the one in which it began, and `area` the one that the store named last. `earlier`: that was another store than the one of now. Of a thread that moved, `project` is the one in which the last look found it, and `changes` how many of its changes were seen. */
@@ -54,7 +59,7 @@ export const begun = ({ path, conversation, place }: SessionFile): Copy => ({ ..
 export const stayOf = ({ id, project }: Pick<Thread, 'id' | 'project'>) => `${id} ${project}`;
 export const begunThread = ({ id }: Thread, conversation: string): Copy => ({ ...EMPTY, source: 't3', path: `t3/${id}`, conversation, place: id, left: [] });
 
-export const begunFile = (path: string, file: T3File): Copy => ({ ...EMPTY, source: 'file', path, conversation: '', place: '', file, left: [] });
+export const begunFile = (path: string, file: T3File, lay?: Lay): Copy => ({ ...EMPTY, source: 'file', path, conversation: '', place: '', file, ...lay ? { lay } : {}, left: [] });
 
 /** So many bytes of it are not in the store. */
 export const waitsOf = ({ read, next, left }: Copy) => left.reduce((so, { length }) => so + length, read - next.byte);

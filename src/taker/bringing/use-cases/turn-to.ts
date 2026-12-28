@@ -3,7 +3,7 @@ import type { FileOf } from '../../../both/line/offers.ts';
 import type { SourceT3 } from '../../sources/offers.ts';
 import { unsent, type Copy } from '../domain/copy.ts';
 import type { Waiting } from '../ports/waiting.ts';
-import { fetchFile, nameOfFile } from './fetch.ts';
+import { fetchFile, nameOfFile, type FetchPorts } from './fetch.ts';
 import { giveUp, keep, type Room, type Shelf } from './make-room.ts';
 import { linesOf } from './read-lines.ts';
 
@@ -30,9 +30,9 @@ export async function turnTo(waiting: Waiting, shelf: Shelf, another: boolean) {
   return isNoted;
 }
 
-type Ports = { t3: SourceT3; waiting: Waiting; room: Room; isOver(): boolean };
+type Ports = FetchPorts & { isOver(): boolean };
 /** Looks up which files the rows of such a copy name, for that was forgotten once the row was in the store before. `later`: not all of them now. */
-export async function filesAgain({ t3, waiting, room, isOver }: Ports, shelf: Shelf, copy: Copy): Promise<'on' | 'later'> {
+export async function filesAgain({ t3, waiting, room, layOf, isOver }: Ports, shelf: Shelf, copy: Copy): Promise<'on' | 'later'> {
   const files: NonNullable<Copy['files']> = [];
   let sessions: string[] | undefined;
   for await (const lines of linesOf(waiting, copy, copy.next.byte)) {
@@ -50,7 +50,7 @@ export async function filesAgain({ t3, waiting, room, isOver }: Ports, shelf: Sh
           if (typeof its === 'string' && its !== 'missing') return 'later';
           sessions = [...its];
         }
-        const got = await fetchFile({ t3, waiting, room }, shelf, nameOfFile(copy.place, tellsOf('t3', text).id ?? '', file), { ...file, ...file.is === 'result' ? { sessions } : {} });
+        const got = await fetchFile({ t3, waiting, room, layOf }, shelf, nameOfFile(copy.place, tellsOf('t3', text).id ?? '', file), { ...file, ...file.is === 'result' ? { sessions } : {} });
         if (got === 'full') return 'later';
         all.push(got);
       }

@@ -46,6 +46,7 @@ const MOST_LINKS = 40;
 async function namesOf(folder: string) {
   if (!folder.startsWith('/')) return [folder];
   const way = folder.split('/');
+  const between = new Set<string>();
   let at = '/';
   for (let links = 0; way.length;) {
     const next = join(at, way.shift()!);
@@ -55,8 +56,9 @@ async function namesOf(folder: string) {
       way.unshift(...to.split('/'));
     }
     at = to === undefined ? next : to.startsWith('/') ? '/' : dirname(next);
+    if (to !== undefined) between.add(join(at, ...way));
   }
-  return [folder, at];
+  return [folder, ...[...between].filter((one) => one !== folder && one !== at), at];
 }
 
 /** `home` is that of the person, which `~` on a card means. Whoever asks for nobody's folders leaves it out. */

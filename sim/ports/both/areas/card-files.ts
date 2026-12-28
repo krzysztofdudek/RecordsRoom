@@ -3,11 +3,15 @@ import { withFolders } from '../../../../src/both/areas/domain/whose.ts';
 import type { CardFiles } from '../../../../src/both/areas/ports/card-files.ts';
 /** The files of the cards folder by name. `undefined` is a torn one. `links` says where a folder really stands. */
 export const cardsOf = (files: Record<string, unknown>, here: string, home?: string, links: Record<string, string> = {}): CardFiles => {
-  const real = (folder: string): string => {
+  const ledTo = (folder: string): string[] => {
     const link = Object.keys(links).find((one) => folder === one || folder.startsWith(`${one}/`));
-    return link === undefined ? folder : real(`${links[link]}${folder.slice(link.length)}`);
+    const to = link === undefined ? undefined : `${links[link]}${folder.slice(link.length)}`;
+    return to === undefined ? [] : [to, ...ledTo(to)];
   };
-  const namesOf = (folder: string) => [folder, real(folder)];
+  const namesOf = (folder: string) => {
+    const all = [folder, ...ledTo(folder)];
+    return all.length === 1 ? [folder, folder] : all;
+  };
   // A look finds the same files nearly each time, and what stands in one never changes: another card is another object.
   let last: { of: [string, unknown][]; all: Cards } | undefined;
   const read = () => {
