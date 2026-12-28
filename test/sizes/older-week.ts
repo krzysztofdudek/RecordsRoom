@@ -1,9 +1,10 @@
 // Lets an older archive hand over what it has to a store of its own, and holds that against the lists of the older archive.
-//   node test/sizes/older-week.ts --folder <one that is not there> --lists <folder> --area <name> [--area <name>] [--free <GiB>] [--minute <ms>] [--keep] -- <program> [<what it is started with>]
+//   node test/sizes/older-week.ts --folder <one that is not there> --lists <folder> --area <name> [--area <name>] [--free <GiB>] [--minute <ms>] [--from <day>] [--to <day>] [--keep] -- <program> [<what it is started with>]
 // The folder gets a home, cards, a port, a passphrase that nobody knows and the file of the tool, all of them for this trial. It is taken away at the end, and nothing else is.
 // All comes in once, with a taker that is killed on the way. Then what came is taken away, and it all comes in once more.
 // A program or a script that others may write is not started, as a file of a Git checkout often is. What it is started with gets the rights for that here.
 // It prints counts, and never a word or a name of a thing.
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -15,8 +16,9 @@ import { hasChosen } from '../driver/person.ts';
 import { startedStore } from '../driver/store.ts';
 import { startedTaker } from '../driver/taker.ts';
 
-const { values, positionals: start } = parseArgs({ allowPositionals: true, options: { folder: { type: 'string' }, lists: { type: 'string' }, area: { type: 'string', multiple: true, default: [] }, free: { type: 'string' }, minute: { type: 'string', default: '10000' }, keep: { type: 'boolean', default: false } } });
-const { folder, lists, area: areas, free, keep } = values;
+const { values, positionals: start } = parseArgs({ allowPositionals: true, options: { folder: { type: 'string' }, lists: { type: 'string' }, area: { type: 'string', multiple: true, default: [] }, free: { type: 'string' }, minute: { type: 'string', default: '10000' }, from: { type: 'string' }, to: { type: 'string' }, keep: { type: 'boolean', default: false } } });
+const { folder, lists, area: areas, free, from, to, keep } = values;
+const days = { ...from === undefined ? {} : { from }, ...to === undefined ? {} : { to } };
 const minute = Number(values.minute);
 if (!folder || !lists || !areas.length || !start[0]?.startsWith('/')) throw new Error('it takes --folder, --lists, --area and, behind --, a program by its whole way');
 
@@ -32,7 +34,8 @@ for (const path of start.filter((one) => one.startsWith('/'))) {
 /** What the list of the older archive says of each thing. A thing with several texts has a line for each. */
 const listed = readFileSync(join(lists, 'things.tsv'), 'utf8').split('\n').filter(Boolean).map((line): Line & { id: string } => {
   const [kind = '', id = '', , area = '', , apart = '', size = '', sum = ''] = line.split('\t');
-  return { kind, id, area, apart: apart !== '', size, sum };
+  // What waits for the person's word says for which one, and has no area yet.
+  return { kind, id, area: area.startsWith('waits:') ? '' : area, apart: apart !== '', size, sum };
 });
 const nameOf = ({ kind, id, sum }: { kind: string; id: string; sum: string }) => JSON.stringify([kind, id, sum]);
 
@@ -51,6 +54,7 @@ const PATIENCE = 24 * 60 * 60_000;
 
 /** `cut`: the taker is killed once after its first word of what came, and started again. */
 async function comesIn(cut: boolean) {
+  const began = performance.now();
   const store = await startedStore(home);
   running.add(store);
   let taker = startedTaker(home, store.port, minute);
@@ -64,6 +68,8 @@ async function comesIn(cut: boolean) {
   }
   const reached = reachedIn(await taker.noted(PATIENCE, isDone))!;
   await stop();
+  const { stdout } = spawnSync('du', ['-sk', join(home, 'areas')], { encoding: 'utf8' });
+  console.log(`\nAll of it came within ${((performance.now() - began) / 60_000).toFixed(1)} minutes, and takes ${(Number.parseInt(stdout) / 1024).toFixed(0)} MB.`);
   return reached;
 }
 
@@ -116,6 +122,20 @@ async function standing() {
   return { here, twice, outside, unread, bytes, files };
 }
 
+/** Has the shipped programs write the lists of what stands here, and hold them against those of the older archive. */
+async function shippedLists(what: string) {
+  const ours = join(home, 'lists');
+  const records = recordsIn(home);
+  const upTo = await records.last();
+  records.close();
+  const run = (name: string, typed: string[], input = '') => spawnSync(process.execPath, [`src/store/programs/${name}.ts`, ...typed], { env: { HOME: home, PATH: process.env.PATH }, input, encoding: 'utf8' });
+  const wrote = run('lists', [home], `${JSON.stringify({ n: 1, ask: { folder: ours, areas, zone: 'UTC', withApart: true, upTo, ...days } })}\n`);
+  const compared = run('compare-lists', [ours, resolve(lists!)]);
+  console.log(`\n${what}, by the shipped lists (${wrote.status}, ${compared.status}):\n${compared.stdout}${wrote.stderr}${compared.stderr}`);
+  // What nobody knows the area of waits for the person's word, and is no fault.
+  return wrote.status !== 0 || compared.status === 2 ? 1 : readFileSync(join(ours, 'differences.tsv'), 'utf8').split('\n').filter((line) => line && !line.startsWith('waits\t')).length;
+}
+
 /** Says how both stand to each other, and gives how much differs. */
 async function compare(what: string, { here: upTo, last, later, unread: strange = [] }: Reached) {
   const { here, twice, outside, unread, bytes, files } = await standing();
@@ -154,10 +174,10 @@ try {
   writeFileSync(join(own, 'tools/older.json'), JSON.stringify({ tool: 'an older archive', start, older: true }), { mode: 0o644 });
   hasChosen(home);
   const first = await comesIn(true);
-  let differs = await compare('Once', first);
+  let differs = await compare('Once', first) + await shippedLists('Once');
   for (const area of readdirSync(join(home, 'areas'))) rmSync(join(home, 'areas', area, 'older'), { recursive: true, force: true });
   const again = await comesIn(false);
-  differs += await compare('Once more, after its folder was taken away', again);
+  differs += await compare('Once more, after its folder was taken away', again) + await shippedLists('Once more');
   console.log(differs ? `\n${differs} differences` : '\nnothing differs');
   process.exitCode = Number(differs > 0);
 } finally {
