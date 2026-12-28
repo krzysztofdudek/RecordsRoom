@@ -70,7 +70,7 @@ test('an agent that another one sent out has a conversation of its own, as in th
 });
 
 test('where an own source has another text of it, that one stands, whatever number the older archive gave its own', async () => {
-  const { find, bring } = await open([line(1, words('l1', 'The scanners land in January.'), { version: 881 })]);
+  const { find, bring } = await open([line(1, words('l1', 'The scanners land in January.'), { version: 881, who: 'typed', who_by: 'line' })]);
   await bring(own('l1', 'The scanners land in March.'));
   assert.deepEqual(told(await find('scanners')), [['nobody knows who', 'The scanners land in March.']]);
 });
@@ -82,12 +82,15 @@ test('of what the older archive had in more than one text the newest stands, in 
 
 test('what T3 and the program of an agent both have is found once, as T3 has it, and the same words of another conversation stand beside it', async () => {
   const text = 'The scanners land in January.';
-  const { find } = await open([
-    row(1, 'messages', 'm1', message('m1', text), { conversation: 'returns' }),
-    line(2, words('l1', text), { said: '2026-06-03T09:40:00.000Z' }),
-    line(3, words('l2', text, { sessionId: 'audit' }), { conversation: 'audit' }),
-  ]);
-  assert.deepEqual((await find('scanners')).map(({ source, id }) => [source, id.outside]).toSorted(), [['claude-code', 'l2'], ['t3', 'messages/m1']]);
+  // Whether the line of the program tells who wrote it or not.
+  for (const who of [{}, { who: 'typed', who_by: 'line' }]) {
+    const { find } = await open([
+      row(1, 'messages', 'm1', message('m1', text), { conversation: 'returns' }),
+      line(2, words('l1', text), { said: '2026-06-03T09:40:00.000Z', ...who }),
+      line(3, words('l2', text, { sessionId: 'audit' }), { conversation: 'audit' }),
+    ]);
+    assert.deepEqual((await find('scanners')).map(({ source, id }) => [source, id.outside]).toSorted(), [['claude-code', 'l2'], ['t3', 'messages/m1']]);
+  }
 });
 
 test('where nobody noted which conversation it is, the time tells whether both have the same', async () => {
@@ -132,7 +135,7 @@ test('a message, a mail, an event, a meeting and an answer say who said what, an
 test('a message that was taken back there is no longer found, and a meeting with more people than one piece has places for loses nobody', async () => {
   const people = Array.from({ length: 12 }, (_, n) => ({ person: `Speaker ${n + 1}`, who: 'another person', words: `shelf number${n + 1}` }));
   const { find } = await open([
-    thing(1, 'message', { id: 'message/1', in: 'chat/72', words: 'No scanners before the audit.' }), thing(2, 'message', { id: 'message/1', in: 'chat/72', version: 2, withdrawn: true }),
+    thing(1, 'message', { id: 'message/1', in: 'chat/72', words: 'No scanners before the audit.' }), thing(2, 'message', { id: 'message/1', in: 'chat/72', version: 2, withdrawn: true, words: 'No scanners before the audit.' }),
     thing(3, 'meeting', { lines: people }), thing(4, 'mail', { words: 'A pallet.' }),
   ]);
   assert.deepEqual([(await find('scanners')).length, (await find('pallet')).length], [0, 1]);
@@ -149,8 +152,8 @@ test('the title that an own source gave stands, and else the newest of the older
 });
 
 test('what nobody can read of it is counted and not found, and its key opens it as it is', async () => {
-  const { ask, find } = await open([thing(1, 'raw', { words: 'scanners', was: ['c-9'] }), line(2, 'scanners', { program: 'Tabulator', was: ['c-8'] })]);
-  assert.deepEqual([(await find('scanners')).length, (await ask({ words: ['scanners'] })).notes], [0, [{ note: 'left-out', things: 2 }]]);
+  const { ask, find } = await open([thing(1, 'raw', { words: 'scanners', was: ['c-9'] }), line(2, 'scanners', { program: 'Tabulator', was: ['c-8'] }), thing(3, 'meeting', { lines: 'scanners' })]);
+  assert.deepEqual([(await find('scanners')).length, (await ask({ words: ['scanners'] })).notes], [0, [{ note: 'left-out', things: 3 }]]);
   assert.equal((JSON.parse((await ask({ read: 'c-9' })).entries![0]!.text!.outside) as Item).words, 'scanners');
   assert.deepEqual((await ask({ read: 'c-8' })).entries!.map(({ who, text }) => [who, text!.outside]), [['as its source gave it', 'scanners']]);
 });
@@ -192,7 +195,10 @@ test('until an older archive had no more once, each area into which it may hand 
   assert.deepEqual([await gaps(), await gaps('Studio')], [['through', []], ['through', []]]);
   await kestrel.taker('tool', 'cabinet', { items: [line(1, words('l1', 'The scanners land in January.')), line(2, words('l2', 'Then the shelves.'))] });
   await world.pass(3 * MINUTE);
-  // What it says from now on is as new as with any other source.
+  assert.deepEqual(await gaps(), ['through', []]);
+  // What it says from now on is as new as with any other source, also when it cannot give all of it at once.
+  await kestrel.taker('tool', 'cabinet', { items: [...Array.from({ length: 102 }, (_, n) => line(n + 1, words(`l${n + 1}`, `Shelf ${n}.`))), line(103, words('last', 'The doors.'), { area: 'nowhere' })] });
+  await world.pass(3 * MINUTE);
   await kestrel.taker('tool', 'cabinet', { says: 'broken' });
   await kestrel.taker('kill');
   await kestrel.taker('start');
@@ -243,6 +249,17 @@ test('a week of an older archive that cannot be read is named by its Monday like
   await world.pass(5 * MINUTE);
   const { gaps } = await ask({ words: ['scanners'] });
   assert.deepEqual(gaps, [{ reason: 'damaged', week: '2026-06-01' }]);
+});
+
+test('a week of an older archive that nobody can read any more is damaged, and no more on its way', async () => {
+  const { world, kestrel, ask } = await open([]);
+  await kestrel.fault('writer', 'index', 'always');
+  await kestrel.fill('index', 100_000);
+  await kestrel.taker('tool', 'cabinet', { items: [line(1, words('l1', 'The scanners land in January.'))] });
+  await world.pass(3 * MINUTE);
+  await kestrel.spoil('Halden', 'whole', true);
+  await world.pass(61 * MINUTE);
+  assert.deepEqual((await ask({ words: ['scanners'] })).gaps, [{ reason: 'damaged', week: '2026-06-01' }]);
 });
 
 test('when the register of an older archive is lost the own sources still answer, and the answer sends to the older archive', async () => {
