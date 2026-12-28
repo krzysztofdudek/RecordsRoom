@@ -78,6 +78,7 @@ export type State = { on: string; computers: { name: string; areas: string[]; at
  * `broken`: these files of the archive cannot be read, and the copy from this moment has them, when there is one.
  * `may go back`: the archive can go back to this copy, or `only` these files of it, and these computers bring what came later. `no such copy`: the one there is has another moment.
  * `allowed`: these rights count now, of those that the person was shown.
+ * `whose`: the things of an older archive have the areas that the person said. `not whose`: one of these may not go there, and nothing was noted.
  */
 export type Ordered =
   | { ordered: 'asks for a first one'; isEmpty: boolean }
@@ -90,6 +91,8 @@ export type Ordered =
   | { ordered: 'lacks'; on: string; at: string; before: string; missing: Missing[] }
   | { ordered: 'accepted'; at: string }
   | { ordered: 'not accepted'; on: string; why: NoCopy }
+  | { ordered: 'whose' }
+  | { ordered: 'not whose'; on: string; computer: string; area: string }
   | { ordered: 'no copy waits' }
   | { ordered: 'broken'; on: string; files: Own[]; at?: string }
   | { ordered: 'may go back'; on: string; at: string; brings: string[]; only?: Own[] }

@@ -144,6 +144,8 @@ function linesOf(what: Ordered, now: string, zone: string): string[] {
     case 'added': return addedLines(what);
     case 'allowed': return what.rights.length ? given(what.rights).map(({ area, computer, does }) => `${computer} may ${does(area)} now.`) : [`The cards on ${plain(what.on)} have changed meanwhile, and nothing was allowed. Look once more: records open`];
     case 'lacks': return missingLines(what, now, zone);
+    case 'whose': return ['Noted.'];
+    case 'not whose': return [`No card of ${plain(what.area)} on ${plain(what.on)} has ${plain(what.computer)} bring what an older archive has, and nothing was noted.`];
     case 'accepted': return [`The copy of ${recentIn(now, zone)(what.at)}, counts now. The older one is gone.`];
     case 'not accepted': return [`Nothing was changed: ${WHY[what.why](plain(what.on))}.`];
     case 'broken': return brokenLines(what, now, zone);

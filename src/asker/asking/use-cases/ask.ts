@@ -5,7 +5,7 @@ import { why } from '../domain/why.ts';
 import type { OwnTaker } from '../ports/own-taker.ts';
 
 /** `store` is the line to the store, and `on` the computer on which that is. */
-type Ports = { clock: Clock; taker: OwnTaker; store: Pick<StoreLine, 'ask'>; on: string };
+type Ports = { clock: Clock; taker: Pick<OwnTaker, 'whoseIs'>; store: Pick<StoreLine, 'ask'>; on: string };
 /** `conversations`: the names of the one that asks. */
 type Asks = { conversations: { source: string; place: string }[]; zone: string; question: unknown };
 

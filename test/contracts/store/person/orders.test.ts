@@ -41,6 +41,14 @@ function contract(side: string, make: () => () => Orders) {
     await open().keepRights([]);
     assert.deepEqual(await open().rights(), []);
   });
+  test(`${side} orders: what the person said of an older archive's things is kept for each computer, the last word for each thing, also after a start`, async () => {
+    const open = make();
+    assert.deepEqual(await open().areas(), {});
+    await open().keepAreas('kestrel', { 'session/1': 'Studio', 'session/2': null });
+    await open().keepAreas('mill', { 'session/1': 'Halden' });
+    await open().keepAreas('kestrel', { 'session/2': 'Halden', 'session/3': null });
+    assert.deepEqual(await open().areas(), { kestrel: { 'session/1': 'Studio', 'session/2': 'Halden', 'session/3': null }, mill: { 'session/1': 'Halden' } });
+  });
 }
 
 contract('simulated', () => {

@@ -59,7 +59,7 @@ const taker = await makeTaker({
   floor: FLOOR,
   olderFloor: () => olderFloorFrom(existsSync(floors) ? readFileSync(floors, 'utf8') : undefined),
 });
-askerDoor(`${folder}/taker.sock`, taker.whoseIs, stderrLog).on('error', end);
+askerDoor(`${folder}/taker.sock`, taker, stderrLog).on('error', end);
 stderrLog.say('started');
 keepLooking({ round: async () => {
   const more = await taker.round();

@@ -28,12 +28,14 @@ import { ownNoteOn } from './ports/asker/asking/own-note.ts';
 import { ownStoreOn, type StoreFile } from './ports/asker/asking/own-store.ts';
 import { makeCheck } from '../src/asker/app/check.ts';
 import { makeComputers } from '../src/asker/app/computers.ts';
+import { makeOlder } from '../src/asker/app/older.ts';
 import { makeOpen } from '../src/asker/app/open.ts';
 import { makeRecords } from '../src/asker/app/records.ts';
 import { proofOn } from './ports/store/person/proof.ts';
 import { computersOn } from './ports/store/state/computers.ts';
 import type { Caller } from '../src/asker/asking/offers.ts';
 import { terminalDoor } from '../src/asker/doors/terminal.ts';
+import { proposalOn } from './ports/asker/asking/proposal.ts';
 import { terminalWith } from './ports/asker/asking/terminal.ts';
 import { callerWith } from './ports/asker/asking/caller.ts';
 import { placesOn } from './ports/store/records/places.ts';
@@ -45,6 +47,7 @@ import { openTaker, type TakersThings } from './taker.ts';
 
 /** `keys` names the computers that have joined. `weighed`: of so many texts with a word a search finds the best, when it is not as many as in the program. `isNew`: nobody has chosen a passphrase. Else it is `the passphrase`. `at`: where other computers reach its store, and `keeps`: it has one that no other reaches. */
 export type Computer = { cards: Record<string, unknown>; keys: string[]; weighed?: number; isNew?: true; at?: string; keeps?: true };
+type Typed = Parameters<typeof terminalWith>[0];
 /** What of a computer outlives its programs. The index is made anew from the records. */
 export type Things = { disk: Disk; given: GivenFile; taker: TakersThings; own?: StoreFile };
 /** The stores that other computers reach, by their addresses: the certificate of each, and the line there from a computer. */
@@ -218,14 +221,19 @@ export function openComputer(name: string, { cards, keys, weighed, isNew, at, ke
     const to = joinedIn(own.text ?? '');
     return 'on' in to ? to.on : name;
   };
-  const computersOf = async (who: Awaited<ReturnType<Caller['who']>>, typed: string[] | undefined, shown: string[], from = name) => makeComputers({
+  const computersOf = async (who: Awaited<ReturnType<Caller['who']>>, typed: Typed, shown: string[], from = name) => makeComputers({
     caller: callerWith(who), terminal: terminalWith(typed, shown),
     store: from === name ? await ownLine() : await network(from), on: name, zone: 'Europe/Berlin', here: from, shown: shownBy(from), ownStore: ownStoreOn(own),
     lineTo: (to) => ({ order: async (order) => (await lineTo(from, to)).order(order) }),
   });
-  const recordsOf = async (who: Awaited<ReturnType<Caller['who']>>, zone = 'Europe/Berlin') => makeRecords({ clock, caller: callerWith(who), taker: takerWith(taker.whoseIs), store: await ownLine(), on: onOwn(), zone });
-  const checkOf = async (who: Awaited<ReturnType<Caller['who']>>, typed?: string[]) => makeCheck({ caller: callerWith(who), terminal: terminalWith(typed, []), clock, taker: takerWith(taker.whoseIs), note: ownNoteOn(taker.saves().note), store: await ownLine(), ownStore: ownStoreOn(own), here: name, shown: shownBy(name), zone: 'Europe/Berlin' });
-  const openOf = async (who: Awaited<ReturnType<Caller['who']>>, typed: string[] | undefined, shown: string[], from = name) => makeOpen({ caller: callerWith(who), terminal: terminalWith(typed, shown), store: await network(from), on: name, zone: 'Europe/Berlin' });
+  const recordsOf = async (who: Awaited<ReturnType<Caller['who']>>, zone = 'Europe/Berlin') => makeRecords({ clock, caller: callerWith(who), taker: takerWith(taker.answers), store: await ownLine(), on: onOwn(), zone });
+  const checkOf = async (who: Awaited<ReturnType<Caller['who']>>, typed?: Typed) => makeCheck({ caller: callerWith(who), terminal: terminalWith(typed, []), clock, taker: takerWith(taker.answers), note: ownNoteOn(taker.saves().note), store: await ownLine(), ownStore: ownStoreOn(own), here: name, shown: shownBy(name), zone: 'Europe/Berlin' });
+  const openOf = async (who: Awaited<ReturnType<Caller['who']>>, typed: Typed, shown: string[], from = name) => makeOpen({ caller: callerWith(who), terminal: terminalWith(typed, shown), store: await network(from), on: name, zone: 'Europe/Berlin' });
+  /** Somebody sits at a terminal and has not typed yet. */
+  let sits: PromiseWithResolvers<string> | undefined;
+  /** The files that somebody laid down for `records`, by their paths. */
+  const laid: Record<string, string> = {};
+  const olderFor = async (who: Awaited<ReturnType<Caller['who']>>, typed: Typed, shown: string[], from = name, terminal = terminalWith(typed, shown, () => (sits = Promise.withResolvers<string>()).promise)) => makeOlder({ caller: callerWith(who), terminal, store: await network(from), on: name, zone: 'Europe/Berlin', taker: takerWith(taker.answers), chance, proposal: proposalOn(laid) });
   const heldIn = (sign: string) => (disk.areas.get(sign) ?? []).flatMap((part) => part.pieces.map((piece) => ({ ...piece, week: part.week, part: part.part, packed: part.packed, damaged: part.damaged })));
   const filesIn = (sign: string) => [...disk.files].flatMap(([name, { whole }]) => whole && name.startsWith(`${sign} `) ? [name.split(' ')[1]!] : []);
   return {
@@ -251,7 +259,7 @@ export function openComputer(name: string, { cards, keys, weighed, isNew, at, ke
     beat: async (from = name, now = clock.now(), trouble?: Trouble, areas: Brought[] = Object.values(files).flatMap((card) => { const { name: area } = (card ?? {}) as { name?: unknown }; return typeof area === 'string' ? [{ area, upTo: now, waits: 0 }] : []; }), marks?: string[]) => (await network(from)).beat(now, trouble, areas, undefined, marks),
     send: async (things: Thing[], from = name) => (await network(from)).bring(things),
     /** The person types a word at this computer, or at the one of this name. */
-    order: async (order: Exclude<Order['order'], 'add' | 'restore'>, proof?: string, from = name, rights: Right[] = []) => (await network(from)).order({ ...order === 'allow' ? { order, rights } : { order }, zone: 'Europe/Berlin', ...proof === undefined ? {} : { proof } }),
+    order: async (order: Exclude<Order['order'], 'add' | 'restore' | 'whose'>, proof?: string, from = name, rights: Right[] = []) => (await network(from)).order({ ...order === 'allow' ? { order, rights } : { order }, zone: 'Europe/Berlin', ...proof === undefined ? {} : { proof } }),
     breaks: async (how: Break, from = name, later = 0) => (await network(from)).breaks(how, later),
     arrive: async (from = name) => (await network(from)).arrive(),
     hangUp: async (from = name) => (await network(from)).close(),
@@ -338,13 +346,16 @@ export function openComputer(name: string, { cards, keys, weighed, isNew, at, ke
     /** What `records` does for an agent in the conversation with these names. */
     records: async (conversations: { source: string; place: string }[], question: object, zone?: string) => (await recordsOf({ conversations }, zone))(question),
     /** The line that somebody types after `records`. */
-    types: async (who: Awaited<ReturnType<Caller['who']>>, ...typed: string[]) => terminalDoor({ records: await recordsOf(who), open: await openOf(who, undefined, []), computers: await computersOf(who, undefined, []), check: await checkOf(who) }, typed),
+    types: async (who: Awaited<ReturnType<Caller['who']>>, ...typed: string[]) => terminalDoor({ records: await recordsOf(who), open: await openOf(who, undefined, []), older: await olderFor(who, undefined, []), computers: await computersOf(who, undefined, []), check: await checkOf(who) }, typed),
     /** The person types `records` and this word in a window of their own, or in this one, and then these lines, at this computer or at the one of this name. */
-    opens: async (word: string, typed: string[] | undefined, { who = "nobody's", from = name }: { who?: Awaited<ReturnType<Caller['who']>>; from?: string } = {}) => {
+    opens: async (word: string, typed: Typed, { who = "nobody's", from = name }: { who?: Awaited<ReturnType<Caller['who']>>; from?: string } = {}) => {
       const shown: string[] = [];
-      const { code, text } = await terminalDoor({ records: await recordsOf(who), open: await openOf(who, typed, shown, from), computers: await computersOf(who, typed, shown, from), check: await checkOf(who, typed) }, word.split(' '));
+      const { code, text } = await terminalDoor({ records: await recordsOf(who), open: await openOf(who, typed, shown, from), older: await olderFor(who, typed, shown, from), computers: await computersOf(who, typed, shown, from), check: await checkOf(who, typed) }, word.split(' '));
       return { code, shown: [...shown, ...text ? text.split('\n') : []] };
     },
+    lays: (path: string, text: string) => { laid[path] = text; },
+    /** Whoever sat at a terminal and waited types this now. */
+    typesNow: (text: string) => sits?.resolve(text),
     /** What the index has of a thing, also when no search finds it. */
     entries: async (area: string, { source, place, id }: { source: string; place: string; id: string }) => {
       const all = (disk.areas.get(signOf(area)) ?? []).flatMap(({ pieces }) => pieces).filter((one) => one.source === source && one.place === place);

@@ -1,9 +1,10 @@
 import { bringersOf, clientsOf, mayBring, toldAs, withGone, type CardFiles, type Cards, type Found, type Repositories, type Staying } from '../../both/areas/offers.ts';
 import { OLDER } from '../../both/conversations/offers.ts';
-import type { Brought, FilePart, Heard, Moved, NotTaken, Opens, StoreLine, TakersNote, Thing, Trouble, Untaken } from '../../both/line/offers.ts';
+import type { Proposing } from '../../both/answers/offers.ts';
+import type { Areas, Brought, FilePart, Heard, Moved, NotTaken, Opens, StoreLine, TakersNote, Thing, Trouble, Untaken } from '../../both/line/offers.ts';
 import type { DiskRoom } from '../../both/room/offers.ts';
 import type { Clock } from '../../both/time/offers.ts';
-import { areaFor, bring, eitherOf, fetchAgain, filesAgain, findFolders, goesTo, heldFile, isFileGone, isGone, layOf, look, lookAtT3, mayGoAlong, noteLays, pathIn, roomFor, sendFiles, stayOf, sumOf, takeOffered, tellFolder, triesFrom, turnTo, waitsOf, wantedOf, type Copy, type IsTaken, type Look, type LookAtT3, type Note, type Seen, type Shelf, type Waiting } from '../bringing/offers.ts';
+import { areaFor, bring, eitherOf, fetchAgain, filesAgain, findFolders, goesTo, heldFile, isFileGone, isGone, layOf, look, lookAtT3, mayGoAlong, noteLays, pathIn, proposalFrom, roomFor, sendFiles, stayOf, sumOf, takeOffered, tellFolder, triesFrom, turnTo, waitingIn, waitsOf, wantedOf, type Copy, type IsTaken, type Look, type LookAtT3, type Note, type Seen, type Shelf, type Waiting } from '../bringing/offers.ts';
 import { HANDED, type SourceSessions, type SourceT3, type SourceTools, type Thread, type Tool } from '../sources/offers.ts';
 
 const MINUTE = 60_000;
@@ -34,7 +35,7 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
   // A note that names no store is from a release that knew only the one of its own computer, or it was lost.
   if (last?.store !== store && (isJoined || last?.store !== undefined)) {
     if (!await turnTo(waiting, shelf, true)) noted = last?.store;
-    last = last && { ...last, heard: '', since: '', brought: undefined, upTo: {}, tools: {}, life: undefined };
+    last = last && { ...last, heard: '', since: '', brought: undefined, upTo: {}, tools: {}, life: undefined, whose: undefined };
   }
   let life = last?.life;
   /** The same as in the note, unless what follows from it could not be noted. */
@@ -46,6 +47,20 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
   let reached = { ...last?.tools };
   /** Of each tool, the look at which what waits there was tried last. */
   const tried = new Map<string, number>();
+  /** What the person said of things in the older archive here, and for each tool what of it was heeded since this start. */
+  let whose = last?.whose;
+  const heeded = new Map<string, string>();
+  let proposed = last?.proposed;
+  /** The note as it was written last by this run, and the last write of it. */
+  let says: TakersNote | undefined;
+  let written = Promise.resolve();
+  const write = async (next: TakersNote) => {
+    says = next;
+    const goes = () => note.write(next);
+    // The next one goes also when this one failed, and whoever wrote this one hears of that.
+    written = written.then(goes, goes);
+    await written;
+  };
   /** What the last look at the tools found. `unread`: so many of them, or of their files, cannot be read. `isOpen`: one may have more than it was asked for. */
   let ofTools = { unread: 0, isOpen: false };
   /** Checksums of the cards: of those that stood for a minute, be it before this start, and of those at the look before, which has to be one of this run. */
@@ -252,18 +267,18 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
     await findFolders(waiting, shelf, looked);
     const seenAt = ofT3.not || ofT3.more || ofT3.behind ? last?.t3 : tries.now;
     const deletes = await t3.deletes();
-    const whose = await seenWhole();
+    const seenNow = await seenWhole();
     const { tools: all, unread } = await tools.all();
     // An older archive has more than all others, and goes last. While the disk is short it waits, for it has its things itself.
     const [free, needs] = [await room.free(), olderFloor() + FOR_OLDER];
-    const olderGoes = handedInto(whose, [OLDER]).length > 0 && free >= needs;
-    const olderWaits = !olderGoes && handedInto(whose, [OLDER]).length > 0 && all.some(({ older }) => older) ? { free, ...Number.isFinite(needs) ? { needs } : {} } : undefined;
-    const asked = [...handedInto(whose).length ? all.filter(({ older }) => !older) : [], ...olderGoes ? all.filter(({ older }) => older) : []];
+    const olderGoes = handedInto(seenNow, [OLDER]).length > 0 && free >= needs;
+    const olderWaits = !olderGoes && handedInto(seenNow, [OLDER]).length > 0 && all.some(({ older }) => older) ? { free, ...Number.isFinite(needs) ? { needs } : {} } : undefined;
+    const asked = [...handedInto(seenNow).length ? all.filter(({ older }) => !older) : [], ...olderGoes ? all.filter(({ older }) => older) : []];
     ofTools = { unread: ofTools.unread, isOpen: asked.some(({ older }) => !older) || unread > 0 };
-    const { own: trouble, told } = await troubleOf(whose, found, ofT3, deletes);
+    const { own: trouble, told } = await troubleOf(seenNow, found, ofT3, deletes);
     // What of T3 is told as trouble holds up no other source. One that is gone may have had words that no look saw.
     const at = found.behind.length ? undefined : trouble.t3 && trouble.t3.why !== 'missing' || ofT3.not === 'missing' && !trouble.t3 ? tries.now : seenAt;
-    const brought = broughtBy(whose, at, all);
+    const brought = broughtBy(seenNow, at, all);
     const beat = async (): Promise<Heard> => {
       const heard = await line.beat(clock.now(), told, brought.filter(({ area }) => opens?.brings.some((one) => one.area === area)), life, Object.values(reached).flatMap(({ marks = [] }) => marks));
       if (heard.said === 'heard' || heard.said === 'clock-off') opens = heard.opens;
@@ -276,6 +291,7 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
       // Somebody took away what an older archive had handed over, so it has to do that once more. What is still there is only counted again.
       const lacks = heard.said === 'heard' && heard.lacks || [];
       if (lacks.length) reached = Object.fromEntries(Object.entries(reached).filter(([, { marks = [] }]) => !marks.some((mark) => lacks.includes(mark))));
+      if (heard.said === 'heard') whose = heard.whose;
       const said = heard.said === 'heard' && !opens ? { said: 'store-too-old' } as const : heard;
       refused = opens ? undefined : said;
       return said;
@@ -346,10 +362,12 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
     let [broken, open, behind] = [0, false, asked.filter(({ older }) => !older).length];
     for (const tool of takes && mayAsk ? asked : []) {
       const { name, older } = tool;
-      const again = tries.look - (tried.get(name) ?? -HOUR) >= HOUR;
+      const areas = JSON.stringify(whose);
+      const again = tries.look - (tried.get(name) ?? -HOUR) >= HOUR || older && areas !== undefined && heeded.get(name) !== areas;
       if (again) tried.set(name, tries.look);
       const its = reached;
-      const taken = await takeOffered({ now: tries.now, tools, seen, here, store, send, say: sendPart, isOver: () => over }, tool, its[name], again);
+      const taken = await takeOffered({ now: tries.now, tools, seen, here, store, send, say: sendPart, isOver: () => over }, tool, its[name], again, whose);
+      if (again && taken.how !== 'over' && taken.how !== 'broken' && taken.how !== 'stop') heeded.set(name, areas ?? '');
       // When the archive went back meanwhile, this counts as nothing.
       if (taken.reached) its[name] = taken.reached;
       takes = taken.how !== 'stop';
@@ -373,7 +391,7 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
     const took = isBrought || hasAll ? now : last?.brought;
     // Of what was refused before it took something else, that says nothing.
     const stuck = refusedIn(after).map(({ since }) => since).filter((since) => since > (took ?? '')).toSorted()[0];
-    last = { heard: said, since: last?.heard === said ? last.since : now, ...took === undefined ? {} : { brought: took }, ...held ? { busy: held } : {}, cards: settled ?? '', ...noted === undefined ? {} : { store: noted }, ...notedLife === undefined ? {} : { life: notedLife }, upTo, ...seenAt === undefined ? {} : { t3: seenAt }, ...rest ? { rest } : {}, ...Object.keys(reached).length ? { tools: reached } : {}, ...clients.length ? { clients } : {} };
+    last = { heard: said, since: last?.heard === said ? last.since : now, ...took === undefined ? {} : { brought: took }, ...held ? { busy: held } : {}, cards: settled ?? '', ...noted === undefined ? {} : { store: noted }, ...notedLife === undefined ? {} : { life: notedLife }, upTo, ...seenAt === undefined ? {} : { t3: seenAt }, ...rest ? { rest } : {}, ...Object.keys(reached).length ? { tools: reached } : {}, ...whose ? { whose } : {}, ...proposed ? { proposed } : {}, ...clients.length ? { clients } : {} };
     const isAlone = ({ source, over, place, path }: Copy) => source === 't3' ? ofT3.threads !== undefined && ofT3.threads.get(place)?.gone !== false : over || found.there?.has(path) === false;
     const waits = (some: Copy[]) => some.reduce((so, one) => so + waitsOf(one) - one.left.reduce((all, { why, length }) => why === 'given' ? all + length : all, 0), 0);
     const copied = [...shelf.copies.values()];
@@ -383,8 +401,7 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
       if (held && !await isThere(held)) aloneInFiles += held.read;
     }
     const { own, notTaken } = await troubleOf(after, found, ofT3, deletes);
-    const says: TakersNote = { at: now, ...last, ...stuck === undefined ? {} : { stuck }, waits: waits(copied) + inFiles, alone: waits(copied.filter(isAlone)) + aloneInFiles, free: await room.free(), floor, ...notTaken.length ? { notTaken } : {}, trouble: { ...own, ...olderWaits ? { olderWaits } : {} } };
-    await note.write(says);
+    await write({ at: now, ...last, ...stuck === undefined ? {} : { stuck }, waits: waits(copied) + inFiles, alone: waits(copied.filter(isAlone)) + aloneInFiles, free: await room.free(), floor, ...notTaken.length ? { notTaken } : {}, ...proposed ? { proposed } : {}, trouble: { ...own, ...olderWaits ? { olderWaits } : {} } });
     return takes && over || ofT3.more;
   };
   /** Whose a thread is while T3 cannot be read, for it may have gone to another project since. That is the same only where there is one card, no client's was taken away, and the store has none of it in another area. */
@@ -412,7 +429,25 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
     const isAway = refused?.said === 'away';
     return { ...typeof whose === 'object' ? { area: whose.area, ...opens ? { mayRead: opens.reads.includes(whose.area) } : {}, ...refused && !isAway ? { refused } : {} } : {}, ...isNew ? { isNew } : {}, ...isUnread ? { isUnread } : {}, ...last?.heard === 'away' ? { away: last.since } : {} };
   };
-  return { round, whoseIs };
+  /** What waits in the older archive here for an area, `isWhole` with its folders and titles, or an agent's proposal for it, which takes the place of the one before. */
+  const older = {
+    waits: async (isWhole: boolean) => {
+      if (!says) return { isNew: true as const };
+      const { tools: all } = await tools.all();
+      const called = [...new Set([...all.flatMap(({ name, older, called = name }) => older ? [called] : []), ...Object.entries(reached).flatMap(([name, { older }]) => older && !all.some((one) => one.name === name) ? [name] : [])])];
+      return waitingIn({ reached, ...whose ? { whose } : {}, ...proposed ? { proposed } : {} }, called, homes, isWhole);
+    },
+    proposes: async (lines: Proposing[]) => {
+      if (!says) return { isNew: true as const };
+      const { cards } = (await seen()).cards;
+      const now = proposalFrom({ reached, ...whose ? { whose } : {} }, lines, (area) => mayBring(cards, here, area, OLDER) !== null);
+      if (!('areas' in now)) return now.said;
+      proposed = { at: clock.now(), areas: now.areas };
+      await write({ ...says, proposed });
+      return now.said;
+    },
+  };
+  return { round, whoseIs, older };
 }
 
 /** Round after round, each a minute after the one before, or at once when there is more to bring. `fails` hears of a fault that nobody expected. */

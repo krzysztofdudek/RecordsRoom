@@ -1,6 +1,7 @@
 import type { Answer } from '../../both/line/offers.ts';
 import type { makeCheck } from '../app/check.ts';
 import type { makeComputers } from '../app/computers.ts';
+import type { makeOlder } from '../app/older.ts';
 import type { makeOpen } from '../app/open.ts';
 
 const HELP = `records find <word> <word>    search by single words: two or three find more than a sentence
@@ -10,6 +11,9 @@ records check                 how it is on this computer, and what to do about i
 records open                  the state, and on the first day the choice of a passphrase: only the person, in a terminal of their own
 records open copies accept    what the last copy lacks, and the yes to it: only the person
 records open restore <copy>   goes back to the nightly copy, called as the state calls it: only the person
+records older whose           what of an older archive on this computer has no known area
+records older whose propose <file>                 proposes the areas for it, one line of JSON for each group or id
+records open older whose [yes]                     that proposal with folders and titles, and the yes to it: only the person
 records passphrase            a new passphrase, on the computer that keeps the archive: only the person
 records join                  to which archive this computer belongs, and what to type there to let it in
 records join <computer> <address> <key>            turns this computer to the archive there
@@ -55,8 +59,17 @@ function joiningIn(computers: ReturnType<typeof makeComputers>, [does, ...typed]
   return undefined;
 }
 
+/** What somebody typed about the older archive of this computer, or nothing when it is something else. */
+function olderIn(older: ReturnType<typeof makeOlder>, typed: string[]) {
+  const word = typed.join(' ');
+  if (word === 'older whose') return older.waits();
+  if (word === 'open older whose' || word === 'open older whose yes') return older.opens(word.endsWith('yes'));
+  const [first, second, third, path, ...more] = typed;
+  return first === 'older' && second === 'whose' && third === 'propose' && path && !more.length ? older.proposes(path) : undefined;
+}
+
 /** A line in a terminal: what is printed, and the exit code. */
-export async function terminalDoor({ records, open, computers, check }: { records: (question: object) => Promise<Answer>; open: ReturnType<typeof makeOpen>; computers: ReturnType<typeof makeComputers>; check: ReturnType<typeof makeCheck> }, typed: string[]): Promise<{ code: number; text: string }> {
+export async function terminalDoor({ records, open, older, computers, check }: { records: (question: object) => Promise<Answer>; open: ReturnType<typeof makeOpen>; older: ReturnType<typeof makeOlder>; computers: ReturnType<typeof makeComputers>; check: ReturnType<typeof makeCheck> }, typed: string[]): Promise<{ code: number; text: string }> {
   const word = typed.join(' ');
   const copy = word.startsWith(RESTORE) ? word.slice(RESTORE.length).trim() : undefined;
   const opens = copy === undefined ? OPENS[word] : 'restore';
@@ -68,7 +81,7 @@ export async function terminalDoor({ records, open, computers, check }: { record
     const { is, lines } = await check();
     return { code: HEALTH[is], text: lines.join('\n') };
   }
-  const joins = await joiningIn(computers, typed);
+  const joins = await (olderIn(older, typed) ?? joiningIn(computers, typed));
   if (joins) return { code: CAME[joins.came], text: joins.lines.join('\n') };
   const asked = questionIn(typed);
   if (!asked) return { code: typed[0] === 'help' ? 0 : 2, text: HELP };

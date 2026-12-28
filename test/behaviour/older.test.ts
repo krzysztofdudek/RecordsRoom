@@ -259,9 +259,9 @@ test('a number that the tool cannot give now goes on waiting, and holds back non
   await does('start');
   await does('tool', 'cabinet', { items: [thing(2, 'conversation'), thing(3, 'conversation'), line(4, 'x')], cannot: [1] });
   await world.pass(HOUR + MINUTE);
-  const { later: [first], ...more } = reached();
+  const { later: [first], nobodys, ...more } = reached();
   const { no, ...its } = first;
-  assert.deepEqual([ids().toSorted(), its, Date.parse(no) < Date.parse(kestrel.now()), more, takers.note().trouble.unread], [['conversation/conversation/2', 'conversation/conversation/3', 'line/line/4'], { at: 1, id: 'conversation/1', version: 1 }, true, { series: 'one', here: 4, older: true, whole: true }, 0]);
+  assert.deepEqual([ids().toSorted(), its, nobodys.map(({ at }: { at: number }) => at), Date.parse(no) < Date.parse(kestrel.now()), more, takers.note().trouble.unread], [['conversation/conversation/2', 'conversation/conversation/3', 'line/line/4'], { at: 1, id: 'conversation/1', version: 1 }, [1], true, { series: 'one', here: 4, older: true, whole: true }, 0]);
 });
 
 test('what the tool cannot give for three days waits no longer, stands apart by its name and version, is still named to it as waiting, and comes in all the same once it can', async () => {

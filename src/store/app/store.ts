@@ -147,6 +147,8 @@ export async function makeStore({ clock, helpers }: { clock: Clock; helpers: Hel
     life: () => known.life,
     /** Those of these marks whose folder is gone. A writer that says nothing of them has lost none. */
     lacks: (marks: string[]) => marks.filter((mark) => known.marks?.includes(mark) === false),
+    /** What the person said of the older archive on this computer. */
+    whose: (computer: string) => known.whose?.[computer],
     isBroken: () => known.isBroken === true,
     cardsChanged: () => toWriter(() => writer({ do: 'look' })),
     /** One answer for each thing, or why this key brings nothing. Whatever is `failed` or `later` is brought again. */

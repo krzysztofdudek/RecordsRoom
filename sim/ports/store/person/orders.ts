@@ -1,7 +1,8 @@
 import type { Right } from '../../../../src/both/areas/offers.ts';
+import type { Areas } from '../../../../src/both/line/offers.ts';
 import type { Key, Orders } from '../../../../src/store/person/ports/orders.ts';
 
-export function ordersOn(disk: { keys: Key[]; rights?: Right[] }): Orders {
+export function ordersOn(disk: { keys: Key[]; rights?: Right[]; whose?: Record<string, Areas> }): Orders {
   return {
     keys: async () => disk.keys.map((one) => ({ ...one })),
     give: async (name, key) => {
@@ -12,5 +13,7 @@ export function ordersOn(disk: { keys: Key[]; rights?: Right[] }): Orders {
     takeBack: async (name, at) => { for (const one of disk.keys) if (one.name === name) one.takenBack ??= at; },
     rights: async () => disk.rights?.map((one) => ({ ...one })),
     keepRights: async (rights) => { disk.rights = structuredClone(rights); },
+    areas: async () => structuredClone(disk.whose ?? {}),
+    keepAreas: async (computer, areas) => { disk.whose = { ...disk.whose, [computer]: { ...disk.whose?.[computer], ...areas } }; },
   };
 }

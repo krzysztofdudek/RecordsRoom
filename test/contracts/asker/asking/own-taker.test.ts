@@ -13,6 +13,7 @@ import { systemChance } from '../../../../src/both/time/adapters/chance/system.t
 import { systemClock } from '../../../../src/both/time/adapters/clock/system.ts';
 import { movedTime } from '../../../../sim/ports/both/time/clock.ts';
 import { takerAt } from '../../../../src/asker/asking/adapters/own-taker/socket.ts';
+import type { Proposing } from '../../../../src/both/answers/offers.ts';
 import { ask, type OwnTaker, type Whose } from '../../../../src/asker/asking/offers.ts';
 import { ordersIn } from '../../../../src/store/person/adapters/orders/file.ts';
 import { startedStore } from '../../../driver/store.ts';
@@ -24,6 +25,18 @@ const AWAY = '2026-12-15T07:50:00.000Z';
 const KNOWN: Record<string, Whose> = { scanner: { area: 'Halden' }, letter: { area: 'Studio', away: AWAY }, fresh: { isNew: true }, held: { isUnread: true }, stranger: {}, open: { area: 'Halden', mayRead: true }, shut: { area: 'Studio', mayRead: false }, unknown: { area: 'Halden', refused: { said: 'no-key' } }, over: { area: 'Halden', refused: { said: 'key-taken-back', at: AWAY } }, other: { area: 'Halden', refused: { said: 'stranger' } } };
 const whoseIs = async (names: string[]) => KNOWN[names.find((name) => name in KNOWN) ?? 'stranger']!;
 
+const WAITS = {
+  called: ['Cabinet'], proposed: { at: AWAY, areas: { 'session/1': 'Studio', 'session/2': null } },
+  things: [
+    { id: { outside: 'session/1' }, kind: 'conversation', program: { outside: 'Codex' }, said: AWAY, group: 1, to: 'Studio', folder: { outside: '~/studio' }, title: { outside: 'The till' }, computer: { outside: 'finch' } },
+    { id: { outside: 'session/2' }, kind: 'project', stays: true as const, to: null },
+  ],
+};
+const older = {
+  waits: async (isWhole: boolean) => isWhole ? WAITS : { ...WAITS, things: WAITS.things.slice(1) },
+  proposes: async (lines: Proposing[]) => lines.length > 1 ? { isNew: true } : 'id' in lines[0]! ? { not: { line: lines[0].line, why: 'id', what: lines[0].id } } : { proposed: { areas: { Studio: 1 }, stay: 0, of: 2 } },
+};
+
 /** `make` gives the taker of a computer, and what ends it. */
 function contract(side: string, make: () => Promise<{ taker: OwnTaker; end(): Promise<void> }>) {
   test(`${side} own-taker: tells the area of a conversation by any of its names, that it has just started, and since when the store is away`, async () => {
@@ -34,16 +47,22 @@ function contract(side: string, make: () => Promise<{ taker: OwnTaker; end(): Pr
     const { taker } = await make();
     for (const name of ['open', 'shut', 'unknown', 'over', 'other']) assert.deepEqual(await taker.whoseIs([name]), KNOWN[name]);
   });
+  test(`${side} own-taker: tells what waits in an older archive, whole or without its words, and takes a proposal or says which line it cannot take`, async () => {
+    const { taker } = await make();
+    assert.deepEqual([await taker.waits(true), await taker.waits(false)], [WAITS, { ...WAITS, things: WAITS.things.slice(1) }]);
+    const [group, id] = [{ line: 1, group: 1, area: 'Studio' }, { line: 3, id: 'session/9', area: null }];
+    assert.deepEqual([await taker.proposes([group]), await taker.proposes([id]), await taker.proposes([group, id])], [{ proposed: { areas: { Studio: 1 }, stay: 0, of: 2 } }, { not: { line: 3, why: 'id', what: 'session/9' } }, { isNew: true }]);
+  });
   test(`${side} own-taker: none that runs is away`, async () => {
     const { taker, end } = await make();
     await end();
-    assert.equal(await taker.whoseIs(['scanner']), 'away');
+    assert.deepEqual([await taker.whoseIs(['scanner']), await taker.waits(true), await taker.proposes([])], ['away', 'away', 'away']);
   });
 }
 
 contract('simulated', async () => {
   let isThere = true;
-  return { taker: takerWith(() => isThere ? whoseIs : undefined), end: async () => { isThere = false; } };
+  return { taker: takerWith(() => isThere ? { whoseIs, older } : undefined), end: async () => { isThere = false; } };
 });
 
 const scratch = mkdtempSync(join(tmpdir(), 'taker-'));
@@ -56,21 +75,24 @@ after(async () => {
 });
 let ways = 0;
 /** What answers at a socket file as the taker does: `said` is the line that goes back. */
-const listening = async (said: (names: string[]) => Promise<string>) => {
+const listening = async (said: (asked: unknown) => Promise<string>) => {
   const path = join(scratch, `${++ways}.sock`);
-  const door = createServer((line) => { line.on('error', () => { /* whoever asked is gone */ }).once('data', (text) => { void said(JSON.parse(String(text)) as string[]).then((all) => { line.end(all); }); }); });
+  const door = createServer((line) => { line.on('error', () => { /* whoever asked is gone */ }).once('data', (text) => { void said(JSON.parse(String(text))).then((all) => { line.end(all); }); }); });
   doors.push(door);
   await new Promise<void>((open) => { door.listen({ path }, open); });
   return { path, end: () => new Promise<void>((over) => { door.close(() => over()); }) };
 };
 const { clock, pass } = (() => { const time = movedTime(); return { clock: time.clock('2026-12-15T08:30:00.000Z'), pass: time.pass }; })();
 contract('real', async () => {
-  const { path, end } = await listening(async (names) => `${JSON.stringify(await whoseIs(names))}\n`);
+  const { path, end } = await listening(async (asked) => {
+    const { older: word, isWhole, lines } = asked as { older?: string; isWhole: boolean; lines: Proposing[] };
+    return `${JSON.stringify(await (word === 'waits' ? older.waits(isWhole) : word === 'proposes' ? older.proposes(lines) : whoseIs(asked as string[])))}\n`;
+  });
   return { taker: takerAt(path, clock), end };
 });
 test('a taker that answers what is no line, closes without a word, or stands still is away or knows nothing', async () => {
   const [strange, silent] = [await listening(async () => 'Not found\n'), await listening(async () => '')];
-  assert.deepEqual([await takerAt(strange.path, clock).whoseIs(['scanner']), await takerAt(silent.path, clock).whoseIs(['scanner'])], [{}, 'away']);
+  assert.deepEqual([await takerAt(strange.path, clock).whoseIs(['scanner']), await takerAt(silent.path, clock).whoseIs(['scanner']), await takerAt(strange.path, clock).waits(true), await takerAt(strange.path, clock).proposes([])], [{}, 'away', 'away', 'away']);
   const [asked, late] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
   // It answers in the end, so that whoever still waits hears that and does not wait for ever.
   const still = await listening(async () => {
@@ -110,6 +132,7 @@ test('the shipped taker answers records of its own account alone, also after a k
     // It trusts a card that stood for a minute.
     const { since } = await program.noted(undefined, ({ cards: seen }) => seen !== '');
     assert.deepEqual([await taker.whoseIs(['one']), await taker.whoseIs(['nobody'])], [{ area: 'Halden', away: since }, { away: since }]);
+    assert.deepEqual([await taker.waits(true), await taker.waits(false), await taker.proposes([{ line: 1, group: 1, area: 'Halden' }])], [{ called: [], things: [] }, { called: [], things: [] }, { not: { line: 1, why: 'group', what: '1' } }]);
     assert.equal(statSync(own).mode & 0o077, 0);
     await program.kill();
     assert.equal(await taker.whoseIs(['one']), 'away');

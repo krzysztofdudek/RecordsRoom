@@ -1,9 +1,10 @@
 import { mayBring } from '../../../both/areas/offers.ts';
-import { MOST_THINGS, type FilePart, type Heard, type Later, type Reached, type Thing } from '../../../both/line/offers.ts';
+import { MOST_THINGS, type Areas, type FilePart, type Heard, type Later, type Nobodys, type Reached, type Thing } from '../../../both/line/offers.ts';
 import { OLDER } from '../../../both/conversations/offers.ts';
 import { bytesFrom, offerFrom, type NotOffered, type Offered, type SourceTools, type Tool } from '../../sources/offers.ts';
 import { fits } from '../domain/delivery.ts';
 import { lighter, sizeOf } from '../domain/lighter.ts';
+import { nobodysFrom } from '../domain/nobodys.ts';
 import { sendFile } from './send-files.ts';
 import type { Seen } from './whose-is-it.ts';
 
@@ -21,7 +22,7 @@ type How = 'done' | 'over' | 'stop' | 'broken' | 'stuck' | 'refused';
 type Ends = 'over' | 'stop' | 'refused';
 type Ready = { one: Offered; beside: ReturnType<typeof lighter>['beside']; thing: Thing; size: number };
 /** `here`: these have come in, each by its id and version. */
-type Settled = { later: Reached['later']; unreadable: number[]; marks: Set<string>; here: Pick<Offered, 'its' | 'numbered'>[] };
+type Settled = { later: Reached['later']; unreadable: number[]; marks: Set<string>; here: Pick<Offered, 'its' | 'numbered'>[]; nobodys: Nobodys[] };
 const laterOf = ({ at, area, its, numbered }: Offered | NotOffered, whose = area): Later => ({ at, ...whose === undefined ? {} : { area: whose }, ...its === undefined ? {} : { id: its }, ...numbered === undefined ? {} : { version: numbered } });
 
 /** Whose a thing is that a tool offers: the area that it names, else the only one whose card has this computer bring such things. An older archive knows itself whose each thing is, and without a name nobody does. Nor does anybody beside a client's card that was taken away. Whatever the store does not let this computer bring stays here. */
@@ -58,8 +59,17 @@ function passed<T extends Pick<Reached, 'later' | 'gone'>>({ later, gone = [], .
   return { ...rest, later: later.map((one): Later => isPassed(one) ? { ...one, passed: true } : one), gone: gone.filter((one) => !isPassed(one)) };
 }
 
-/** Brings what a tool offers behind the number that was reached. The tool keeps its things itself, so no copy of them is made here. `again`: what the store could not take before is tried once more. */
-export async function takeOffered({ now, tools, seen, here, store, send, say, isOver }: Ports, { name: tool, older: isOlder }: Tool, before: Reached | undefined, again: boolean): Promise<{ how: How; reached: Reached | undefined }> {
+/** What waits once the person said whose some of it is. What stays behind is asked for no more, and what stayed behind and may come now is. */
+function withAreas(reached: Reached, areas: Areas): Reached {
+  const { later, gone, nobodys = [], ...rest } = reached;
+  const isLeft = ({ id }: Later) => id !== undefined && Object.hasOwn(areas, id) && areas[id] === null;
+  const waits = new Set([...later, ...gone ?? []].map(({ at }) => at));
+  const comes = nobodys.filter(({ at, id }) => !waits.has(at) && !(Object.hasOwn(areas, id) && areas[id] === null)).map(({ at, id, version }): Later => ({ at, id, version }));
+  return { ...rest, later: [...later.filter((one) => !isLeft(one)), ...comes], ...gone ? { gone: gone.filter((one) => !isLeft(one)) } : {}, ...nobodys.length ? { nobodys } : {} };
+}
+
+/** Brings what a tool offers behind the number that was reached. The tool keeps its things itself, so no copy of them is made here. `again`: what the store could not take before is tried once more. `areas`: what the person said of an older archive's things. */
+export async function takeOffered({ now, tools, seen, here, store, send, say, isOver }: Ports, { name: tool, older: isOlder }: Tool, before: Reached | undefined, again: boolean, areas?: Areas): Promise<{ how: How; reached: Reached | undefined }> {
   let reached = before;
 
   const deliver = async (group: Ready[], settled: Settled, hasFiles = false): Promise<Ends | undefined> => {
@@ -116,7 +126,7 @@ export async function takeOffered({ now, tools, seen, here, store, send, say, is
 
   const settle = async (items: (Offered | NotOffered)[]): Promise<Settled | Ends> => {
     const now = await seen();
-    const settled: Settled = { later: [], unreadable: [], marks: new Set(), here: [] };
+    const settled: Settled = { later: [], unreadable: [], marks: new Set(), here: [], nobodys: [] };
     const ready: Ready[] = [];
     for (const one of items) {
       const later = laterOf(one);
@@ -129,6 +139,7 @@ export async function takeOffered({ now, tools, seen, here, store, send, say, is
       if (area === undefined) {
         if (isOlder && one.area !== undefined) return 'refused';
         settled.later.push(later);
+        if (isOlder) settled.nobodys.push(nobodysFrom(one));
         continue;
       }
       const { one: light, beside } = isOlder ? lighter(one) : { one, beside: new Map() };
@@ -146,13 +157,18 @@ export async function takeOffered({ now, tools, seen, here, store, send, say, is
   };
   /** What is `gone` waits as well, else the tool would believe that it is here. */
   const kept = async ({ here, later, gone = [], unread = [] }: Reached) =>
-    await tools.ask(tool, { call: 'kept', store, here, safe: 0, later: [...later, ...gone].map(({ at }) => at), unreadable: unread, deleted: [], done: [] }) !== 'broken';
+    await tools.ask(tool, { call: 'kept', store, here, safe: 0, later: [...later, ...gone].map(({ at }) => at), unreadable: unread, deleted: [], done: [], ...isOlder && areas ? { areas } : {} }) !== 'broken';
   /** What could not be read and where the rest went, with what was known of that before. */
   const withMore = ({ unread = [], marks = [] }: Partial<Reached>, settled: Settled) => {
     const [all, stand] = [[...unread, ...settled.unreadable], [...new Set([...marks, ...settled.marks])]];
     return { ...all.length ? { unread: all } : {}, ...stand.length ? { marks: stand } : {} };
   };
 
+  if (isOlder && again && reached && areas) {
+    reached = withAreas(reached, areas);
+    // It has to hear them before it is asked for these things.
+    if (!await kept(reached)) return { how: 'broken', reached };
+  }
   for (const waited of again && reached ? inTurn(reached) : []) {
     const { at } = waited;
     if (isOver()) return { how: 'over', reached };
@@ -165,14 +181,15 @@ export async function takeOffered({ now, tools, seen, here, store, send, say, is
     const settled = its && await settle([its]);
     if (settled === 'over' || settled === 'stop') return { how: settled, reached };
     // An answer without it, or one that is none, says nothing of it, and an area that does not take it is no matter of the others.
-    const { later, gone, broke, ...rest } = passed(reached!, typeof settled === 'object' ? settled.here : []);
+    const { later, gone, broke, nobodys = [], ...rest } = passed(reached!, typeof settled === 'object' ? settled.here : []);
     const still = { ...later.find((one) => one.at === at) ?? waited, no: waited.no ?? now };
     const isGone = !settled && Date.parse(now) - Date.parse(still.no) >= DAYS;
     const waits = settled === 'refused' ? [laterOf(its!)] : settled?.later.map((one): Later => still.passed ? { ...one, passed: true } : one) ?? [still];
+    const noOnes = settled && settled !== 'refused' ? [...nobodys.filter((one) => one.at !== at), ...settled.nobodys] : nobodys;
     const others = (all: Later[]) => all.filter((one) => one.at !== at);
     // At the end, so that each has its turn when the time does not last for all.
     const [on, off] = isGone ? [others(later), [...others(gone), ...still.passed ? [] : [still]]] : [[...others(later), ...waits], others(gone)];
-    reached = { ...rest, ...broke === undefined || broke === at ? {} : { broke }, later: on, ...off.length ? { gone: off } : {}, ...typeof settled === 'object' ? withMore(reached!, settled) : {} };
+    reached = { ...rest, ...broke === undefined || broke === at ? {} : { broke }, later: on, ...off.length ? { gone: off } : {}, ...noOnes.length ? { nobodys: noOnes } : {}, ...typeof settled === 'object' ? withMore(reached!, settled) : {} };
     if (!await kept(reached)) return { how: 'broken', reached };
   }
 
@@ -192,7 +209,8 @@ export async function takeOffered({ now, tools, seen, here, store, send, say, is
     const { later, gone } = passed({ later: [...reached?.later ?? [], ...settled.later], ...reached?.gone ? { gone: reached.gone } : {} }, settled.here);
     const more = withMore(reached ?? {}, settled);
     if (later.length > MOST_LATER || (more.unread?.length ?? 0) > MOST_UNREAD) return { how: 'stuck', reached };
-    reached = { series, here: upTo, ...last === undefined ? {} : { last }, ...more, ...isOlder ? { older: isOlder } : {}, ...reached?.whole ? { whole: true } : {}, ...reached?.broke === undefined ? {} : { broke: reached.broke }, later, ...gone.length ? { gone } : {} };
+    const nobodys = [...reached?.nobodys ?? [], ...settled.nobodys];
+    reached = { series, here: upTo, ...last === undefined ? {} : { last }, ...more, ...isOlder ? { older: isOlder } : {}, ...reached?.whole ? { whole: true } : {}, ...reached?.broke === undefined ? {} : { broke: reached.broke }, later, ...gone.length ? { gone } : {}, ...nobodys.length ? { nobodys } : {} };
     if (!await kept(reached)) return { how: 'broken', reached };
   }
 }

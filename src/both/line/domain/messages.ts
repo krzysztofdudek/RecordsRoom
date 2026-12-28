@@ -60,17 +60,20 @@ export type Answer = { lines: string[] } & Record<string, unknown>;
 /** How far a computer is with what it brings into an area: since when nothing that it had seen by then waits there, and how many things the store cannot take. `inDoubt`: something waits there of which nobody knows whose it is, so it may belong here. `older`: what these older archives have for it is still coming over. */
 export type Brought = { area: string; upTo?: string; waits: number; inDoubt?: true; older?: string[] };
 
+/** By the id that an older archive gave to a thing, the area that the person said, or null for one that stays behind. */
+export type Areas = Record<string, string | null>;
 const ORDERS = ['open', 'choose', 'passphrase'] as const;
 /**
  * A word of the person, with what proves it. `open` shows the state, `choose` sets the first passphrase and `passphrase` a new one. `allow` says yes to these rights, as they were shown. `accept` shows what the last copy lacks, and with `at` it says yes to the copy of that moment. `restore` does the same for going back to a copy, which is called as the state calls it. `zone` is that of the asker.
+ * `whose` says of things that wait in the older archive on the asker's computer in which `areas` they belong, or null for what stays behind there.
  * `add` lets the computer of this name in, which shows this key. `anew`: another key of that computer counts no more, or this key gets another name, and that needs the proof.
  */
-export type Order = { zone: string } & ({ order: typeof ORDERS[number]; proof?: string } | { order: 'allow'; proof?: string; rights: Right[] } | { order: 'accept'; proof?: string; at?: string } | { order: 'restore'; proof?: string; copy: string; at?: string } | { order: 'add'; name: string; key: string; anew?: true; proof?: string });
+export type Order = { zone: string } & ({ order: typeof ORDERS[number]; proof?: string } | { order: 'allow'; proof?: string; rights: Right[] } | { order: 'accept'; proof?: string; at?: string } | { order: 'restore'; proof?: string; copy: string; at?: string } | { order: 'whose'; proof?: string; areas: Areas } | { order: 'add'; name: string; key: string; anew?: true; proof?: string });
 
 /** What the store lets the computer do that a beat came from: into which areas it brings, and things of which kinds, and which areas it reads. Of any other that computer sends nothing, not even the name. */
 export type Opens = { brings: { area: string; kinds: string[] }[]; reads: string[] };
-/** What the store says to a message. `opens` answers a beat that says how far its areas are, and a store of an earlier release leaves it out. With `heard` comes the name of the archive's life, once it has one: another one than before says that it went back to a copy, and may hold less than it said. `lacks`: of the marks that the beat named, those whose folder is gone with all that was in it. `taken` has one answer for each thing, `parts` how many bytes of a file are there from its beginning, `clock-off` the milliseconds by which that computer's clock is ahead, `key-taken-back` the moment of it. */
-export type Said = { said: 'taken'; things: Answered[] } | { said: 'parts'; upTo: number } | { said: 'answered'; answer: Answer } | { said: 'clock-off'; ahead: number; opens?: Opens } | { said: 'key-taken-back'; at: string } | { said: 'heard'; life?: string; lacks?: string[]; opens?: Opens } | { said: Exclude<typeof OF_A_MESSAGE[number], 'heard'> };
+/** What the store says to a message. `opens` answers a beat that says how far its areas are, and a store of an earlier release leaves it out. With `heard` comes the name of the archive's life, once it has one: another one than before says that it went back to a copy, and may hold less than it said. `lacks`: of the marks that the beat named, those whose folder is gone with all that was in it. `whose`: what the person said of things in the older archive there. `taken` has one answer for each thing, `parts` how many bytes of a file are there from its beginning, `clock-off` the milliseconds by which that computer's clock is ahead, `key-taken-back` the moment of it. */
+export type Said = { said: 'taken'; things: Answered[] } | { said: 'parts'; upTo: number } | { said: 'answered'; answer: Answer } | { said: 'clock-off'; ahead: number; opens?: Opens } | { said: 'key-taken-back'; at: string } | { said: 'heard'; life?: string; lacks?: string[]; whose?: Areas; opens?: Opens } | { said: Exclude<typeof OF_A_MESSAGE[number], 'heard'> };
 
 /** The version stands in the path and not in the text, so that a store hears it of a message that it could not read. */
 export const pathOf = (name: 'beat' | 'bring' | 'file' | 'ask' | 'order') => `/${VERSION}/${name}`;
@@ -178,11 +181,20 @@ const isRight = (one: unknown): one is Right => {
   const { area, computer, may, kind } = fieldsOf(one);
   return isField(area) && isField(computer) && (may === 'read' || may === 'bring') && (kind === undefined || isField(kind));
 };
-export function orderFrom({ order, proof, zone, name, key, anew, rights, at, copy }: Record<string, unknown>): Order | null {
+/** Nothing when one of them is none. */
+export function areasOf(one: unknown): Areas | undefined {
+  const all = Object.entries(fieldsOf(one));
+  return typeof one === 'object' && one !== null && !Array.isArray(one) && all.every(([id, area]) => id && isField(id) && (area === null || isField(area))) ? Object.fromEntries(all) as Areas : undefined;
+}
+export function orderFrom({ order, proof, zone, name, key, anew, rights, areas, at, copy }: Record<string, unknown>): Order | null {
   if (!isField(zone) || proof !== undefined && !isField(proof)) return null;
   const said = { zone, ...proof === undefined ? {} : { proof } };
   if (order === 'add') return isField(name) && name.trim() && isField(key) ? { order, name: name.trim(), key, ...anew === true ? { anew } : {}, ...said } : null;
   if (order === 'allow') return Array.isArray(rights) && rights.every(isRight) ? { order, rights: rights.map(({ area, computer, may, kind }) => ({ area, computer, may, ...kind === undefined ? {} : { kind } })), ...said } : null;
+  if (order === 'whose') {
+    const all = areasOf(areas);
+    return all && Object.keys(all).length ? { order, areas: all, ...said } : null;
+  }
   if (order === 'accept') return at === undefined || isField(at) ? { order, ...at === undefined ? {} : { at }, ...said } : null;
   if (order === 'restore') return isField(copy) && (at === undefined || isField(at)) ? { order, copy, ...at === undefined ? {} : { at }, ...said } : null;
   return isOf(ORDERS, order) ? { order, ...said } : null;
@@ -209,7 +221,7 @@ function opensFrom(one: unknown): { opens?: Opens } {
 
 /** What the store said to a message with so many things, or null when that is no answer to it. */
 export function answerFrom(text: string, count: number): Said | null {
-  const { said, things, ahead, at, upTo, answer, life, lacks, opens } = fieldsOf(fromJson(text));
+  const { said, things, ahead, at, upTo, answer, life, lacks, whose, opens } = fieldsOf(fromJson(text));
   if (said === 'answered') {
     const { lines, ...more } = fieldsOf(answer);
     return Array.isArray(lines) && lines.every((one) => typeof one === 'string') ? { said, answer: { ...more, lines } } : null;
@@ -217,7 +229,7 @@ export function answerFrom(text: string, count: number): Said | null {
   if (said === 'clock-off') return typeof ahead === 'number' ? { said, ahead, ...opensFrom(opens) } : null;
   if (said === 'parts') return isSize(upTo) ? { said, upTo } : null;
   if (said === 'key-taken-back') return typeof at === 'string' && !Number.isNaN(momentOf(at)) ? { said, at } : null;
-  if (said === 'heard') return { said, ...isField(life) ? { life } : {}, ...isNames(lacks) ? { lacks } : {}, ...opensFrom(opens) };
+  if (said === 'heard') return { said, ...isField(life) ? { life } : {}, ...isNames(lacks) ? { lacks } : {}, ...areasOf(whose) ? { whose: areasOf(whose)! } : {}, ...opensFrom(opens) };
   if (said !== 'taken') return isOf(OF_A_MESSAGE, said) ? { said } : null;
   if (!Array.isArray(things) || things.length !== count) return null;
   const all = things.flatMap((thing): Answered[] => {

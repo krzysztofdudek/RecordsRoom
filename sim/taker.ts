@@ -144,7 +144,7 @@ export function openTaker({ name, home, saved, clock, cards, line, store = () =>
     });
   }])) as P;
 
-  let whoseIs: Awaited<ReturnType<typeof makeTaker>>['whoseIs'] | undefined;
+  let answers: Pick<Awaited<ReturnType<typeof makeTaker>>, 'whoseIs' | 'older'> | undefined;
   const start = async () => {
     const mine = started = ++run;
     steps = 0;
@@ -169,7 +169,7 @@ export function openTaker({ name, home, saved, clock, cards, line, store = () =>
       floor: FLOOR,
       olderFloor: () => olderFloor,
     });
-    whoseIs = taker.whoseIs;
+    answers = taker;
     keepLooking(taker, own, (error) => { faults.push(error); });
   };
 
@@ -260,7 +260,7 @@ export function openTaker({ name, home, saved, clock, cards, line, store = () =>
     },
     /** Something in the world is about to move. */
     /** What it answers `records`, while it runs. */
-    whoseIs: () => run === started ? whoseIs : undefined,
+    answers: () => run === started ? answers : undefined,
     /** What its note says. */
     note: () => JSON.parse(note.text ?? '{}'),
     /** The area that the store named for a conversation, as the taker has it. */

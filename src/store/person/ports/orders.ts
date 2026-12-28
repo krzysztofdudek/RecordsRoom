@@ -1,4 +1,5 @@
 import type { Right } from '../../../both/areas/offers.ts';
+import type { Areas } from '../../../both/line/offers.ts';
 
 /** `key` is the public half. */
 export type Key = { name: string; key: string; takenBack?: string };
@@ -13,4 +14,8 @@ export type Orders = {
   rights(): Promise<Right[] | undefined>;
   /** In place of all that were kept before. */
   keepRights(rights: Right[]): Promise<void>;
+  /** In which areas the things of the older archive on each computer belong, as the person said last. */
+  areas(): Promise<Record<string, Areas>>;
+  /** Beside what was said before of others there. */
+  keepAreas(computer: string, areas: Areas): Promise<void>;
 };

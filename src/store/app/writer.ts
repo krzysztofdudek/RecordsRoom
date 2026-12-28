@@ -1,7 +1,7 @@
 import { areaBroughtTo, bringersOf, mayBring, mayRead, signOf, type CardFiles, type Cards, type MayBring } from '../../both/areas/offers.ts';
 import { OLDER } from '../../both/conversations/offers.ts';
 import { ordered, recentIn, type Missing, type Ordered } from '../../both/answers/offers.ts';
-import type { Answered, FilePart, Said, Thing, Told, WriterLine } from '../../both/line/offers.ts';
+import type { Answered, Areas, FilePart, Said, Thing, Told, WriterLine } from '../../both/line/offers.ts';
 import type { DiskRoom } from '../../both/room/offers.ts';
 import type { Chance, Clock } from '../../both/time/offers.ts';
 import { add, order, rightsIn, type Orders, type Proof } from '../person/offers.ts';
@@ -91,7 +91,7 @@ export async function makeWriter(ports: Ports) {
       const { cards, waits } = isSetUp ? await rights.count(read) : { cards: read.cards, waits: [] };
       const counts = { ...read, cards };
       const { life } = await ports.copy.noted();
-      ports.tell({ ...counts, computers: await ports.orders.keys(), heard: await ports.computers.all(), isSetUp, marks: await ports.records.marks(), ...life === undefined ? {} : { life } });
+      ports.tell({ ...counts, computers: await ports.orders.keys(), heard: await ports.computers.all(), isSetUp, marks: await ports.records.marks(), whose: await ports.orders.areas(), ...life === undefined ? {} : { life } });
       return { counts, waits, isSetUp };
     };
     if (line.do === 'heard') await ports.computers.note(line.computer, line.said);
@@ -117,13 +117,20 @@ export async function makeWriter(ports: Ports) {
         const keys = new Set((await ports.orders.keys()).flatMap(({ name, takenBack }) => takenBack === undefined ? [name] : []));
         return { ordered: 'may go back', on, at: last.at, brings: [...new Set(cards.flatMap(({ name }) => bringersOf(cards, name)))].filter((name) => keys.has(name)) };
       };
+      /** All of it or nothing. */
+      const whose = async (areas: Areas): Promise<Ordered> => {
+        const not = Object.values(areas).find((area) => area !== null && !mayBring(cards, line.computer, area, OLDER));
+        if (typeof not === 'string') return { ordered: 'not whose', on: ports.here, computer: line.computer, area: not };
+        await ports.orders.keepAreas(line.computer, areas);
+        return { ordered: 'whose' };
+      };
       const state = async (setAnew?: string) => stateOf({ copies: await copiesOf(ports), on: ports.here, cards, waits, keys: await ports.orders.keys(), heard: await ports.computers.all(), setAnew });
       const rightsOf = (name: string) => ({
         brings: cards.map((card) => card.name).filter((area) => bringersOf(cards, area).includes(name)),
         reads: cards.map((card) => card.name).filter((area) => mayRead(cards, name, area)),
         waits: waits.filter(({ computer }) => computer === name),
       });
-      const what = line.order.order === 'add' ? await add({ ...ports, now: ports.clock.now, rights: rightsOf }, line.computer, line.order) : await order({ proof: ports.proof, here: ports.here, isEmpty: async () => !(await ports.records.areas()).length, state, allow: (shown) => rights.allow(read, shown), accept: lets, restore: goes }, line.computer, line.order);
+      const what = line.order.order === 'add' ? await add({ ...ports, now: ports.clock.now, rights: rightsOf }, line.computer, line.order) : await order({ proof: ports.proof, here: ports.here, isEmpty: async () => !(await ports.records.areas()).length, state, allow: (shown) => rights.allow(read, shown), whose, accept: lets, restore: goes }, line.computer, line.order);
       await tell();
       return ordered(what, ports.clock.now(), line.order.zone);
     }

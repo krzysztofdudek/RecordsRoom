@@ -1,4 +1,5 @@
 export { stayOf, sumOf, waitsOf, type Copy } from './domain/copy.ts';
+export { proposalFrom, waitingIn } from './domain/nobodys.ts';
 export type { Note } from './ports/note.ts';
 export type { Waiting } from './ports/waiting.ts';
 export { bring, triesFrom } from './use-cases/bring.ts';

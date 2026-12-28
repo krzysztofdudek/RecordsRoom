@@ -1,10 +1,10 @@
 import type { Right } from '../../../both/areas/offers.ts';
 import type { Ordered, State } from '../../../both/answers/offers.ts';
-import type { Order } from '../../../both/line/offers.ts';
+import type { Areas, Order } from '../../../both/line/offers.ts';
 import type { Proof } from '../ports/proof.ts';
 
 /** `accept` says what the copy that waits lacks, and lets the one of a moment count, and `restore` does the same for going back to one. `here` is the store's own computer. `isEmpty`: nothing has come in yet. `allow` lets these rights count, and gives back those that a card still gives. */
-type Ports = { proof: Proof; here: string; isEmpty(): Promise<boolean>; state(setAnew?: string): Promise<State>; allow(rights: Right[]): Promise<Right[]>; accept(at?: string): Promise<Ordered>; restore(copy: string, at?: string): Promise<Ordered> };
+type Ports = { proof: Proof; here: string; isEmpty(): Promise<boolean>; state(setAnew?: string): Promise<State>; allow(rights: Right[]): Promise<Right[]>; whose(areas: Areas): Promise<Ordered>; accept(at?: string): Promise<Ordered>; restore(copy: string, at?: string): Promise<Ordered> };
 
 /** Whether the person has something to do that the state tells. */
 const waitsIn = ({ waits = [], copies }: State) => waits.length > 0 || Boolean(copies && (copies.lacks || copies.failed || copies.unread.length));
@@ -18,13 +18,14 @@ export async function refusal({ proof, here }: Pick<Ports, 'proof' | 'here'>, co
 }
 
 /** A word of the person, from the computer whose key it came with. Whoever types on the store's own computer could open the files anyway, so there a new passphrase needs no old one. */
-export async function order({ proof, here, isEmpty, state, allow, accept, restore }: Ports, computer: string, order: Exclude<Order, { order: 'add' }>): Promise<Ordered> {
+export async function order({ proof, here, isEmpty, state, allow, whose, accept, restore }: Ports, computer: string, order: Exclude<Order, { order: 'add' }>): Promise<Ordered> {
   const { order: word, proof: shown } = order;
   const chosen = await proof.chosen();
-  const isAnother = word === 'open' || word === 'allow' || word === 'accept' || word === 'restore';
+  const isAnother = word === 'open' || word === 'allow' || word === 'whose' || word === 'accept' || word === 'restore';
   if (isAnother && chosen) {
     const not = await refusal({ proof, here }, computer, shown);
     if (not) return not.ordered === 'asks for the passphrase' && word === 'open' && computer === here && waitsIn(await state()) ? { ...not, waits: true } : not;
+    if (word === 'whose') return whose(order.areas);
     if (word === 'accept') return accept(order.at);
     if (word === 'restore') return restore(order.copy, order.at);
     return word === 'allow' ? { ordered: 'allowed', on: here, rights: await allow(order.rights) } : { ordered: 'state', ...await state(chosen.isAnew ? chosen.at : undefined) };
