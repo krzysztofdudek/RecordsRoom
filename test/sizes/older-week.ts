@@ -67,14 +67,13 @@ async function comesIn(cut: boolean) {
   return reached;
 }
 
-/** The checksum by which the list knows a thing: that of its text as the older archive had it. */
-function sumIn(thing: Record<string, unknown>) {
-  const { sum, original, words, files } = thing;
-  if (typeof sum === 'string') return sum;
-  const text = original ?? words;
-  if (typeof text === 'string') return `sha256:${createHash('sha256').update(text).digest('hex')}`;
-  const long = Array.isArray(files) ? (files as { name?: unknown; sum?: unknown }[]).find(({ name }) => name === 'words') : undefined;
-  return long ? `sha256:${String(long.sum)}` : '';
+const summed = (bytes: string) => createHash('sha256').update(bytes).digest('hex');
+/** The checksums by which the list knows a thing: that of its text as the older archive had it, and that of its words where they stand beside that. A long text stands as its file. */
+function sumsIn({ sum, files, ...thing }: Record<string, unknown>) {
+  const [original, words] = ['original', 'words'].map((name) => typeof thing[name] === 'string' ? summed(thing[name])
+    : (Array.isArray(files) ? files as { of?: unknown; sum?: string }[] : []).find(({ of }) => of === name)?.sum);
+  const own = original ?? words;
+  return { own: typeof sum === 'string' ? sum : own === undefined ? '' : `sha256:${own}`, ...original !== undefined && words !== undefined ? { beside: words } : {} };
 }
 
 /** Everything that stands in the records, by its name in the list, and how much of it stands twice or outside the folder for it. */
@@ -94,11 +93,12 @@ async function standing() {
           for (const piece of read.pieces) {
             if (!area.includes('/older')) outside += 1;
             const thing = JSON.parse(piece.text) as Record<string, unknown>;
-            // The long text of a thing stands as its file.
-            const its = nameOf({ kind: String(thing.kind), id: String(thing.id), sum: sumIn({ ...thing, files: piece.files?.map((one) => ({ ...one, name: one.of })) }) });
-            const version = JSON.stringify([its, piece.version]);
-            twice += Number(here.has(version));
-            here.set(version, { area: name, apart: area.endsWith('/apart') });
+            const [kind, id, { own, beside }] = [String(thing.kind), String(thing.id), sumsIn({ ...thing, files: piece.files })];
+            for (const its of [nameOf({ kind, id, sum: own }), ...beside === undefined ? [] : [nameOf({ kind, id: `${id}/file/${summed('words')}`, sum: `sha256:${beside}` })]]) {
+              const version = JSON.stringify([its, piece.version]);
+              twice += Number(here.has(version));
+              here.set(version, { area: name, apart: area.endsWith('/apart') });
+            }
             bytes += Buffer.byteLength(piece.text);
             for (const one of piece.files ?? []) {
               if (!('sum' in one)) continue;
