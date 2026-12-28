@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { Failure, Kept } from '../../../../src/store/copies/domain/night.ts';
+import type { Failure, Kept, Lost } from '../../../../src/store/copies/domain/night.ts';
 import type { NightCopy } from '../../../../src/store/copies/ports/night-copy.ts';
 import { countsOf } from '../../../../src/store/records/domain/count.ts';
 import { nameOf, writing, type Disk, type Part, type Snapshot } from '../records/records.ts';
@@ -10,7 +10,10 @@ const DEEP = /\/apart$/;
 /** `before` each write of a copy, a disk that is full says so. */
 export function copiesOn(disk: Disk): NightCopy {
   const copies = disk.copies ??= {};
-  let left: (() => Kept[])[] = [];
+  let left: (() => (Kept | Lost)[])[] | undefined;
+  let [planned, done] = [0, 0];
+  /** Each file counts as one byte. */
+  const toCopy = () => [...disk.areas.values()].flat().filter((part) => !(part.packed && copies.last?.night.files.some(({ path }) => path.endsWith(`/${nameOf(part)}.sqlite`)))).length + [...disk.files.keys()].filter((name) => !copies.last?.disk.files.has(name)).length;
   const orFailure = <T>(work: () => T): T | Failure => {
     if (copies.away) return 'away';
     try {
@@ -20,29 +23,35 @@ export function copiesOn(disk: Disk): NightCopy {
     }
     return work();
   };
-  const ofRecords = (into: Snapshot, area: string, part: Part): Kept[] => {
+  const ofRecords = (into: Snapshot, area: string, part: Part): (Kept | Lost)[] => {
     const path = `areas/${area}/records/${nameOf(part)}.sqlite`;
     const put = (one: Part) => { into.disk.areas.set(area, [...into.disk.areas.get(area) ?? [], one]); };
     if (part.damaged === 'whole' || part.damaged === 'shut' || part.damaged === 'a line' && part.packed) {
       const known = copies.last?.night.files.find((one) => one.path === path);
       const its = copies.last?.disk.areas.get(area)?.find((one) => nameOf(one) === nameOf(part));
-      if (!known || !its) return [];
+      if (!known || !its) return [{ path, lost: true, records: { area, file: nameOf(part) } }];
       put(its);
       return [{ ...known, older: true }];
     }
     // No piece changes once it is there, only the list of them does.
     const pieces = part.pieces.slice(0, part.damaged === 'a line' ? -1 : undefined);
     put({ week: part.week, part: part.part, packed: part.packed, pieces });
-    return [{ path, sum: sumOf(JSON.stringify(pieces.map(({ number }) => number))), size: pieces.length, ...part.packed ? { once: true as const } : {}, records: { area, file: nameOf(part) }, counts: countsOf(area, pieces) }];
+    return [{ path, sum: sumOf(JSON.stringify(pieces.map(({ number }) => number))), size: pieces.length, ...part.packed ? { once: true as const } : {}, records: { area, file: nameOf(part) }, counts: countsOf(area, pieces), ...part.damaged === 'a line' ? { unread: 1 } : {} }];
   };
   return {
     last: async () => copies.last?.night,
     other: async () => copies.other?.night.files.length ? copies.other.night : undefined,
+    needs: async () => copies.away ? 'away' : left ? Math.max(0, planned - done) : toCopy(),
+    drop: async () => {
+      left = undefined;
+      if (!copies.away) copies.other = undefined;
+    },
     begin: async () => {
       copies.other = undefined;
+      [planned, done] = [toCopy(), 0];
       return orFailure(() => {
         const { noted, seal, computers } = disk;
-        const into: Snapshot = copies.other = { night: { at: '', files: [] }, disk: { noted, seal, computers: structuredClone(computers), areas: new Map(), files: new Map(), taken: new Map(disk.taken) } };
+        const into: Snapshot = copies.other = { night: { at: '', files: [] }, disk: { noted, seal, ...copies.life === undefined ? {} : { life: copies.life }, computers: structuredClone(computers), areas: new Map(), files: new Map(), taken: new Map(disk.taken) } };
         const areas = () => [...new Set([...disk.areas.keys(), ...[...disk.files.keys()].map((name) => name.split(' ')[0]!)])].toSorted();
         const ofArea = (area: string) => [
           ...(disk.areas.get(area) ?? []).map((part) => () => ofRecords(into, area, part)),
@@ -54,13 +63,17 @@ export function copiesOn(disk: Disk): NightCopy {
           }),
         ];
         left = [...areas().filter((area) => !DEEP.test(area)).flatMap(ofArea), () => {
-          left.push(...areas().filter((area) => DEEP.test(area)).flatMap(ofArea));
+          left?.push(...areas().filter((area) => DEEP.test(area)).flatMap(ofArea));
           return [];
         }];
         return [{ path: 'state.sqlite', sum: sumOf(`${noted}`), size: 1 }];
       });
     },
-    more: async () => orFailure(() => left.length ? left.shift()!() : 'done'),
+    more: async () => orFailure(() => {
+      const files = left?.shift()?.();
+      done += files?.length ?? 0;
+      return files ?? 'done';
+    }),
     end: async (night) => orFailure(() => {
       const made = { ...night, files: [...night.files, { path: 'orders.sqlite', sum: sumOf(JSON.stringify(disk.keys)), size: 1 }] };
       const { keys, passphrase, rights } = structuredClone({ keys: disk.keys, passphrase: disk.passphrase, rights: disk.rights });
@@ -71,6 +84,7 @@ export function copiesOn(disk: Disk): NightCopy {
     take: async () => orFailure(() => {
       if (!copies.other?.night.files.length) return 'failed';
       copies.last = copies.other;
+      left = undefined;
       copies.other = undefined;
       return undefined;
     }),

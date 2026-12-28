@@ -6,7 +6,7 @@ const HELP = `records find <word> <word>    search by single words: two or three
 records read <key>            a result, and what stands around it: --before 5 --after 5, --whole, --exact
 records read --next <key>     what goes on with a page
 records open                  the state, and on the first day the choice of a passphrase: only the person, in a terminal of their own
-records open copies accept    what the last copy lacks, and your yes to it: only the person
+records open copies accept    what the last copy lacks, and the yes to it: only the person
 records open restore <copy>   goes back to the nightly copy, called as the state calls it: only the person
 records passphrase            a new passphrase, on the computer that keeps the archive: only the person
 records join                  to which archive this computer belongs, and what to type there to let it in

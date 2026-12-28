@@ -12,7 +12,7 @@ import { areaAround, callsApart, catchUp, isChanging, isKnown, letGo, placeSum, 
 /** So long nobody asks for a copy again while there is no passphrase. */
 const HOUR = 60 * 60_000;
 /** `zone`: in which the night is one. `at`: where other computers reach the store, and `shown` what it shows them of its key. */
-type Ports = { clock: Clock; chance: Chance; here: string; at?: string; shown: string; cards: CardFiles; records: Records; files: Files; register: Register; places: Places; orders: Orders; proof: Proof; computers: Computers; copy: NightCopy; way: WayBack; room: DiskRoom; zone: string; index: Parameters<typeof follower>[0]['index']; tell(said: Told): void };
+type Ports = { clock: Clock; chance: Chance; here: string; at?: string; shown: string; cards: CardFiles; records: Records; files: Files; register: Register; places: Places; orders: Orders; proof: Proof; computers: Computers; copy: NightCopy; way: WayBack; room: DiskRoom; there: DiskRoom; floor: number; zone: string; index: Parameters<typeof follower>[0]['index']; tell(said: Told): void };
 
 /** The writer reads the cards and the keys for each line, counts of the cards what the person has let count, and tells the store what they say before it answers. */
 export async function makeWriter(ports: Ports) {

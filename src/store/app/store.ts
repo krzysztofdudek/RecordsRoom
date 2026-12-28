@@ -31,7 +31,7 @@ function inTurn() {
   };
 }
 
-type NoAnswer = 'late' | 'not-allowed' | 'not-set-up' | 'failed';
+type NoAnswer = 'late' | 'not-allowed' | 'not-set-up' | 'broken' | 'failed';
 type Caller = { computer: string };
 type Refused = { said: 'no-key' } | { said: 'key-taken-back'; at: string };
 type Reading = { turn: ReturnType<typeof inTurn>; open: number; reader?: Helper; quiet?: () => void };
@@ -145,6 +145,7 @@ export async function makeStore({ clock, helpers }: { clock: Clock; helpers: Hel
   return {
     callerOf,
     life: () => known.life,
+    isBroken: () => known.isBroken === true,
     cardsChanged: () => toWriter(() => writer({ do: 'look' })),
     /** One answer for each thing, or why this key brings nothing. Whatever is `failed` or `later` is brought again. */
     bring: async (key: string | undefined, things: Thing[]): Promise<Answered[] | Refused> => {
@@ -237,6 +238,7 @@ export async function makeStore({ clock, helpers }: { clock: Clock; helpers: Hel
     /** Whoever hears `late` may ask the same again, and gets what was found meanwhile. */
     ask: async (computer: string, question: Question): Promise<Answer | NoAnswer> => {
       const { area } = question;
+      if (known.isBroken) return 'broken';
       if (!known.isSetUp) return 'not-set-up';
       const leave = mayRead(known.cards, computer, area);
       if (!leave) return 'not-allowed';

@@ -1,20 +1,29 @@
 import { existsSync, fsyncSync, linkSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { isSign } from '../../../../both/areas/offers.ts';
-import { copyInto, isClosed, isDamage, isFull, openToWrite } from '../../../../both/database.ts';
+import { copyInto, holdAlone, isClosed, isFull, openToWrite } from '../../../../both/database.ts';
 import { fromJson } from '../../../../both/json.ts';
 import { apartOf, type Count } from '../../../records/offers.ts';
-import type { Kept, Noted } from '../../domain/night.ts';
+import type { Kept, Lost, Noted } from '../../domain/night.ts';
 import type { NightCopy } from '../../ports/night-copy.ts';
-import { BYTES, CLOSED, copyFlushed, FILES, LISTING, listing, namesIn, on, ORDERS, orFailure, settle, summed, TAKEN, takenIn } from './bytes.ts';
+import { BYTES, CLOSED, copyFlushed, dropOther, FILES, isUnreadable, LISTING, listing, namesIn, on, ORDERS, orFailure, OTHER, settle, summed, TAKEN, takenIn } from './bytes.ts';
 
 /** What stands beside the areas and cannot be made again. The orders come last. */
 const FIRST = ['state.sqlite', 'key.pem', 'address.txt'];
-/** The one that is being made, or waits for a word. */
-const OTHER = 'new';
 
 type Look = (path: string, area: string) => { packed: boolean; counts: Count[]; unread: number } | 'damaged';
 type Wanted = { path: string; area: string; is: 'records' | 'given' | 'files'; name: string };
+
+/** Before the writer opens anything: a copy that was cut short may hold the last bytes of the disk, and then nothing here could be opened. One that is whole may wait for a word. */
+export function dropCutShort(archive: string, place: string) {
+  if (!existsSync(`${place}/${OTHER}`) || listing.of(`${place}/${OTHER}`)) return;
+  const alone = holdAlone(`${archive}/writer.sqlite`);
+  try {
+    dropOther(place);
+  } finally {
+    alone.close();
+  }
+}
 
 /** `archive` is the whole of it, and `place` the folder of the copies, which has to be there. `look` reads a file of the records through. */
 export function copiesIn(archive: string, place: string, look: Look): NightCopy & { close(): void } {
@@ -28,6 +37,8 @@ export function copiesIn(archive: string, place: string, look: Look): NightCopy 
   let before = new Map<string, Kept>();
   let last: string | undefined;
   let left: Generator<Wanted> | undefined;
+  /** So many bytes were copied of this one, and so many were to be copied when it was begun. */
+  let [copiedSoFar, planned] = [0, 0];
 
   const into = (path: string) => {
     const to = `${other}/${path}`;
@@ -36,7 +47,9 @@ export function copiesIn(archive: string, place: string, look: Look): NightCopy 
   };
   const keptAt = (path: string, to: string): Kept => {
     settle(to);
-    return { path, sum: summed(to), size: statSync(to).size };
+    const { size } = statSync(to);
+    copiedSoFar += size;
+    return { path, sum: summed(to), size };
   };
   const copied = (path: string) => {
     const to = into(path);
@@ -56,52 +69,60 @@ export function copiesIn(archive: string, place: string, look: Look): NightCopy 
     const sum = copyFlushed(`${archive}/${path}`, half);
     if (wanted !== undefined && sum !== wanted || summed(half) !== sum) return undefined;
     renameSync(half, `${closed}/${sum}`);
-    return { path, sum, size: statSync(`${closed}/${sum}`).size, once: true as const };
+    const { size } = statSync(`${closed}/${sum}`);
+    copiedSoFar += size;
+    return { path, sum, size, once: true as const };
   };
   /** What the last night had of a file that cannot be read any more. */
-  const older = (path: string): Kept[] => {
-    const one = before.get(path);
-    if (!one || last === undefined) return [];
+  const older = (path: string, records?: Lost['records']): (Kept | Lost)[] => {
+    const [one, lost] = [before.get(path), [{ path, lost: true as const, ...records ? { records } : {} }]];
+    if (!one || last === undefined) return lost;
     if (!one.once) {
       const to = into(path);
       const sum = copyFlushed(`${place}/${last}/${path}`, to);
-      return sum === one.sum && keptAt(path, to).sum === sum ? [{ ...one, older: true }] : [];
+      return sum === one.sum && keptAt(path, to).sum === sum ? [{ ...one, older: true }] : lost;
     }
-    return isThere(one) ? [linked({ ...one, older: true, seen: undefined })] : [];
+    return isThere(one) ? [linked({ ...one, older: true, seen: undefined })] : lost;
   };
 
-  const ofRecords = ({ path, area, name }: Wanted): Kept[] => {
+  const ofRecords = ({ path, area, name }: Wanted): (Kept | Lost)[] => {
     const from = `${archive}/${path}`;
     const known = before.get(path);
     if (known?.once && known.seen === seenOf(from) && isThere(known)) return [linked(known)];
     const records = { area, file: name.replace('.sqlite', '') };
     const found = look(from, area);
-    if (found === 'damaged' || found.packed && found.unread) return older(path);
+    if (found === 'damaged' || found.packed && found.unread) return older(path, records);
     if (found.packed && isClosed(from)) {
       const seen = seenOf(from);
       const one = once(path);
-      return one ? [linked({ ...one, seen, records, counts: found.counts })] : older(path);
+      return one ? [linked({ ...one, seen, records, counts: found.counts })] : older(path, records);
     }
     const to = copied(path);
     const back = look(to, area);
-    return back === 'damaged' ? older(path) : [{ ...keptAt(path, to), records, counts: back.counts }];
+    return back === 'damaged' ? older(path, records) : [{ ...keptAt(path, to), records, counts: back.counts, ...back.unread ? { unread: back.unread } : {} }];
   };
-  const ofGiven = ({ path }: Wanted): Kept[] => {
-    try {
-      return [keptAt(path, copied(path))];
-    } catch (error) {
-      if (!isDamage(error)) throw error;
-      rmSync(`${other}/${path}`, { force: true });
-      return older(path);
-    }
-  };
+  const ofGiven = ({ path }: Wanted): (Kept | Lost)[] => [keptAt(path, copied(path))];
   /** It is called by its checksum. */
-  const ofFiles = ({ path, area, name }: Wanted): Kept[] => {
+  const ofFiles = ({ path, area, name }: Wanted): (Kept | Lost)[] => {
     const there = { path, sum: name, size: statSync(`${archive}/${path}`).size, once: true as const };
     const one = isThere(there) ? there : once(path, name);
     return one ? [{ ...linked(one), counts: [{ area, things: 1 }] }] : older(path);
   };
   const HOW = { records: ofRecords, given: ofGiven, files: ofFiles };
+  /** One that cannot be read keeps no other one out of the copy. */
+  const orOlder = (one: Wanted): (Kept | Lost)[] => {
+    const records = one.is === 'records' ? { area: one.area, file: one.name.replace('.sqlite', '') } : undefined;
+    const tried = (path: string, work: () => (Kept | Lost)[]) => {
+      try {
+        return work();
+      } catch (error) {
+        if (!isUnreadable(path, error)) throw error;
+        for (const end of ['', '-journal', '-wal', '-shm']) rmSync(`${other}/${one.path}${end}`, { force: true });
+        return undefined;
+      }
+    };
+    return tried(`${archive}/${one.path}`, () => HOW[one.is](one)) ?? tried(`${place}/${last}/${one.path}`, () => older(one.path, records)) ?? [{ path: one.path, lost: true, ...records ? { records } : {} }];
+  };
   const NAMES = { records: /^\d{4}-\d\d-\d\d\.\d+\.sqlite$/, given: /^\d{4}-\d\d-\d\d\.sqlite$/, files: /^[\da-f]{64}$/ };
 
   /**
@@ -117,16 +138,34 @@ export function copiesIn(archive: string, place: string, look: Look): NightCopy 
     }
   }
 
+  const lastOne = () => {
+    const [one] = takenIn(place);
+    return { name: one?.name, files: new Map(one?.night.files.map((file) => [file.path, file])) };
+  };
+  /** What a copy that begins now has to copy. As much as it could be, for a file that is copied has no empty pages. */
+  const toCopy = () => {
+    const { files } = lastOne();
+    let bytes = 0;
+    for (const { path, is, name } of wanted()) {
+      const from = `${archive}/${path}`;
+      const { size } = statSync(from);
+      const known = files.get(path);
+      const isKnown = is === 'files' ? isThere({ sum: name, size }) : known?.once && known.seen === seenOf(from) && isThere(known);
+      if (!isKnown) bytes += size + (existsSync(`${from}-wal`) ? statSync(`${from}-wal`).size : 0);
+    }
+    return bytes;
+  };
+
   return {
     last: async () => takenIn(place)[0]?.night,
     other: async () => listing.of(other),
+    needs: async () => orFailure(place, () => left ? Math.max(0, planned - copiedSoFar) : toCopy()),
     begin: async () => orFailure(place, () => {
+      [planned, copiedSoFar] = [toCopy(), 0];
       rmSync(other, { recursive: true, force: true });
       mkdirSync(closed, { recursive: true, mode: 0o700 });
       mkdirSync(other, { mode: 0o700 });
-      const [one] = takenIn(place);
-      last = one?.name;
-      before = new Map(one?.night.files.map((file) => [file.path, file]));
+      ({ name: last, files: before } = lastOne());
       left = wanted();
       return FIRST.filter((name) => existsSync(`${archive}/${name}`)).map((name) => {
         if (name.endsWith('.sqlite')) return keptAt(name, copied(name));
@@ -136,13 +175,12 @@ export function copiesIn(archive: string, place: string, look: Look): NightCopy 
       });
     }),
     more: async () => orFailure(place, () => {
-      const files: Kept[] = [];
-      for (let [bytes, looked] = [0, 0]; bytes < BYTES && looked < FILES; looked++) {
+      const files: (Kept | Lost)[] = [];
+      const from = copiedSoFar;
+      for (let looked = 0; copiedSoFar - from < BYTES && looked < FILES; looked++) {
         const next = left?.next().value as Wanted | undefined;
         if (!next) return files.length ? files : 'done';
-        const kept = HOW[next.is](next);
-        files.push(...kept);
-        if (next.is !== 'files') bytes += kept.reduce((so, { size }) => so + size, 0);
+        files.push(...orOlder(next));
       }
       return files;
     }),
@@ -158,7 +196,12 @@ export function copiesIn(archive: string, place: string, look: Look): NightCopy 
       settle(other);
       return made;
     }),
+    drop: async () => {
+      left = undefined;
+      orFailure(place, () => dropOther(place));
+    },
     take: async () => orFailure(place, () => {
+      left = undefined;
       const night = listing.of(other);
       if (!night) return 'failed';
       const { n } = state.prepare('select coalesce(max(upto), 0) as n from numbers').get() as { n: number };

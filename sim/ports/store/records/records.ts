@@ -8,7 +8,7 @@ import type { Numbered, Read } from '../../../../src/store/records/domain/piece.
 import { FULL, isClosed, weekOf } from '../../../../src/store/records/domain/week.ts';
 import type { Reported } from '../../../../src/both/line/offers.ts';
 import type { Key } from '../../../../src/store/person/offers.ts';
-import type { Night, Noted } from '../../../../src/store/copies/domain/night.ts';
+import type { Night, Noted, Own } from '../../../../src/store/copies/domain/night.ts';
 import type { Records } from '../../../../src/store/records/ports/records.ts';
 import type { Chosen } from '../person/proof.ts';
 import type { Kept } from '../../../../src/store/records/ports/register.ts';
@@ -16,7 +16,7 @@ import type { Kept } from '../../../../src/store/records/ports/register.ts';
 /** Damaged in its last line, which shows only when it is read, or as a whole, or not to be opened. `chokes`: whoever reads its last line ends over it. */
 export type Part = { week: string; part: number; packed: boolean; pieces: Numbered[]; damaged?: 'a line' | 'whole' | 'shut' | 'chokes' };
 /** A night, with what of the disk it holds. */
-export type Snapshot = { night: Night; disk: Pick<Disk, 'noted' | 'areas' | 'files' | 'seal' | 'taken' | 'computers'> & Partial<Pick<Disk, 'keys' | 'passphrase' | 'rights'>> };
+export type Snapshot = { night: Night; disk: Pick<Disk, 'noted' | 'areas' | 'files' | 'seal' | 'taken' | 'computers'> & Partial<Pick<Disk, 'keys' | 'passphrase' | 'rights'>> & { life?: string } };
 /** `away`: the folder for them is not there. `laid` beside the archive to take its place, which it does once it is `noted`, and `replaced` by it. */
 export type Copies = Noted & { last?: Snapshot & { damaged?: true }; other?: Snapshot; laid?: { disk: Snapshot['disk']; noted?: Noted } | undefined; replaced?: Pick<Disk, 'areas' | 'files'> | undefined; away?: true | undefined };
 /** What of the writer's disk outlives it, and what can go wrong with it. */
@@ -39,6 +39,8 @@ export type Disk = {
   computers: Record<string, Reported>;
   /** Somebody reads the records just now, so no file of them is written anew. */
   isRead?: boolean;
+  /** Damaged or gone, of what stands beside the areas. */
+  broken?: Own[];
   /** A writer holds it. */
   held: boolean;
   /** So many writes of each kind still fail: the disk is full. `note` is that of a number, `part` that of a part of a file, `file` the making of a file, `anew` the room for a second index, `opened` the opening of an index by a reader, `seen` its look for one, `copy` that of a copy, `given` its note of what it hands out. */

@@ -2,6 +2,8 @@
 // `add` makes a new file or puts lines at the end of one, `swap` replaces a text that stands once, `env` is set for the
 // run. `by` is what the run must say when it goes red.
 const CARD = 'src/both/areas/domain/card.ts';
+const NIGHTS = 'src/store/copies/use-cases/nights.ts';
+const NIGHT_COPY = 'src/store/copies/adapters/night-copy/folder.ts';
 const WALL = 'src/both/areas/domain/may-read.ts';
 const READER = 'src/store/answering/use-cases/planted-reader.ts';
 const PLANTED = 'test/behaviour/planted.test.ts';
@@ -378,7 +380,7 @@ export const FAULTS = [
   { what: 'on the line: the key stands in the list of running programs', at: 'src/store/programs/store.ts', swap: ['pipes(import.meta.dirname, folder, stderrLog)', "pipes(import.meta.dirname, folder, stderrLog, (process.title = key.replaceAll('\\n', ''), process.execPath))"], by: 'no list of running programs' },
   { what: 'the store makes a new key beside an archive', at: 'src/store/programs/store.ts', swap: ['if ((stands(\'writer.sqlite\') || stands(\'areas\')) && !stands(\'key.pem\')) endOver(\'the key of the store is gone\');', ''], by: 'lost its key or its orders' },
   { what: 'the store makes a new key beside one that it had at its first start', at: 'src/store/programs/store.ts', swap: ['(stands(\'writer.sqlite\') || stands(\'areas\'))', 'stands(\'areas\')'], by: 'lost its key or its orders' },
-  { what: 'the store makes new orders beside an archive', at: 'src/store/programs/store.ts', swap: ['if (stands(\'areas\') && !stands(\'orders.sqlite\')) endOver(\'the orders are gone\');', ''], by: 'lost its key or its orders' },
+  { what: 'the writer makes new orders beside an archive', at: 'src/store/copies/adapters/way-back/folder.ts', swap: ["(file === 'state' ? hasRecords : signs.length)", "(file === 'state' && hasRecords)"], by: 'lost its orders takes nothing in' },
   { what: 'the writer does not say in which area a thing stands', at: WRITER, swap: ["...answer === 'here' && next ? { area: areaBroughtTo(next) } : {}, ", ''], by: 'the area that a thing stands in' },
   { what: 'a key that was taken back is given again', at: ORDERS, swap: ['do update set name = excluded.name', 'do update set name = excluded.name, takenback = null'], by: 'taken back stays so' },
   { what: 'whose: a folder that only begins with the same signs fits', at: WHOSE, swap: ["at.startsWith(`${plain(folder).replace(/\\/$/, '')}/`)", 'at.startsWith(plain(folder))'], by: 'whose name only begins the same' },
@@ -945,4 +947,12 @@ export const FAULTS = [
   { what: 'files: the disk: on a Mac the taker waits until the person answers macOS', at: NAMED_FILES, swap: ['      if (isMac && macAsks(path)) return \'elsewhere\';\n', ''], by: 'on a Mac nothing is opened where macOS would first ask' },
   { what: 'files: the disk: on a Mac a link leads where macOS asks', at: NAMED_FILES, swap: ['      if (isMac && macAsks(real)) return \'elsewhere\';\n', ''], by: 'on a Mac nothing is opened where macOS would first ask' },
   { what: 'files: the disk: other disks count as no place where macOS asks', at: NAMED, swap: ['|\\/Volumes)(', ')('], by: 'on a Mac nothing is opened where macOS would first ask' },
+  { what: 'copies: nobody measures what is free', at: NIGHTS, swap: ["< needs + floor ? 'full' : undefined", "< 0 ? 'full' : undefined"], by: 'FAILED on a disk that fills up the living archive goes on' },
+  { what: 'copies: what is free is measured only at the beginning', at: NIGHTS, swap: ['    if (no) return', '    if (no === null) return'], by: 'FAILED a copy for which there is no room' },
+  { what: 'copies: a failed one leaves its half on the disk', at: NIGHTS, swap: ["if (tried.how !== 'good' && tried.how !== 'lacks') await copy.drop();", ''], by: 'FAILED on a disk that fills up the living archive goes on' },
+  { what: 'copies: the shipped writer starts beside the half of a killed one', at: 'src/store/programs/writer.ts', swap: ['  dropCutShort(folder, place);\n', ''], by: 'FAILED on a disk that fills up the living archive goes on' },
+  { what: 'copies: the bytes of attachments end no step', at: NIGHT_COPY, swap: ['    copiedSoFar += size;\n    return { path, sum, size, once: true as const };', '    return { path, sum, size, once: true as const };'], by: 'FAILED real copies: the bytes of the files that things name' },
+  { what: 'copies: one file that cannot be read fails every night', at: NIGHT_COPY, swap: ['if (!isUnreadable(path, error)) throw error;', 'throw error;'], by: 'FAILED real copies: a file that a thing names and that cannot be opened' },
+  { what: 'copies: nobody hears of a week that no copy has', at: NIGHTS, swap: ['if (lost.length) night.lost', 'if (lost.length > 99) night.lost'], by: 'FAILED a week that cannot be read stands in the state' },
+  { what: 'copies: what is broken goes back without the yes', at: 'src/store/app/stand-in.ts', swap: ['if (at === night.at) {', 'if (at === night.at || copy) {'], by: 'FAILED the archive stands still' },
 ];

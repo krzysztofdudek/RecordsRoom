@@ -37,7 +37,7 @@ export async function order({ caller, terminal, store, on, zone }: Ports, word: 
   const says = (order: 'open' | 'choose' | 'passphrase' | 'accept' | 'restore', proof?: string) => tells({ ...order === 'restore' ? { order, copy } : { order }, zone, ...proof === undefined ? {} : { proof } });
   /** The passphrase, typed again, is the yes to what was shown, and to nothing that came after it. */
   const asksYes = async (at: string, question: string[], to: { order: 'allow'; rights: Right[] } | { order: 'accept'; at: string } | { order: 'restore'; copy: string; at: string }): Promise<Done> => {
-    terminal.shows(['', ...question]);
+    terminal.shows(question);
     for (;;) {
       const typed = await terminal.asksHidden(`Passphrase for ${at}:`);
       if (!typed?.trim()) return { came: 'done', lines: [] };
@@ -51,15 +51,15 @@ export async function order({ caller, terminal, store, on, zone }: Ports, word: 
   while ('ordered' in said) {
     if (said.ordered === 'state' && said.waits?.length) {
       terminal.shows(said.lines);
-      return asksYes(said.on, ['If a card gives too much, change the card first.', 'Type the passphrase again to allow all that the cards newly give, or press Enter to leave it:'], { order: 'allow', rights: said.waits });
+      return asksYes(said.on, ['', 'If a card gives too much, change the card first.', 'Type the passphrase again to allow all that the cards newly give, or press Enter to leave it:'], { order: 'allow', rights: said.waits });
     }
     if (said.ordered === 'may go back') {
       terminal.shows(said.lines);
-      return asksYes(said.on, ['Type the passphrase to go back, or press Enter to leave it:'], { order: 'restore', copy, at: said.at });
+      return asksYes(said.on, ['', 'Type the passphrase to go back, or press Enter to leave it:'], { order: 'restore', copy, at: said.at });
     }
     if (said.ordered === 'lacks') {
       terminal.shows(said.lines);
-      return asksYes(said.on, ['If it should not be missing, press Enter. The older copy stays then.', 'Type the passphrase again to let the new copy take its place, or press Enter to leave it:'], { order: 'accept', at: said.at });
+      return asksYes(said.on, ['Type the passphrase again to let the new copy take its place, or press Enter to leave it:'], { order: 'accept', at: said.at });
     }
     const isFirst = said.ordered === 'asks for a first one';
     if (!isFirst && said.ordered !== 'asks for the passphrase') return { came: DONE.has(said.ordered) ? 'done' : said.ordered === 'not here' ? 'person' : 'not-done', lines: said.lines };

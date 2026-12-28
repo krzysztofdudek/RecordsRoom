@@ -59,8 +59,8 @@ async function computer(name: string) {
   const isUp = () => until('the computer does not start', 'systemctl is-system-running', /running|degraded/);
   await isUp();
   const lena = (command: string) => as('lena', command);
-  /** Typed in a window of her own, with her passphrase. */
-  const window = (word: string) => lena(`(sleep 3; printf 'crate on the quay\\r'; sleep 5) | script -qec '$HOME/.local/bin/records ${word}' /dev/null`);
+  /** Typed in a window of her own, with her passphrase, so many times. */
+  const window = (word: string, times = 1) => lena(`(${"sleep 3; printf 'crate on the quay\\r'; ".repeat(times)}sleep 5) | script -qec '$HOME/.local/bin/records ${word}' /dev/null`);
   return { id, as, until, isUp, lena, window, services: async () => (await as('lena', 'XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user show --property=ActiveState --property=MainPID --value records-room records-room-taker')).text.split(/\s+/) };
 }
 
@@ -120,6 +120,26 @@ async function whole() {
   proved('and `records find` answers again');
   await until('nothing came in', `find ${OWN}/archive/areas -name '2026-*.sqlite'`, /11-30\.1\.sqlite[^]*12-14\.1\.sqlite|12-14\.1\.sqlite[^]*11-30\.1\.sqlite/, 90_000);
   proved('what T3 and Claude Code had before is in the archive');
+
+  // The first copy is due an hour after the start. The same program makes it here at once, while the store is away.
+  const service = (does: string) => lena(`XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user ${does} records-room`);
+  await service('stop');
+  const steps = Array.from({ length: 20 }, (_, n) => JSON.stringify({ n, ask: { do: 'copy' } })).join('\n');
+  const copied = await lena(`cd ~/.local/lib/records-room/current && echo '${steps}' | ./node --disable-warning=ExperimentalWarning src/store/programs/writer.ts ${OWN}/archive | grep -v told; ls ${OWN}/archive/copies/*/copy.json`);
+  assert.match(copied.text, /"answer":"more"[^]*"answer":\d+[^]*copies\/\d+\/copy\.json/);
+  await lena(`rm ${OWN}/archive/state.sqlite*; echo damaged > ${OWN}/archive/orders.sqlite`);
+  await service('start');
+  const broken = await until('the archive does not say what is broken', "(sleep 2) | script -qec '$HOME/.local/bin/records open' /dev/null", /The archive stands still/);
+  console.log(broken);
+  const name = /records open restore "(.*)"/.exec(broken)?.[1];
+  const back = await window(`open restore "${name}"`, 2);
+  console.log(back.text);
+  assert.match(back.text, /Only what cannot be read goes back[^]*The archive goes back to the copy/);
+  await finds();
+  const mended = await window('open');
+  console.log(mended.text);
+  assert.match(mended.text, /went back to the copy of[^]*COPIES/);
+  proved('without its state and its orders the archive says so, and has them back out of its copy at the word of the person');
 }
 
 async function changes() {

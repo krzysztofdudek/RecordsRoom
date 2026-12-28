@@ -5,18 +5,21 @@ import { join } from 'node:path';
 import test, { after } from 'node:test';
 import { copiesOn } from '../../../../sim/ports/store/copies/night-copy.ts';
 import { goBackOn, wayBackOn } from '../../../../sim/ports/store/copies/way-back.ts';
+import { ordersOn } from '../../../../sim/ports/store/person/orders.ts';
 import { emptyDisk, recordsOn } from '../../../../sim/ports/store/records/records.ts';
 import { copiesIn } from '../../../../src/store/copies/adapters/night-copy/folder.ts';
 import { goBack, wayBackIn } from '../../../../src/store/copies/adapters/way-back/folder.ts';
-import type { Noted } from '../../../../src/store/copies/domain/night.ts';
+import type { Noted, Own } from '../../../../src/store/copies/domain/night.ts';
 import type { Night, NightCopy, WayBack } from '../../../../src/store/copies/offers.ts';
+import { ordersIn } from '../../../../src/store/person/adapters/orders/file.ts';
+import type { Orders } from '../../../../src/store/person/offers.ts';
 import { lookThrough } from '../../../../src/store/records/adapters/records/look.ts';
 import { recordsIn } from '../../../../src/store/records/adapters/records/weeks.ts';
 import type { Piece, Records } from '../../../../src/store/records/offers.ts';
 
-type Open = { copy: NightCopy; way: WayBack; records: Records };
+type Open = { copy: NightCopy; way: WayBack; records: Records; orders: Orders };
 /** `open` is a writer's start on the same disk: what it had open before is closed. */
-type Side = { open(): Open; /** A file of the copy that counts is no longer what was written. */ spoil(): void };
+type Side = { open(): Open; /** A file of the copy that counts is no longer what was written. */ spoil(): void; /** While no program runs, one of the files that the writer cannot start without is no longer what was written, or is gone. */ breaks(what: Own, how: 'damaged' | 'gone' | 'empty'): void; /** The way back alone, as the writer asks it before anything else. */ way(): WayBack };
 const A1 = 'a1a1a1a1a1a1';
 const AT = '2026-12-16T02:10:00.000Z';
 const NOW = '2026-12-16T09:00:00.000Z';
@@ -25,7 +28,7 @@ const piece = (id: string): Piece => ({ source: 'claude-code', place: 'returns',
 
 async function night(copy: NightCopy) {
   const files = await copy.begin() as Night['files'];
-  for (let more = await copy.more(); Array.isArray(more); more = await copy.more()) files.push(...more);
+  for (let more = await copy.more(); Array.isArray(more); more = await copy.more()) files.push(...more.filter((one) => 'sum' in one));
   const made = await copy.end({ at: AT, files }) as Night;
   assert.equal(await copy.take(), undefined);
   return made;
@@ -84,15 +87,51 @@ function contract(side: string, make: () => Side) {
     await records.add(A1, piece('one'));
     assert.equal(await way.begin({ ...await night(copy), at: NOW }), 'failed');
   });
+  for (const how of ['damaged', 'gone', 'empty'] as const) {
+    for (const files of [['state'], ['orders'], ['state', 'orders']] as Own[][]) {
+      test(`${side} way back: ${files.join(' and ')} ${how}: only that comes from the night, and what came in stays`, async () => {
+        const { open, breaks, way } = make();
+        const first = open();
+        await first.orders.give('kestrel', 'a key');
+        assert.equal(await way().broken(), undefined);
+        const again = open();
+        await again.records.add(A1, piece('one'));
+        await night(again.copy);
+        await again.records.add(A1, piece('two'));
+        await again.orders.give('mill', 'another key');
+        for (const one of files) breaks(one, how);
+        const back = way();
+        const found = await back.broken();
+        assert.deepEqual([found?.files, found?.night?.at], [files, AT]);
+        assert.equal(await back.mend(files, found!.night!, NOTED), undefined);
+        assert.equal(await way().broken(), undefined);
+        const after = open();
+        assert.deepEqual([await idsIn(after), await after.copy.noted(), (await after.orders.keys()).map(({ name }) => name)], [['one', 'two'], NOTED, files.includes('orders') ? ['kestrel'] : ['kestrel', 'mill']]);
+        // No number is given twice.
+        const three = await after.records.add(A1, piece('three')) as { number: number };
+        assert.ok(three.number > 2);
+      });
+    }
+  }
+  test(`${side} way back: what is broken has no night when none has it whole, or none was made`, async () => {
+    const { open, breaks, way } = make();
+    const { orders, records } = open();
+    await orders.give('kestrel', 'a key');
+    await records.add(A1, piece('one'));
+    breaks('orders', 'gone');
+    assert.deepEqual(await way().broken(), { files: ['orders'] });
+  });
 }
 
 contract('simulated', () => {
   const disk = emptyDisk();
   return {
+    breaks: (what) => { disk.broken = [...disk.broken ?? [], what]; },
+    way: () => wayBackOn(disk),
     open: () => {
       disk.held = false;
       goBackOn(disk);
-      return { copy: copiesOn(disk), way: wayBackOn(disk), records: recordsOn(disk) };
+      return { copy: copiesOn(disk), way: wayBackOn(disk), records: recordsOn(disk), orders: ordersOn(disk) };
     },
     spoil: () => { disk.copies!.last!.damaged = true; },
   };
@@ -115,8 +154,21 @@ function real(folder = mkdtempSync(join(scratch, 'archive-'))) {
       goBack(folder);
       const records = recordsIn(folder);
       const copy = copiesIn(folder, place, lookThrough);
-      opened.push(records, copy);
-      return { copy, records, way: wayBackIn(folder, place) };
+      const [orders, way] = [ordersIn(folder), wayBackIn(folder, place)];
+      opened.push(records, copy, orders, way);
+      return { copy, records, orders, way };
+    },
+    breaks: (what: Own, how: 'damaged' | 'gone' | 'empty') => {
+      shut();
+      const path = join(folder, `${what}.sqlite`);
+      if (how === 'gone') rmSync(path);
+      else writeFileSync(path, how === 'empty' ? '' : Buffer.alloc(8192, 'no database'));
+    },
+    way: () => {
+      shut();
+      const way = wayBackIn(folder, place);
+      opened.push(way);
+      return way;
     },
     spoil: () => {
       const path = join(place, readdirSync(place).find((name) => /^\d/.test(name))!, `areas/${A1}/records/2026-12-14.1.sqlite`);
@@ -132,7 +184,6 @@ test('real way back: a writer that is killed between any two steps leaves the re
   const from = real();
   const first = from.open();
   await first.records.add(A1, piece('one'));
-  writeFileSync(join(from.folder, 'orders.sqlite'), '');
   const made = await night(first.copy);
   await first.records.add(A1, piece('two'));
   await lays(first.way, made);

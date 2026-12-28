@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -9,14 +9,14 @@ import { copiesOn } from '../../../../sim/ports/store/copies/night-copy.ts';
 import { filesOn } from '../../../../sim/ports/store/records/files.ts';
 import { emptyDisk, recordsOn } from '../../../../sim/ports/store/records/records.ts';
 import { copiesIn } from '../../../../src/store/copies/adapters/night-copy/folder.ts';
-import { totalOf, type Kept, type Night } from '../../../../src/store/copies/domain/night.ts';
+import { totalOf, type Kept, type Lost, type Night } from '../../../../src/store/copies/domain/night.ts';
 import type { NightCopy } from '../../../../src/store/copies/offers.ts';
 import { attachmentsIn } from '../../../../src/store/records/adapters/files/folder.ts';
 import { lookThrough } from '../../../../src/store/records/adapters/records/look.ts';
 import { recordsIn } from '../../../../src/store/records/adapters/records/weeks.ts';
 import type { Files, Piece, Records } from '../../../../src/store/records/offers.ts';
 
-type Side = { copy: NightCopy; records: Records; files: Files; /** A writer's start on the same disk. */ again(): NightCopy; /** What was packed is no longer what was written. */ spoil(area: string): void; loseFolder(): void };
+type Side = { copy: NightCopy; records: Records; files: Files; /** A writer's start on the same disk. */ again(): NightCopy; /** What was packed is no longer what was written. */ spoil(area: string): void; /** The records of an area cannot be opened. */ shuts(area: string): void; loseFolder(): void };
 const A1 = 'a1a1a1a1a1a1';
 const A2 = 'a2a2a2a2a2a2';
 const AT = '2026-12-16T02:10:00.000Z';
@@ -33,7 +33,7 @@ async function night(copy: NightCopy, at = AT): Promise<Night> {
   if (typeof files === 'string') throw new Error(files);
   for (let more = await copy.more(); more !== 'done'; more = await copy.more()) {
     if (typeof more === 'string') throw new Error(more);
-    files.push(...more);
+    files.push(...more.filter((one) => 'sum' in one));
   }
   const made = await copy.end({ at, files });
   if (typeof made === 'string') throw new Error(made);
@@ -93,6 +93,77 @@ function contract(side: string, make: () => Side) {
       await copy.take();
     }
   });
+  test(`${side} copies: one says which files or things in them could not be read, and what is lost is known after a start`, async () => {
+    const lookedAt = async ({ copy }: Side) => {
+      const files = await copy.begin() as Night['files'];
+      const lost: Lost[] = [];
+      let unread = 0;
+      for (let more = await copy.more(); Array.isArray(more); more = await copy.more()) {
+        for (const one of more) {
+          if ('sum' in one) unread += one.unread ?? 0;
+          else lost.push(one);
+        }
+      }
+      return { files, lost, unread };
+    };
+    const [open, packed] = [make(), make()];
+    for (const { records } of [open, packed]) for (const id of ['one', 'two']) await records.add(A1, piece(id));
+    while (await packed.records.tidy(NEXT));
+    for (const { spoil } of [open, packed]) spoil(A1);
+    const [ofOpen, ofPacked] = [await lookedAt(open), await lookedAt(packed)];
+    assert.deepEqual([ofOpen.unread, ofOpen.lost.length, ofPacked.unread, ofPacked.lost.length], [1, 0, 0, 1]);
+    await packed.copy.end({ at: AT, files: ofPacked.files, lost: ofPacked.lost });
+    await packed.copy.take();
+    assert.deepEqual((await packed.again().last())?.lost?.map(({ records }) => records), [{ area: A1, file: '2026-12-14.1' }]);
+  });
+  test(`${side} copies: a file that cannot be opened keeps no other one out of the night, which has what the last one had of it, or says that it lacks it`, async () => {
+    for (const hasLast of [false, true]) {
+      const { copy, records, shuts } = make();
+      await records.add(A1, piece('one'));
+      await records.add(A2, piece('two'));
+      while (await records.tidy(NEXT));
+      if (hasLast) {
+        await night(copy);
+        await copy.take();
+      }
+      shuts(A1);
+      const files = await copy.begin() as (Kept | Lost)[];
+      for (let more = await copy.more(); more !== 'done'; more = await copy.more()) files.push(...more as (Kept | Lost)[]);
+      const of = (area: string) => files.filter(({ records }) => records?.area === area).map((one) => 'lost' in one ? 'lost' : one.older ? 'older' : 'whole');
+      assert.deepEqual([of(A1), of(A2)], [[hasLast ? 'older' : 'lost'], ['whole']]);
+    }
+  });
+  test(`${side} copies: one says how much is still to be copied, and nothing when the last one has it all`, async () => {
+    const { copy, records } = make();
+    for (const id of ['one', 'two']) await records.add(A1, piece(id));
+    await records.add(A2, piece('else'));
+    while (await records.tidy(NEXT));
+    const all = await copy.needs() as number;
+    assert.ok(all > 0);
+    await copy.begin();
+    assert.ok((await copy.needs() as number) <= all);
+    while (await copy.more() !== 'done');
+    assert.equal(await copy.needs(), 0);
+    await copy.drop();
+    assert.equal(await copy.needs(), all);
+    await night(copy);
+    await copy.take();
+    assert.equal(await copy.needs(), 0);
+  });
+  test(`${side} copies: one that is dropped is gone, also in the middle, and the one that counts is whole`, async () => {
+    const { copy, records } = make();
+    await records.add(A1, piece('one'));
+    const first = await night(copy);
+    await copy.take();
+    await records.add(A1, piece('two'));
+    await night(copy, NEXT);
+    await copy.drop();
+    assert.deepEqual([await copy.other(), await copy.last()], [undefined, first]);
+    await copy.begin();
+    await copy.more();
+    await copy.drop();
+    assert.deepEqual([await copy.other(), await copy.last()], [undefined, first]);
+  });
   test(`${side} copies: what the records took out of a file they still count`, async () => {
     const { records } = make();
     const { number, file } = await records.add(A1, piece('one')) as { number: number; file: string };
@@ -121,7 +192,7 @@ function contract(side: string, make: () => Side) {
 contract('simulated', () => {
   const disk = emptyDisk();
   const copy = copiesOn(disk);
-  return { copy, records: recordsOn(disk), files: filesOn(disk), again: () => copiesOn(disk), spoil: (area) => { disk.areas.get(area)![0]!.damaged = 'a line'; }, loseFolder: () => { disk.copies!.away = true; } };
+  return { copy, records: recordsOn(disk), files: filesOn(disk), again: () => copiesOn(disk), spoil: (area) => { disk.areas.get(area)![0]!.damaged = 'a line'; }, shuts: (area) => { disk.areas.get(area)![0]!.damaged = 'shut'; }, loseFolder: () => { disk.copies!.away = true; } };
 });
 
 const scratch = mkdtempSync(join(tmpdir(), 'copies-'));
@@ -152,6 +223,13 @@ function real() {
       const file = new DatabaseSync(path);
       file.exec("update pieces set about = replace(about, 'returns', 'rexurns') where number = 1");
       file.close();
+    },
+    shuts: (area: string) => {
+      for (const path of readdirSync(recordsAt(area)).map((name) => join(recordsAt(area), name))) {
+        // One that looks as it did when it was copied is not read again.
+        utimesSync(path, 0, 0);
+        chmodSync(path, 0);
+      }
     },
     loseFolder: () => rmSync(place, { recursive: true }),
   };
@@ -189,6 +267,35 @@ test('real copies: the files are there with what stood only in a journal, each c
   await copy.take();
   // The file that still held it is gone, and the one without it is there.
   assert.deepEqual([readdirSync(join(place, 'closed')).length, readdirSync(join(place, 'closed')).filter((name) => before.includes(name))], [2, [sum]]);
+});
+
+test('real copies: a file that a thing names and that cannot be opened is lost alone', async () => {
+  const { copy, records, files, folder } = real();
+  await records.add(A1, piece('one'));
+  for (const text of ['The scanners land on 18 January.', 'They land in two crates.']) await attached(files, A1, text);
+  const at = join(folder, 'areas', A1, 'files');
+  const [shut = '', other = ''] = readdirSync(at);
+  chmodSync(join(at, shut), 0);
+  const all = await copy.begin() as (Kept | Lost)[];
+  for (let more = await copy.more(); more !== 'done'; more = await copy.more()) all.push(...more as (Kept | Lost)[]);
+  assert.deepEqual(all.filter(({ path }) => path.includes('/files/')).map((one) => [one.path.split('/').at(-1), 'lost' in one]), [[shut, true], [other, false]]);
+});
+
+test('real copies: the bytes of the files that things name end a step too', async () => {
+  const { copy, folder } = real();
+  mkdirSync(join(folder, 'areas', A1, 'files'), { recursive: true });
+  // Three of 40 million bytes, and a step ends after 64 MB. They hold nothing, so they take no room.
+  const sums = [];
+  for (const letter of ['a', 'b', 'c']) {
+    const half = join(folder, letter);
+    writeFileSync(half, letter);
+    truncateSync(half, 40_000_000);
+    const sum = createHash('sha256').update(readFileSync(half)).digest('hex');
+    renameSync(half, join(folder, 'areas', A1, 'files', sum));
+    sums.push(sum);
+  }
+  await copy.begin();
+  assert.deepEqual([(await copy.more() as Kept[]).length, (await copy.more() as Kept[]).length, await copy.more()], [2, 1, 'done']);
 });
 
 test('real copies: a packed file is copied once, and a new night does not read or write it again', async () => {

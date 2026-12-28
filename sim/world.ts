@@ -76,8 +76,9 @@ export async function openWorld({ firstDay, seed, computers }: World, first: Mov
       fill: (what: Parameters<typeof on.fill>[0], times: number) => made(['fill', what, times], () => on.fill(what, times)),
       copy: on.copy,
       replaced: on.replaced,
-      storeHas: (bytes: number) => made(['storeHas', bytes], () => on.storeHas(bytes)),
+      storeHas: (bytes?: number) => made(['storeHas', ...bytes === undefined ? [] : [bytes]], () => on.storeHas(bytes)),
       spoilCopy: () => made(['spoilCopy'], on.spoilCopy),
+      breakOwn: (what: Parameters<typeof on.breakOwn>[0]) => made(['breakOwn', what], () => on.breakOwn(what)),
       unplug: (isAway: boolean) => made(['unplug', isAway], () => on.unplug(isAway)),
       /** What a deletion takes out of the index, and that nothing of it was found any more. */
       forget: (area: string, numbers: number[]) => { move(name, 'forget', area, numbers); return on.forget(area, numbers); },

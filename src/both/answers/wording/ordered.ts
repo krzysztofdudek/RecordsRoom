@@ -1,5 +1,5 @@
 import type { Right } from '../../areas/offers.ts';
-import type { Copies, Missing, NoCopy, Ordered, State } from '../domain/answer.ts';
+import type { Copies, Missing, NoCopy, Ordered, Own, State } from '../domain/answer.ts';
 import { plain } from './fence.ts';
 import { counted, dayOf, recentIn, timesIn } from './times.ts';
 
@@ -23,8 +23,11 @@ function inColumns(rows: string[][]) {
   const wide = (rows[0] ?? []).map((_, n) => Math.max(...rows.map((row) => row[n]!.length)) + 3);
   return rows.map((row) => row.map((one, n) => one.padEnd(wide[n]!)).join('').trimEnd());
 }
-const WHY: Record<NoCopy, (on: string) => string> = { full: (on) => `the disk of ${on} is full`, failed: (on) => `a disk of ${on} could not be read or written`, away: () => 'the folder for it is not there' };
+const WHY: Record<NoCopy, (on: string) => string> = { full: (on) => `the disk of ${on} is full`, failed: (on) => `a disk of ${on} could not be read or written`, away: () => 'the folder that copies.txt names is not there' };
 const things = (n: number) => `${counted(n)} ${n === 1 ? 'thing' : 'things'}`;
+
+/** The files that the archive cannot go on without. Of both, the state comes first. */
+const NAMED: Record<string, string> = { state: 'What the archive notes for itself', orders: 'What you ordered', 'state orders': 'What the archive notes for itself, and what you ordered,' } satisfies Record<Own | 'state orders', string>;
 
 /** A copy by its night. */
 function copyWords(now: string, zone: string) {
@@ -35,9 +38,10 @@ function copyWords(now: string, zone: string) {
 }
 
 /** What is wrong with the copies, as it stands above the lists of the state. */
-function copyTroubles({ at, failed, lacks, back, unread }: Copies, on: string, now: string, zone: string) {
+function copyTroubles({ at, failed, lacks, back, unread, lost }: Copies, on: string, now: string, zone: string) {
   const { recent, day, dated, named, time } = copyWords(now, zone);
-  const goes = ({ to, at, how }: NonNullable<Copies['back']>) => how === 'asked' ? `The archive goes back to the copy of ${recent(to)}. Until that is done it stays as it is.`
+  const goes = ({ to, at, how, only }: NonNullable<Copies['back']>) => only ? `${NAMED[only.join(' ')]} went back to the copy of ${recent(to)}. That was done ${recent(at)}. What could not be read stays beside it for a day.`
+    : how === 'asked' ? `The archive goes back to the copy of ${recent(to)}. Until that is done it stays as it is.`
     : how === 'done' ? `The archive went back to the copy of ${recent(to)}. That was done ${recent(at)}. The one that was replaced stays beside it for a day.`
       : `The archive did not go back to the copy of ${recent(to)}: ${how === 'damaged' ? 'a file of the copy is damaged' : WHY[how](on)}. Nothing was changed.`;
   return [
@@ -45,14 +49,32 @@ function copyTroubles({ at, failed, lacks, back, unread }: Copies, on: string, n
     ...failed ? [`${named(failed.at)}, ${time(failed.at)}, failed: ${WHY[failed.why](on)}. ${at === undefined ? 'There is no other one.' : `The one of ${dated(at)}, stands.`}`] : [],
     ...lacks ? [`${named(lacks.at)} lacks ${things(lacks.things)} that the one of ${day(lacks.before)} has, and nobody deleted or shortened them.`, '  The older copies stay. See what is missing: records open copies accept'] : [],
     ...unread.map((week) => `Part of the week of ${dayOf(week)} cannot be read. The copy on ${on} has it whole.`),
+    ...unread.length && at !== undefined ? [`  To go back to that copy: records open restore "${recent(at)}"`] : [],
+    ...(lost?.weeks ?? []).map((week) => `Part of the week of ${dayOf(week)} cannot be read, and no copy on ${on} has it.`),
+    ...lost?.others ? [`${counted(lost.others)} other ${lost.others === 1 ? 'file' : 'files'} of the archive cannot be read, and no copy on ${on} has ${lost.others === 1 ? 'it' : 'them'}.`] : [],
   ];
 }
 
 function missingLines({ on, at, before, missing }: Extract<Ordered, { ordered: 'lacks' }>, now: string, zone: string) {
-  const { dated, named, time } = copyWords(now, zone);
+  const { recent, named, time } = copyWords(now, zone);
   const nameOf = ({ area, apart }: Missing) => `${area === undefined ? `an area without a card on ${plain(on)}` : plain(area)}${apart ? ', kept apart' : ''}`;
-  const rows = missing.map((one) => [`  ${nameOf(one)}`, one.computer === undefined ? 'files that things name' : plain(one.computer), one.month === undefined ? '' : dayOf(`${one.month}-01`).slice(2), things(one.things)]);
-  return [`${named(at)}, ${time(at)}, lacks this, and the one of ${dated(before)}, has it:`, ...inColumns(rows)];
+  const rows = missing.map((one) => [`  ${nameOf(one)}`, one.computer === undefined ? 'attached files' : plain(one.computer), one.month === undefined ? '' : dayOf(`${one.month}-01`).slice(2), things(one.things)]);
+  return [
+    `${named(at)}, ${time(at)}, lacks what the one of ${recent(before)}, has:`, ...inColumns(rows), '',
+    `To bring it back into the archive: records open restore "${recent(before)}"`,
+    'If you say yes, the older copy goes, and what is missing goes with it.',
+  ];
+}
+
+function brokenLines({ on, files, at }: Extract<Ordered, { ordered: 'broken' }>, now: string, zone: string) {
+  const isOrders = files.includes('orders');
+  const copy = at === undefined ? '' : recentIn(now, zone)(at);
+  return [
+    `Records Room on ${plain(on)} · ${timesIn(zone).full(now)}`, '',
+    `The archive stands still. ${NAMED[files.join(' ')]} cannot be read${isOrders ? ': your passphrase, the keys of your computers and what each may' : ''}.`,
+    'What was said lies in other files. Until this is mended nothing comes in and nobody gets an answer, and the computers keep what they have.',
+    ...copy ? [`  Bring it back from the copy of ${copy}: records open restore "${copy}"`, ...isOrders ? ['  The passphrase is the one that you had then.'] : []] : [`  No copy on ${plain(on)} has it.`],
+  ];
 }
 
 function stateLines({ on, computers, waits = [], setAnew, copies }: State, now: string, zone: string) {
@@ -103,8 +125,9 @@ function linesOf(what: Ordered, now: string, zone: string): string[] {
     case 'lacks': return missingLines(what, now, zone);
     case 'accepted': return [`The copy of ${recentIn(now, zone)(what.at)}, counts now. The older one is gone.`];
     case 'not accepted': return [`Nothing was changed: ${WHY[what.why](plain(what.on))}.`];
-    case 'may go back': return [`The copy on ${plain(what.on)} is of ${recentIn(now, zone)(what.at)}. The archive goes back to that.`, ...what.brings.length ? [`  Comes again     what ${what.brings.map(plain).join(' and ')} brought later.`] : [], '  Stays           what you chose since then, and which computers may come.', 'The archive that is replaced stays beside it for a day.'];
-    case 'goes back': return [`The archive goes back to the copy of ${recentIn(now, zone)(what.at)}, now. The state says when it is done: records open`];
+    case 'broken': return brokenLines(what, now, zone);
+    case 'may go back': return what.only ? [`The copy on ${plain(what.on)} is of ${recentIn(now, zone)(what.at)}. Only what cannot be read goes back to that.`, '  Stays           everything that came in.', ...what.only.includes('orders') ? ['  Goes back       your passphrase, the keys of your computers and what each may.'] : [], 'What cannot be read stays beside it for a day.'] : [`The copy on ${plain(what.on)} is of ${recentIn(now, zone)(what.at)}. The archive goes back to that.`, ...what.brings.length ? [`  Comes again     what ${what.brings.map(plain).join(' and ')} brought later, as far as they still have it.`] : [], '  Stays           your passphrase, the keys of your computers and what each may, as they are now.', 'The archive that is replaced stays beside it for a day.'];
+    case 'goes back': return [`The archive goes back to the copy of ${recentIn(now, zone)(what.at)}. The state says when it is done: records open`];
     case 'no such copy': return [...what.at === undefined ? [`There is no copy on ${plain(what.on)} yet.`] : [`The copy on ${plain(what.on)} is of ${recentIn(now, zone)(what.at)}. To go back to it type: records open restore "${recentIn(now, zone)(what.at)}"`]];
     case 'no copy waits': return ['No copy waits for your yes.'];
     case 'no whole key': return ['That is no whole key. Copy the whole line once more.'];

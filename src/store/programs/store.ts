@@ -21,9 +21,8 @@ const endOver = (line: LogLine) => {
 // Node would print the words of what broke, and other accounts may read the log.
 process.on('uncaughtException', () => endOver('a call failed'));
 const stands = (name: string) => existsSync(`${folder}/${name}`);
-// Made anew, they would lock out every computer that knows this store. The key is made before anything else, and the orders before the first thing comes in.
+// Made anew, it would lock out every computer that knows this store, and it is made before anything else.
 if ((stands('writer.sqlite') || stands('areas')) && !stands('key.pem')) endOver('the key of the store is gone');
-if (stands('areas') && !stands('orders.sqlite')) endOver('the orders are gone');
 const key = keyIn(folder, systemChance);
 // The taker and `records` of this computer speak to the store as those of another one do.
 storeIn(`${homedir()}/.local/share/records-room`, certificateOf(key));

@@ -51,6 +51,8 @@ export function callsDoor({ store, clock, log }: { store: Store; clock: Clock; l
       const answer = await store.order(computer, order);
       return { said: answer === 'failed' ? { said: answer } : { said: 'answered', answer }, last: false };
     }
+    // Who said it is known, and nothing of it can be noted. A computer keeps what it has until it is heard again.
+    if (store.isBroken()) return { said: { said: 'later' }, last: false };
     if (name === 'beat') {
       const before = beats.get(computer);
       if (before && line < before.line) return { said: { said: 'beat-first' }, last: true };

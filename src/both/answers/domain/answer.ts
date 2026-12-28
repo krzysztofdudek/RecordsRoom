@@ -9,7 +9,7 @@ export type Outside = { readonly outside: string };
  */
 export type Reason =
   | { reason: 'store-away'; since?: string }
-  | { reason: 'late' | 'no-key' | 'not-noted' | 'not-set-up' }
+  | { reason: 'late' | 'no-key' | 'not-noted' | 'not-set-up' | 'broken' }
   | { reason: 'no-index'; done: number }
   | { reason: 'area-unknown'; given?: true; isNew?: true }
   | { reason: 'not-allowed'; area: string }
@@ -59,12 +59,14 @@ export type Page = {
   from: string; to: string; first: number; last: number; of: number; asked: number; next?: string; keys: string[]; entries: Entry[];
 };
 
+/** What stands beside the areas, and the archive cannot go on without: what it noted of itself, and what the person ordered. */
+export type Own = 'state' | 'orders';
 /** Why a copy failed. `away`: the folder that somebody named for the copies is not there. */
 export type NoCopy = 'full' | 'failed' | 'away';
 /** So many things that a copy lacks: those that this computer brought, said in that month, or without the two files that things name. Without a name no card names the area any more. `apart`: they are kept apart in it. */
 export type Missing = { area?: string; apart?: true; computer?: string; month?: string; things: number };
-/** The copies on the store's own disk. `at`: the one that counts, by the moment it was begun. `lacks`: the last one has so many things less than it, and waits. `back`: the archive goes back to the copy of a moment, `at` which moment that was asked for, failed or was done. `unread`: the weeks, by their Mondays, of which only the copy is whole. */
-export type Copies = { at?: string; failed?: { at: string; why: NoCopy }; lacks?: { at: string; before: string; things: number }; back?: { to: string; at: string; how: 'asked' | 'done' | 'damaged' | NoCopy }; unread: string[] };
+/** The copies on the store's own disk. `at`: the one that counts, by the moment it was begun. `lacks`: the last one has so many things less than it, and waits. `back`: the archive goes back to the copy of a moment, `at` which moment that was asked for, failed or was done, and `only` these files of its own. `unread`: the weeks, by their Mondays, of which only the copy is whole. `lost`: the weeks of which a part is whole in neither, and how many files of another kind. */
+export type Copies = { at?: string; failed?: { at: string; why: NoCopy }; lacks?: { at: string; before: string; things: number }; back?: { to: string; at: string; how: 'asked' | 'done' | 'damaged' | NoCopy; only?: Own[] }; unread: string[]; lost?: { weeks: string[]; others: number } };
 
 /** Each computer with a key, the areas that it brings for, and `at` which moment it spoke last. `waits`: what the cards newly give, which counts once the person said yes. A store of an earlier release does not say it. `setAnew`: since then another passphrase holds than the first one. */
 export type State = { on: string; computers: { name: string; areas: string[]; at?: string }[]; waits?: Right[]; setAnew?: string; copies?: Copies };
@@ -72,7 +74,8 @@ export type State = { on: string; computers: { name: string; areas: string[]; at
  * What came of a word of the person. `on`: the store's own computer. `added`: the computer with this name may come, `key` is what the
  * store shows of its own one, and `at` where others reach it, if they do. The cards let it bring into some areas, and read some, and what `waits` counts not yet.
  * `lacks`: what the copy that waits does not have, and the one `before` it has. `accepted`: it counts now.
- * `may go back`: the archive can go back to this copy, and these computers bring what came later. `no such copy`: the one there is has another moment.
+ * `broken`: these files of the archive cannot be read, and the copy from this moment has them, when there is one.
+ * `may go back`: the archive can go back to this copy, or `only` these files of it, and these computers bring what came later. `no such copy`: the one there is has another moment.
  * `allowed`: these rights count now, of those that the person was shown.
  */
 export type Ordered =
@@ -87,7 +90,8 @@ export type Ordered =
   | { ordered: 'accepted'; at: string }
   | { ordered: 'not accepted'; on: string; why: NoCopy }
   | { ordered: 'no copy waits' }
-  | { ordered: 'may go back'; on: string; at: string; brings: string[] }
+  | { ordered: 'broken'; on: string; files: Own[]; at?: string }
+  | { ordered: 'may go back'; on: string; at: string; brings: string[]; only?: Own[] }
   | { ordered: 'goes back'; at: string }
   | { ordered: 'no such copy'; on: string; at?: string }
   | { ordered: 'no whole key' }

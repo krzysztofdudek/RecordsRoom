@@ -8,13 +8,13 @@ import { started } from '../driver/program.ts';
 import { hasChosen } from '../driver/person.ts';
 
 const made: string[] = [];
-const archive = () => {
+const archive = (isNew = false) => {
   const folder = mkdtempSync(join(tmpdir(), 'programs-'));
   made.push(folder);
   mkdirSync(join(folder, '.config/areas'), { recursive: true });
   writeFileSync(join(folder, '.config/areas/This computer.txt'), 'kestrel\n');
   writeFileSync(join(folder, '.config/areas/Halden.json'), JSON.stringify({ area: 1, name: 'Halden', agents_on: ['this computer'] }));
-  hasChosen(folder);
+  if (!isNew) hasChosen(folder);
   return folder;
 };
 const folder = archive();
@@ -205,4 +205,38 @@ test('the shipped writer copies the archive in steps, in a folder that somebody 
   const second = start('writer', {}, on);
   assert.deepEqual([typeof await night(second), copy(named)], ['number', undefined]);
   await second.kill();
+});
+
+test('the shipped writer without its state and its orders takes nothing, says what is broken, and has both back at the word of the person', async () => {
+  const on = archive(true);
+  const ORDER = { zone: 'UTC', proof: 'crate on the quay' };
+  const asks = async (program: ReturnType<typeof start>, ask: object) => {
+    program.say({ n: 1, ask });
+    return (await answer(program))?.answer as unknown as { ordered?: string; at?: string; lines: string[] };
+  };
+  const orders = (program: ReturnType<typeof start>, order: object) => asks(program, { do: 'order', computer: 'kestrel', order: { ...ORDER, ...order } });
+  const first = start('writer', {}, on);
+  assert.equal((await orders(first, { order: 'choose' })).ordered, 'begun');
+  await asks(first, take(1, 'one').ask);
+  while (await asks(first, { do: 'copy' }) as unknown === 'more');
+  await asks(first, take(1, 'two').ask);
+  await first.kill();
+  rmSync(join(on, 'orders.sqlite'));
+  writeFileSync(join(on, 'state.sqlite'), 'x'.repeat(8192));
+
+  const second = start('writer', {}, on);
+  assert.deepEqual(await asks(second, take(1, 'three').ask), [{ said: 'later' }]);
+  const { ordered, at, lines } = await orders(second, { order: 'open', proof: undefined });
+  assert.deepEqual([ordered, existsSync(join(on, 'orders.sqlite'))], ['broken', false]);
+  const copy = /restore "(.*)"$/.exec(lines.find((one) => one.includes('restore'))!)![1];
+  assert.equal((await orders(second, { order: 'restore', copy, proof: 'crate' })).ordered, 'wrong');
+  assert.equal((await orders(second, { order: 'restore', copy })).ordered, 'may go back');
+  assert.equal((await orders(second, { order: 'restore', copy, at })).ordered, 'goes back');
+  assert.equal(await asks(second, { do: 'copy' }), 'back');
+  await second.kill();
+
+  const third = start('writer', {}, on);
+  assert.deepEqual([(await orders(third, { order: 'open' })).ordered, await asks(third, take(1, 'two').ask), await asks(third, take(1, 'three').ask)], ['state', HERE, HERE]);
+  await third.kill();
+  assert.deepEqual(held(on), ['one', 'two', 'three']);
 });

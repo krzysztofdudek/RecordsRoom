@@ -191,7 +191,7 @@ test('two lines that look the same from outside are two, and the end of one is n
   assert.deepEqual(await kestrel.ask(bring('one')), taken('one'));
 });
 
-test('a store that has lost its key or its orders does not start, says which, and makes no new ones', async () => {
+test('a store that has lost its key does not start, one that has lost its orders takes nothing in, and neither makes new ones', async () => {
   const own = archive('lost');
   const first = await started(own);
   const kestrel = await line(KESTREL, first.port);
@@ -199,13 +199,17 @@ test('a store that has lost its key or its orders does not start, says which, an
   await first.kill();
   const without = async (name: string) => {
     renameSync(join(own, name), join(scratch, name));
-    const { log, kill } = await started(own);
+    const { log, kill, port } = await started(own);
+    if (name === 'orders.sqlite') {
+      const there = await line(KESTREL, port);
+      assert.deepEqual(await there.ask(beat()), { said: 'no-key' });
+    }
     await kill();
     const made = existsSync(join(own, name));
     renameSync(join(scratch, name), join(own, name));
-    return [...log, made];
+    return [log[0]?.replace(/ \d+$/, ''), made];
   };
-  assert.deepEqual([await without('key.pem'), await without('orders.sqlite')], [['the key of the store is gone', false], ['the orders are gone', false]]);
+  assert.deepEqual([await without('key.pem'), await without('orders.sqlite')], [['the key of the store is gone', false], ['started', false]]);
   // A key that is gone before anything came in counts too.
   const empty = archive('lost early');
   await (await started(empty)).kill();

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { closeSync, existsSync, fsyncSync, openSync, readdirSync, readFileSync, readSync, writeSync } from 'node:fs';
-import { isFromTheFile, isFull } from '../../../../both/database.ts';
+import { closeSync, existsSync, fsyncSync, openSync, readdirSync, readFileSync, readSync, rmSync, writeSync } from 'node:fs';
+import { isDamage, isFromTheFile, isFull, isShut } from '../../../../both/database.ts';
 import { fieldsOf, fromJson } from '../../../../both/json.ts';
 import type { Failure, Night } from '../../domain/night.ts';
 
@@ -10,6 +10,8 @@ export const BYTES = 64 * STEP;
 export const FILES = 500;
 export const LISTING = 'copy.json';
 export const ORDERS = 'orders.sqlite';
+/** The one that is being made, or waits for a word. */
+export const OTHER = 'new';
 /** Each closed file lies here once, by its checksum. */
 export const CLOSED = 'closed';
 /** By the number the counter had, with a letter when one before had the same. */
@@ -58,6 +60,23 @@ export const listing = { of: listingIn, text: (night: Night) => JSON.stringify({
 /** The copies that count, the newest first. */
 export const takenIn = (place: string) => namesIn(place).filter((name) => TAKEN.test(name))
   .flatMap((name) => { const night = listingIn(`${place}/${name}`); return night ? [{ name, night }] : []; }).toSorted((a, b) => a.night.at < b.night.at ? 1 : -1);
+
+/** The one that was made or begun goes, and each closed file that no copy names which counts. */
+export function dropOther(place: string) {
+  rmSync(`${place}/${OTHER}`, { recursive: true, force: true });
+  const taken = namesIn(place).filter((name) => TAKEN.test(name)).map((name) => listingIn(`${place}/${name}`));
+  // One whose listing is damaged may still name them, and somebody could want to put it together by hand.
+  if (!taken.every((night) => night !== undefined)) return;
+  const named = new Set(taken.flatMap(({ files }) => files.map(({ sum }) => sum)));
+  for (const one of namesIn(`${place}/${CLOSED}`)) if (!named.has(one)) rmSync(`${place}/${CLOSED}/${one}`);
+}
+
+/** Whether this file, or the disk under it, does not give back what is in it, or this account may not open it. */
+export function isUnreadable(path: string, error: unknown) {
+  const { errcode = 0, syscall = '', code = '' } = error as { errcode?: number; syscall?: string; code?: string };
+  // SQLite says that a disk failed a read, or gave less than there should be.
+  return isDamage(error) || isShut(path, error) || [266, 522].includes(errcode) || ['open', 'read'].includes(syscall) && ['EIO', 'EACCES', 'EPERM', 'EISDIR'].includes(code);
+}
 
 /** What only the disk or a file can cause is told, and changes nothing that counts. */
 export function orFailure<T>(place: string, work: () => T): T | Failure {

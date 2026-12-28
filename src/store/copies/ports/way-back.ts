@@ -1,4 +1,4 @@
-import type { Failure, Night, Noted } from '../domain/night.ts';
+import type { Broken, Failure, Night, Noted, Own } from '../domain/night.ts';
 
 /** Puts a copy in the place of the archive. What the person ordered stays as it is, and the archive that is replaced stays beside it. */
 export type WayBack = {
@@ -10,4 +10,8 @@ export type WayBack = {
   ready(noted: Noted): Promise<Failure | undefined>;
   /** Whatever stands beside the archive goes. */
   drop(): Promise<void>;
+  /** What the writer cannot start without, or nothing when it can. From then on this program holds the archive against another writer. */
+  broken(): Promise<Broken | undefined>;
+  /** Only these take the place of what cannot be read, which stays beside the archive, and this is noted. When it fails, nothing has changed. */
+  mend(files: Own[], night: Night, noted: Noted): Promise<Failure | undefined>;
 };

@@ -174,6 +174,22 @@ function openSound(path: string, tables: string) {
   }
 }
 
+/** Whether a file that nobody can make again is there, is what was written, and has a row for this question. */
+export function isSound(path: string, question: string) {
+  if (!existsSync(path)) return false;
+  let file;
+  try {
+    file = openSound(path, '');
+    return file.prepare(question).get() !== undefined;
+  } catch (error) {
+    // The table is not there.
+    if (isDamage(error) || (error as { errcode?: number }).errcode === 1) return false;
+    throw error;
+  } finally {
+    file?.close();
+  }
+}
+
 /** For a file that can be made again from others: a damaged one gives way to an empty one. */
 export function openDerived(path: string, tables: string) {
   try {

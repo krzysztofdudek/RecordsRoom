@@ -4,9 +4,11 @@ import type { Clock } from '../src/both/time/ports/clock.ts';
 import { signOf, type Right } from '../src/both/areas/offers.ts';
 import { addressAs, certificateOf, joinedIn, keyFrom, publicHalf, shownOf, written, type Address, type Brought, type Order, type Thing, type Trouble, type WriterLine } from '../src/both/line/offers.ts';
 import { apartOf } from '../src/store/records/domain/apart.ts';
+import type { Own } from '../src/store/copies/domain/night.ts';
 import { forget, proven } from '../src/store/search/offers.ts';
 import { makeReader } from '../src/store/app/reader.ts';
 import { makeStore } from '../src/store/app/store.ts';
+import { makeStandIn } from '../src/store/app/stand-in.ts';
 import { makeWriter } from '../src/store/app/writer.ts';
 import { callsDoor, type OpenLine } from '../src/store/doors/calls.ts';
 import { lineLog, starting } from '../src/store/doors/lines.ts';
@@ -18,6 +20,7 @@ import { takerWith } from './ports/asker/asking/own-taker.ts';
 import { givenOn, type GivenFile } from './ports/store/handing/given.ts';
 import { copiesOn } from './ports/store/copies/night-copy.ts';
 import { goBackOn, wayBackOn } from './ports/store/copies/way-back.ts';
+import { FLOOR } from '../src/both/room/offers.ts';
 import { roomOn } from './ports/both/room/disk-room.ts';
 import { ordersOn } from './ports/store/person/orders.ts';
 import { filesOn } from './ports/store/records/files.ts';
@@ -123,13 +126,24 @@ export function openComputer(name: string, { cards, keys, weighed, isNew, at, ke
     return inside(program, await open(say));
   });
 
+  /** The orders of the night, on which wrong passphrases are counted also after another start. */
+  const lent = () => { const { keys = [], passphrase, rights } = structuredClone(disk.copies!.last!.disk); return { keys, wrong: disk.wrong ??= new Map(), ...passphrase ? { passphrase } : {}, ...rights ? { rights } : {} }; };
+
   const helpers = helpersOf({
     writer: startOf('writer', async (say) => {
       // As the door writes it to stdout.
       // The one before is gone, and the system gave up what it held.
       disk.held = false;
       if (goBackOn(disk)) for (const files of indexes.values()) files.forms().forEach(files.remove);
-      const writer = await makeWriter({ clock, chance, here: name, ...at === undefined ? {} : { at }, shown: shownBy(name), cards: cardsOf(files, name), records: recordsOn(disk), files: filesOn(disk), register: registerOn(disk), places: placesOn(disk), orders, proof: proofOn(disk, clock), computers: computersOn(disk), index: indexWriting(), copy: copiesOn(disk), way: wayBackOn(disk), room: roomOn(room), zone: 'Europe/Berlin', tell: (told) => say(written({ told })) });
+      const way = wayBackOn(disk);
+      const broken = await way.broken();
+      if (broken) {
+        const from = !broken.files.includes('orders') ? disk : broken.night && lent();
+        const standIn = await makeStandIn({ clock, here: name, key: keyOf(name), way, broken, ...from ? { orders: ordersOn(from), proof: proofOn(from, clock) } : {}, tell: (told) => say(written({ told })) });
+        await standIn({ do: 'look' });
+        return (line) => standIn(line as WriterLine);
+      }
+      const writer = await makeWriter({ clock, chance, here: name, ...at === undefined ? {} : { at }, shown: shownBy(name), cards: cardsOf(files, name), records: recordsOn(disk), files: filesOn(disk), register: registerOn(disk), places: placesOn(disk), orders, proof: proofOn(disk, clock), computers: computersOn(disk), index: indexWriting(), copy: copiesOn(disk), way, room: roomOn(room), there: roomOn(room), floor: FLOOR, zone: 'Europe/Berlin', tell: (told) => say(written({ told })) });
       await writer({ do: 'look' });
       return (line) => writer(line as WriterLine);
     }),
@@ -262,9 +276,14 @@ export function openComputer(name: string, { cards, keys, weighed, isNew, at, ke
     /** What of an area the archive had that was replaced. */
     replaced: (area: string) => disk.copies?.replaced?.areas.get(signOf(area))?.flatMap(({ pieces }) => pieces).map(({ id }) => id),
     /** So many bytes are free on the disk of the store. */
-    storeHas: (bytes: number) => { room.size = bytes; },
+    storeHas: (bytes?: number) => { room.size = bytes ?? Infinity; },
     /** A file of the copy that counts is no longer what was written. */
     spoilCopy: () => { disk.copies!.last!.damaged = true; },
+    /** One of the files that the writer cannot start without is damaged or gone, and the writer ends over it. */
+    breakOwn: (what: Own) => {
+      disk.broken = (['state', 'orders'] as const).filter((one) => one === what || disk.broken?.includes(one));
+      faults.push({ name: 'writer', about: '', times: 1 });
+    },
     /** The folder that somebody named for the copies is away, or there again. */
     unplug: (isAway: boolean) => { (disk.copies ??= {}).away = isAway || undefined; },
     /** What a deletion does to the index. */

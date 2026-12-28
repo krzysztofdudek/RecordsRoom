@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { FLOOR } from '../../src/both/room/offers.ts';
 import { openWorld, type World } from '../../sim/world.ts';
 
 type Opened = { code: number; shown: string[] };
@@ -89,7 +90,7 @@ test('a copy that failed leaves the last one, the state says so, and it is tried
   assert.deepEqual([(await state()).says, harbor.copy('Halden')?.at], [[], '2026-12-16T03:10:00.000Z']);
   await harbor.unplug(true);
   await world.pass(DAY);
-  assert.deepEqual((await state()).says, ["Today's copy, 04:10, failed: the folder for it is not there. The one of 16 December, 04:10, stands."]);
+  assert.deepEqual((await state()).says, ["Today's copy, 04:10, failed: the folder that copies.txt names is not there. The one of 16 December, 04:10, stands."]);
 });
 
 test('a copy that lacks something, with nobody who took it out, does not count until the person has seen what is missing and said yes', async () => {
@@ -102,7 +103,7 @@ test('a copy that lacks something, with nobody who took it out, does not count u
   const { says, copies } = await state();
   assert.deepEqual(says, ["Today's copy lacks 1 thing that the one of 15 December has, and nobody deleted or shortened them.", '  The older copies stay. See what is missing: records open copies accept']);
   assert.deepEqual(copies, ['  on harbor   yesterday, 10:30   read back, can be restored']);
-  const SHOWN = [ASKS, "Today's copy, 03:10, lacks this, and the one of 15 December, 10:30, has it:", '  Halden   mill   December 2026   1 thing', '', 'If it should not be missing, press Enter. The older copy stays then.', 'Type the passphrase again to let the new copy take its place, or press Enter to leave it:', ASKS];
+  const SHOWN = [ASKS, "Today's copy, 03:10, lacks what the one of yesterday, 10:30, has:", '  Halden   mill   December 2026   1 thing', '', 'To bring it back into the archive: records open restore "yesterday, 10:30"', 'If you say yes, the older copy goes, and what is missing goes with it.', 'Type the passphrase again to let the new copy take its place, or press Enter to leave it:', ASKS];
   assert.deepEqual(await opens('open copies accept', YES, ''), { code: 0, shown: SHOWN });
   assert.equal(harbor.copy('Halden')?.at, FIRST);
   assert.deepEqual(await opens('open copies accept', YES, YES), { code: 0, shown: [...SHOWN, 'The copy of today, 03:10, counts now. The older one is gone.'] });
@@ -134,4 +135,50 @@ test('no agent lets a copy through, and the person does from any computer', asyn
   const { code } = (await harbor.opens('open copies accept', undefined, { who: 'an agent' as const })).said as Opened;
   const other = (await harbor.opens('open copies accept', [YES, YES], { from: 'mill' })).said as Opened;
   assert.deepEqual([code, other.code, other.shown.at(-1)], [4, 0, 'The copy of today, 03:10, counts now. The older one is gone.']);
+});
+
+test('a copy for which there is no room beside what has to stay free is not begun, or not gone on with, and the older one stands', async () => {
+  const { world, harbor, brings, state } = await open();
+  await brings('one');
+  await world.pass(HOUR + MINUTE);
+  await brings('two');
+  await harbor.storeHas(FLOOR);
+  await world.pass(17 * HOUR);
+  assert.deepEqual((await state()).says, ["Today's copy, 03:10, failed: the disk of harbor is full. The one of 15 December, 10:30, stands."]);
+  // Somebody else takes the room while the next one is made.
+  await harbor.storeHas();
+  await world.pass(38 * MINUTE);
+  await harbor.hold('writer');
+  await world.pass(MINUTE + 30);
+  // It was begun, and its next step waits.
+  await Promise.all([harbor.release('writer'), harbor.hold('writer')]);
+  await harbor.storeHas(0);
+  await harbor.release('writer');
+  assert.deepEqual([(await state()).says, harbor.copy('Halden')?.at], [["Today's copy, 04:10, failed: the disk of harbor is full. The one of 15 December, 10:30, stands."], FIRST]);
+  await brings('three');
+  assert.equal(harbor.held('Halden').length, 3);
+  await harbor.storeHas();
+  await world.pass(HOUR + MINUTE);
+  assert.deepEqual([(await state()).says, harbor.copy('Halden')?.ids], [[], ['one', 'two', 'three']]);
+});
+
+test('a week that cannot be read stands in the state, also when no copy ever had it, and fails no night', async () => {
+  for (const hasCopy of [false, true]) {
+    const { world, harbor, brings, state } = await open();
+    await brings('one');
+    if (hasCopy) await world.pass(HOUR + MINUTE);
+    await harbor.spoil('Halden', 'shut');
+    await world.pass(18 * HOUR);
+    const { says, copies } = await state();
+    assert.deepEqual(says, hasCopy ? ['Part of the week of 14 December 2026 cannot be read. The copy on harbor has it whole.', '  To go back to that copy: records open restore "today, 03:10"'] : ['Part of the week of 14 December 2026 cannot be read, and no copy on harbor has it.']);
+    assert.match(copies[0]!, /today, 03:10/);
+  }
+});
+
+test('a thing that cannot be read in a week that is still open stands in the state', async () => {
+  const { world, harbor, brings, state } = await open();
+  await brings('one', 'two');
+  await harbor.spoil('Halden', 'a line');
+  await world.pass(HOUR + MINUTE);
+  assert.deepEqual((await state()).says, ['Part of the week of 14 December 2026 cannot be read, and no copy on harbor has it.']);
 });

@@ -34,6 +34,26 @@ export function wayBackOn(disk: Disk): WayBack {
       return undefined;
     }),
     drop: async () => drop(),
+    broken: async () => {
+      const files = [...disk.areas.values()].some((parts) => parts.length) ? disk.broken ?? [] : [];
+      if (!files.length) return undefined;
+      disk.held = true;
+      const { last, away } = copies;
+      return { files: structuredClone(files), ...last && !last.damaged && !away ? { night: structuredClone(last.night) } : {} };
+    },
+    mend: async (files, { at }, noted) => orFailure(() => {
+      if (copies.last?.night.at !== at || copies.last.damaged) return 'failed';
+      const { noted: upTo, seal, taken, computers, life, keys = [], passphrase, rights } = structuredClone(copies.last.disk);
+      if (files.includes('state')) {
+        Object.assign(disk, { noted: upTo, seal, taken: taken ?? new Map(), computers });
+        copies.tried = copies.held = copies.back = undefined;
+        copies.life = life;
+      }
+      if (files.includes('orders')) Object.assign(disk, { keys, passphrase, rights, wrong: new Map() });
+      disk.broken = disk.broken?.filter((one) => !files.includes(one));
+      Object.assign(copies, structuredClone(noted));
+      return undefined;
+    }),
   };
 }
 
