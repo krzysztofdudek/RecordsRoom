@@ -4,6 +4,7 @@ import { LOOKED_THROUGH } from './claude.ts';
 import type { Line, Part, Tells } from './holds.ts';
 import { ITEMS, NAMED, OWN, ROWS } from './t3-forms.ts';
 import { isByAProgram, type Said, type Who } from './who.ts';
+import { isWordless } from './wordless.ts';
 
 type Fields = Record<string, unknown>;
 /** A row as T3 keeps it. `id` is its table and its own id there, for two tables may give the same one, and of a thread also its project. */
@@ -69,9 +70,9 @@ function messageIn(turn: unknown, message: Fields): Found {
   let known = ['user', 'assistant'].includes(role as string);
   let unread = !isText(text);
   for (const one of listOf(message.attachments)) {
-    const { type } = fieldsOf(one);
+    const { type, mimeType, name: called } = fieldsOf(one);
     known &&= type === 'image' || type === 'file';
-    unread ||= type !== 'image';
+    unread ||= type !== 'image' && !(type === 'file' && isWordless(mimeType, called));
     parts.push({ is: type === 'image' ? 'picture given' : 'document given', ...isText(id) ? { id } : {} });
   }
   if (isText(guests) && isText(name) && isText(turn)) return { said: [{ who: 'another person', name, text: guests }], parts, known, unread };

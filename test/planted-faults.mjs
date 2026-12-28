@@ -103,6 +103,7 @@ const DOES = 'src/both/conversations/domain/does.ts';
 const ZONE = 'src/both/time/domain/zone.ts';
 const PUTTING = 'src/store/search/adapters/index-writing/words.ts';
 const T3_FILES = 'src/both/conversations/domain/t3-files.ts';
+const WORDLESS = 'src/both/conversations/domain/wordless.ts';
 const KEYS = 'src/taker/documents/domain/looks-like-key.ts';
 const APART = 'src/store/records/domain/apart.ts';
 const ID_NUMBERS = 'src/store/records/domain/id-numbers.ts';
@@ -620,6 +621,15 @@ export const FAULTS = [
   { what: 'who wrote: a file without a word says what T3 wrote for it', at: T3_ROWS, swap: ["isOnlyAttached || String(id).startsWith(OWN.boxAnswered) ? ''", "String(id).startsWith(OWN.boxAnswered) ? ''"], by: "a message under the person's role" },
   { what: 'who wrote: more effort hides the sentence of T3', at: T3_ROWS, swap: ["text.replace(OWN.effort, '')", 'text'], by: "a message under the person's role" },
   { what: 'who wrote: a file without a word has words', at: T3_ROWS, swap: ["isOnlyAttached ? [] : [{ is: 'words'", "false ? [] : [{ is: 'words'"], by: 'a file without a word is still there' },
+  { what: 'T3: a film counts as not read', at: T3_ROWS, swap: [" && !(type === 'file' && isWordless(mimeType, called));", ';'], by: 'a film that an earlier release counted' },
+  { what: 'T3: a printout is passed over in silence', at: T3_ROWS, swap: ["(type === 'file' && isWordless(mimeType, called))", "(type === 'file')"], by: 'counts as not read, also beside a film' },
+  { what: 'T3: a film beside a printout hides that it was not read', at: T3_ROWS, swap: ["unread ||= type !== 'image' &&", "unread = type !== 'image' &&"], by: 'counts as not read, also beside a film' },
+  { what: 'T3: what was attached in a form that nobody knows is a film', at: T3_ROWS, swap: ["type === 'file' && isWordless", 'isWordless'], by: 'what was attached in a form that nobody knows' },
+  { what: 'files without words: a program with the ending of a film is one', at: WORDLESS, swap: [' && !TEXTS_ALL_THE_SAME.test(its)', ''], by: 'counts as not read, also beside a film' },
+  { what: 'files without words: a kind that says nothing is asked for no ending', at: WORDLESS, swap: ["typeof name === 'string' && ENDINGS.test(name)", "typeof name === 'string'"], by: 'counts as not read, also beside a film' },
+  { what: 'files without words: a drawing that no browser knows may hold words', at: WORDLESS, swap: ["typeof name === 'string' && ENDINGS.test(name)", 'false'], by: 'a file in which no words stand' },
+  { what: 'files without words: the ending counts more than the kind', at: WORDLESS, swap: ['if (SAYS_NOTHING.includes(its)) return', "if (SAYS_NOTHING.includes(its) || ENDINGS.test(String(name))) return"], by: 'counts as not read, also beside a film' },
+  { what: 'files without words: a kind in other letters, or with more behind it, is another one', at: WORDLESS, swap: ["kind.toLowerCase().split(';').map((one) => one.trim())", '[kind]'], by: 'a file in which no words stand' },
   { what: 'who wrote: the questions of a box are the person\'s in the message that repeats them', at: T3_ROWS, swap: ['isOnlyAttached || String(id).startsWith(OWN.boxAnswered) ?', 'isOnlyAttached ?'], by: "a message under the person's role" },
   { what: 'who wrote: the plan of an agent is the person\'s', at: T3_ROWS, swap: ["isPlan && who !== NOBODY ? 'an agent' : who);", 'who);'], by: "a message under the person's role" },
   { what: 'who wrote: a plan in a copy is an agent\'s', at: T3_ROWS, swap: ["isPlan && who !== NOBODY ? 'an agent' : who);", "isPlan ? 'an agent' : who);"], by: "a message under the person's role" },

@@ -180,6 +180,22 @@ test('what an earlier release could not read is read once a newer one starts, st
   assert.deepEqual([ids(await find('audit')), leftOut(await find('audit'))], [['late', 'early', 'both'], 1]);
 });
 
+test('a film that an earlier release counted as not read is counted no more once a newer one starts, and a printout still is', async () => {
+  const { world, kestrel, find, restart } = await open();
+  const gives = (id: string, text: string, name: string, mimeType: string) => ({
+    ...user(id, ''), source: 't3', id: `messages/${id}`, version: '2026-12-15T08:00:00.000Z',
+    text: JSON.stringify({ id: `messages/${id}`, row: { run_id: 'run-1', created_at: '2026-12-15T08:00:00.000Z', updated_at: '2026-12-15T08:00:00.000Z', payload_json: JSON.stringify({ id, role: 'user', text, createdBy: 'user', creationSource: 'web', attachments: [{ type: 'file', id: 'f', name, mimeType, sizeBytes: 7 }] }) } }),
+  });
+  await kestrel.readsLess(true);
+  await kestrel.bring([gives('film', 'The audit of the dock.', 'dock.mp4', 'video/mp4'), gives('plan', 'The plan for the audit.', 'plan.pdf', 'application/pdf')]);
+  await world.pass(20);
+  assert.equal(leftOut(await find('audit')), 2);
+  await kestrel.readsLess(false);
+  await restart();
+  const found = await find('audit');
+  assert.deepEqual([ids(found), found.looked, leftOut(found)], [['messages/film'], 'through', 1]);
+});
+
 test('a piece that an earlier release read and over which this one ends is left out after some tries, and the others are read', async () => {
   const { world, kestrel, find, restart } = await open();
   await kestrel.readsLess(true);

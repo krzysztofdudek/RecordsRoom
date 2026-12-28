@@ -128,6 +128,37 @@ test('a known field that is missing or of another type counts as not read, whate
   for (const text of [thread({ title: 7 }), row('runs', { ordinal: 1 }), row('dreams', { ordinal: 1 }), entry('hologram')]) assert.equal(lineOf('t3', text)!.unread, true);
 });
 
+const gives = (...files: [name: string, mimeType?: unknown][]) => message({ attachments: files.map(([name, mimeType]) => ({ type: 'file', id: 'f', name, sizeBytes: 7, ...mimeType === undefined ? {} : { mimeType } })) });
+const NOTHING_TO_READ: [string, string, unknown?][] = [
+  ['a film', 'dock.mp4', 'video/mp4'], ['sound', 'call.m4a', 'audio/x-m4a; codecs=aac'], ['a picture that T3 takes for a file', 'shelf.TIF', 'IMAGE/tiff'],
+  ['an archive', 'shelves.zip', 'application/zip'], ['an archive from Windows', 'shelves.zip', 'application/x-zip-compressed'], ['another archive', 'shelves.tgz', 'application/gzip'],
+  ['a drawing', 'quay.dwg', 'image/vnd.dwg'], ['a drawing by another name', 'quay.dxf', 'application/dxf'],
+  ['a drawing of which the browser says nothing', 'quay.DWG', ''], ['the same as T3 may note it', 'quay.dwg', 'application/octet-stream'], ['a film of which the browser says nothing', 'dock.of.today.mkv', ''],
+];
+const MAY_BE_READ: [string, string, unknown?][] = [
+  ['a printout', 'plan.pdf', 'application/pdf'], ['a table', 'drivers.csv', 'text/csv'], ['a mail', 'returns.eml', 'message/rfc822'],
+  ['an office document', 'plan.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'], ['an old office document', 'plan.doc', 'application/msword'],
+  ['a text of which nobody knows the kind', 'notes.md', 'application/octet-stream'], ['a form that nobody knows', 'plan.crate', 'application/octet-stream'], ['a name without an ending', 'mp4', ''],
+  ['a kind that nobody knows, whatever its name', 'plan.zip', 'application/x-crate'], ['a kind that is no text', 'dock.mp4', 7], ['no kind at all', 'dock.mp4'],
+  ['a program that has the ending of a film', 'shelf.ts', 'video/mp2t'], ['the same from Windows', 'shelf.ts', 'video/vnd.dlna.mpeg-tts'], ['a list of films', 'films.m3u', 'audio/x-mpegurl'],
+];
+for (const [what, name, kind] of NOTHING_TO_READ) {
+  test(`a file in which no words stand is a document given, and nothing of it counts as not read: ${what}`, () => {
+    const text = gives([name, kind]);
+    assert.deepEqual([lineOf('t3', text)!.unread, holdsOf('t3', text)], [undefined, { parts: [{ is: 'words', id: 'a' }, { is: 'document given', id: 'a' }] }]);
+  });
+}
+for (const [what, name, kind] of MAY_BE_READ) {
+  test(`a file in which words may stand counts as not read, also beside a film: ${what}`, () => {
+    for (const text of [gives([name, kind]), gives([name, kind], ['dock.mp4', 'video/mp4'])]) assert.equal(lineOf('t3', text)!.unread, true);
+    assert.deepEqual(holdsOf('t3', gives([name, kind])), { parts: [{ is: 'words', id: 'a' }, { is: 'document given', id: 'a' }] });
+  });
+}
+test('what was attached in a form that nobody knows counts as not read, whatever its kind says', () => {
+  const text = message({ attachments: [{ type: 'hologram', name: 'dock.mp4', mimeType: 'video/mp4' }] });
+  assert.deepEqual([lineOf('t3', text)!.unread, holdsOf('t3', text)!.strange], [true, true]);
+});
+
 const STRANGE: [string, string][] = [
   ['an entry of an unknown type', entry('hologram', { shape: 'a pallet' })],
   ['a field that nobody knows', message({ mood: 'good' })],
