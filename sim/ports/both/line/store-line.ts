@@ -14,9 +14,11 @@ export type StoreEnd = { open(end: () => void, from?: string): { shows(key: stri
 export type Break = 'refused' | 'no way there' | 'no such name' | 'wrong key' | 'before' | 'after' | 'half' | 'garbled' | 'lost' | 'slow';
 
 /** The network between one computer, which has this key and this address, and the store. Every message is text on its way. */
-export function networkTo(store: StoreEnd, key: string | undefined, clock: Clock, from?: string): StoreLine & { breaks(how: Break, later?: number): void; arrive(): void; close(): void } {
+export function networkTo(store: StoreEnd, key: string | undefined, clock: Clock, from?: string): StoreLine & { breaks(how: Break, later?: number): void; arrive(): void; close(): void; listens(): string[] } {
   type Line = { at: ReturnType<StoreEnd['open']>; cut(): void; over: Promise<void>; open: boolean };
   let next: Break | undefined;
+  /** Every message that left, once somebody listens. */
+  let left: string[] | undefined;
   /** So many messages go through before that. */
   let before = 0;
   let kept: Line | undefined;
@@ -41,6 +43,7 @@ export function networkTo(store: StoreEnd, key: string | undefined, clock: Clock
     if (Buffer.byteLength(text) > LONGEST_MESSAGE) return { said: 'too-long' };
     if (how === 'refused' || how === 'no way there' || how === 'no such name') return { said: 'away' };
     if (how === 'wrong key') return { said: 'stranger' };
+    left?.push(`${path} ${text}`);
     const line = kept ??= opened();
     const length = Buffer.byteLength(text);
     const patience = Promise.withResolvers<'away'>();
@@ -90,5 +93,6 @@ export function networkTo(store: StoreEnd, key: string | undefined, clock: Clock
     /** What was still on its way comes in after all. */
     arrive: () => { for (const one of underWay.splice(0)) one(); },
     close: () => kept?.cut(),
+    listens: () => left ??= [],
   };
 }

@@ -147,6 +147,7 @@ const WHOSE: [string, unknown[], string | undefined, string][] = [
   ['a folder on a card', [halden(at({ folders: ['/work/returns'] })), studio()], '/work/returns', 'Halden'],
   ['what lies below a folder on a card', [halden(at({ folders: ['/work/returns'] })), studio()], '/work/returns/shelves/left', 'Halden'],
   ['a folder with a slash at its end', [halden(at({ folders: ['/work/returns/'] })), studio()], '/work/returns/shelves', 'Halden'],
+  ['the folder itself, which the card names with a slash at its end', [halden(at({ folders: ['/work/returns/'] })), studio()], '/work/returns', 'Halden'],
   ['a folder whose name only begins the same', [halden(at({ folders: ['/work/returns'] })), studio()], '/work/returns-old', 'nobody'],
   ['what lies above a folder on a card', [halden(at({ folders: ['/work/returns'] })), studio()], '/work', 'nobody'],
   ['other capitals and another spelling of a mark', [halden(at({ folders: ['/work/Caf\u00e9'] })), studio()], '/Work/cafe\u0301/plans', 'Halden'],
@@ -155,9 +156,9 @@ const WHOSE: [string, unknown[], string | undefined, string][] = [
   ['a word in the name of a folder', [halden(at({ words: ['Returns'] })), studio()], '/work/old-returns/plans', 'Halden'],
   ['a word over the seam of two folders', [halden(at({ words: ['k/ret'] })), studio()], '/work/returns', 'nobody'],
   ['a folder before a word', [halden(at({ words: ['returns'] })), studio(at({ folders: ['/work/returns'] }))], '/work/returns', 'Studio'],
-  ['two cards that name one folder', [halden(at({ folders: ['/work'] })), studio(at({ folders: ['/work/returns'] }))], '/work/returns', 'nobody'],
-  ['two cards with a word that fits', [halden(at({ words: ['returns'] })), studio(at({ words: ['turn'] }))], '/work/returns', 'nobody'],
-  ['two that fit on one line, and one on the next', [halden(at({ folders: ['/work'], computers: ['harbor'] })), studio(at({ folders: ['/work'] }))], '/work', 'nobody'],
+  ['two cards of clients that name one folder', [halden(at({ folders: ['/work'] }, { kind: 'client' })), studio(at({ folders: ['/work/returns'] }, { kind: 'client' }))], '/work/returns', 'two cards'],
+  ['two cards with a word that fits', [halden(at({ words: ['returns'] })), studio(at({ words: ['turn'] }))], '/work/returns', 'two cards'],
+  ['two that fit on one line, and one on the next', [halden(at({ folders: ['/work'], computers: ['harbor'] })), studio(at({ folders: ['/work'] }))], '/work', 'two cards'],
   ['the only card', [halden(at())], '/anywhere', 'Halden'],
   ['the only card, and no folder', [halden(at())], undefined, 'Halden'],
   ['one of two cards, and no folder', [halden(at({ computers: ['harbor'] })), studio()], undefined, 'nobody'],
@@ -178,4 +179,70 @@ const WHOSE: [string, unknown[], string | undefined, string][] = [
   ['a card that names this computer while another has its Workspace somewhere', [halden(at({ computers: ['harbor'] })), studio(at(undefined, { workspace_folder: 'Studio' }))], '/anywhere', 'unsure'],
   ['a word beside a torn card', [halden(at({ words: ['returns'] })), undefined], '/work/returns', 'unsure'],
 ];
-for (const [what, files, folder, area] of WHOSE) test(`whose: ${what}`, () => { assert.deepEqual(whose(read(files), 'harbor', folder === undefined ? undefined : [folder]), ['nobody', 'unsure'].includes(area) ? area : { area }); });
+/** The same for a folder with what Git says of it: the root of its repository and the addresses there, that it lies in none, that it is gone, or that nobody can tell. */
+const OWN = (recognise: object, more: object = {}) => halden(at(recognise, { kind: 'own', ...more }));
+const CLIENT = (recognise: object, more: object = {}) => studio(at(recognise, more));
+const of = (root: string, ...addresses: string[]) => ({ root, addresses });
+const LENAS = { repositories: ['git.halden.example/lena/*'] };
+const BY_GIT: [string, unknown[], string, Parameters<typeof whose>[3], string][] = [
+  ['a repository on a card, beside one known by words', [OWN(LENAS), CLIENT({ words: ['easels'] })], '/work/plans', of('/work/plans', 'https://git.halden.example/lena/plans.git'), 'Halden'],
+  ['a word, in a repository that no card names', [OWN(LENAS), CLIENT({ words: ['easels'] })], '/work/easels', of('/work/easels', 'https://git.halden.example/mill/easels'), 'Studio'],
+  ['a repository before a word', [OWN(LENAS), CLIENT({ words: ['easels'] })], '/work/easels', of('/work/easels', 'https://git.halden.example/lena/easels'), 'Halden'],
+  ['a word, in no repository', [OWN(LENAS), CLIENT({ words: ['easels'] })], '/work/easels', 'none', 'Studio'],
+  ['a folder on a card, beside one that names other repositories', [OWN(LENAS), CLIENT({ folders: ['/work/easels'] })], '/work/easels', 'none', 'Studio'],
+  ['nothing that fits, in a repository that no card names', [OWN(LENAS), CLIENT({ folders: ['/work/easels'] })], '/work/roses', of('/work/roses', 'https://git.halden.example/mill/roses'), 'nobody'],
+  ['nothing that fits, in no repository', [OWN(LENAS), CLIENT({ folders: ['/work/easels'] })], '/work/roses', 'none', 'nobody'],
+  ['a repository of which nobody can tell', [OWN(LENAS), CLIENT({ folders: ['/work/easels'] })], '/work/easels', 'unknown', 'unsure'],
+  ['a repository on a card beside a torn one', [OWN(LENAS), undefined], '/work/plans', of('/work/plans', 'https://git.halden.example/lena/plans'), 'unsure'],
+  ['a Workspace in a repository of another area', [OWN({}, { workspace_folder: '/work/Halden' }), CLIENT({ repositories: ['git.halden.example/lena/*'] })], '/work/Halden/Topics', of('/work/Halden', 'https://git.halden.example/lena/halden'), 'Halden'],
+  ['a repository with an address of each area', [OWN(LENAS), CLIENT({ repositories: ['git.halden.example/mill/*'] })], '/work/plans', of('/work/plans', 'https://git.halden.example/lena/plans', 'https://git.halden.example/mill/plans'), 'two cards'],
+  ['a repository of which one of two addresses is on a card', [OWN(LENAS), CLIENT({ words: ['easels'] })], '/work/plans', of('/work/plans', 'https://git.halden.example/wren/plans', 'https://git.halden.example/lena/plans'), 'Halden'],
+  // Two cards name the place, and the narrower one is a client's.
+  ['the folder of a client in a repository of the person\'s own', [OWN(LENAS), CLIENT({ folders: ['/work/plans/easels'] })], '/work/plans/easels/oak', of('/work/plans', 'https://git.halden.example/lena/plans'), 'Studio'],
+  ['the same on a card that says it is a client\'s', [OWN(LENAS), CLIENT({ folders: ['/work/plans/easels'] }, { kind: 'client' })], '/work/plans/easels', of('/work/plans', 'https://git.halden.example/lena/plans'), 'Studio'],
+  ['the folder of a client in a folder of the person\'s own', [OWN({ folders: ['/work'] }), CLIENT({ folders: ['/work/easels/'] })], '/work/easels', 'none', 'Studio'],
+  ['a repository of a client in a folder of the person\'s own', [OWN({ folders: ['/work'] }), CLIENT({ repositories: ['git.halden.example/mill/*'] })], '/work/easels/oak', of('/work/easels', 'https://git.halden.example/mill/easels'), 'Studio'],
+  ['a folder of the person\'s own in one of a client', [OWN({ folders: ['/work/plans'] }), CLIENT({ folders: ['/work'] })], '/work/plans', 'none', 'two cards'],
+  ['a repository of the person\'s own in a folder of a client', [OWN(LENAS), CLIENT({ folders: ['/work'] })], '/work/plans', of('/work/plans', 'https://git.halden.example/lena/plans'), 'two cards'],
+  ['a repository of the person\'s own between two folders of which a client\'s is the outer', [OWN({ folders: ['/work'], ...LENAS }), CLIENT({ folders: ['/work/easels'] })], '/work/easels/plans', of('/work/easels/plans', 'https://git.halden.example/lena/plans'), 'two cards'],
+  ['the same place of a client and of the person\'s own', [OWN({ folders: ['/work/plans/'] }), CLIENT({ folders: ['/work/plans'] })], '/work/plans', 'none', 'two cards'],
+  ['two of the person\'s own, one in the other', [OWN({ folders: ['/work'] }), CLIENT({ folders: ['/work/easels'] }, { kind: 'own' })], '/work/easels', 'none', 'two cards'],
+  ['two clients, one in the other', [halden(at({ folders: ['/work'] })), CLIENT({ folders: ['/work/easels'] })], '/work/easels', 'none', 'two cards'],
+  ['a client\'s folder in one of the person\'s own, beside a third that names it too', [OWN({ folders: ['/work'] }), CLIENT({ folders: ['/work/easels'] }), { ...studio(at({ folders: ['/work'] }, { kind: 'own' })), name: 'Garden' }], '/work/easels', 'none', 'two cards'],
+  ['a client\'s folder in a repository of the person\'s own, beside a torn card', [OWN(LENAS), CLIENT({ folders: ['/work/plans/easels'] }), undefined], '/work/plans/easels', of('/work/plans', 'https://git.halden.example/lena/plans'), 'unsure'],
+  // The folder is gone, and only its name tells.
+  ['a folder that is gone, whose way names a repository on a card', [OWN(LENAS), CLIENT({ words: ['easels'] })], '/ada/git.halden.example/lena/plans/shelves', 'gone', 'Halden'],
+  ['a folder that is gone, below a person with a dot in the name', [OWN(LENAS), CLIENT({ words: ['easels'] })], '/disk/ada.l/repos/git.halden.example/Lena/my.plans/shelves', 'gone', 'Halden'],
+  ['a folder that is gone, whose way names a repository on no card', [OWN(LENAS), CLIENT({ words: ['easels'] })], '/ada/git.halden.example/mill/easels', 'gone', 'unsure'],
+  ['a folder that is gone, whose way names only a person', [OWN(LENAS), CLIENT({ words: ['easels'] })], '/ada/git.halden.example/lena', 'gone', 'unsure'],
+  ['a folder that is gone, whose way says nothing', [OWN(LENAS), CLIENT({ words: ['easels'] })], '/copies/plans', 'gone', 'unsure'],
+  ['a folder that is gone, in one repository inside another', [OWN(LENAS), CLIENT({ words: ['easels'] })], '/ada/git.halden.example/lena/plans/copies/git.studio.example/mill/easels', 'gone', 'unsure'],
+  ['a folder that is gone, of a group of the person\'s own that holds a client\'s', [OWN({ repositories: ['git.studio.example/all/*'] }), CLIENT({ repositories: ['git.studio.example/all/mill/*'] })], '/ada/git.studio.example/all/mill/easels', 'gone', 'two cards'],
+  ['a client\'s folder that is gone, in a repository of the person\'s own', [OWN(LENAS), CLIENT({ folders: ['/ada/git.halden.example/lena/plans/easels'] })], '/ada/git.halden.example/lena/plans/easels', 'gone', 'Studio'],
+];
+const isWord = (area: string) => ['nobody', 'two cards', 'unsure'].includes(area) ? area : { area };
+for (const [what, files, folder, git, area] of BY_GIT) test(`whose, by Git: ${what}`, () => { assert.deepEqual(whose(read(files), 'harbor', [folder], git), isWord(area)); });
+
+test('whose, by Git: an address says the same in every form that Git takes, and one that hides where it leads fits no card', () => {
+  const cards = read([OWN({ repositories: ['https://Git.Halden.Example/lena/*', 'git.studio.example/plans'] }), CLIENT({ words: ['easels'] })]);
+  const of = (address: string) => whose(cards, 'harbor', ['/copies/one'], { root: '/copies/one', addresses: [address] });
+  for (const one of ['https://git.halden.example/lena/plans', 'https://git.halden.example/Lena/plans.git/', 'https://ada:key@git.halden.example/lena/plans', 'ssh://git@git.halden.example:22/lena/plans.git', 'git@git.halden.example:lena/plans.git', 'git@git.halden.example:/lena/plans', 'git.halden.example:lena/plans', 'git.studio.example:plans']) assert.deepEqual(of(one), { area: 'Halden' }, one);
+  for (const one of ['https://git.halden.example/mill/plans', 'https://git.halden.example.example/lena/plans', 'https://mill.example/git.halden.example/lena/plans', 'git@git.halden.example:mill/plans', '/copies/git.halden.example/lena/plans', 'https://git.studio.example/plans/more']) assert.equal(of(one), 'nobody', one);
+  // The settings of ssh may give any server another name, and nobody reads them here.
+  for (const one of ['halden:lena/plans.git', 'ssh://mill.example/lena/plans', 'https://git.halden.example/lena/../mill/plans', 'https://git.halden.example/lena/%2e%2e/mill/plans']) assert.equal(of(one), 'unsure', one);
+  const star = read([OWN({ repositories: ['*/lena/*'] }), CLIENT({ words: ['easels'] })]);
+  assert.equal(whose(star, 'harbor', ['/copies/one'], { root: '/copies/one', addresses: ['halden:mill/plans'] }), 'unsure');
+  const servers = read([OWN({ repositories: ['*.halden.example/lena/*'] }), CLIENT({ words: ['easels'] })]);
+  assert.deepEqual(['https://git.halden.example/lena/plans', 'https://mill.example/git.halden.example/lena/plans'].map((one) => whose(servers, 'harbor', ['/copies/one'], { root: '/copies/one', addresses: [one] })), [{ area: 'Halden' }, 'nobody']);
+  // A card that names the short name of a server means it.
+  assert.deepEqual(whose(read([OWN({ repositories: ['halden/lena/*'] }), CLIENT({ repositories: ['git.halden.example/mill/*'] })]), 'harbor', ['/copies/one'], { root: '/copies/one', addresses: ['halden:lena/plans'] }), { area: 'Halden' });
+});
+
+test('whose, by Git: a folder with two names is the client\'s also where a link leads into it', () => {
+  const cards = read([OWN({ folders: ['/work', '/disk'] }), CLIENT({ folders: ['/work/easels', '/disk/easels'] })]);
+  assert.deepEqual(whose(cards, 'harbor', ['/work/easels/oak', '/disk/easels/oak'], 'none'), { area: 'Studio' });
+  // By the one name the client's is the narrower, and by the other the person's own.
+  const both = read([OWN({ folders: ['/work', '/disk/easels/oak'] }), CLIENT({ folders: ['/work/easels', '/disk/easels'] })]);
+  assert.equal(whose(both, 'harbor', ['/work/easels/oak', '/disk/easels/oak'], 'none'), 'two cards');
+});
+for (const [what, files, folder, area] of WHOSE) test(`whose: ${what}`, () => { assert.deepEqual(whose(read(files), 'harbor', folder === undefined ? undefined : [folder]), isWord(area)); });

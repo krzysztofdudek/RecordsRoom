@@ -6,7 +6,7 @@ import { fits, itemOf, parted, type Item } from '../domain/delivery.ts';
 import type { Waiting } from '../ports/waiting.ts';
 import { giveUp, keep, type Shelf } from './make-room.ts';
 import { linesOf } from './read-lines.ts';
-import { areaFor, eitherOf, type Seen } from './whose-is-it.ts';
+import { areaFor, eitherOf, type IsTaken, type Seen } from './whose-is-it.ts';
 
 /** So many looks take an hour at least. They count the time that passes, and no clock. */
 const HOUR = 60;
@@ -17,7 +17,7 @@ const MINUTE = 60_000;
  * a line was passed or refused. `rests`: before that look nothing more of a copy is tried, and then one thing alone. `files`: rows that the store takes into this area once it has their files.
  */
 export type Tries = { look: number; now: string; since: Map<string, number>; rests: Map<number, number>; files: Map<string, { number: number; from: number; area: string }> };
-type Ports = { seen(): Promise<Seen>; here: string; waiting: Waiting; send(things: Thing[]): Promise<Heard> };
+type Ports = { seen(): Promise<Seen>; here: string; waiting: Waiting; isTaken: IsTaken; send(things: Thing[]): Promise<Heard> };
 /** `on`: this copy may have more. `nothing`: nothing of it may go now. `stop`: the store takes no more in this look. */
 type How = 'on' | 'nothing' | 'stop';
 
@@ -36,7 +36,7 @@ export function triesFrom(copies: Iterable<Copy>, now: string): Tries {
 }
 
 /** Brings the next delivery of one copy. What may not go yet is noted and passed, so that nothing behind it waits. */
-export async function bring({ seen, here, waiting, send }: Ports, shelf: Shelf, { look, now, since, rests, files }: Tries, copy: Copy): Promise<How> {
+export async function bring({ seen, here, waiting, isTaken, send }: Ports, shelf: Shelf, { look, now, since, rests, files }: Tries, copy: Copy): Promise<How> {
   const rest = rests.get(copy.number);
   if (rest !== undefined && look < rest) return 'nothing';
   // The cards of this moment: a right that was taken away since the last delivery is gone.
@@ -44,7 +44,7 @@ export async function bring({ seen, here, waiting, send }: Ports, shelf: Shelf, 
   const whose = await areaFor(cards, here, shelf, copy);
   // The store may have it from an earlier time, and then it knows where it stands.
   const unsure = whose === 'moved';
-  const area = unsure ? (await eitherOf(cards, here, shelf, copy))[0] : typeof whose === 'string' ? undefined : whose.area;
+  const area = unsure ? (await eitherOf(cards, here, shelf, copy, isTaken))[0] : typeof whose === 'string' || !isTaken(whose.area, copy.source) ? undefined : whose.area;
   if (area === undefined) return 'nothing';
   const { source, place, project } = copy;
   const isRows = source === 't3';

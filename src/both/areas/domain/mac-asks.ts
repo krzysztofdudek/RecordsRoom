@@ -1,0 +1,2 @@
+/** Whether macOS asks the person before a program may open what lies there: in three folders of a home, among the things of other programs and of iCloud, and on another disk. Until they answer, which may be never, the program waits, and nobody asked for that. */
+export const macAsks = (path: string) => /^(\/System\/Volumes\/Data)?(\/Users\/[^/]+\/(Desktop|Documents|Downloads|Library)|\/Volumes)(\/|$)/i.test(path);

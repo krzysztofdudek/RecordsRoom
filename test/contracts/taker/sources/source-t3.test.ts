@@ -198,6 +198,12 @@ function contract(side: string, make: () => Side) {
     assert.deepEqual([rows.length, id, row.run_id, row.created_at, (JSON.parse(String(row.payload_json)) as { text: string }).text], [2, 'messages/a', 'run-1', AT, 'When does the pilot start?']);
     assert.equal(thread.stamp, (await stampsOf(one.source, 'one')).get('threads/one/returns')!.stamp);
   });
+  test(`${side} source-t3: a thread in a worktree has the folder of its project, for the worktree is often gone`, async () => {
+    const { does, source } = make();
+    does.project('plans', '/work/plans', 'Plans');
+    does.thread('one', 'plans', 'The ramps', { worktreePath: '/copies/ramps', branch: 'ramps' });
+    assert.deepEqual(read(await source.threads()).map(({ id, folder }) => [id, folder]), [['one', '/work/plans']]);
+  });
   test(`${side} source-t3: a thread that was moved tells where it began and each change in its order, what the clock said before and after it, and the folders of all projects, also of a deleted one`, async () => {
     const one = make();
     const { does, source } = one;

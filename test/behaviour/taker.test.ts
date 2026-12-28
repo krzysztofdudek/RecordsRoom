@@ -714,7 +714,7 @@ test('a folder behind a link is known on both sides of it, whether the card says
   }
 });
 
-test('the store hears why a conversation waits: no area, no folder, or a card that names something nobody looks at here', async () => {
+test('the store hears why a conversation waits: no area, no folder, or a card that names something nobody can look at here', async () => {
   const { does, takers } = await open([
     file(lines(MODE), 'returns/none.jsonl'),
     file(lines(words('a', { cwd: '/ada/sketches/shelves' }))),
@@ -726,7 +726,7 @@ test('the store hears why a conversation waits: no area, no folder, or a card th
   const { trouble } = takers.note();
   const byFolder = (a: { folder: string }, b: { folder: string }) => a.folder < b.folder ? -1 : 1;
   assert.deepEqual({ ...trouble, ofNoArea: trouble.ofNoArea.toSorted(byFolder) }, { ...CALM, ofNoArea: told, noFolder: 1 });
-  const beside = await open([file(lines(words('a')))], { 'Halden.json': HALDEN, 'Studio.json': { ...STUDIO, recognise: { repositories: ['studio/*'] } } });
+  const beside = await open([file(lines(words('a'))), ['repository', '/work/returns', 'closed']], { 'Halden.json': HALDEN, 'Studio.json': { ...STUDIO, recognise: { repositories: ['studio/*'] } } });
   await beside.does('start');
   assert.deepEqual([beside.ids(), beside.takers.note().trouble], [[], { ...CALM, unsure: [{ folder: '/work/returns', conversations: 1 }] }]);
 });

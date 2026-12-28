@@ -7,6 +7,8 @@ export type Card = {
   readonly agents_on: readonly string[];
   readonly sources: readonly { readonly kind: string; readonly on: string }[];
   readonly shows?: Shows;
+  /** The person's own. Every other card is a client's, also one that does not say. */
+  readonly isOwn?: true;
 };
 /** By what a thing is known as the area's: `workspace` and `folders` are folders, and `folders` and `repositories` may hold a `*`. */
 export type Shows = { readonly workspace: readonly string[]; readonly folders: readonly string[]; readonly repositories: readonly string[]; readonly words: readonly string[]; readonly computers: readonly string[] };
@@ -51,7 +53,7 @@ export const isCard = (file: string) => /\.json/i.test(file);
 export function cardFrom(said: unknown, here: string): Card | Why {
   if (said === NOT_READABLE) return 'not readable';
   if (said === undefined) return 'torn';
-  const { area, name, read_by, agents_on, sources, recognise, workspace_folder } = fieldsOf(said);
+  const { area, name, kind, read_by, agents_on, sources, recognise, workspace_folder } = fieldsOf(said);
   if (typeof area === 'number' && area > 1) return 'newer form';
   const [readers, agents, from] = [listOf(read_by, isName), listOf(agents_on, isName), listOf(sources, isSource)];
   const shows = showsFrom(recognise, workspace_folder);
@@ -63,6 +65,7 @@ export function cardFrom(said: unknown, here: string): Card | Why {
     agents_on: agents.map(computer),
     read_by: agents.includes(HERE) ? [...readers, here] : readers,
     sources: from.map(({ kind, on }) => ({ kind, on: computer(on) })),
+    ...kind === 'own' ? { isOwn: true } : {},
     ...recognise === undefined && workspace_folder === undefined ? {} : { shows: { ...shows, computers: shows.computers.map(computer) } },
   };
 }

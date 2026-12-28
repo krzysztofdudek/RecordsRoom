@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { cardsIn } from '../../both/areas/adapters/card-files/folder.ts';
+import { repositoriesIn } from '../../both/areas/adapters/repositories/git-files.ts';
 import { stderrLog } from '../../both/faults/adapters/log/stderr.ts';
 import { withinLimits } from '../../both/limits.ts';
 import { keyIn } from '../../both/line/adapters/store-line/key.ts';
@@ -37,11 +38,13 @@ const store = { host, port: Number(port), ...joinedIn(its) };
 // Without a name it copies all the same. Whoever names or joins the computer starts the taker again.
 const named = `${cards}/This computer.txt`;
 const here = existsSync(named) ? readFileSync(named, 'utf8').trim() : '';
+const homes = [home, realpathSync(home)];
 const taker = await makeTaker({
   clock: systemClock,
   here,
-  homes: [home, realpathSync(home)],
+  homes,
   cards: cardsIn(cards, here, home),
+  repositories: repositoriesIn(homes),
   sessions: sessionsIn(`${home}/.claude/projects`, `${home}/.claude/settings.json`),
   t3: t3At(`${home}/.t3/userdata/statev2.sqlite`, `${home}/.claude/projects`),
   waiting,

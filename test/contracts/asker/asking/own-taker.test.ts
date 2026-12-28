@@ -21,7 +21,7 @@ import { startedTaker } from '../../../driver/taker.ts';
 import { hasChosen } from '../../../driver/person.ts';
 
 const AWAY = '2026-12-15T07:50:00.000Z';
-const KNOWN: Record<string, Whose> = { scanner: { area: 'Halden' }, letter: { area: 'Studio', away: AWAY }, fresh: { isNew: true }, stranger: {} };
+const KNOWN: Record<string, Whose> = { scanner: { area: 'Halden' }, letter: { area: 'Studio', away: AWAY }, fresh: { isNew: true }, stranger: {}, open: { area: 'Halden', mayRead: true }, shut: { area: 'Studio', mayRead: false }, unknown: { area: 'Halden', refused: { said: 'no-key' } }, over: { area: 'Halden', refused: { said: 'key-taken-back', at: AWAY } }, other: { area: 'Halden', refused: { said: 'stranger' } } };
 const whoseIs = async (names: string[]) => KNOWN[names.find((name) => name in KNOWN) ?? 'stranger']!;
 
 /** `make` gives the taker of a computer, and what ends it. */
@@ -29,6 +29,10 @@ function contract(side: string, make: () => Promise<{ taker: OwnTaker; end(): Pr
   test(`${side} own-taker: tells the area of a conversation by any of its names, that it has just started, and since when the store is away`, async () => {
     const { taker } = await make();
     assert.deepEqual([await taker.whoseIs(['scanner']), await taker.whoseIs(['7f3a', 'letter']), await taker.whoseIs(['fresh']), await taker.whoseIs(['nobody']), await taker.whoseIs([])], [{ area: 'Halden' }, { area: 'Studio', away: AWAY }, { isNew: true }, {}, {}]);
+  });
+  test(`${side} own-taker: tells whether the store lets this computer read the area, or what it said in place of that`, async () => {
+    const { taker } = await make();
+    for (const name of ['open', 'shut', 'unknown', 'over', 'other']) assert.deepEqual(await taker.whoseIs([name]), KNOWN[name]);
   });
   test(`${side} own-taker: none that runs is away`, async () => {
     const { taker, end } = await make();
@@ -110,6 +114,26 @@ test('the shipped taker answers records of its own account alone, also after a k
     await program.kill();
     assert.equal(await taker.whoseIs(['one']), 'away');
   }
+});
+
+test('the shipped taker knows a repository on a card by the settings of Git in the folder, and leaves a client\'s folder in it to the client', async () => {
+  const { home, own } = homeWith('repositories');
+  const card = (name: string, more: object) => writeFileSync(join(home, '.config/areas', `${name}.json`), JSON.stringify({ area: 1, name, agents_on: ['this computer'], ...more }));
+  card('Halden', { kind: 'own', recognise: { repositories: ['git.halden.example/lena/*'] } });
+  card('Studio', { recognise: { folders: ['~/work/returns/easels'] } });
+  mkdirSync(join(home, 'work/returns/.git'), { recursive: true });
+  mkdirSync(join(home, 'work/returns/easels'));
+  writeFileSync(join(home, 'work/returns/.git/config'), '[remote "origin"]\n\turl = git@git.halden.example:lena/returns.git\n');
+  const t3 = openT3(join(home, '.t3/userdata/statev2.sqlite'));
+  t3.project('easels', 'Easels', `${home}/work/returns/easels`);
+  t3.put('threads', { thread_id: 'two', project_id: 'easels', title: 'The oak', created_at: AWAY, updated_at: AWAY, payload_json: '{}' });
+  t3.close();
+  const program = startedTaker(home, 1, 20);
+  running.push(program);
+  const { since } = await program.noted(undefined, ({ cards: seen }) => seen !== '');
+  const taker = takerAt(join(own, 'taker.sock'), systemClock);
+  assert.deepEqual([await taker.whoseIs(['one']), await taker.whoseIs(['two'])], [{ area: 'Halden', away: since }, { area: 'Studio', away: since }]);
+  await program.kill();
 });
 
 test('all of it as it is shipped: what stands in T3 is found by an agent that asks in its thread, and opens by its key', async () => {

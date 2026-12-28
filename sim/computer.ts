@@ -240,6 +240,8 @@ export function openComputer(name: string, { cards, keys, weighed, isNew, at, ke
       return Array.isArray(answers) ? answers.map(({ said }) => said) : answers;
     },
     /** Without a word of how far it is there, it brought everything of each area that has a card. */
+    /** Every message that goes from that computer to the store here from now on, word for word. */
+    listens: async (from = name) => (await network(from)).listens(),
     beat: async (from = name, now = clock.now(), trouble?: Trouble, areas: Brought[] = Object.values(files).flatMap((card) => { const { name: area } = (card ?? {}) as { name?: unknown }; return typeof area === 'string' ? [{ area, upTo: now, waits: 0 }] : []; })) => (await network(from)).beat(now, trouble, areas),
     send: async (things: Thing[], from = name) => (await network(from)).bring(things),
     /** The person types a word at this computer, or at the one of this name. */

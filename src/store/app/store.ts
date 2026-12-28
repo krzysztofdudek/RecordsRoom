@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { areaOf, bringersOf, mayRead } from '../../both/areas/offers.ts';
-import { ENDED, type Answer, type Answered, type FilePart, type Helper, type HelperLines, type Order, type Question, type Reported, type Said, type Thing, type Told, type WriterLine } from '../../both/line/offers.ts';
+import { areaOf, bringersOf, KINDS, mayBring, mayRead } from '../../both/areas/offers.ts';
+import { ENDED, type Answer, type Answered, type FilePart, type Helper, type HelperLines, type Opens, type Order, type Question, type Reported, type Said, type Thing, type Told, type WriterLine } from '../../both/line/offers.ts';
 import type { Clock } from '../../both/time/offers.ts';
 import { bringerFrom, heardFrom, type Beat, type Standing } from '../answering/offers.ts';
 
@@ -223,6 +223,14 @@ export async function makeStore({ clock, helpers }: { clock: Clock; helpers: Hel
       } finally {
         queued -= 1;
       }
+    },
+    /** What this computer may do here. Whether there is any other area, it does not hear. */
+    opens: (computer: string): Opens => {
+      const areas = known.cards.map(({ name }) => name);
+      return {
+        brings: areas.map((area) => ({ area, kinds: [...KINDS].filter((kind) => mayBring(known.cards, computer, area, kind)) })).filter(({ kinds }) => kinds.length),
+        reads: areas.filter((area) => mayRead(known.cards, computer, area)),
+      };
     },
     heard: (computer: string, beat: Beat) => {
       const said = heardFrom(beats.get(computer), clock.now(), beat);

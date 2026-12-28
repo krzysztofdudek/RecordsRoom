@@ -4,6 +4,7 @@ import { keepLooking, makeTaker } from '../src/taker/app/taker.ts';
 import type { SourceT3 } from '../src/taker/sources/offers.ts';
 import type { Copy } from '../src/taker/bringing/domain/copy.ts';
 import { cardsOf } from './ports/both/areas/card-files.ts';
+import { newFolders, repositoriesOn } from './ports/both/areas/repositories.ts';
 import { roomOn } from './ports/both/room/disk-room.ts';
 import { noteOn, type NoteFile } from './ports/taker/bringing/note.ts';
 import { newDisk, usedOn, waitingOn, type TakersDisk } from './ports/taker/bringing/waiting.ts';
@@ -29,6 +30,7 @@ export function openTaker({ name, home, saved, clock, cards, line, store = () =>
   const t3 = { ...newT3(), ...saved?.t3 };
   const t3Does = t3Program(t3, clock.now);
   const links: Record<string, string> = {};
+  const folders = newFolders();
   const note: NoteFile = saved?.note ?? {};
   const room = { size: Infinity, used: () => usedOn(disk) };
   let disk = saved?.disk ?? newDisk();
@@ -141,6 +143,7 @@ export function openTaker({ name, home, saved, clock, cards, line, store = () =>
       here: name,
       homes: [home],
       cards: watched(cardsOf(cards, name, home, links), mine, true),
+      repositories: watched(repositoriesOn(folders, home), mine, true),
       sessions: watched(sessionsOf(program), mine, true),
       t3: watched(rows(lookedAt.t3), mine, true),
       waiting: watched(waitingOn(() => disk), mine, true),
@@ -186,6 +189,10 @@ export function openTaker({ name, home, saved, clock, cards, line, store = () =>
       },
       /** This folder is a link to that one, whether anything stands there or not. */
       links: (from: string, to: string) => { links[from] = to; },
+      /** A repository begins in this folder, with these addresses, or nobody can read it. */
+      repository: (root: string, addresses: string[] | 'closed') => { folders.repositories.set(root, addresses); },
+      /** Nothing stands at this folder any more. */
+      goes: (folder: string) => { folders.gone.add(folder); },
       /** Its folder is copied, and later put back as it was then. It has to be started again. */
       copiesFolder: () => { before = structuredClone(disk); },
       putsBack: () => { disk = structuredClone(before); },

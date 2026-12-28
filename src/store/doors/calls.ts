@@ -67,10 +67,11 @@ export function callsDoor({ store, clock, log }: { store: Store; clock: Clock; l
     const beat = beats.get(computer);
     // A newer line spoke while this came in. A late copy of an older text would become the newest one of its file.
     if (beat?.line !== line) return { said: { said: 'beat-first' }, last: false };
-    if (Math.abs(beat.ahead) > FAR) return { said: { said: 'clock-off', ahead: beat.ahead }, last: false };
+    const opens = name === 'beat' && Array.isArray(fields.areas) ? { opens: store.opens(computer) } : {};
+    if (Math.abs(beat.ahead) > FAR) return { said: { said: 'clock-off', ahead: beat.ahead, ...opens }, last: false };
     if (name === 'beat') {
       const life = store.life();
-      return { said: { said: 'heard', ...life === undefined ? {} : { life } }, last: false };
+      return { said: { said: 'heard', ...life === undefined ? {} : { life }, ...opens }, last: false };
     }
     if (name === 'file') {
       const part = partFrom(fields);

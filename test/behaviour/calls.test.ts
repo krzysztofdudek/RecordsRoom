@@ -14,6 +14,8 @@ const note = (id: string, more: object = {}) => ({ area: 'Halden', source: 'clau
 const texts = (kestrel: Kestrel, area = 'Halden') => kestrel.held(area).map((one) => one.text);
 const here = (...areas: string[]) => ({ said: 'taken', things: areas.map((area) => ({ said: 'here', area })) });
 const HEARD = { said: 'heard' };
+/** What a beat hears that says how far the areas are: kestrel may bring all of its own into both of them, and read both. */
+const OPENS = { opens: { brings: ['Halden', 'Studio'].map((area) => ({ area, kinds: ['claude-code', 'codex', 'copilot', 't3', 'documents', 'collection', 'front-desk'] })), reads: ['Halden', 'Studio'] } };
 const FIRST = { said: 'beat-first' };
 const NOW = LAPTOP.firstDay;
 const message = (fields: object) => JSON.stringify(fields);
@@ -46,7 +48,7 @@ test('an answer that got lost costs nothing: the same delivery is here on the ne
   await kestrel.beat();
   await kestrel.breaks('after');
   assert.deepEqual([(await kestrel.send([note('one')])).said, texts(kestrel).length], [{ said: 'away' }, 1]);
-  assert.deepEqual([(await kestrel.send([note('one')])).said, (await kestrel.beat()).said, (await kestrel.send([note('one')])).said], [FIRST, HEARD, here('Halden')]);
+  assert.deepEqual([(await kestrel.send([note('one')])).said, (await kestrel.beat()).said, (await kestrel.send([note('one')])).said], [FIRST, { ...HEARD, ...OPENS }, here('Halden')]);
   assert.equal(texts(kestrel).length, 1);
 });
 
@@ -145,7 +147,7 @@ test('a name of a computer in a message counts for nothing, and neither does any
   assert.deepEqual(kestrel.held('Halden').map(({ computer, came, number }) => [computer, came, number]), [['kestrel', NOW, 1]]);
 });
 
-const CLOCKS: [string, string, unknown][] = [
+const CLOCKS: [string, string, object][] = [
   ['five minutes ahead', '2026-12-15T08:35:00.000Z', HEARD],
   ['more than five minutes ahead', '2026-12-15T08:35:00.001Z', { said: 'clock-off', ahead: 300_001 }],
   ['five minutes behind', '2026-12-15T08:25:00.000Z', HEARD],
@@ -154,7 +156,7 @@ const CLOCKS: [string, string, unknown][] = [
 for (const [how, now, said] of CLOCKS) {
   test(`a clock that is ${how} is ${said === HEARD ? 'right enough' : 'refused with the reason, and so is what it brings until it is right'}`, async () => {
     const { kestrel } = await open();
-    assert.deepEqual((await kestrel.beat('kestrel', now)).said, said);
+    assert.deepEqual((await kestrel.beat('kestrel', now)).said, { ...said, ...OPENS });
     assert.deepEqual((await kestrel.send([note('one')])).said, said === HEARD ? here('Halden') : said);
     await kestrel.beat();
     assert.deepEqual((await kestrel.send([note('one')])).said, here('Halden'));
@@ -299,7 +301,7 @@ test('of a thousand lines that show no key the oldest go, and a computer with a 
   assert.deepEqual(kestrel.ended(), Array.from({ length: 900 }, (_, n) => n));
   assert.deepEqual((await kestrel.send([note('one')])).said, here('Halden'));
   await kestrel.hangUp();
-  assert.deepEqual((await kestrel.beat()).said, HEARD);
+  assert.deepEqual((await kestrel.beat()).said, { ...HEARD, ...OPENS });
 });
 
 test('strangers from one address take no place from those of another, nor at the door for this computer alone', async () => {
@@ -463,10 +465,10 @@ test('the trouble of a computer is kept as it said it last, and what has another
     await says(kestrel, [['/1/beat', message({ now: NOW, trouble })]]);
     return kestrel.troubleOf('kestrel');
   };
-  const good = { ofNoArea: [{ folder: '~/garden', conversations: 2 }], unsure: [{ folder: '~/sketches', conversations: 1 }], noFolder: 3, missing: ['claude-code'], tooLong: 1, unread: 0, lostFrom: '2026-12-19' };
-  const { lostFrom: _, ...calm } = good;
+  const good = { ofNoArea: [{ folder: '~/garden', conversations: 2 }], unsure: [{ folder: '~/sketches', conversations: 1 }], noFolder: 3, missing: ['claude-code'], tooLong: 1, unread: 0, lostFrom: '2026-12-19', stays: 4 };
+  const { lostFrom: _, stays: __, ...calm } = good;
   assert.deepEqual(await beat(good), good);
-  assert.deepEqual(await beat({ ...good, lostFrom: 7, note: 'a later release says more', ofNoArea: [{ folder: 7, conversations: 1 }, { folder: '~/garden', conversations: -1 }, null, ...good.ofNoArea] }), calm);
+  assert.deepEqual(await beat({ ...good, lostFrom: 7, stays: -1, note: 'a later release says more', ofNoArea: [{ folder: 7, conversations: 1 }, { folder: '~/garden', conversations: -1 }, null, ...good.ofNoArea] }), calm);
   for (const none of [undefined, null, 'trouble', {}, { ...good, ofNoArea: 'none' }, { ...good, unsure: undefined }, { ...good, noFolder: -1 }, { ...good, missing: [7] }, { ...good, tooLong: '1' }, { ...good, unread: 0.5 }]) assert.equal(await beat(none), undefined);
 });
 
@@ -490,6 +492,16 @@ test('a file goes only into an area for which the computer may bring, and an inv
   const all = ['Halden', 'Nowhere'].map((area): [string, string] => ['/1/file', message(part(0, 99, { area }))]);
   assert.deepEqual(await saying(kestrel, [['/1/beat', BEAT], ...all], 'mill'), [HEARD, { said: 'not-allowed' }, { said: 'not-allowed' }]);
   assert.deepEqual(kestrel.files('Halden'), []);
+});
+
+test('a computer hears of the areas that it may bring into or read, and of no other, whatever it names', async () => {
+  const { kestrel } = await open();
+  const beat = (...areas: string[]): [string, string] => ['/1/beat', message({ now: NOW, areas: areas.map((area) => ({ area, waits: 0 })) })];
+  const none = { ...HEARD, opens: { brings: [], reads: [] } };
+  assert.deepEqual(await saying(kestrel, [beat(), beat('Halden'), beat('Nowhere')], 'mill'), [none, none, none]);
+  await kestrel.card('Halden.json', { area: 1, name: 'Halden', agents_on: ['this computer'], read_by: ['mill'], sources: [{ kind: 'mail', on: 'mill' }] });
+  await kestrel.allows();
+  assert.deepEqual(await saying(kestrel, [beat(), beat('Studio')], 'mill'), Array(2).fill({ ...HEARD, opens: { brings: [{ area: 'Halden', kinds: ['mail'] }], reads: ['Halden'] } }));
 });
 
 test('a part of a file waits for the beat like a delivery, and what is no part is no message', async () => {

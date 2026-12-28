@@ -1,6 +1,7 @@
 import { connect } from 'node:net';
 import { createInterface } from 'node:readline';
 import { fieldsOf, fromJson } from '../../../../both/json.ts';
+import { answerFrom } from '../../../../both/line/offers.ts';
 import type { Clock } from '../../../../both/time/offers.ts';
 import type { OwnTaker, Whose } from '../../ports/own-taker.ts';
 
@@ -17,8 +18,9 @@ export const takerAt = (path: string, clock: Clock): OwnTaker => ({
     };
     line.on('error', () => { /* `close` follows */ }).on('close', () => over('away'));
     createInterface({ input: line }).on('error', () => { /* the same */ }).once('line', (text) => {
-      const { area, isNew, away } = fieldsOf(fromJson(text));
-      over({ ...typeof area === 'string' ? { area } : {}, ...isNew === true ? { isNew } : {}, ...typeof away === 'string' ? { away } : {} });
+      const { area, mayRead, refused, isNew, away } = fieldsOf(fromJson(text));
+      const said = fieldsOf(refused).said === 'stranger' ? { said: 'stranger' as const } : answerFrom(JSON.stringify(refused ?? null), 0);
+      over({ ...typeof area === 'string' ? { area } : {}, ...typeof mayRead === 'boolean' ? { mayRead } : {}, ...said ? { refused: said } : {}, ...isNew === true ? { isNew } : {}, ...typeof away === 'string' ? { away } : {} });
     });
   }),
 });

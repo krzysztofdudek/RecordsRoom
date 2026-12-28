@@ -137,6 +137,14 @@ function contract(side: string, make: (given: Given) => Promise<Side>) {
     const at = await make({ t, does: () => ({ said: { said: 'clock-off', ahead: -301_000 }, last: false }) });
     assert.deepEqual(await at.line.beat(NOW), { said: 'clock-off', ahead: -301_000 });
   });
+  test(`${side} store-line: what the store opens is heard as it says it, and what has another form is left out`, async (t) => {
+    const opens = { brings: [{ area: 'Halden', kinds: ['t3'] }], reads: ['Halden', 'Studio'] };
+    const says: unknown[] = [{ said: 'heard', opens }, { said: 'clock-off', ahead: 301_000, opens }, { said: 'heard', opens: { brings: [...opens.brings, 7, { area: 'Studio' }, { area: 7, kinds: [] }, { area: 'Studio', kinds: 't3' }], reads: ['Halden', 7, 'Studio', null] } }, { said: 'heard', opens: { brings: opens.brings } }, { said: 'heard', opens: 'all' }];
+    const at = await make({ t, does: () => ({ said: says.shift() as Said, last: false }) });
+    const heard = [];
+    for (let n = 0; n < 5; n++) heard.push(await at.line.beat(NOW, undefined, []));
+    assert.deepEqual(heard, [{ said: 'heard', opens }, { said: 'clock-off', ahead: 301_000, opens }, { said: 'heard', opens }, { said: 'heard' }, { said: 'heard' }]);
+  });
   test(`${side} store-line: the longest message goes, and one byte more is too long and is not sent`, async (t) => {
     const at = await make({ t });
     const room = LONGEST_MESSAGE - Buffer.byteLength(`${JSON.stringify({ things: [thing('one', '')] })}\n`);

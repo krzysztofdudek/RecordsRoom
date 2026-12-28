@@ -2,9 +2,10 @@ import { constants, type BigIntStats } from 'node:fs';
 import { lstat, open, readdir, readFile, readlink, realpath } from 'node:fs/promises';
 import { userInfo } from 'node:os';
 import { join } from 'node:path';
+import { macAsks } from '../../../../both/areas/offers.ts';
 import type { T3File } from '../../../../both/conversations/offers.ts';
 import { fieldsOf, fromJson } from '../../../../both/json.ts';
-import { attachedAs, isPlain, macAsks, whyNot } from '../../domain/named.ts';
+import { attachedAs, isPlain, whyNot } from '../../domain/named.ts';
 import type { SourceT3 } from '../../ports/source-t3.ts';
 
 const NOWHERE = ['ENOENT', 'ENOTDIR', 'ELOOP', 'ENAMETOOLONG'];

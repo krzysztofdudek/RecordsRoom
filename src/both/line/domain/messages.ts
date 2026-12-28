@@ -29,8 +29,10 @@ export const PATIENCE = 2 * 60_000;
  * `t3`: it cannot be read since that moment, or never could. `moved`: threads of T3 that went from one project to another, and
  * between these moments something was said in them of which nobody can tell where. `cuts`: of the newest long result T3 names
  * no file with the rest. `deletes`: it is set to delete old commands and their results.
+ * `stays`: of so many conversations the store hears nothing but this number, because they belong to an area that it does not
+ * let this computer bring into, or may belong to one. In a beat they stand under no other name.
  */
-export type Trouble = { ofNoArea: Untaken[]; unsure: Untaken[]; noFolder: number; missing: string[]; tooLong: number; unread: number; lostFrom?: string; t3?: { why: typeof OF_T3[number]; since?: string }; moved?: Moved[]; cuts?: true; deletes?: true };
+export type Trouble = { ofNoArea: Untaken[]; unsure: Untaken[]; noFolder: number; missing: string[]; tooLong: number; unread: number; lostFrom?: string; t3?: { why: typeof OF_T3[number]; since?: string }; moved?: Moved[]; cuts?: true; deletes?: true; stays?: number };
 export type Untaken = { folder: string; conversations: number };
 export type Moved = { conversation: string; from: string; to: string; since: string; until: string };
 /** `changed`: it has another form than this release reads. `busy`: somebody held it for an hour. `missing`: it was read, and is not there any more. */
@@ -62,8 +64,10 @@ const ORDERS = ['open', 'choose', 'passphrase'] as const;
  */
 export type Order = { zone: string } & ({ order: typeof ORDERS[number]; proof?: string } | { order: 'allow'; proof?: string; rights: Right[] } | { order: 'accept'; proof?: string; at?: string } | { order: 'restore'; proof?: string; copy: string; at?: string } | { order: 'add'; name: string; key: string; anew?: true; proof?: string });
 
-/** What the store says to a message. With `heard` comes the name of the archive's life, once it has one: another one than before says that it went back to a copy, and may hold less than it said. `taken` has one answer for each thing, `parts` how many bytes of a file are there from its beginning, `clock-off` the milliseconds by which that computer's clock is ahead, `key-taken-back` the moment of it. */
-export type Said = { said: 'taken'; things: Answered[] } | { said: 'parts'; upTo: number } | { said: 'answered'; answer: Answer } | { said: 'clock-off'; ahead: number } | { said: 'key-taken-back'; at: string } | { said: 'heard'; life?: string } | { said: typeof OF_A_MESSAGE[number] };
+/** What the store lets the computer do that a beat came from: into which areas it brings, and things of which kinds, and which areas it reads. Of any other that computer sends nothing, not even the name. */
+export type Opens = { brings: { area: string; kinds: string[] }[]; reads: string[] };
+/** What the store says to a message. `opens` answers a beat that says how far its areas are, and a store of an earlier release leaves it out. With `heard` comes the name of the archive's life, once it has one: another one than before says that it went back to a copy, and may hold less than it said. `taken` has one answer for each thing, `parts` how many bytes of a file are there from its beginning, `clock-off` the milliseconds by which that computer's clock is ahead, `key-taken-back` the moment of it. */
+export type Said = { said: 'taken'; things: Answered[] } | { said: 'parts'; upTo: number } | { said: 'answered'; answer: Answer } | { said: 'clock-off'; ahead: number; opens?: Opens } | { said: 'key-taken-back'; at: string } | { said: 'heard'; life?: string; opens?: Opens } | { said: Exclude<typeof OF_A_MESSAGE[number], 'heard'> };
 
 /** The version stands in the path and not in the text, so that a store hears it of a message that it could not read. */
 export const pathOf = (name: 'beat' | 'bring' | 'file' | 'ask' | 'order') => `/${VERSION}/${name}`;
@@ -111,7 +115,7 @@ export function beatFrom({ now }: Record<string, unknown>) {
 const isCount = (one: unknown): one is number => typeof one === 'number' && Number.isSafeInteger(one) && one >= 0;
 /** What stands in a beat besides the time. Whatever is no trouble in our form is left out. */
 export function troubleFrom({ trouble }: Record<string, unknown>): Trouble | undefined {
-  const { ofNoArea, unsure, noFolder, missing, tooLong, unread, lostFrom, t3, moved, cuts, deletes } = fieldsOf(trouble);
+  const { ofNoArea, unsure, noFolder, missing, tooLong, unread, lostFrom, t3, moved, cuts, deletes, stays } = fieldsOf(trouble);
   const { why, since } = fieldsOf(t3);
   if (!Array.isArray(ofNoArea) || !Array.isArray(unsure) || !isCount(noFolder) || !isNames(missing) || !isCount(tooLong) || !isCount(unread)) return undefined;
   const untaken = (all: unknown[]) => all.flatMap((one): Untaken[] => {
@@ -126,6 +130,7 @@ export function troubleFrom({ trouble }: Record<string, unknown>): Trouble | und
     ...threads.length ? { moved: threads } : {},
     ...cuts === true ? { cuts } : {},
     ...deletes === true ? { deletes } : {},
+    ...isCount(stays) && stays ? { stays } : {},
   };
 }
 
@@ -183,17 +188,23 @@ function thingFrom(one: unknown): Thing | 'not-yet' | 'unreadable' {
 /** The things of a delivery, or null when it is none. One that is no thing holds nobody up: it stands as what is said to it. */
 export const thingsFrom = ({ things }: Record<string, unknown>) => Array.isArray(things) && things.length <= MOST_THINGS ? things.map(thingFrom) : null;
 
+function opensFrom(one: unknown): { opens?: Opens } {
+  const { brings, reads } = fieldsOf(one);
+  if (!Array.isArray(brings) || !Array.isArray(reads)) return {};
+  return { opens: { brings: brings.map(fieldsOf).flatMap(({ area, kinds }) => isField(area) && isNames(kinds) ? [{ area, kinds }] : []), reads: reads.filter(isField) } };
+}
+
 /** What the store said to a message with so many things, or null when that is no answer to it. */
 export function answerFrom(text: string, count: number): Said | null {
-  const { said, things, ahead, at, upTo, answer, life } = fieldsOf(fromJson(text));
+  const { said, things, ahead, at, upTo, answer, life, opens } = fieldsOf(fromJson(text));
   if (said === 'answered') {
     const { lines, ...more } = fieldsOf(answer);
     return Array.isArray(lines) && lines.every((one) => typeof one === 'string') ? { said, answer: { ...more, lines } } : null;
   }
-  if (said === 'clock-off') return typeof ahead === 'number' ? { said, ahead } : null;
+  if (said === 'clock-off') return typeof ahead === 'number' ? { said, ahead, ...opensFrom(opens) } : null;
   if (said === 'parts') return isSize(upTo) ? { said, upTo } : null;
   if (said === 'key-taken-back') return typeof at === 'string' && !Number.isNaN(momentOf(at)) ? { said, at } : null;
-  if (said === 'heard') return { said, ...isField(life) ? { life } : {} };
+  if (said === 'heard') return { said, ...isField(life) ? { life } : {}, ...opensFrom(opens) };
   if (said !== 'taken') return isOf(OF_A_MESSAGE, said) ? { said } : null;
   if (!Array.isArray(things) || things.length !== count) return null;
   const all = things.flatMap((thing): Answered[] => {
