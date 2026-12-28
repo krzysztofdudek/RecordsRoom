@@ -818,7 +818,7 @@ test('of a damaged copy the lines are counted that stand nowhere else, also when
 test('a call that goes over the line is one beside which a kill counts, though the disk shows nothing of it, also when it fails', async () => {
   const beaten = Promise.withResolvers<void>();
   const clock = { now: () => LAPTOP.firstDay, later: () => () => {} };
-  const taker = openTaker({ name: 'kestrel', home: '/ada', clock, cards: {}, stir: () => {}, hangUp: () => {}, line: {
+  const taker = openTaker({ name: 'kestrel', home: '/ada', clock, cards: {}, hangUp: () => {}, line: {
     beat: () => { beaten.resolve(); return Promise.reject(new Error('the line broke')); },
     bring: async () => ({ said: 'away' }),
     file: async () => ({ said: 'away' }),

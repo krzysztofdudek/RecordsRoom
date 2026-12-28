@@ -39,7 +39,7 @@ export type Things = { disk: Disk; given: GivenFile; taker: TakersThings };
 type Fault = { name: string; about: string; times: number | 'always' };
 
 /** One computer: its disk, its programs, and what may go wrong with each of them. */
-export function openComputer(name: string, { cards, keys, weighed, isNew }: Computer, clock: Clock & { set(to: string): void }, chance: Chance, stir: () => void, saved?: Things) {
+export function openComputer(name: string, { cards, keys, weighed, isNew }: Computer, clock: Clock & { set(to: string): void }, chance: Chance, saved?: Things) {
   const files = { ...cards };
   const [log, life]: string[][] = [[], []];
   const disk = { ...emptyDisk(), ...saved?.disk };
@@ -103,8 +103,7 @@ export function openComputer(name: string, { cards, keys, weighed, isNew }: Comp
       // As the door writes it to stdout.
       // The one before is gone, and the system gave up what it held.
       disk.held = false;
-      const [places, register] = [placesOn(disk), registerOn(disk)];
-      const writer = await makeWriter({ clock, chance, here: name, cards: cardsOf(files, name), records: recordsOn(disk), files: filesOn(disk), register: { ...register, numberOf: (...given) => { stir(); return register.numberOf(...given); } }, places: { ...places, of: (sum) => { stir(); return places.of(sum); } }, orders, proof: proofOn(disk, clock), computers: computersOn(disk), index: indexWriting(), tell: (told) => say(written({ told })) });
+      const writer = await makeWriter({ clock, chance, here: name, cards: cardsOf(files, name), records: recordsOn(disk), files: filesOn(disk), register: registerOn(disk), places: placesOn(disk), orders, proof: proofOn(disk, clock), computers: computersOn(disk), index: indexWriting(), tell: (told) => say(written({ told })) });
       await writer({ do: 'look' });
       return (line) => writer(line as WriterLine);
     }),
@@ -128,7 +127,6 @@ export function openComputer(name: string, { cards, keys, weighed, isNew }: Comp
     },
     log: keptLog(log),
     life,
-    stir,
   });
   let store: ReturnType<typeof makeStore> | undefined;
   const opened = () => store ??= makeStore({ clock, helpers });
@@ -141,7 +139,7 @@ export function openComputer(name: string, { cards, keys, weighed, isNew }: Comp
     networks.set(from, line);
     return line;
   };
-  const taker = openTaker({ name, home: '/ada', saved: saved?.taker, clock, cards: files, stir, line: { beat: async (...given) => (await network(name)).beat(...given), bring: async (things) => (await network(name)).bring(things), file: async (part) => (await network(name)).file(part) }, hangUp: () => { networks.get(name)?.close(); } });
+  const taker = openTaker({ name, home: '/ada', saved: saved?.taker, clock, cards: files, line: { beat: async (...given) => (await network(name)).beat(...given), bring: async (things) => (await network(name)).bring(things), file: async (part) => (await network(name)).file(part) }, hangUp: () => { networks.get(name)?.close(); } });
   const knocks: { line: OpenLine; came?: (text: string) => void }[] = [];
   const ended: number[] = [];
 

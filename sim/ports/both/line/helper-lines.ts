@@ -14,7 +14,7 @@ export type Programs = { writer: Start; reader(area: string): Start };
  */
 export type Fate = 'before' | 'done' | 'after' | 'half' | 'garbled' | 'stray' | 'long' | 'mute' | undefined;
 /** `log` is the store's. */
-export type Watch = { fate(name: string, line: string): Fate; log: Log; life: string[]; stir(): void };
+export type Watch = { fate(name: string, line: string): Fate; log: Log; life: string[] };
 
 function helper(name: string, start: Start, watch: Watch, hear?: (said: Told) => void) {
   type Run = { talking: ReturnType<typeof talk>; turn: Promise<Program | typeof ENDED | undefined>; ended: PromiseWithResolvers<typeof ENDED>; halved?: string };
@@ -27,10 +27,7 @@ function helper(name: string, start: Start, watch: Watch, hear?: (said: Told) =>
     mine.ended.resolve(ENDED);
     if (byItself) watch.log.say('a helper ended');
   };
-  const say = (mine: Run) => (text: string) => {
-    watch.stir();
-    mine.talking.take(Buffer.from(text));
-  };
+  const say = (mine: Run) => (text: string) => mine.talking.take(Buffer.from(text));
   const begin = () => {
     if (run) return run;
     watch.life.push(`${name} started`);
@@ -44,7 +41,6 @@ function helper(name: string, start: Start, watch: Watch, hear?: (said: Told) =>
   /** One line at a time, as a program reads them. */
   const give = (mine: Run, text: string) => {
     mine.turn = mine.turn.then(async (program) => {
-      watch.stir();
       if (run !== mine || typeof program !== 'function') return program;
       const fate = watch.fate(name, text);
       if (fate === 'before') return void over(mine, true);

@@ -177,6 +177,21 @@ test('what is said comes in the next minute, also after the clock was set back a
   assert.deepEqual(textsOf(kestrel, 'a'), ['When?', 'When exactly?']);
 });
 
+test('after a clock was set back an answer looked through nothing of what was said since the next look and still waits', async () => {
+  const { world, kestrel, does, minute, taker, held } = await open();
+  await does('says', 'one', 'a', 'When?');
+  await minute();
+  await kestrel.set('2026-12-15T07:40:00.000Z');
+  await minute();
+  await world.pass(1);
+  const said = kestrel.now();
+  await taker('hears', 'bring', { said: 'failed' }, 9, 'messages/b');
+  await does('says', 'one', 'b', 'And now?');
+  for (let n = 0; n < 2; n++) await minute();
+  const { upTo } = (await kestrel.ask('Halden', { words: ['forklift'] })).said as { upTo: string };
+  assert.deepEqual([held(), upTo < said], [['a'], true], upTo);
+});
+
 test('two words in one moment both come, also when the taker looked between them', async () => {
   const { does, minute, held, taker } = await open();
   await does('says', 'one', 'a', 'When?');

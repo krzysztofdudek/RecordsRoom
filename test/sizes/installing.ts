@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, cpSync, linkSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { constants, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { openT3 } from '../driver/t3.ts';
@@ -20,6 +20,12 @@ const scratch = mkdtempSync(join(tmpdir(), 'installing-'));
 // The accounts of that computer read it, too.
 chmodSync(scratch, 0o755);
 const names: string[] = [];
+// Also when it is ended from outside.
+process.on('exit', () => {
+  if (names.length) spawnSync('docker', ['rm', '--force', '--volumes', ...names], { stdio: 'ignore' });
+  rmSync(scratch, { recursive: true, force: true });
+});
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => process.exit(128 + constants.signals[signal]));
 const began = performance.now();
 const proved = (what: string) => console.log(`${((performance.now() - began) / 1000).toFixed(0).padStart(3)} s  ${what}`);
 
@@ -199,19 +205,14 @@ function before() {
   t3.close();
 }
 
-try {
-  before();
-  execFileSync(process.execPath, ['install/pack.mjs', join(scratch, 'release')], { stdio: 'ignore' });
-  other('newer', '0.2.0', 'src/store/programs/store.ts', (text) => `${text}// newer\n`);
-  other('broken', '0.3.0', 'src/store/programs/store.ts', (text) => `throw new Error('broken');\n${text}`);
-  execFileSync('docker', ['build', '--quiet', '--tag', IMAGE, '-'], { input: LINUX, stdio: ['pipe', 'ignore', 'inherit'] });
-  proved('packed');
-  const ends = await Promise.allSettled([whole(), changes(), odd(), withoutLeave()]);
-  for (const one of ends) if (one.status === 'rejected') {
-    console.error(one.reason);
-    process.exitCode = 1;
-  }
-} finally {
-  if (names.length) spawnSync('docker', ['rm', '--force', '--volumes', ...names], { stdio: 'ignore' });
-  rmSync(scratch, { recursive: true, force: true });
+before();
+execFileSync(process.execPath, ['install/pack.mjs', join(scratch, 'release')], { stdio: 'ignore' });
+other('newer', '0.2.0', 'src/store/programs/store.ts', (text) => `${text}// newer\n`);
+other('broken', '0.3.0', 'src/store/programs/store.ts', (text) => `throw new Error('broken');\n${text}`);
+execFileSync('docker', ['build', '--quiet', '--tag', IMAGE, '-'], { input: LINUX, stdio: ['pipe', 'ignore', 'inherit'] });
+proved('packed');
+const ends = await Promise.allSettled([whole(), changes(), odd(), withoutLeave()]);
+for (const one of ends) if (one.status === 'rejected') {
+  console.error(one.reason);
+  process.exitCode = 1;
 }

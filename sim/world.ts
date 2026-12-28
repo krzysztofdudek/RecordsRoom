@@ -12,44 +12,25 @@ export type Saved = { at: string; computers: Record<string, Things> };
 /** What somebody was told, once they were. */
 export type Said = { said?: unknown };
 
-const QUIET = 100;
 /** The moves of `first` are made before any program starts. Each move is written into the journal, and the world has come to rest when it returns. */
 export async function openWorld({ firstDay, seed, computers }: World, first: Move[] = [], saved?: Saved) {
   const chance = seededChance(seed);
   const time = movedTime();
   const journal: string[] = [];
   const answers: Said[] = [];
-  let stirred = 0;
-  /**
-   * At rest when no program has read or written for many turns. Each turn resolves the one promise with something that has a `then`, for the test runner keeps a book of each new promise and of each `queueMicrotask`, and that took a third of the time of the tests.
-   * How long the programs are quiet between two calls grows with the world: 45 turns in a random day of 25 acts, and more than this with 110 threads. A world of more than about 50 threads needs an event of Node's own here in place of the count.
-   */
-  const rest = () => new Promise<void>((done) => {
-    let [seen, quiet] = [stirred, 0];
-    const turn: PromiseLike<void> = { then: (next) => {
-      // A chain that grows may outlast the rest, and nobody would notice.
-      if (seen !== stirred && quiet > 60) throw new Error(`something stirred after ${quiet} quiet turns, and the world rests after ${QUIET}`);
-      quiet = seen === stirred ? quiet + 1 : 0;
-      seen = stirred;
-      (next as (value?: PromiseLike<void>) => void)(quiet < QUIET ? turn : undefined);
-      return turn as never;
-    } };
-    done(turn);
-  });
+  /** At rest when nothing that was called has anything left to do: Node comes to this only once every promise that can go on has gone on, however long the chain. */
+  const rest = () => new Promise<void>((done) => { setImmediate(done); });
   const move = (...what: Move) => { journal.push(JSON.stringify(what)); };
   const answered = async (answer: Promise<unknown>) => {
     const one: Said = {};
     answers.push(one);
-    void answer.then((said) => {
-      stirred += 1;
-      one.said = said;
-    });
+    void answer.then((said) => { one.said = said; });
     await rest();
     return one;
   };
 
   const moves = new Map(Object.entries(computers).map(([name, computer]) => {
-    const on = openComputer(name, computer, time.clock(saved?.at ?? firstDay), seededChance(`${seed} ${name}`), () => { stirred += 1; }, saved?.computers[name]);
+    const on = openComputer(name, computer, time.clock(saved?.at ?? firstDay), seededChance(`${seed} ${name}`), saved?.computers[name]);
     const made = async (what: unknown[], does: () => unknown) => {
       move(name, ...what as [string]);
       does();

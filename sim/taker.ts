@@ -17,10 +17,10 @@ const FLOOR = 1000;
 export type Looked = Stood & { at: string; whole: boolean };
 /** What of it outlives its programs: T3, its own folder and its note. */
 export type TakersThings = { t3: T3; disk: TakersDisk; note: NoteFile };
-type Given = { name: string; home: string; saved?: TakersThings; clock: Clock; cards: Record<string, unknown>; line: Pick<StoreLine, 'beat' | 'bring' | 'file'>; stir: () => void; hangUp: () => void };
+type Given = { name: string; home: string; saved?: TakersThings; clock: Clock; cards: Record<string, unknown>; line: Pick<StoreLine, 'beat' | 'bring' | 'file'>; hangUp: () => void };
 
 /** The taker of one computer, with the folder of the agent's program that it reads and a folder of its own. It runs from its first `start` on. */
-export function openTaker({ name, home, saved, clock, cards, line, stir, hangUp }: Given) {
+export function openTaker({ name, home, saved, clock, cards, line, hangUp }: Given) {
   const program = newProgram();
   const t3 = { ...newT3(), ...saved?.t3 };
   const t3Does = t3Program(t3, clock.now);
@@ -110,7 +110,6 @@ export function openTaker({ name, home, saved, clock, cards, line, stir, hangUp 
     const never = new Promise<never>(() => {});
     if (run !== mine) return never;
     steps += 1;
-    stir();
     const dies = killed?.at === steps ? killed.how : undefined;
     if (dies) {
       run += 1;
@@ -120,7 +119,6 @@ export function openTaker({ name, home, saved, clock, cards, line, stir, hangUp 
     const [at, was] = [steps, changed && onDisk()];
     try {
       const answer = await does(...given);
-      stir();
       return run === mine ? answer : never;
     } finally {
       if (changed && (!isSeen || onDisk() !== was)) changed.push(at);

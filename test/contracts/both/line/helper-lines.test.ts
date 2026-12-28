@@ -141,7 +141,7 @@ const counting = (area?: string): Start => async (say) => {
 contract('simulated', (log, broken) => {
   const fails: Start = async () => ENDED;
   const writer: Start = async (say) => { say(`${JSON.stringify({ told: TOLD })}\n`); return counting()(say); };
-  return helpersOf(broken ? { writer: fails, reader: () => fails } : { writer, reader: counting }, { fate: (_name, line) => JSON.parse(line).ask?.die, log, life: [], stir: () => {} });
+  return helpersOf(broken ? { writer: fails, reader: () => fails } : { writer, reader: counting }, { fate: (_name, line) => JSON.parse(line).ask?.die, log, life: [] });
 });
 
 const folder = mkdtempSync(join(tmpdir(), 'helpers-'));
