@@ -61,6 +61,8 @@ export type Answer = { lines: string[] } & Record<string, unknown>;
 /** How far a computer is with what it brings into an area: since when nothing that it had seen by then waits there, and how many things the store cannot take. `inDoubt`: something waits there of which nobody knows whose it is, so it may belong here. `older`: what these older archives have for it is still coming over. */
 export type Brought = { area: string; upTo?: string; waits: number; inDoubt?: true; older?: string[] };
 
+/** A collection that a computer brings, by the id in the place of its files. */
+export type Named = { area: string; id: string; name: string };
 /** By the id that an older archive gave to a thing, the area that the person said, or null for one that stays behind. */
 export type Areas = Record<string, string | null>;
 /** `from` and `to` are whole days in UTC, and `to` is not among them. */
@@ -84,7 +86,7 @@ export type Said = { said: 'taken'; things: Answered[] } | { said: 'parts'; upTo
 
 /** The version stands in the path and not in the text, so that a store hears it of a message that it could not read. */
 export const pathOf = (name: 'beat' | 'bring' | 'file' | 'ask' | 'order') => `/${VERSION}/${name}`;
-export const beatOf = (now: string, trouble?: Trouble, areas?: Brought[], life?: string, marks?: string[]) => written({ now, trouble, areas, life, marks });
+export const beatOf = (now: string, trouble?: Trouble, areas?: Brought[], life?: string, marks?: string[], collections?: Named[]) => written({ now, trouble, areas, life, marks, collections });
 export const orderOf = (order: Order) => written(order);
 export const askOf = (question: Question) => written(question);
 export const deliveryOf = (things: Thing[]) => written({ things });
@@ -173,6 +175,9 @@ export function partFrom({ area, source, sum, size, from, bytes, apart }: Record
 /** The areas of a beat. A taker of an earlier release names none. How far one is counts only for the life of the archive in which it was brought. */
 export const areasFrom = ({ areas, life: its }: Record<string, unknown>, life: string | undefined): Brought[] => (Array.isArray(areas) ? areas.map(fieldsOf) : []).flatMap(({ area, upTo, waits, inDoubt, older }) =>
   isField(area) && isCount(waits) ? [{ area, waits, ...Number.isNaN(momentOf(upTo)) || its !== life ? {} : { upTo: String(upTo) }, ...inDoubt === true ? { inDoubt } : {}, ...isNames(older) && older.length ? { older } : {} }] : []);
+
+/** The collections of a beat. */
+export const collectionsFrom = ({ collections }: Record<string, unknown>): Named[] => (Array.isArray(collections) ? collections.map(fieldsOf) : []).flatMap(({ area, id, name }) => isField(area) && isField(id) && isField(name) ? [{ area, id, name }] : []);
 
 /** The marks of a beat. Whoever names one had it from the store. */
 export const marksFrom = ({ marks }: Record<string, unknown>): string[] => isNames(marks) ? marks : [];

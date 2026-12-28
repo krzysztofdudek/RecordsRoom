@@ -139,7 +139,7 @@ export async function makeStore({ clock, helpers, model }: { clock: Clock; helpe
   const since = clock.now();
   /** What each computer said last of how far it is, also before this start. */
   const beats = new Map<string, Reported>(Object.entries(known.heard));
-  const standingIn = (area: string, meaning?: Meaning): Standing => ({ since, ...isFull ? { noRoom: true } : {}, ...meaning ? { meaning } : {}, bringers: bringersOf(known.cards, area).map((name) => bringerFrom(name, area, beats.get(name), known.computers.some((one) => one.name === name && one.takenBack === undefined), !known.computers.some((one) => one.name === name))) });
+  const standingIn = (area: string, meaning?: Meaning): Standing => ({ since, ...isFull ? { noRoom: true } : {}, ...meaning ? { meaning } : {}, collections: [...beats.values()].flatMap(({ collections = [] }) => collections.filter((one) => one.area === area).map(({ id, name }) => ({ id, name }))), bringers: bringersOf(known.cards, area).map((name) => bringerFrom(name, area, beats.get(name), known.computers.some((one) => one.name === name && one.takenBack === undefined), !known.computers.some((one) => one.name === name))) });
 
   /** Answers that came too late, or are still being looked for, by who asks and what. */
   const late = new Map<string, Promise<Answer | NoAnswer>>();

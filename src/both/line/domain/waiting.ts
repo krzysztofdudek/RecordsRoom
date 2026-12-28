@@ -42,11 +42,26 @@ export function settledFrom(text: string): Settled | undefined {
   const { settled } = fieldsOf(fromJson(text));
   return SETTLED.find((one) => one === settled);
 }
+/** What somebody wants of the collections of a computer. `names` are those of the conversation that asks, and `isPerson` says that the person typed it in a terminal of their own. */
+export type CollectionsAsked = { does: 'list' | 'add' | 'rename' | 'rest'; names: string[]; isPerson: boolean; name?: string; to?: string; folder?: string; area?: string; files?: number; all?: true };
+const DOES = ['list', 'add', 'rename', 'rest'] as const;
+function collectionsAsked(one: unknown): CollectionsAsked | undefined {
+  const { does, names, isPerson, name, to, folder, area, files, all } = fieldsOf(one);
+  const found = DOES.find((word) => word === does);
+  return found && { does: found, names: textsIn(names), isPerson: isPerson === true, ...isText(name) ? { name } : {}, ...isText(to) ? { to } : {}, ...isText(folder) ? { folder } : {}, ...isText(area) ? { area } : {}, ...typeof files === 'number' ? { files } : {}, ...all === true ? { all } : {} };
+}
+/** What the taker says to that, or nothing when it is no answer. */
+export function collectionsFromTaker(text: string): { came: 'done' | 'not-done'; lines: string[] } | undefined {
+  const { came, lines } = fieldsOf(fromJson(text));
+  return (came === 'done' || came === 'not-done') && Array.isArray(lines) ? { came, lines: textsIn(lines) } : undefined;
+}
 /** What `records` asks the taker of its computer: whose the conversation with these names is, what waits, or that this is settled, and of an older archive there what waits or to take these `lines` of a proposal. */
-export type Asked = { names: string[] } | { waits: true } | { settles: Settles } | { older: 'waits'; isWhole: boolean } | { older: 'proposes'; lines: unknown[] };
+export type Asked = { names: string[] } | { waits: true } | { settles: Settles } | { older: 'waits'; isWhole: boolean } | { older: 'proposes'; lines: unknown[] } | { collections: CollectionsAsked };
 export function askedFrom(text: string): Asked {
   const said = fromJson(text);
-  const { waits, settles, older, isWhole, lines } = fieldsOf(said);
+  const { waits, settles, older, isWhole, lines, collections } = fieldsOf(said);
+  const asked = collectionsAsked(collections);
+  if (asked) return { collections: asked };
   if (older === 'waits') return { older, isWhole: isWhole === true };
   if (older === 'proposes' && Array.isArray(lines)) return { older, lines };
   const { ids, area } = fieldsOf(settles);

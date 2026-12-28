@@ -1,7 +1,7 @@
 import { connect } from 'node:net';
 import { createInterface } from 'node:readline';
 import { fieldsOf, fromJson } from '../../../../both/json.ts';
-import { answerFrom, settledFrom, waitsFrom } from '../../../../both/line/offers.ts';
+import { answerFrom, collectionsFromTaker, settledFrom, waitsFrom } from '../../../../both/line/offers.ts';
 import type { Clock } from '../../../../both/time/offers.ts';
 import { proposedFrom, waitingFrom } from '../../domain/older-told.ts';
 import type { OwnTaker, Whose } from '../../ports/own-taker.ts';
@@ -29,6 +29,7 @@ export function takerAt(path: string, clock: Clock): OwnTaker {
     createInterface({ input: line }).on('error', () => { /* the same */ }).once('line', (text) => over(from(text) ?? 'away'));
   });
   return {
+    collections: (asked) => asks({ collections: asked }, FOR_ALL, collectionsFromTaker),
     whoseIs: (names) => asks(names, PATIENCE, whoseFrom),
     whatWaits: () => asks({ waits: true }, FOR_ALL, waitsFrom),
     settle: (settles) => asks({ settles }, PATIENCE, settledFrom),

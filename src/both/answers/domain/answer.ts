@@ -45,7 +45,7 @@ export type Reach = { looked: 'through' | 'part'; area: string; upTo: string; ga
 export type Back = true | { at: string; why: 'changed' | 'taken back' };
 /** `kind`: what it stands in, `with` which agent's program if it is a conversation. `without`: the words that it does not have. `by`: it was found by its meaning alone. */
 export type Result = {
-  key: string; kind: 'conversation' | 'workspace' | 'document' | 'other'; with?: string; source: string; who: string; name?: Outside; at: string; computer: string;
+  key: string; kind: 'conversation' | 'workspace' | 'document' | 'collection' | 'other'; with?: string; gone?: string; source: string; who: string; name?: Outside; at: string; computer: string;
   back?: Back; title: Outside; text: Outside; before?: true; after?: true; without: string[]; by?: 'meaning';
   /** By what its source knows it. */
   place?: Outside; id?: Outside; names?: Outside[]; project?: Outside;

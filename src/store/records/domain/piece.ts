@@ -18,7 +18,7 @@ const sum = (...parts: string[]) => createHash('sha256').update(JSON.stringify(p
 export const textSum = (text: string) => sum(text);
 
 /** Their version is the checksum of the text, so one that was changed back has the version it had before. */
-const FILES: ReadonlySet<string> = new Set(['documents', 'workspace']);
+const FILES: ReadonlySet<string> = new Set(['documents', 'workspace', 'collection']);
 export const isFile = (source: string) => FILES.has(source);
 /** Of these only the newest text counts. An answer of Front Desk may go back to what it was, when its end is undone. The time that T3 gives a row says that it changed and not which text is the newer one, for a clock may go back. */
 export const isChanging = (source: string) => isFile(source) || source === 't3' || source === 'front-desk';

@@ -2,6 +2,7 @@
 
 **Most of this is not built yet.** So far there are:
 
+- collections and the Workspace: `records collections`, `add`, `rename` and `rest`, the look once an hour, `--collection`, and what a deleted file says. Not yet: the words of PDF, Word, PowerPoint and Excel, `delete` and `move`, one result for the same file in two places, the commit of a Workspace file, and their lines in the state;
 - the taker for Claude Code and for T3, with the files that T3 only names, and for the answers of Front Desk;
 - the store with the wall, the records, the index and the search by words, and with what goes apart for a Polish or a British ID number. What an older archive handed over is searched too, each thing once, with the lines of old conversations with Codex and Copilot;
 - `records find`, `read`, `passphrase`, `join` and `computers add`, and of `records open` the first passphrase, a state that shows only the computers, what stays on them, the copies and what the cards newly give, the yes to these, and going back to a copy;

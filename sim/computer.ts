@@ -29,6 +29,7 @@ import { filesOn } from './ports/store/records/files.ts';
 import { ownNoteOn } from './ports/asker/asking/own-note.ts';
 import { ownStoreOn, type StoreFile } from './ports/asker/asking/own-store.ts';
 import { makeCheck } from '../src/asker/app/check.ts';
+import { makeCollections } from '../src/asker/app/collections.ts';
 import { makeComputers } from '../src/asker/app/computers.ts';
 import { makeOlder } from '../src/asker/app/older.ts';
 import { makeOlderLists } from '../src/asker/app/older-lists.ts';
@@ -246,6 +247,7 @@ export function openComputer(name: string, { cards, keys, weighed, isNew, at, ke
   /** A store whose archive is away has no key, and answers nobody. */
   const orWithout = <T extends { order: unknown }>(store: T) => own.away === undefined ? store : { ...store, order: async () => ({ said: 'away' as const }) };
   const checkOf = async (who: Awaited<ReturnType<Caller['who']>>, typed?: Typed) => makeCheck({ caller: callerWith(who), terminal: terminalWith(typed, []), clock, taker: takerWith(taker.answers), note: ownNoteOn(taker.saves().note), store: orWithout(await ownLine()), ownStore: ownStoreOn(own), here: name, shown: shownBy(name), zone: 'Europe/Berlin', cardsAt: async () => ['~/.oma/areas'] });
+  const collectionsOf = (who: Awaited<ReturnType<Caller['who']>>) => ({ collections: makeCollections({ caller: callerWith(who), taker: takerWith(taker.answers), clock, here: name, on: onOwn(), zone: 'Europe/Berlin' }), at: (folder: string) => folder });
   const helloOf = (who: Awaited<ReturnType<Caller['who']>>) => makeHello({ caller: callerWith(who), taker: takerWith(taker.answers), ownStore: ownStoreOn(own) });
   const openOf = async (who: Awaited<ReturnType<Caller['who']>>, typed: Typed, shown: string[], from = name) => makeOpen({ caller: callerWith(who), terminal: terminalWith(typed, shown), store: orWithout(await network(from)), ownStore: ownStoreOn(own), on: name, zone: 'Europe/Berlin', at: (file) => file });
   /** Somebody sits at a terminal and has not typed yet. */
@@ -386,11 +388,11 @@ export function openComputer(name: string, { cards, keys, weighed, isNew, at, ke
     /** What `records` does for an agent in the conversation with these names. */
     records: async (conversations: { source: string; place: string }[], question: object, zone?: string) => (await recordsOf({ conversations }, zone))(question),
     /** The line that somebody types after `records`. */
-    types: async (who: Awaited<ReturnType<Caller['who']>>, ...typed: string[]) => terminalDoor({ records: await recordsOf(who), open: await openOf(who, undefined, []), waiting: await waitingOf(who, undefined, []), older: await olderFor(who, undefined, []), olderLists: await listsOf(who, undefined, []), computers: await computersOf(who, undefined, []), check: await checkOf(who), hello: helloOf(who) }, typed),
+    types: async (who: Awaited<ReturnType<Caller['who']>>, ...typed: string[]) => terminalDoor({ records: await recordsOf(who), open: await openOf(who, undefined, []), waiting: await waitingOf(who, undefined, []), older: await olderFor(who, undefined, []), olderLists: await listsOf(who, undefined, []), computers: await computersOf(who, undefined, []), check: await checkOf(who), hello: helloOf(who), ...collectionsOf(who) }, typed),
     /** The person types `records` and this word in a window of their own, or in this one, and then these lines, at this computer or at the one of this name. */
     opens: async (word: string, typed: Typed, { who = "nobody's", from = name }: { who?: Awaited<ReturnType<Caller['who']>>; from?: string } = {}) => {
       const shown: string[] = [];
-      const { code, text } = await terminalDoor({ records: await recordsOf(who), open: await openOf(who, typed, shown, from), waiting: await waitingOf(who, typed, shown), older: await olderFor(who, typed, shown, from), olderLists: await listsOf(who, typed, shown, from), computers: await computersOf(who, typed, shown, from), check: await checkOf(who, typed), hello: helloOf(who) }, word.split(' '));
+      const { code, text } = await terminalDoor({ records: await recordsOf(who), open: await openOf(who, typed, shown, from), waiting: await waitingOf(who, typed, shown), older: await olderFor(who, typed, shown, from), olderLists: await listsOf(who, typed, shown, from), computers: await computersOf(who, typed, shown, from), check: await checkOf(who, typed), hello: helloOf(who), ...collectionsOf(who) }, word.split(' '));
       return { code, shown: [...shown, ...text ? text.split('\n') : []] };
     },
     lays: (path: string, text: string) => { laid[path] = text; },

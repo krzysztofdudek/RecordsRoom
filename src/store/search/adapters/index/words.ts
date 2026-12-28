@@ -11,7 +11,7 @@ import { FORM, type File, type IndexFiles } from './files.ts';
 
 /** So many texts with what was asked for are weighed. */
 const WEIGHED = 25_000;
-type Thing = { number: number; source: string; place: string; id: string; conversation: number; computer: string; at: number; title: string | null; given: number | null; project: string | null; back: number | null; same: Uint8Array | null; copied: number | null; holds: string | null };
+type Thing = { number: number; version: string; source: string; place: string; id: string; conversation: number; computer: string; at: number; title: string | null; given: number | null; project: string | null; back: number | null; same: Uint8Array | null; copied: number | null; holds: string | null };
 /** What people call the program that wrote the conversations of a source. In T3 each conversation says it. */
 const AGENTS: ReadonlyMap<string, string> = new Map([['claude-code', 'Claude Code'], ['codex', 'Codex'], ['copilot', 'Copilot']]);
 /** The sources of conversations with an agent. */
@@ -25,7 +25,7 @@ const matching = (query: Query, about: string[]) => [
 ].join(' AND ');
 
 function lookInto(file: File, weighed: number): Look {
-  const thing = file.prepare('select number, source, place, things.id as id, conversation, computer, at, title, given, project, back, same, copied, holds from things join conversations on conversations.id = conversation where number = ?');
+  const thing = file.prepare('select number, source, place, things.id as id, conversation, computer, at, title, given, project, back, same, copied, holds, version from things join conversations on conversations.id = conversation where number = ?');
   const twinsOf = (one: Thing) => (file.prepare(`select number, version, hex(sum) as sum, names, ${IS_NOBODYS} as nobodys from things where conversation = ? and id = ? and given is null`).all(one.conversation, one.id) as (Twin & { names: string | null })[])
     .map((twin) => ({ ...twin, names: fromJson(twin.names ?? '[]') as string[] }));
   const calledNow = file.prepare(`select title from things where conversation = ? and given is not null order by ${TITLES} limit 1`);
@@ -45,6 +45,8 @@ function lookInto(file: File, weighed: number): Look {
     number: one.number, ...programOf(one.source, one.conversation), source: one.source, place: { outside: one.place }, id: { outside: one.id }, computer: one.computer, at: new Date(one.at).toISOString(),
     ...one.project === null ? {} : { project: { outside: one.project } },
     ...one.back ? { back: backFrom(one.back) } : {},
+    ...one.version.startsWith('gone/') ? { gone: one.version.slice(5) } : {},
+    ...one.source === 'collection' ? { collection: one.place.slice('collection/'.length) } : {},
     names: (one.given === null ? namesOf(one.source, twinsOf(one), one.number) : []).map((outside) => ({ outside })),
     title: titleOf(one),
   });

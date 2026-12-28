@@ -1,10 +1,12 @@
-import { bringersOf, clientsOf, mayBring, toldAs, withGone, type CardFiles, type Cards, type Found, type Repositories, type Staying } from '../../both/areas/offers.ts';
+import { bringersOf, clientsAt, clientsOf, mayBring, toldAs, whose as whoseOf, withGone, type CardFiles, type Cards, type Found, type Repositories, type Staying } from '../../both/areas/offers.ts';
 import { OLDER } from '../../both/conversations/offers.ts';
-import type { Proposing } from '../../both/answers/offers.ts';
-import type { Areas, Brought, FilePart, Heard, Moved, NotTaken, Opens, StoreLine, TakersNote, Thing, Trouble, Untaken, WhatWaits } from '../../both/line/offers.ts';
+import { collectionsLines, type Collections, type Proposing } from '../../both/answers/offers.ts';
+import { MOST_THINGS } from '../../both/line/offers.ts';
+import type { Areas, Brought, CollectionsAsked, FilePart, Heard, Moved, NotTaken, Opens, StoreLine, TakersNote, Thing, Trouble, Untaken, WhatWaits } from '../../both/line/offers.ts';
 import type { DiskRoom } from '../../both/room/offers.ts';
 import type { Clock } from '../../both/time/offers.ts';
 import { areaFor, bring, eitherOf, fetchAgain, filesAgain, findFolders, folderOfFile, goesTo, heldFile, isFileGone, isGone, layOf, look, lookAtT3, makeWaits, mayGoAlong, noteLays, pathIn, proposalFrom, roomFor, sendFiles, stayOf, staysMoved, sumOf, takeAnswers, takeOffered, tellFolder, triesFrom, turnTo, waitingIn, waitsOf, wantedOf, type Copy, type IsTaken, type Look, type LookAtT3, type Note, type Seen, type Shelf, type Waiting } from '../bringing/offers.ts';
+import { add, isDue, listed, rename, rest as restCollection, scan, send as sendCollection, sendAgain, WORKSPACE, type CollectionList, type MayLie, type SourceFolders } from '../collections/offers.ts';
 import { HANDED, type SourceFrontDesk, type SourceSessions, type SourceT3, type SourceTools, type Thread, type Tool } from '../sources/offers.ts';
 
 const MINUTE = 60_000;
@@ -19,13 +21,13 @@ const MOST_OF_FOLDERS = 16 * 1024;
 const LAST_DAY = Date.parse('9999-12-31');
 
 /** `homes` are the names of the person's home folder, and `store` tells the store at the other end of the line from any other. `isJoined`: that one is on another computer. */
-type Ports = { clock: Clock; here: string; homes: string[]; cards: CardFiles; repositories: Repositories; sessions: SourceSessions; t3: SourceT3; tools: SourceTools; desk: SourceFrontDesk; waiting: Waiting; note: Note; room: DiskRoom; line: Pick<StoreLine, 'beat' | 'bring' | 'file'>; store: string; isJoined: boolean; floor: number; olderFloor(): number };
+type Ports = { clock: Clock; here: string; homes: string[]; cards: CardFiles; repositories: Repositories; sessions: SourceSessions; t3: SourceT3; tools: SourceTools; desk: SourceFrontDesk; folders: SourceFolders; collections: CollectionList; waiting: Waiting; note: Note; room: DiskRoom; line: Pick<StoreLine, 'beat' | 'bring' | 'file'>; store: string; isJoined: boolean; floor: number; olderFloor(): number };
 
 /** The same for the same cards, in whatever order the disk lists them. */
 export const sumOfCards = ({ cards, unread }: Cards) => sumOf(Buffer.from([...cards, ...unread].map((one) => JSON.stringify(one)).toSorted().join('\n')));
 
 /** The taker: what it does in each minute. */
-export async function makeTaker({ clock, here, homes, cards, repositories, sessions, t3, tools, desk, waiting, note, room, line, store, isJoined, floor, olderFloor }: Ports) {
+export async function makeTaker({ clock, here, homes, cards, repositories, sessions, t3, tools, desk, folders, collections, waiting, note, room, line, store, isJoined, floor, olderFloor }: Ports) {
   const { copies, conversations, words, aside } = await waiting.all();
   const numbered = (files: boolean) => new Map(copies.filter(({ source }) => (source === 'file') === files).map((one) => [one.number, one]));
   const shelf: Shelf = { copies: numbered(false), files: numbered(true), fresh: new Set(), conversations, words };
@@ -35,6 +37,7 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
   // A note that names no store is from a release that knew only the one of its own computer, or it was lost.
   if (last?.store !== store && (isJoined || last?.store !== undefined)) {
     if (!await turnTo(waiting, shelf, true)) noted = last?.store;
+    await sendAgain(collections);
     last = last && { ...last, heard: '', since: '', brought: undefined, upTo: {}, tools: {}, desk: undefined, life: undefined, whose: undefined };
   }
   let life = last?.life;
@@ -103,6 +106,50 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
 
   /** The last look found more than it could copy, or could not look at all. */
   let isPart = true;
+
+  /** Whether what lies in a folder may go into an area. What a client's card names goes nowhere else. */
+  const mayLieIn = (now: Seen): MayLie => async (folder, area) => {
+    const names = await now.namesOf(folder);
+    const said = whoseOf(now.cards, here, names, await now.repositoryOf(names.at(-1)!));
+    return clientsAt(now.cards, names).every((one) => one === area) && (said === 'nobody' || typeof said === 'object' && said.area === area);
+  };
+
+  /** The Workspace of each area whose card has this computer bring it goes among the collections, and rests where it does not any more. */
+  const keepWorkspaces = async (now: Seen) => {
+    const kept = (await collections.all()).filter(({ id }) => id === WORKSPACE);
+    const wanted = new Map<string, string>();
+    for (const card of now.cards.cards) {
+      if (card.isGone || !mayBring(now.cards.cards, here, card.name, 'workspace')) continue;
+      const before = kept.find((one) => one.area === card.name && !one.rests);
+      // The folder that is looked through already needs no listing to be found.
+      if (before && card.shows?.workspace.includes(before.folder)) wanted.set(card.name, before.folder);
+      for (const folder of card.shows?.workspace ?? []) {
+        if (wanted.has(card.name) || !await folders.list(folder, false)) continue;
+        wanted.set(card.name, (await now.namesOf(folder)).at(-1)!);
+      }
+    }
+    for (const one of kept) if (!wanted.has(one.area) && !one.rests) await collections.save({ ...one, rests: true });
+    for (const [area, folder] of wanted) {
+      const before = kept.find((one) => one.area === area);
+      if (before && !before.rests && before.folder === folder) continue;
+      await collections.save({ id: WORKSPACE, name: WORKSPACE, area, folder, by: 'the card', at: clock.now() });
+    }
+  };
+
+  /** Looks through the folders that are due, and sends what the archive has not got. */
+  const bringFolders = async (send: (things: Thing[]) => Promise<Heard>, isOver: () => boolean) => {
+    const now = await seen();
+    // A card that somebody replaces is gone for a moment, and by the others a client's folder may look free.
+    if (!now.stand) return true;
+    await keepWorkspaces(now);
+    for (const one of await collections.all()) {
+      if (!isTaken(one.area, one.id === WORKSPACE ? 'workspace' : 'collection') || isOver()) continue;
+      if (isDue(one, clock.now())) await scan({ folders, list: collections, mayLie: mayLieIn(now), now: clock.now() }, one, isOver);
+      // What rests is not looked at, and what was read of it still goes.
+      if ((await sendCollection({ list: collections, send, isOver }, one, MOST_THINGS)).stop) return false;
+    }
+    return true;
+  };
 
   const newestRest = ({ rest }: LookAtT3) => rest && !(last?.rest && last.rest.at > rest.at) ? rest : last?.rest;
 
@@ -288,13 +335,15 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
     const at = found.behind.length ? undefined : trouble.t3 && trouble.t3.why !== 'missing' || ofT3.not === 'missing' && !trouble.t3 ? tries.now : seenAt;
     const brought = broughtBy(seenNow, at, all);
     const beat = async (): Promise<Heard> => {
-      const heard = await line.beat(clock.now(), told, brought.filter(({ area }) => opens?.brings.some((one) => one.area === area)), life, Object.values(reached).flatMap(({ marks = [] }) => marks));
+      const heard = await line.beat(clock.now(), told, brought.filter(({ area }) => opens?.brings.some((one) => one.area === area)), life, Object.values(reached).flatMap(({ marks = [] }) => marks),
+        (await collections.all()).flatMap(({ id, name, area }) => id !== WORKSPACE && opens?.brings.some((one) => one.area === area) ? [{ area, id, name }] : []));
       if (heard.said === 'heard' || heard.said === 'clock-off') opens = heard.opens;
       if (heard.said === 'heard' && heard.life !== life) {
         // The archive went back to a copy, and nobody here knows what it still has.
         life = heard.life;
         [upTo, reached, ofDesk] = [{}, {}, undefined];
         sentOfDesk.clear();
+        await sendAgain(collections);
         if (await turnTo(waiting, shelf, false)) notedLife = life;
       }
       // Somebody took away what an older archive had handed over, so it has to do that once more. What is still there is only counted again.
@@ -370,6 +419,7 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
       const taken = await takeAnswers({ now: tries.now, desk, seen, here, send, isOver: () => over, sent: sentOfDesk }, sum, ofDesk);
       [ofDesk, heardOfDesk, takes] = [taken.desk, taken.told ?? heardOfDesk, !taken.stop];
     }
+    if (takes) takes = await bringFolders(send, () => over);
     // A card that somebody replaces is gone for a moment, and what names no area would be another's.
     const mayAsk = (await seen()).stand;
     let [broken, open, behind] = [0, false, asked.filter(({ older }) => !older).length];
@@ -460,10 +510,29 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
       return now.said;
     },
   };
+  /** What somebody wants of the collections here. An agent has the area of its conversation, and the person all. */
+  const changeCollections = async (asked: CollectionsAsked): Promise<{ came: 'done' | 'not-done'; lines: string[] }> => {
+    const told = (one: Collections) => ({ came: ['added', 'listed', 'renamed', 'rests'].includes(one.said) ? 'done' as const : 'not-done' as const, lines: collectionsLines(one) });
+    if (!opens) return told({ said: 'not yet' });
+    const now = await seen();
+    const all = now.cards.cards.map(({ name }) => name).filter((name) => mayBring(now.cards.cards, here, name, 'collection'));
+    const own = asked.isPerson ? undefined : (await whoseIs(asked.names)).area;
+    const areas = asked.isPerson ? all : all.filter((name) => name === own);
+    const { does, name = '', to = '', folder = '', files, all: isAll } = asked;
+    if (does === 'list') return told(await listed(collections, areas, (one) => toldAs(one, homes)));
+    if (does === 'rename') return told(await rename(collections, areas, name, to));
+    if (does === 'rest') return told(await restCollection(collections, areas, name));
+    if (areas.length > 1 && asked.area === undefined) return told({ said: 'which area', areas });
+    const area = asked.area ?? areas[0] ?? own ?? '';
+    if (!areas.includes(area) || !isTaken(area, 'collection')) return told({ said: 'not here', area });
+    if (!now.stand) return told({ said: 'not yet' });
+    const real = (await now.namesOf(folder)).at(-1)!;
+    return told(await add({ folders, list: collections, mayLie: mayLieIn(now), now: clock.now(), here }, { name, folder: real, area, by: asked.isPerson ? 'the person' : 'an agent', ...files === undefined ? {} : { files }, ...isAll ? { all: true } : {} }));
+  };
   const waits = makeWaits({ clock, waiting, repositories, seen, here, homes, isTaken }, shelf);
   const whatWaits = async (): Promise<WhatWaits> =>
     opens ? waits.list(opens.brings.flatMap(({ area, kinds }) => kinds.some((kind) => kind === 't3' || kind === 'claude-code') ? [area] : []), isPart) : { isNew: true };
-  return { round, whoseIs, whatWaits, settle: waits.settle, older };
+  return { round, whoseIs, whatWaits, settle: waits.settle, older, collections: changeCollections };
 }
 
 /** Round after round, each a minute after the one before, or at once when there is more to bring. `fails` hears of a fault that nobody expected. */

@@ -1,5 +1,5 @@
 import type { FilePart, Thing } from '../domain/lines.ts';
-import type { Brought, Order, Question, Said, Trouble } from '../domain/messages.ts';
+import type { Brought, Order, Question, Said, Trouble, Named } from '../domain/messages.ts';
 
 /** `away`: no answer came, so nobody knows whether the message arrived. `stranger`: somebody answered with another key than the store's, and heard nothing. */
 export type Heard = Said | { said: 'away' | 'stranger' };
@@ -9,7 +9,7 @@ export type Heard = Said | { said: 'away' | 'stranger' };
  */
 export type StoreLine = {
   /** `life` is the one of the archive for which `areas` counts, and `marks` are those that came with things of an older archive. Opens each line: `bring` and `file` are answered with `beat-first` until it was heard. */
-  beat(now: string, trouble?: Trouble, areas?: Brought[], life?: string, marks?: string[]): Promise<Heard>;
+  beat(now: string, trouble?: Trouble, areas?: Brought[], life?: string, marks?: string[], collections?: Named[]): Promise<Heard>;
   bring(things: Thing[]): Promise<Heard>;
   file(part: FilePart): Promise<Heard>;
   /** Needs no beat before it. */

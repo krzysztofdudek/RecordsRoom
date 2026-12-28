@@ -11,6 +11,8 @@ import { noteOn, type NoteFile } from './ports/taker/bringing/note.ts';
 import { newDisk, usedOn, waitingOn, type TakersDisk } from './ports/taker/bringing/waiting.ts';
 import { newProgram, sessionsOf, writes } from './ports/taker/sources/source-sessions.ts';
 import { newT3, stoodIn, t3Of, t3Program, type Stood, type T3 } from './ports/taker/sources/source-t3.ts';
+import { foldersOf, type FoldersThere } from './ports/taker/collections/source-folders.ts';
+import { collectionListOf, newList, type ListThere } from './ports/taker/collections/collection-list.ts';
 import { frontDeskOf, type DeskThere } from './ports/taker/sources/source-front-desk.ts';
 import { toolsOf, type ToolThere } from './ports/taker/sources/source-tools.ts';
 export { ATTACHED, RESULTS } from './ports/taker/sources/files-of-t3.ts';
@@ -22,7 +24,7 @@ const OLDER_FLOOR = 5000;
 /** A look that read T3. `whole`: the taker noted that it went through all of it. */
 export type Looked = Stood & { at: string; whole: boolean };
 /** What of it outlives its programs: T3, its own folder and its note. */
-export type TakersThings = { t3: T3; disk: TakersDisk; note: NoteFile };
+export type TakersThings = { t3: T3; disk: TakersDisk; note: NoteFile; collections?: ListThere };
 export type Death = { at: number; how: 'before' | 'after' };
 /** All ways to die at these changes that leave something else behind. After one of them there is on the disk and in the store what is there before the next one, for the steps between them change nothing. */
 export const deathsAt = (changes: number[]): Death[] => [...changes.map((at): Death => ({ at, how: 'before' })), ...changes.slice(-1).map((at): Death => ({ at, how: 'after' }))];
@@ -35,6 +37,8 @@ export function openTaker({ name, home, saved, clock, cards, line, store = () =>
   const t3 = { ...newT3(), ...saved?.t3 };
   const t3Does = t3Program(t3, clock.now);
   const links: Record<string, string> = {};
+  const inFolders: FoldersThere = new Map();
+  const list: ListThere = saved?.collections ?? newList();
   const folders = newFolders();
   /** The other programs that hand something over, by their names. */
   const tools = new Map<string, ToolThere>();
@@ -147,7 +151,7 @@ export function openTaker({ name, home, saved, clock, cards, line, store = () =>
     });
   }])) as P;
 
-  let answers: Pick<Awaited<ReturnType<typeof makeTaker>>, 'whoseIs' | 'whatWaits' | 'settle' | 'older'> | undefined;
+  let answers: Pick<Awaited<ReturnType<typeof makeTaker>>, 'whoseIs' | 'whatWaits' | 'settle' | 'older' | 'collections'> | undefined;
   const start = async () => {
     const mine = started = ++run;
     steps = 0;
@@ -165,6 +169,8 @@ export function openTaker({ name, home, saved, clock, cards, line, store = () =>
       tools: watched(toolsOf(tools), mine, true),
       desk: watched(frontDeskOf(desk), mine, true),
       waiting: watched(waitingOn(() => disk), mine, true),
+      folders: watched(foldersOf(inFolders), mine, true),
+      collections: watched(collectionListOf(() => list), mine, true),
       note: watched(lookedAt.note, mine, true),
       room: watched(roomOn(room), mine, true),
       line: watched(outside, mine),
@@ -197,6 +203,11 @@ export function openTaker({ name, home, saved, clock, cards, line, store = () =>
       /** Another program puts down its file, with all that it has, or has something else from now on. */
       tool: (name: string, has: Partial<ToolThere>) => { tools.set(name, { series: 'one', items: [], files: {}, asked: [], ...tools.get(name), ...has }); },
       /** Front Desk on this computer gives these answers from now on. */
+      /** A file in a folder of this computer from now on, or with no text none any more. `left`: Git leaves it out. */
+      file: (path: string, text?: string, left?: true) => {
+        if (text === undefined) inFolders.delete(path);
+        else inFolders.set(path, { text, changed: clock.now(), ...left ? { left } : {} });
+      },
       desk: (has: Partial<DeskThere>) => { Object.assign(desk, has); },
       /** It keeps its conversations for so many days. */
       keeps: (days: number) => { program.keeps = days; },
@@ -278,7 +289,7 @@ export function openTaker({ name, home, saved, clock, cards, line, store = () =>
     asked: (name: string) => tools.get(name)!.asked,
     copies: () => [...disk.copies.values()].map(({ about }) => JSON.parse(about)),
     /** All that a later world needs to go on from here. */
-    saves: (): TakersThings => ({ t3, disk, note }),
+    saves: (): TakersThings => ({ t3, disk, note, collections: list }),
     looks: () => looks,
     /** All of T3 as it is now, whether anybody looks or not. */
     stands: () => stoodIn(t3),

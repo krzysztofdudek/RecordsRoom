@@ -80,13 +80,12 @@ export function placesWithin(from = 0, to = LAST) {
   return { first: placeOf(first, 0), last: placeOf(last + DAY - 1, 0) - 1, more: first % DAY !== 0 || last % DAY !== 0 };
 }
 
-/** Nothing is listed under a `collection` yet, for none is brought. */
 export type Kind = 'source' | 'computer' | 'project' | 'who' | 'name' | 'collection';
 /** A word that nobody can type. */
 export const aboutWord = (kind: Kind, value: string) => `${BESIDE}${kind}z${[...plain(value)].map((one) => one.codePointAt(0)!.toString(36).padStart(4, '0')).join('')}`;
 /** What a unit is listed under: its words, and beside them what a filter asks for and its sign. */
-export function listed({ title, source, computer, project, who, name, text, sign }: Pick<Entry, 'source' | 'computer'> & { title: string | null; project: string | null; name: string | null; who: Said['who']; text: string; sign: string }) {
-  const about = [aboutWord('source', source), aboutWord('computer', computer), aboutWord('who', whomOf(who)), ...project === null ? [] : [aboutWord('project', project)], ...name === null ? [] : [aboutWord('name', name)]];
+export function listed({ title, source, place, computer, project, who, name, text, sign }: Pick<Entry, 'source' | 'computer'> & { place?: string; title: string | null; project: string | null; name: string | null; who: Said['who']; text: string; sign: string }) {
+  const about = [aboutWord('source', source), aboutWord('computer', computer), aboutWord('who', whomOf(who)), ...project === null ? [] : [aboutWord('project', project)], ...name === null ? [] : [aboutWord('name', name)], ...source === 'collection' && place !== undefined ? [aboutWord('collection', place.slice('collection/'.length))] : []];
   return [[title ?? '', text].flatMap(wordsOf).join(' '), [...about, sign].join(' ')] as const;
 }
 

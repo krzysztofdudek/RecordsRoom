@@ -10,6 +10,7 @@ import { systemChance } from '../../both/time/adapters/chance/system.ts';
 import { systemClock } from '../../both/time/adapters/clock/system.ts';
 import { systemZone } from '../../both/time/adapters/clock/zone.ts';
 import { makeCheck } from '../app/check.ts';
+import { makeCollections } from '../app/collections.ts';
 import { makeComputers } from '../app/computers.ts';
 import { makeHello } from '../app/hello.ts';
 import { makeOlder } from '../app/older.ts';
@@ -49,6 +50,7 @@ const older = makeOlder({ ...ports, terminal, taker, chance: systemChance, propo
 const olderLists = makeOlderLists({ ...ports, terminal, at: (folder) => resolve(folder) });
 const computers = makeComputers({ ...ports, terminal, ownStore, here, shown: shownOf(key), lineTo });
 const check = makeCheck({ ...ports, terminal, clock: systemClock, taker, note: ownNoteIn(folder), ownStore, here, shown: shownOf(key), cardsAt: () => foldersOfCards(cards, home) });
+const collections = makeCollections({ ...ports, clock: systemClock, taker, here });
 const hello = makeHello({ caller: ports.caller, taker, ownStore });
-const { code, text } = await terminalDoor({ records, open, waiting, older, olderLists, computers, check, hello }, typed);
+const { code, text } = await terminalDoor({ records, open, waiting, older, olderLists, computers, check, hello, collections, at: (folder) => resolve(folder) }, typed);
 print(text, code);

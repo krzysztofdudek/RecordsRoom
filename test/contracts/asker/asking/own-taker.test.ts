@@ -69,16 +69,23 @@ function contract(side: string, make: () => Promise<{ taker: OwnTaker; end(): Pr
     for (const area of [undefined, 'Halden', 'Studio', 'Garden', 'Mill']) said.push(await taker.settle({ ids: ['["one"]', '["three"]'], ...area === undefined ? {} : { area } }));
     assert.deepEqual([...said, await taker.settle({ ids: [] })], ['noted', 'not let', 'many folders', 'full', "a client's", 'not shown']);
   });
+  test(`${side} own-taker: it gives the lines that the taker has for its collections, with what was asked`, async () => {
+    const { taker, end } = await make();
+    assert.deepEqual(await taker.collections({ does: 'add', names: ['scanner'], isPerson: false, name: 'Handbooks', folder: '/home/alice/handbooks' }), { came: 'done', lines: ['add Handbooks /home/alice/handbooks scanner'] });
+    await end();
+  });
   test(`${side} own-taker: none that runs is away`, async () => {
     const { taker, end } = await make();
     await end();
-    assert.deepEqual([await taker.whoseIs(['scanner']), await taker.whatWaits(), await taker.settle({ ids: ['["one"]'] }), await taker.waits(true), await taker.proposes([])], ['away', 'away', 'away', 'away', 'away']);
+    assert.deepEqual([await taker.whoseIs(['scanner']), await taker.whatWaits(), await taker.settle({ ids: ['["one"]'] }), await taker.waits(true), await taker.proposes([]), await taker.collections({ does: 'list', names: [], isPerson: true })], ['away', 'away', 'away', 'away', 'away', 'away']);
   });
 }
 
+const collections = async ({ does, name, folder, names }: { does: string; names: string[]; name?: string; folder?: string }) => ({ came: 'done' as const, lines: [[does, name, folder, ...names].join(' ')] });
+
 contract('simulated', async () => {
   let isThere = true;
-  return { taker: takerWith(() => isThere ? { whoseIs, whatWaits, settle, older } : undefined), end: async () => { isThere = false; } };
+  return { taker: takerWith(() => isThere ? { whoseIs, whatWaits, settle, older, collections } : undefined), end: async () => { isThere = false; } };
 });
 
 const scratch = mkdtempSync(join(tmpdir(), 'taker-'));
@@ -104,6 +111,7 @@ contract('real', async () => {
     if ('names' in asked) return whoseIs(asked.names);
     if ('waits' in asked) return whatWaits();
     if ('settles' in asked) return { settled: await settle(asked.settles) };
+    if ('collections' in asked) return collections(asked.collections);
     return 'lines' in asked ? older.proposes(asked.lines as Proposing[]) : older.waits(asked.isWhole);
   };
   const { path, end } = await listening(async (asked) => `${JSON.stringify(await answer(asked))}\n`);

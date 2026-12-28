@@ -5,7 +5,7 @@ import type { Mark, Worded } from '../domain/meaning.ts';
 import type { Query, Sieve } from '../domain/question.ts';
 
 /** `number` is that of its piece. `program`: the agent's, in whose conversation it stands. `who` wrote it, and by which `name` and in which `project` when that is known. `back`: the person took that turn back. `title`: that of the conversation, or the name of the file. `text`: the part of it that has the words asked for, and `before` and `after` say that more stands there. */
-export type Shown = { number: number; source: string; place: Outside; id: Outside; names: Outside[]; computer: string; at: string; program?: string; who: Who; name?: Outside; project?: Outside; back?: Back; title: Outside; text: Outside; before?: true; after?: true };
+export type Shown = { number: number; source: string; place: Outside; id: Outside; names: Outside[]; computer: string; at: string; program?: string; who: Who; name?: Outside; project?: Outside; back?: Back; gone?: string; collection?: string; title: Outside; text: Outside; before?: true; after?: true };
 /**
  * What it knows of itself. `isWhole`: once nothing was missing. `files`: how far each file of the records is read, without
  * those that were `passed` over because they cannot be read. `leftOut`: so many things are kept and not searched,

@@ -7,19 +7,19 @@ import { backOf, dayOf, timesIn, type Times } from './times.ts';
 const MORE = [10, 20, 50];
 const SOURCES: Record<string, string> = { workspace: 'Workspace file', documents: 'document', mail: 'mail', meetings: 'meeting', calendar: 'calendar', teams: 'Teams', assistant: 'answer', older: 'something from an older archive', 'front-desk': 'Front Desk' };
 export const NEWEST = 'This is the newest text of the file. Older ones are in Git.';
-export const isAFile = (kind: Result['kind']) => kind === 'workspace' || kind === 'document';
+export const isAFile = (kind: Result['kind']) => kind === 'workspace' || kind === 'document' || kind === 'collection';
 /** What a thing stands in, in words. */
-export const kindOf = ({ kind, with: program, source }: Pick<Result, 'kind' | 'with' | 'source'>) => kind === 'conversation' ? `conversation with ${program ?? 'an agent'}` : SOURCES[source] ?? source;
+export const kindOf = ({ kind, with: program, source }: Pick<Result, 'kind' | 'with' | 'source'>) => kind === 'conversation' ? `conversation with ${program ?? 'an agent'}` : kind === 'collection' ? `collection ${plain(program ?? '')}`.trimEnd() : SOURCES[source] ?? source;
 
 /** An older archive may not have noted it. */
 export const fromWhere = (computer: string) => computer ? `from ${computer}` : 'computer unknown, through an older archive';
 
 function resultLines(result: Result, n: number, mark: string, times: Times) {
   const { full } = times;
-  const { who, name, at, computer, back, key, title, text, before, after, without, kind, by = 'words' } = result;
+  const { who, name, at, computer, back, gone, key, title, text, before, after, without, kind, by = 'words' } = result;
   const isFile = isAFile(kind);
   const how = `by ${by}${without.length ? `, without ${without.map((word) => `"${plain(word)}"`).join(', ')}` : ''}`;
-  const head = [`${n}. ${how}`, kindOf(result), who, ...back ? [backOf(back, times)] : [], `${isFile ? 'saved ' : ''}${full(at)}`, fromWhere(computer), key].join(' · ');
+  const head = [`${n}. ${how}`, kindOf(result), who, ...back ? [backOf(back, times)] : [], `${kind === 'collection' ? 'file of ' : isFile ? 'saved ' : ''}${full(at)}`, ...gone ? [`no longer in the folder since ${dayOf(gone.slice(0, 10))}`] : [], fromWhere(computer), key].join(' · ');
   const words: Row[] = [[title, ...name ? [' · ', name] : []], ...before ? [['…']] : [], { text, moved: 0 }, ...after ? [['…']] : []];
   return ['', head, quote(mark, words), ...kind === 'workspace' ? [NEWEST] : []];
 }

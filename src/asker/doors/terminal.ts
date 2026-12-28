@@ -1,5 +1,6 @@
 import { isDay, meansFrom, type Answer, type ListsAsked } from '../../both/line/offers.ts';
 import type { makeCheck } from '../app/check.ts';
+import type { makeCollections } from '../app/collections.ts';
 import type { makeComputers } from '../app/computers.ts';
 import type { makeHello } from '../app/hello.ts';
 import type { makeOlder } from '../app/older.ts';
@@ -14,6 +15,9 @@ records before-you-ask "<question>" --words <word> <word>
 records read <key>            a result, and what stands around it: --before 5 --after 5, --whole, --exact
 records read --next <key>     what goes on with a page
 records check                 how it is on this computer, and what to do about it
+records collections           the collections that this computer brings
+records collections add "<name>" <folder>          puts a folder in: --area <name>, --files <number>, --all with what Git leaves out
+records collections rename "<name>" "<new name>"   or: records collections rest "<name>"
 records open                  the state, and on the first day the choice of a passphrase: only the person, in a terminal of their own
 records open waiting          whose the conversations are that wait on this computer, and which stay there: only the person
 records open copies accept    what the last copy lacks, and the yes to it: only the person
@@ -110,8 +114,29 @@ function olderIn(older: ReturnType<typeof makeOlder>, typed: string[]) {
   return first === 'older' && second === 'whose' && third === 'propose' && path && !more.length ? older.proposes(path) : undefined;
 }
 
+/** What somebody typed about the collections of this computer, or nothing when it is something else. `at` gives a folder with its whole way. */
+function collectionsIn([first, ...typed]: string[], at: (folder: string) => string): Parameters<ReturnType<typeof makeCollections>>[0] | undefined {
+  if (first !== 'collections') return undefined;
+  const words: string[] = [];
+  const more: { area?: string; files?: number; all?: true } = {};
+  for (let n = 0; n < typed.length; n++) {
+    const one = typed[n]!;
+    if (one === '--all') more.all = true;
+    else if (one === '--area' && typed[n + 1]) more.area = typed[++n]!;
+    else if (one === '--files' && /^\d+$/.test(typed[n + 1] ?? '')) more.files = Number(typed[++n]);
+    else if (one.startsWith('--')) return undefined;
+    else words.push(one);
+  }
+  const [does, name, second, ...rest] = words;
+  if (rest.length) return undefined;
+  if (does === undefined) return { does: 'list', ...more };
+  if (does === 'add' && name && second) return { does, name, folder: at(second), ...more };
+  if (does === 'rename' && name && second) return { does, name, to: second, ...more };
+  return does === 'rest' && name && second === undefined ? { does, name, ...more } : undefined;
+}
+
 /** A line in a terminal: what is printed, and the exit code. */
-export async function terminalDoor({ records, open, waiting, older, olderLists, computers, check, hello }: { records: (question: object) => Promise<Answer>; open: ReturnType<typeof makeOpen>; waiting: ReturnType<typeof makeWaiting>; older: ReturnType<typeof makeOlder>; olderLists: ReturnType<typeof makeOlderLists>; computers: ReturnType<typeof makeComputers>; check: ReturnType<typeof makeCheck>; hello: ReturnType<typeof makeHello> }, typed: string[]): Promise<{ code: number; text: string }> {
+export async function terminalDoor({ records, open, waiting, older, olderLists, computers, check, hello, collections, at }: { collections: ReturnType<typeof makeCollections>; at: (folder: string) => string; records: (question: object) => Promise<Answer>; open: ReturnType<typeof makeOpen>; waiting: ReturnType<typeof makeWaiting>; older: ReturnType<typeof makeOlder>; olderLists: ReturnType<typeof makeOlderLists>; computers: ReturnType<typeof makeComputers>; check: ReturnType<typeof makeCheck>; hello: ReturnType<typeof makeHello> }, typed: string[]): Promise<{ code: number; text: string }> {
   const word = typed.join(' ');
   const copy = word.startsWith(RESTORE) ? word.slice(RESTORE.length).trim() : undefined;
   const meaning = meaningIn(typed);
@@ -132,6 +157,11 @@ export async function terminalDoor({ records, open, waiting, older, olderLists, 
   // The plugin types it at the start of a session, so the help leaves it out.
   if (word === 'hello') {
     const { came, lines } = await hello();
+    return { code: CAME[came], text: lines.join('\n') };
+  }
+  const about = collectionsIn(typed, at);
+  if (about) {
+    const { came, lines } = await collections(about);
     return { code: CAME[came], text: lines.join('\n') };
   }
   const lists = listsIn(typed);

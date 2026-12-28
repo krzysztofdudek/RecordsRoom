@@ -1,6 +1,8 @@
 export type { Health } from './domain/health.ts';
 export type { Asking, Copies, Entry, Finding, Gap, Lacks, Missing, Note, Ordered, Outside, Page, Quoted, Reach, Reason, Result, Searched, State } from './domain/answer.ts';
 export type { Areas, Nobodys, NotProposed, Proposed, Proposing, WaitingThere } from './domain/older.ts';
+export type { Collections } from './domain/collections.ts';
+export { collectionsLines } from './wording/collections.ts';
 export { entriesOf, entryAt } from './domain/waiting.ts';
 export { beforeLines } from './wording/before.ts';
 export { foundLines } from './wording/found.ts';

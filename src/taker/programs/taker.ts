@@ -16,6 +16,8 @@ import { askerDoor } from '../doors/asker.ts';
 import { sumOf } from '../bringing/offers.ts';
 import { noteIn } from '../bringing/adapters/note/file.ts';
 import { waitingIn } from '../bringing/adapters/waiting/sqlite.ts';
+import { collectionsIn } from '../collections/adapters/collection-list/file.ts';
+import { foldersOnDisk } from '../collections/adapters/source-folders/disk.ts';
 import { frontDeskAt } from '../sources/adapters/source-front-desk/command.ts';
 import { sessionsIn } from '../sources/adapters/source-sessions/folder.ts';
 import { t3At } from '../sources/adapters/source-t3/sqlite.ts';
@@ -52,6 +54,8 @@ const taker = await makeTaker({
   tools: toolsIn(tools, systemClock),
   desk: frontDeskAt(frontDesk, home, systemClock),
   waiting,
+  folders: foldersOnDisk(),
+  collections: collectionsIn(folder),
   note: noteIn(folder),
   room: roomAt(folder),
   line: tlsLine({ ...store, key, store: store.certificate, clock: systemClock }),

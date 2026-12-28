@@ -12,7 +12,7 @@ import type { Meaning } from './by-meaning.ts';
  */
 export type Bringer = { computer: string; at?: string; upTo?: string; waits?: number; t3?: Reported['t3']; refused?: true; isUnfinished?: true; isStranger?: true; inDoubt?: true; older?: string[] };
 /** `since`: the store runs from then on. `noRoom`: the index has none on its disk. `meaning`: how the search by meaning is, unless nobody asked for it. */
-export type Standing = { since: string; bringers: Bringer[]; noRoom?: true; meaning?: Meaning };
+export type Standing = { since: string; bringers: Bringer[]; collections?: { id: string; name: string }[]; noRoom?: true; meaning?: Meaning };
 /** `came`: when the last thing of each computer came, by its name. `behind`: the first thing that is not in the index, and when the last one before it came. `open`: the files of the records that the index has not read to their end, and `unread` those that cannot be read, which it may not know. `older`: the same as `behind`, of what older archives handed over, or `unknown` where the register cannot tell. `count`: all things that came. */
 export type Facts = { now: string; standing: Standing; came: Record<string, string>; state: State; open: string[]; unread: string[]; behind?: Behind; older?: Behind | 'unknown'; count: number };
 type Behind = { came: string; before?: string };
@@ -75,17 +75,17 @@ export function howFar(area: string, facts: Facts): Reach | Reason {
 }
 
 /** What a beat says, and by how many milliseconds the clock there is ahead. `isOff`: too many, so nothing is taken from there. */
-export type Beat = { ahead: number; isOff: boolean; areas: { area: string; upTo?: string; waits: number; inDoubt?: true; older?: string[] }[]; t3?: Bringer['t3']; stays?: Reported['stays'] };
+export type Beat = { ahead: number; isOff: boolean; areas: { area: string; upTo?: string; waits: number; inDoubt?: true; older?: string[] }[]; t3?: Bringer['t3']; stays?: Reported['stays']; collections?: Reported['collections'] };
 
 /** The beat before counts where this one does not know: while something is on its way there, it only says that. */
-export function heardFrom(before: Reported | undefined, now: string, { ahead, isOff, areas, t3, stays }: Beat): Reported {
+export function heardFrom(before: Reported | undefined, now: string, { ahead, isOff, areas, t3, stays, collections }: Beat): Reported {
   if (isOff) return { areas: {}, ...before, refused: true };
   const ours = (at: string) => new Date(Math.min(time(at) - ahead, time(now))).toISOString();
   const told = areas.map(({ area, upTo, waits, inDoubt, older }) => {
     const known = upTo === undefined ? before?.areas[area]?.upTo : ours(upTo);
     return [area, { ...known === undefined ? {} : { upTo: known }, waits, ...inDoubt ? { inDoubt } : {}, ...older ? { older } : {} }] as const;
   });
-  return { at: now, areas: { ...before?.areas, ...Object.fromEntries(told) }, ...t3 ? { t3: { ...t3, ...t3.since === undefined ? {} : { since: ours(t3.since) } } } : {}, ...stays ? { stays } : {} };
+  return { at: now, areas: { ...before?.areas, ...Object.fromEntries(told) }, ...t3 ? { t3: { ...t3, ...t3.since === undefined ? {} : { since: ours(t3.since) } } } : {}, ...stays ? { stays } : {}, ...collections?.length ? { collections } : {} };
 }
 export function bringerFrom(computer: string, area: string, heard: Reported | undefined, mayBring: boolean, isStranger: boolean): Bringer {
   const { at, refused, t3, areas = {} } = heard ?? {};

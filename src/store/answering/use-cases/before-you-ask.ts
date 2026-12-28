@@ -5,7 +5,7 @@ import { before, unpacked, type Reply, type State } from '../../search/offers.ts
 import type { Asked } from '../domain/asked.ts';
 import { keyed, withMeaning, type Found, type Ports } from './find-words.ts';
 
-export async function beforeYouAsk(ports: Ports & { clock: Clock }, leave: MayRead, { question, zone, day, standing: { meaning } }: Asked, now: string, mark: string, reachOf: (state?: State) => Promise<Reach | Reason>): Promise<Found | Reason> {
+export async function beforeYouAsk(ports: Ports & { clock: Clock }, leave: MayRead, { question, zone, day, standing: { meaning, collections } }: Asked, now: string, mark: string, reachOf: (state?: State) => Promise<Reach | Reason>): Promise<Found | Reason> {
   const { clock, index, vectors, reading } = ports;
   const numbers = meaning?.is === 'here' ? unpacked(meaning.numbers) : undefined;
   const found = await before(index, vectors, question, { zone, day }, clock, numbers);
@@ -15,7 +15,7 @@ export async function beforeYouAsk(ports: Ports & { clock: Clock }, leave: MayRe
   const far = await reachOf(state);
   if ('reason' in far) return far;
   const reach = await withMeaning(ports, far, meaning, numbers, isBroken, now);
-  const result = await keyed(reading, leave, [...first, ...closest]);
+  const result = await keyed(reading, leave, [...first, ...closest], collections);
   if (!result) return { reason: 'failed' };
   const quoted = ({ beforeIt, ...one }: Reply): Quoted => {
     if (!beforeIt) return result(one);

@@ -10,7 +10,7 @@ import type { Attempt, IndexWriting, Known } from '../../ports/index-writing.ts'
 import { FORM, type File, type IndexFiles } from '../index/files.ts';
 import { TABLES, WEEKS } from './tables.ts';
 
-type Listing = { source: string; computer: string; title: string | null; project: string | null; who: Who; name: string | null; text: string; sign: string | null; listed: Uint8Array | null };
+type Listing = { place: string; source: string; computer: string; title: string | null; project: string | null; who: Who; name: string | null; text: string; sign: string | null; listed: Uint8Array | null };
 type Place = { id: number; source: string; thing: string | null };
 const IS_LISTED = `exists (select 1 from units where ${ITS} and listed is not null)`;
 
@@ -47,7 +47,7 @@ function listAgain(file: File, touched: Map<string, Place>, chance: Chance) {
 
 /** SQLite writes all it holds in its memory to the disk whenever a place comes that lies before the last one, so they go in their order. */
 function change(file: File, changes: { number: number; put: boolean }[], chance: Chance) {
-  const read = file.prepare(`select source, computer, title, project, who, units.name as name, text, sign, listed from units join things on number = unit / ${UNITS} join conversations on conversations.id = conversation where unit = ?`);
+  const read = file.prepare(`select source, place, computer, title, project, who, units.name as name, text, sign, listed from units join things on number = unit / ${UNITS} join conversations on conversations.id = conversation where unit = ?`);
   const put = file.prepare('insert into words (rowid, text, about) values (?, ?, ?)');
   const take = file.prepare("insert into words (words, rowid, text, about) values ('delete', ?, ?, ?)");
   const mark = file.prepare('update units set sign = ?, listed = ? where unit = ?');
