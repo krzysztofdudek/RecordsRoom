@@ -3,7 +3,7 @@
 //   node test/run.mjs <test file>…    the type check of everything, then these files
 // The type check is a part of the wall: Node takes the types out and never looks at them.
 import { spawnSync } from 'node:child_process';
-import { existsSync, globSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, globSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -81,6 +81,8 @@ for (const group of groups.filter(({ files }) => files.length)) {
   if (wanted && report(result).includes(wanted)) process.exit(1);
 }
 
+// The names stand in no file as they are told, for many are put together.
+if (process.env.PLANTED_NAMES) writeFileSync(process.env.PLANTED_NAMES, results.flatMap(({ tests }) => tests.map(({ name }) => name)).join('\n'));
 const sum = (of) => results.reduce((so, one) => so + of(one), 0);
 console.log(`type check ${checked}`);
 console.log(`${sum((one) => one.tests.length)} tests, ${sum((one) => one.failed.length)} failed, ${seconds(performance.now() - began)} on the clock, ${seconds(sum((one) => one.busy ?? 0))} of processor time in the tests`);

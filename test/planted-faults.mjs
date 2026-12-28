@@ -1,6 +1,6 @@
 // The faults that test/planted.mjs plants, one at a time: one for each way past the wall and each promise of test/run.mjs.
 // `add` makes a new file or puts lines at the end of one, `swap` replaces a text that stands once, `env` is set for the
-// run. `by` is what the run must say when it goes red.
+// run. `by` is what the run must say when it goes red. `filledIn`: it is put together only then, so it stands in no file and in no name of a test.
 const CARD = 'src/both/areas/domain/card.ts';
 const NIGHTS = 'src/store/copies/use-cases/nights.ts';
 const NIGHT_COPY = 'src/store/copies/adapters/night-copy/folder.ts';
@@ -169,7 +169,7 @@ export const FAULTS = [
   { what: 'a group of tests is skipped', at: PLANTED, add: test("describe.skip('a group', () => { test('a', () => {}); });"), by: 'is skipped or still to do' },
   { what: 'a test is skipped', at: PLANTED, add: test("test('later', { skip: true }, () => {});"), by: 'is skipped or still to do' },
   { what: 'a test is still to do', at: PLANTED, add: test("test.todo('later');"), by: 'is skipped or still to do' },
-  { what: 'a file without a test', at: PLANTED, add: 'export {};', by: 'planted.test.ts holds no test' },
+  { what: 'a file without a test', at: PLANTED, add: 'export {};', by: 'planted.test.ts holds no test', filledIn: true },
   { what: 'only, imported', at: PLANTED, add: "import { test, only } from 'node:test';\nonly('a', () => {});\ntest('b', () => {});", by: 'holds an "only"' },
   { what: 'only, as an option in quotes', at: PLANTED, add: test("test('a', { 'only': true }, () => {});\ntest('b', () => {});"), by: 'holds an "only"' },
   { what: 'a test that no group runs', at: 'test/behavior/planted.test.ts', add: test("test('a', () => {});"), by: 'is a test that no group runs' },
@@ -383,8 +383,8 @@ export const FAULTS = [
   { what: 'on the line: the folder of the key is open', at: OWN_KEY, swap: ['mode: 0o700', 'mode: 0o755'], by: 'only its owner reads it' },
   { what: 'on the line: the second program puts its key over the first', at: OWN_KEY, swap: ['linkSync(half, path);', 'rmSync(path, { force: true }); linkSync(half, path);'], by: 'at once the first one counts' },
   { what: 'on the line: the key stands in the list of running programs', at: 'src/store/programs/store.ts', swap: ['pipes(import.meta.dirname, folder, stderrLog)', "pipes(import.meta.dirname, folder, stderrLog, (process.title = key.replaceAll('\\n', ''), process.execPath))"], by: 'no list of running programs' },
-  { what: 'the store makes a new key beside an archive', at: 'src/store/programs/store.ts', swap: ['if ((stands(\'writer.sqlite\') || stands(\'areas\')) && !stands(\'key.pem\')) endOver(\'the key of the store is gone\');', ''], by: 'lost its key or its orders' },
-  { what: 'the store makes a new key beside one that it had at its first start', at: 'src/store/programs/store.ts', swap: ['(stands(\'writer.sqlite\') || stands(\'areas\'))', 'stands(\'areas\')'], by: 'lost its key or its orders' },
+  { what: 'the store makes a new key beside an archive', at: 'src/store/programs/store.ts', swap: ['if ((stands(\'writer.sqlite\') || stands(\'areas\')) && !stands(\'key.pem\')) endOver(\'the key of the store is gone\');', ''], by: 'lost its key does not start' },
+  { what: 'the store makes a new key beside one that it had at its first start', at: 'src/store/programs/store.ts', swap: ['(stands(\'writer.sqlite\') || stands(\'areas\'))', 'stands(\'areas\')'], by: 'lost its key does not start' },
   { what: 'the writer makes new orders beside an archive', at: 'src/store/copies/adapters/way-back/folder.ts', swap: ["(file === 'state' ? hasRecords : signs.length)", "(file === 'state' && hasRecords)"], by: 'lost its orders takes nothing in' },
   { what: 'the writer does not say in which area a thing stands', at: WRITER, swap: ["...answer === 'here' && next ? { area: areaBroughtTo(next) } : {}, ", ''], by: 'the area that a thing stands in' },
   { what: 'a key that was taken back is given again', at: ORDERS, swap: ['do update set name = excluded.name', 'do update set name = excluded.name, takenback = null'], by: 'taken back stays so' },
@@ -821,7 +821,7 @@ export const FAULTS = [
   { what: 'sentence 2: the taker passes over what a broken line did not bring', at: BRING, swap: ['  if (!isPassed) {\n', "  if (!isPassed && heard.said === 'away') return noted({ ...copy, next, left: passed });\n  if (!isPassed) {\n"], by: 'sentence 2: ' },
   { what: 'sentence 3: a copy stands beside its original', at: T3_ROWS, swap: ['...isCopied(turn, kept) ? { copied: true } : {} ', ''], by: 'sentence 3: ' },
   { what: 'sentence 11: of the texts of a row the one with the latest time counts', at: ENTRY, swap: ['twins.length ? [Math.max(...twins.map(({ number }) => number))] : []', 'twins.toSorted((a, b) => a.version < b.version ? 1 : -1).slice(0, 1).map(({ number }) => number)'], by: 'sentence 11: ' },
-  { what: 'sentence 13: behind a thread that cannot be read no other is looked at', at: LOOK_T3, swap: ["if (how === 'unreadable') not = how;\n    else if (how", "if (how === 'unreadable') not = how;\n    if (how"], by: 'sentence 13: ' },
+  { what: 'sentence 13: behind a thread that cannot be read no other is looked at', at: LOOK_T3, swap: ["if (how === 'unreadable') not = how;\n    else if (how", "if (how === 'unreadable') not = how;\n    if (how"], by: 'sentence 13: ', filledIn: true },
   { what: 'sentence 14: what was put aside once is never brought again', at: BRING, swap: ["return one.why !== 'too-long' && look - at >= HOUR;", 'return false;'], by: 'sentence 14: ' },
   { what: 'sentence 3: the commands and turns of a moved thread go where it is now', at: LOOK_T3, swap: ["/^(threads|provider_threads)\\//.test(id)", "!id.startsWith('messages/')"], by: ' and stands in ' },
   { what: 'sentence 14: behind each hundred rows one is lost', at: LOOK_T3, swap: ['some.push(ready[at]!);', 'if (at % 101 < 100) some.push(ready[at]!);'], by: 'more than one page' },
@@ -831,8 +831,8 @@ export const FAULTS = [
   { what: 'the files: what the last release copied is looked for elsewhere', at: 'src/taker/bringing/adapters/waiting/sqlite.ts', swap: ['/waiting.sqlite`', '/copies.sqlite`'], by: 'the files of an earlier release' },
   { what: 'the files: a week that the last release packed cannot be read', at: 'src/store/records/adapters/records/pack.ts', swap: ['bytes: unpressed(found?.bytes)', 'bytes: undefined'], by: 'the files of an earlier release' },
   { what: 'the world: the rows of a thread come in the wrong order', at: LOOK_T3, swap: ['const ready = rows.filter(', 'const ready = rows.toReversed().filter('], by: 'the order: ' },
-  { what: 'the world: every thread has the same title', at: T3_ROWS, swap: ['{ title: { text: title,', "{ title: { text: 'Conversation',"], by: ': the title is ' },
-  { what: 'who wrote: the role alone says it', at: T3_ROWS, swap: ["  if (said.createdBy === 'agent') return 'an agent';\n", "  if (said.role === 'user') return 'the person, typed or pasted';\n  if (said.createdBy === 'agent') return 'an agent';\n"], by: 'and the archive says the person, typed' },
+  { what: 'the world: every thread has the same title', at: T3_ROWS, swap: ['{ title: { text: title,', "{ title: { text: 'Conversation',"], by: ': the title is ', filledIn: true },
+  { what: 'who wrote: the role alone says it', at: T3_ROWS, swap: ["  if (said.createdBy === 'agent') return 'an agent';\n", "  if (said.role === 'user') return 'the person, typed or pasted';\n  if (said.createdBy === 'agent') return 'an agent';\n"], by: 'and the archive says the person, typed', filledIn: true },
   { what: 'files: a row is here without its file', at: TAKE, swap: ["if (!await ports.files.has(apart, one.sum)) return 'no-file';", "if (!one.sum) return 'no-file';"], by: 'a thing is here only when each file that it names is' },
   { what: 'files: a file goes into any area', at: WRITER, swap: ['return leave ? { said: \'parts\', upTo: await takePart(ports.files, leave, part) } : { said: \'not-allowed\' };', 'return { said: \'parts\', upTo: await takePart(ports.files, leave ?? mayBring([{ name: part.area, read_by: [], agents_on: [computer], sources: [] }], computer, part.area, part.source)!, part) };'], by: 'a file goes only into an area for which the computer may bring' },
   { what: 'files: a part of a file needs no checksum', at: MESSAGES, swap: ['isField(area) && isField(source) && isSum(sum)', 'isField(area) && isField(source) && isField(sum)'], by: 'what is no part is no message' },

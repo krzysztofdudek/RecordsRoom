@@ -81,8 +81,9 @@ const run = ({ project, temporary }, env, files = []) => new Promise((done, fail
 });
 
 const first = copy(0);
-let calm = await run(first);
-if (calm.stopped) calm = await run(first);
+const names = join(place, 'names');
+let calm = await run(first, { PLANTED_NAMES: names });
+if (calm.stopped) calm = await run(first, { PLANTED_NAMES: names });
 if (calm.status !== 0) { console.log(`red before anything was planted\n${calm.stdout}${calm.stderr}`); process.exit(1); }
 
 const tests = globSync('test/**/*.test.ts', { cwd: root }).map((file) => ({ file, text: readFileSync(join(root, file), 'utf8') }));
@@ -92,6 +93,10 @@ const holding = ({ at, by }) => {
   const words = by.replace(/^(FAILED )?((real|simulated) )?/, '');
   return tests.filter(({ file, text }) => file === words || text.includes(words)).map(({ file }) => file);
 };
+// A test that got another name would let the fault pass for one that nobody caught, after two runs. `filledIn`: the words stand nowhere before the run.
+const says = [readFileSync(names, 'utf8'), ...tests.flatMap(({ file, text }) => [file, text]), ...['test/run.mjs', 'test/driver/*.ts', 'sim/**/*.ts', 'src/both/faults/domain/*.ts'].flatMap((all) => globSync(all, { cwd: root })).map((file) => readFileSync(join(root, file), 'utf8'))];
+const unsaid = faults.filter(({ by, filledIn }) => !filledIn && !says.some((text) => text.includes(by.replace(/^(FAILED|Fault:) /, ''))));
+if (unsaid.length) { console.log(['no test says the words of these faults', ...unsaid.map(({ what, by }) => `${what}: "${by}"`)].join('\n')); process.exit(1); }
 
 let caught = 0;
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, chmodSync, closeSync, linkSync, mkdirSync, mkdtempSync, openSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, closeSync, fstatSync, linkSync, mkdirSync, mkdtempSync, openSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test, { after } from 'node:test';
@@ -194,12 +194,22 @@ test('real source-sessions: nothing of it is held open, locked, written or made,
   const { home, folder, sessions, ...does } = real();
   does.writes(ONE, 'abc');
   const path = join(folder, ONE);
-  const [before, openNow] = [statSync(path), readdirSync('/dev/fd').length];
+  const before = statSync(path);
+  const theirs = [home, folder, dirname(path), path].map((one) => statSync(one).ino);
   const mine = openSync(path, 'a');
   const { files } = await sessions.files();
   assert.equal(text(await sessions.read(files[0]!.path, 0, 9)), 'abc');
   await sessions.keeps();
-  assert.equal(readdirSync('/dev/fd').length, openNow + 1);
+  // Not how many are open, for other tests of this process open and close files of their own meanwhile.
+  const held = readdirSync('/dev/fd').map(Number).filter((one) => {
+    try {
+      return theirs.includes(fstatSync(one).ino);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EBADF') throw error;
+      return false;
+    }
+  });
+  assert.deepEqual(held, [mine]);
   const { mtimeMs, ctimeMs, size } = statSync(path);
   assert.deepEqual([mtimeMs, ctimeMs, size, readdirSync(home), readdirSync(dirname(path))], [before.mtimeMs, before.ctimeMs, before.size, ['projects'], ['one.jsonl']]);
   appendFileSync(mine, 'def');
