@@ -5,11 +5,11 @@
 ### Before you upgrade
 
 - `sh install` ends with 0 when Records Room works, 3 when it is in place and does not work, and 4 when it is in place and waits for you, to choose a passphrase or to join. 1 means it was not done. A script that takes every code but 0 for a failure has to accept 4.
-- The installer refuses a release that is older than the one on the computer. Add `--older` to put it in all the same.
+- From 0.1.1 on, the installer of a release refuses to put it over a newer one. Add `--older` to put it in all the same. The installer of 0.1.0 does not check.
 
 ### Added
 
-- `sh install --back` goes back to the release that was on the computer before the last update. It first says what that release cannot read, and then waits for `--back --older`.
+- `sh install --back` goes back to the release that was on the computer before the last update. When that release cannot read something, it says what and waits for `--back --older`.
 - The last line of `records check` names the commit that the release was packed from.
 
 ### Changed

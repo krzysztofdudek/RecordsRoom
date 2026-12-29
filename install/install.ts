@@ -330,7 +330,7 @@ async function install(asksStore: boolean, older: boolean, address?: string, mod
   if (withStore && existsSync(llama) && !run(llama, '--version').ok) say('The search by meaning does not start here, so each question is searched by words alone. It needs OpenSSL 3 and libgomp, which an administrator installs, on Debian and Ubuntu with: apt install libssl3 libgomp1');
   if (but) say(but);
   // Without the command nobody can ask.
-  await ends(unanswered || command === COMMAND && readIf(COMMAND)?.includes(MARK) !== true);
+  await ends(unanswered || existsSync(join(LIB, 'current', program)) && !readIf(COMMAND)?.includes(MARK));
 }
 
 /** Starts the release before this one. It is this installer that waits for it, with its own limits. */

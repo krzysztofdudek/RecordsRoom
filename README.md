@@ -14,7 +14,7 @@ records open                        # there, yourself: choose a passphrase
 
 For another computer to reach the archive, install there with `sh <new folder>/install --store --address <address>`. On the other computer pack and type `sh <new folder>/install`, then do what it prints.
 
-To update, pack the newer release and type `sh <new folder>/install`. The installer refuses an older one unless you add `--older`. To return to the release you had before the last update:
+To update, pack the newer release and type `sh <new folder>/install`. From 0.1.1 on, the installer of a release refuses to put it over a newer one, unless you add `--older`. The installer of 0.1.0 does not check. To return to the release you had before the last update:
 
 ```
 sh ~/.oma/records-room/program/current/install --back

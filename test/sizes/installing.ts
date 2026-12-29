@@ -229,6 +229,11 @@ async function odd() {
   assert.equal(first.code, 4, first.text);
   assert.match(first.text, /\/home\/alice\/\.local\/bin is not on your PATH[^]*\/home\/alice\/\.local\/bin\/records open\nrecords check says:/);
   assert.doesNotMatch((await alice('PATH="$HOME/.local/bin:$PATH" sh /releases/release/install --store')).text, /PATH/);
+  await alice("echo '#!/bin/sh' > ~/.local/bin/records");
+  const theirs = await alice('sh /releases/release/install --store');
+  assert.deepEqual([theirs.code, /belongs to another program[^]*records check says:/.test(theirs.text), (await alice('cat ~/.local/bin/records')).text], [3, true, '#!/bin/sh'], theirs.text);
+  await alice('rm ~/.local/bin/records');
+  proved('with the command records taken by another program it is in place, and does not work');
   const running = async () => {
     const [store, , taker] = await services();
     return (await alice(`readlink /proc/${store}/exe /proc/${taker}/exe`)).text.split('\n').map((path) => path.split('/').at(-2)!.split('-')[0]);
