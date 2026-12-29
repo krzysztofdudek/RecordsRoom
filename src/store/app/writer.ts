@@ -146,7 +146,7 @@ export async function makeWriter(ports: Ports) {
       };
       /** Without a word of its model the release has no search by meaning. */
       const searched = async () => howFarSearched(ports, line.model && (await ports.orders.means() === 'off' ? 'off' : 'ask'), ports.clock.now());
-      const state = async (setAnew?: string) => stateOf({ copies: await copiesOf(ports), on: ports.here, cards, waits, keys: await ports.orders.keys(), heard: await ports.computers.all(), setAnew, noRoom: isFull, noModel: line.model?.missing, search: await searched() });
+      const state = async (setAnew?: string) => stateOf({ copies: await copiesOf(ports, copies.running()), on: ports.here, cards, waits, keys: await ports.orders.keys(), heard: await ports.computers.all(), setAnew, noRoom: isFull, noModel: line.model?.missing, search: await searched() });
       const rightsOf = (name: string) => ({
         brings: cards.map((card) => card.name).filter((area) => bringersOf(cards, area).includes(name)),
         reads: cards.map((card) => card.name).filter((area) => mayRead(cards, name, area)),

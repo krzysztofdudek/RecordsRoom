@@ -26,9 +26,11 @@ type Passed = 'damaged' | 'shut';
 const namesIn = (folder: string) => existsSync(folder) ? readdirSync(folder) : [];
 
 function factsOf(file: File) {
-  const { bytes } = file.prepare('select coalesce(sum(size), 0) as bytes from pieces').get() as { bytes: number };
+  const packed = !!file.prepare('select 1 from blocks limit 1').get();
+  // Adding up every row takes long over a large archive, and of a packed file nobody asks.
+  const { bytes } = packed ? { bytes: 0 } : file.prepare('select coalesce(sum(size), 0) as bytes from pieces').get() as { bytes: number };
   const last = file.prepare('select came from pieces order by number desc limit 1').get() as { came: string } | undefined;
-  return { highest: highestIn(file), packed: !!file.prepare('select 1 from blocks limit 1').get(), bytes, lastCame: last?.came };
+  return { highest: highestIn(file), packed, bytes, lastCame: last?.came };
 }
 
 /** `archive` is the whole of it. */
@@ -103,6 +105,8 @@ export function recordsIn(archive: string, full: number = FULL): Records & { clo
   /** By their areas. Each is the name of an empty folder, which is there or is not and never half of it. One that is taken away while this writer has files open beside it is gone for the next one. */
   const marks = new Map(areasIn().filter(isSign).flatMap((area) => namesIn(`${folder}/areas/${olderOf(area)}`).filter((name) => name.startsWith(MARK)).map((name) => [area, name.slice(MARK.length)] as const)));
   let isHeld = false;
+  /** The files that this round of tidying has not looked at. */
+  let round: { area: string; path: string; week: string }[] | undefined;
   /** The one file in which pieces wait. Were there two, a stop could leave a later piece and take the one before it. */
   let waiting: File | undefined;
   const settleWaiting = () => {
@@ -253,17 +257,21 @@ export function recordsIn(archive: string, full: number = FULL): Records & { clo
     },
     taken: async (area, name) => (state.prepare('select computer, month, count(*) as things from taken where area = ? and file = ? group by computer, month').all(area, name) as Omit<Required<Count>, 'area'>[]).map((one) => ({ area, ...one })),
     tidy: async (now) => {
-      for (const area of areasIn()) {
-        for (const { path, week } of filesOf(area)) {
-          const key = `${area} ${week}`;
-          const mine = open.get(key)?.path === path;
-          const facts = mine ? { packed: false, ...open.get(key)! } : orPassed(path, () => reading(path, factsOf));
-          if (typeof facts === 'string' || facts.packed || !isClosed({ ...facts, week }, now, full)) continue;
-          if (mine) shut(key);
-          if (packed(path)) return true;
-        }
+      round ??= areasIn().flatMap((area) => filesOf(area).map(({ path, week }) => ({ area, path, week })));
+      const next = round.shift();
+      if (!next) {
+        round = undefined;
+        return false;
       }
-      return false;
+      const { area, path, week } = next;
+      // It may have been taken away since the round began.
+      if (!existsSync(path)) return 'more';
+      const key = `${area} ${week}`;
+      const mine = open.get(key)?.path === path;
+      const facts = mine ? { packed: false, ...open.get(key)! } : orPassed(path, () => reading(path, factsOf));
+      if (typeof facts === 'string' || facts.packed || !isClosed({ ...facts, week }, now, full)) return 'more';
+      if (mine) shut(key);
+      return packed(path) || 'more';
     },
     press: async (room) => {
       settleWaiting();

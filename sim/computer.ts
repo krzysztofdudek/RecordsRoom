@@ -86,7 +86,7 @@ export const shownBy = (computer: string) => {
   shown.set(computer, its);
   return its;
 };
-type Fault = { name: string; about: string; times: number | 'always' };
+type Fault = { name: string; about: string; times: number | 'always'; later?: number };
 
 /** One computer: its disk, its programs, and what may go wrong with each of them. */
 export function openComputer(name: string, { cards, keys, weighed, isNew, at, keeps, model }: Computer, clock: Clock & { set(to: string): void }, chance: Chance, stores: Stores, saved?: Things) {
@@ -136,7 +136,8 @@ export function openComputer(name: string, { cards, keys, weighed, isNew, at, ke
   const inside = (program: string, answer: (line: unknown) => Promise<unknown>) => async (line: unknown) => {
     await pause(program);
     const fault = faults.find((one) => one.name === program && one.times !== 0 && JSON.stringify(line).includes(one.about));
-    if (fault) {
+    if (fault?.later) fault.later -= 1;
+    else if (fault) {
       if (fault.times !== 'always') fault.times -= 1;
       throw new Error(`choked on ${JSON.stringify(line)}`);
     }
@@ -202,7 +203,7 @@ export function openComputer(name: string, { cards, keys, weighed, isNew, at, ke
   });
   let store: ReturnType<typeof makeStore> | undefined;
   const modelled: Modelled | undefined = saved?.model ?? (model && { isHere: false, published: 'here', files: {}, asked: [], fetched: 0, ends: 0, ...model });
-  const opened = () => store ??= makeStore({ clock, helpers, ...modelled ? { model: modelOn(modelled, () => pause('model')) } : {} });
+  const opened = () => store ??= makeStore({ clock, helpers, log: keptLog(log), ...modelled ? { model: modelOn(modelled, () => pause('model')) } : {} });
   let door: Promise<ReturnType<typeof callsDoor>> | undefined;
   /** The door opens once the store has started. */
   const atDoor = () => door ??= opened().then((store) => callsDoor({ store, clock, log: keptLog(log) }));
@@ -417,7 +418,7 @@ export function openComputer(name: string, { cards, keys, weighed, isNew, at, ke
     },
     set: (to: string) => clock.set(to),
     kill: (program: string, how: Fate) => { kills.set(program, how); },
-    fault: (program: string, about: string, times: number | 'always') => { faults.push({ name: program, about, times }); },
+    fault: (program: string, about: string, times: number | 'always', later?: number) => { faults.push({ name: program, about, times, later }); },
     mend: () => {
       faults = [];
       disk.full = notFull();

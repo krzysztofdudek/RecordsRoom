@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { areaOf, bringersOf, KINDS, mayBring, mayRead } from '../../both/areas/offers.ts';
 import { ordered } from '../../both/answers/offers.ts';
 import { ENDED, type Answer, type Answered, type Areas, type FilePart, type Helper, type HelperLines, type ListsAsked, type ListsLine, type Opens, type Order, type Question, type Reported, type Said, type Thing, type Told, type WriterLine } from '../../both/line/offers.ts';
+import type { Log } from '../../both/faults/offers.ts';
 import { restAfter, type Clock } from '../../both/time/offers.ts';
 import { bringerFrom, heardFrom, keepCounting, type Beat, type Meaning, type Standing } from '../answering/offers.ts';
 import { MODEL, type MeaningModel } from '../search/offers.ts';
@@ -13,6 +14,8 @@ const STILL = 60_000;
 /** The writer reads each register through before it says anything, which grows with the archive. */
 const START = 10 * 60_000;
 const PAUSE = 5_000;
+/** So often in a row a copy that ends the writer is asked for again soon. */
+const TRIES = 3;
 /** After so many steps of the index in a row, as when it is made in a new form, each next one waits as long as the one before took, up to `REST`, for others need the disk too. */
 const AT_ONCE = 20;
 const REST = 1_000;
@@ -46,10 +49,14 @@ type Refused = { said: 'no-key' } | { said: 'key-taken-back'; at: string };
 type Reading = { turn: ReturnType<typeof inTurn>; open: number; reader?: Helper; quiet?: () => void };
 
 /** What the program at the network does: it knows who may, and hands the rest on. It has no way to a file of the archive, and it answers nobody before the writer has told it who may. Without a `model` nothing is searched by meaning. */
-export async function makeStore({ clock, helpers, model }: { clock: Clock; helpers: HelperLines; model?: MeaningModel }) {
+export async function makeStore({ clock, helpers, log, model }: { clock: Clock; helpers: HelperLines; log: Log; model?: MeaningModel }) {
+  const endSilent = (kind: WriterLine['do'] | 'start', ms: number) => {
+    log.say(`the writer was silent and was ended at ${kind}, after seconds`, ms / 1000);
+    helpers.writer.end();
+  };
   /** A program that stands still over a line is ended. */
   const within = async (helper: Helper, line: unknown, ms: number) => {
-    const stop = clock.later(ms, () => helper.end());
+    const stop = clock.later(ms, () => helper === helpers.writer ? endSilent((line as WriterLine).do, ms) : helper.end());
     try {
       return await helper.ask(line);
     } finally {
@@ -59,7 +66,7 @@ export async function makeStore({ clock, helpers, model }: { clock: Clock; helpe
 
   let known: Told = { cards: [], unread: [], unknown: [], computers: [], heard: {}, isSetUp: false };
   for (;;) {
-    const stop = clock.later(START, () => helpers.writer.end());
+    const stop = clock.later(START, () => endSilent('start', START));
     const first = await helpers.told((said) => { known = said; });
     stop();
     if (first !== ENDED) break;
@@ -92,21 +99,29 @@ export async function makeStore({ clock, helpers, model }: { clock: Clock; helpe
   };
 
   /** One file at a time, and what waits for the writer goes between two of them. Then the search is asked, for it may have put something off. */
-  const tidy = () => { void toWriter(() => writer({ do: 'tidy' })).then((said) => { if (said === 'packed') return tidy(); clock.later(HOUR, tidy); indexSoon(); }); };
+  const tidy = () => {
+    // A copy that is being made is not held up.
+    if (isCopying) return void clock.later(PAUSE, tidy);
+    void toWriter(() => writer({ do: 'tidy' })).then((said) => { if (said === 'packed') return tidy(); clock.later(HOUR, tidy); indexSoon(); });
+  };
   clock.later(HOUR, tidy);
 
   /** The same for the copy of the night. The writer says how long until it is to be asked again. */
   let isCopying = false;
+  let tries = 0;
   const copy = () => {
     isCopying = true;
     void toWriter(async () => {
-      const said = await writer({ do: 'copy' });
+      // Not at once a second time, as other lines are: the next writer begins the copy anew, and every end has to count.
+      const said = await within(helpers.writer, { do: 'copy' } satisfies WriterLine, STILL);
       if (said === 'back') await anew();
       return said;
     }).then((said) => {
       if (said === 'more' || said === 'back') return copy();
       isCopying = false;
-      awaited = clock.later(typeof said === 'number' ? said : HOUR, copy);
+      const isSoon = said === ENDED && ++tries < TRIES;
+      if (!isSoon) tries = 0;
+      awaited = clock.later(typeof said === 'number' ? said : isSoon ? PAUSE : HOUR, copy);
     });
   };
   let awaited = clock.later(HOUR, copy);

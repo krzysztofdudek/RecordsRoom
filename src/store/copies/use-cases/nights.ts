@@ -62,7 +62,7 @@ export function nightly({ copy, way, room, there, floor, records, clock, chance,
     const failed = await way.ready({ tried: { at, how: 'good' }, held: { at, counts: totalOf(files) }, back: { to: at, at: clock.now(), how: 'done' }, life: Buffer.from(chance.bytes(8)).toString('hex') });
     return failed ? not(failed) : 'back';
   };
-  return async (): Promise<'more' | 'back' | number> => {
+  const step = async (): Promise<'more' | 'back' | number> => {
     const { back } = await copy.noted();
     if (back?.how === 'asked') return goes(back);
     if (!night) {
@@ -100,6 +100,8 @@ export function nightly({ copy, way, room, there, floor, records, clock, chance,
     await copy.note({ held: { at, counts: totalOf(made.files) } });
     return ends({ at, how: 'good' });
   };
+  /** `running`: when the copy that is under way was begun. */
+  return Object.assign(step, { running: () => night?.at });
 }
 
 /** What the last copy that was made does not have, when it waits for a yes. */
@@ -138,9 +140,11 @@ export async function mend({ way, clock }: Pick<Ports, 'way' | 'clock'>, { files
 
 const weekOf = ({ records }: Pick<Kept, 'records'>) => records ? [records.file.slice(0, 10)] : [];
 /** For the state. `at`: the copy that counts. */
-export async function copiesOf({ copy, clock }: Pick<Ports, 'copy' | 'clock'>) {
+export async function copiesOf({ copy, clock }: Pick<Ports, 'copy' | 'clock'>, running?: string) {
   const [last, { tried, back }, lack] = [await copy.last(), await copy.noted(), await lacks({ copy })];
-  const failed = tried && ['full', 'failed', 'away'].includes(tried.how) ? { at: tried.at, why: tried.how as Failure } : undefined;
+  // Noted as begun, and nobody is at it: the program that was has ended. While the archive goes back, none is made.
+  const isCut = tried?.how === 'begun' && tried.at !== running && back?.how !== 'asked';
+  const failed = tried && (isCut || ['full', 'failed', 'away'].includes(tried.how)) ? { at: tried.at, why: isCut ? 'failed' as const : tried.how as Failure } : undefined;
   return {
     ...last ? { at: last.at } : {},
     ...failed ? { failed } : {},

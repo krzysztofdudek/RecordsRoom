@@ -68,14 +68,33 @@ test('a writer that ends in the middle of a copy leaves the last one, and the ne
   await world.pass(16 * HOUR + 35 * MINUTE);
   await harbor.fault('writer', '"copy"', 2);
   await world.pass(10 * MINUTE);
-  assert.equal(harbor.copy('Halden')?.at, FIRST);
+  assert.deepEqual(harbor.copy('Halden')?.ids, ['one', 'two']);
   await world.pass(HOUR);
-  assert.deepEqual(harbor.copy('Halden'), { at: '2026-12-16T03:10:00.000Z', ids: ['one', 'two'] });
   await brings('three');
   await world.pass(DAY - HOUR - 10 * MINUTE);
   await harbor.kill('writer', 'done');
   await world.pass(20 * MINUTE);
   assert.deepEqual([harbor.killed, harbor.copy('Halden')?.ids], [['writer'], ['one', 'two', 'three']]);
+});
+
+test('a copy that ends the writer again and again is left for an hour, and the state says meanwhile that it failed', async () => {
+  const { world, harbor, brings, state } = await open();
+  await brings('one');
+  // The first step goes well, and notes that the copy was begun.
+  await harbor.fault('writer', '"copy"', 3, 1);
+  await world.pass(HOUR + MINUTE);
+  assert.equal(harbor.copy('Halden'), undefined);
+  assert.match((await state()).says[0]!, /^Today's copy, 10:30, failed/);
+  await world.pass(HOUR);
+  assert.deepEqual([harbor.copy('Halden')?.ids, (await state()).says], [['one'], []]);
+});
+
+test('the log says when the store ended its writer for its silence, after how long and at what', async () => {
+  const { world, harbor } = await open();
+  await world.pass(30 * MINUTE);
+  await harbor.hold('writer');
+  await world.pass(HOUR);
+  assert.ok(harbor.log.some((line) => /^the writer was silent and was ended at \w+, after seconds 60$/.test(line)), harbor.log.join('\n'));
 });
 
 test('a copy that failed leaves the last one, the state says so, and it is tried again after an hour', async () => {

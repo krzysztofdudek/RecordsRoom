@@ -35,6 +35,13 @@ const LATER = '2026-12-23T09:00:00.000Z';
 const allIn = async (records: Records, area: string) => (await Promise.all(Object.keys(await records.files(area)).map((file) => records.after(area, file, 0, 99))))
   .flatMap((read) => typeof read === 'string' ? [] : read.pieces).toSorted((a, b) => a.number - b.number);
 
+/** Asked until it has packed a file, or has none to pack. */
+async function tidied(records: Records, now: string) {
+  let said = await records.tidy(now);
+  while (said === 'more') said = await records.tidy(now);
+  return said;
+}
+
 function contract(side: string, make: () => Side) {
   const on = (name: string, work: (at: Side, open: Side['open']) => Promise<void>) => test(`${side} records: ${name}`, async () => {
     const at = make();
@@ -137,7 +144,7 @@ function contract(side: string, make: () => Side) {
     await records.add(A1, piece('one'));
     await records.add(A1, piece('two'));
     const NOW = '2026-12-15T09:00:00.000Z';
-    assert.deepEqual([await records.tidy(NOW), await records.tidy(NOW), await records.tidy(NOW)], [true, true, false]);
+    assert.deepEqual([await tidied(records, NOW), await tidied(records, NOW), await tidied(records, NOW)], [true, true, false]);
     assert.equal(at.packed(), 2);
     await records.add(A1, piece('three'));
     assert.deepEqual((await allIn(records, A1)).map((all) => all.id), ['one', 'two', 'three']);
@@ -146,9 +153,9 @@ function contract(side: string, make: () => Side) {
     const records = open();
     for (const id of ['one', 'two']) await records.add(A1, piece(id));
     const before = await allIn(records, A1);
-    await records.tidy('2026-12-20T09:00:00.000Z');
+    await tidied(records, '2026-12-20T09:00:00.000Z');
     assert.equal(at.packed(), 0, 'the week is not over');
-    await records.tidy(LATER);
+    await tidied(records, LATER);
     assert.equal(at.packed(), 1);
     await records.add(A1, piece('late', { came: LATER }));
     const all = await allIn(records, A1);
@@ -192,7 +199,7 @@ function contract(side: string, make: () => Side) {
     const records = open();
     await records.add(A1, piece('one'));
     await records.add(A1, piece('late', { came: LATER }));
-    await records.tidy(LATER);
+    await tidied(records, LATER);
     assert.equal(at.packed(), 1, 'the first part, and the second still takes in');
   });
   on('the last one that came says how long a file was quiet, also when the clock was set back', async (at, open) => {
@@ -200,7 +207,7 @@ function contract(side: string, make: () => Side) {
     await records.add(A1, piece('one', { came: LATER }));
     await records.add(A1, piece('two', { came: '2026-12-20T09:00:00.000Z' }));
     records.close();
-    await open().tidy('2026-12-23T10:00:00.000Z');
+    await tidied(open(), '2026-12-23T10:00:00.000Z');
     assert.equal(at.packed(), 1);
   });
   on('tells what came in without the words, so many at a time, and how far each file is', async (_at, open) => {
@@ -261,7 +268,7 @@ function contract(side: string, make: () => Side) {
     const records = open();
     await records.add(A2, piece('other'));
     at.leaveEmpty();
-    assert.equal(await records.tidy('2026-12-15T09:00:00.000Z'), false);
+    assert.equal(await tidied(records, '2026-12-15T09:00:00.000Z'), false);
     assert.deepEqual(await records.add(A1, piece('one', { came: LATER })), { number: 2, file: `${WEEK}.1` });
   });
   for (const how of ['gone', 'older'] as const) {
@@ -306,7 +313,7 @@ function contract(side: string, make: () => Side) {
       const read = how === 'changed' ? { pieces: [], unread: [1] } : how === 'shut' ? 'shut' : 'damaged';
       assert.deepEqual(await again.after(A1, `${WEEK}.1`, 0, 9), read);
       assert.deepEqual(await again.files(A1), how === 'changed' ? { [`${WEEK}.1`]: 1 } : how === 'shut' ? { [`${WEEK}.1`]: Infinity } : {});
-      assert.deepEqual([await again.tidy(LATER), await again.tidy(LATER), at.packed()], [true, false, 1]);
+      assert.deepEqual([await tidied(again, LATER), await tidied(again, LATER), at.packed()], [true, false, 1]);
       assert.deepEqual(await again.add(A1, piece('three', { came: LATER })), { number: 1001, file: `${WEEK}.2` });
       assert.deepEqual((await again.notedAfter(A1, 0, 9)).map((all) => all.id), ['three']);
       assert.deepEqual(await again.after(A1, `${WEEK}.1`, 0, 9), how === 'shut' ? 'shut' : 'damaged');
@@ -457,7 +464,7 @@ test('real records: of a packed week with one broken block the rest is read, and
   try {
     // A block takes 16 MB, so the third piece stands in the second.
     for (const id of ['one', 'two', 'three']) await records.add(A1, piece(id, { text: id.repeat(2_000_000) }));
-    assert.equal(await records.tidy(LATER), true);
+    assert.equal(await tidied(records, LATER), true);
     const week = new DatabaseSync(join(folder, `areas/${A1}/records/${WEEK}.1.sqlite`));
     week.exec("update blocks set bytes = x'00' where number = 1");
     week.close();

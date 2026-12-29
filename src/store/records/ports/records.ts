@@ -41,8 +41,8 @@ export type Records = {
   remove(area: string, file: string, numbers: number[]): Promise<boolean>;
   /** How many of each computer and month `remove` has taken out of this file. */
   taken(area: string, file: string): Promise<Count[]>;
-  /** Packs one file that takes nothing in any more, and says whether there was one. */
-  tidy(now: string): Promise<boolean>;
+  /** Packs one file that takes nothing in any more, and says whether there was one. `more`: none was packed yet, and it is to be asked again, so that no one call takes longer than one file does. */
+  tidy(now: string): Promise<boolean | 'more'>;
   /** An older archive comes in for many weeks at once, and none of them would be packed for a day. So as long as the files of older archives hold more than so many bytes that are not packed, this packs the largest of them, and says whether it did. What waits is settled first. */
   press(room: number): Promise<boolean>;
 };

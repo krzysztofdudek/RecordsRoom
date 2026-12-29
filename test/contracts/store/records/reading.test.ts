@@ -21,7 +21,7 @@ import { takeIn, type Reading } from '../../../../src/store/records/offers.ts';
 
 const CARDS = ['Halden', 'Studio'].map((name) => ({ name, read_by: ['mill'], agents_on: ['kestrel', 'mill'], sources: ['workspace', 'older'].map((kind) => ({ kind, on: 'mill' })) }));
 const [HALDEN, STUDIO] = CARDS.map(({ name }) => mayRead(CARDS, 'mill', name)!) as [ReturnType<typeof mayRead> & object, ReturnType<typeof mayRead> & object];
-type Side = { ports: Omit<Parameters<typeof takeIn>[0], 'clock' | 'chance' | 'here'>; reading: Reading; pack(now: string): Promise<boolean>; spoil(): void; loseRegister(): void };
+type Side = { ports: Omit<Parameters<typeof takeIn>[0], 'clock' | 'chance' | 'here'>; reading: Reading; pack(now: string): Promise<boolean | 'more'>; spoil(): void; loseRegister(): void };
 
 function contract(side: string, make: () => Side) {
   const open = () => {

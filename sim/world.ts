@@ -124,8 +124,8 @@ export async function openWorld({ firstDay, seed, computers }: World, first: Mov
       set: (to: string) => made(['set', to], () => on.set(to)),
       /** The program fails over its next line. The seed says how it dies, unless somebody does. */
       kill: (program: string, how: Fate = (['before', 'done', 'after'] as const)[chance.bytes(1)[0]! % 3]) => made(['kill', program, how], () => on.kill(program, how)),
-      /** A fault in the program over its next lines that hold `about`. */
-      fault: (program: string, about = '', times: number | 'always' = 1) => made(['fault', program, about, times], () => on.fault(program, about, times)),
+      /** A fault in the program over its next lines that hold `about`, after `later` of them went well. */
+      fault: (program: string, about = '', times: number | 'always' = 1, later?: number) => made(['fault', program, about, times, ...later ? [later] : []], () => on.fault(program, about, times, later)),
       mend: () => made(['mend'], on.mend),
       failStart: (program: string, times = 1) => made(['failStart', program, times], () => on.failStart(program, times)),
       /** The program stands still at its next start or line, until it is released. */

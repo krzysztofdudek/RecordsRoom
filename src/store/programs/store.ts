@@ -33,7 +33,7 @@ storeIn(own, certificateOf(key));
 const program = resolve(import.meta.dirname, '../../../llama/llama-server');
 const chosen = join(dirname(address), 'model.txt');
 const given = () => existsSync(chosen) ? readFileSync(chosen, 'utf8').trim() : undefined;
-const store = await makeStore({ clock: systemClock, helpers: pipes(import.meta.dirname, home, stderrLog), ...existsSync(program) ? { model: modelIn({ folder: `${archive}/model`, program, clock: systemClock, given }) } : {} });
+const store = await makeStore({ clock: systemClock, helpers: pipes(import.meta.dirname, home, stderrLog), log: stderrLog, ...existsSync(program) ? { model: modelIn({ folder: `${archive}/model`, program, clock: systemClock, given }) } : {} });
 const listen = computersDoor(callsDoor({ store, clock: systemClock, log: stderrLog }), { key, cert: certificateOf(key) }, stderrLog);
 listen({ host: '127.0.0.1', port: Number(port) });
 const reached = existsSync(address) ? addressIn(readFileSync(address, 'utf8')) : undefined;
