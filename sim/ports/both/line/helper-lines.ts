@@ -85,10 +85,11 @@ export function helpersOf(programs: Programs, watch: Watch): HelperLines {
   return {
     writer,
     lists: helper('lists', programs.lists, watch),
-    reader: (leave) => {
+    reader: (leave, seat = 0) => {
       const area = areaOf(leave);
-      const reader = readers.get(area) ?? helper(`reader ${area}`, programs.reader(area), watch);
-      readers.set(area, reader);
+      const name = `reader ${area}${seat ? ` ${seat + 1}` : ''}`;
+      const reader = readers.get(name) ?? helper(name, programs.reader(area), watch);
+      readers.set(name, reader);
       return reader;
     },
     told: (listen) => new Promise((heard) => {

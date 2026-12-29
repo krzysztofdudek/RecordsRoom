@@ -83,10 +83,11 @@ export function pipes(programs: string, home: string, log: Log, node: string = p
     writer,
     lists: helper(start('lists'), log),
     /** The area goes in the environment, because every account can see how a program was called. */
-    reader: (leave) => {
+    reader: (leave, seat = 0) => {
       const area = areaOf(leave);
-      const reader = readers.get(area) ?? helper(start('reader', { AREA: area }), log);
-      readers.set(area, reader);
+      const one = JSON.stringify([area, seat]);
+      const reader = readers.get(one) ?? helper(start('reader', { AREA: area }), log);
+      readers.set(one, reader);
       return reader;
     },
     told: (listen) => new Promise((heard) => {

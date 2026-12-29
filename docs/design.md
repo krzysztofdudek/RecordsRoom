@@ -1248,7 +1248,7 @@ A script reads the exit code, or `looked`, `reason` and `note` in `--json`. The 
 Each begins with `Nobody could look:` and ends with `This does not mean there is nothing.`
 
 - `store-away`: `the archive cannot be reached since 15 December 2026, 08:50.`
-- `late` (after 5 seconds): `the archive did not answer in time. Ask the same again, it goes on looking.`
+- `late` (after about 25 seconds): `the archive did not answer in time. Ask the same again, it goes on looking.` `records` asks the same again by itself while the archive is still looking, and after 5 seconds says so in a line on the error output.
 - `not-set-up`: `the person has not set the archive up yet. Tell them: records open.`
 - `broken` (section 7): `the archive stands still, because a file of its own cannot be read. Tell the person: records open.`
 - `no-index`: `the index is being made for the first time, 41% is done.`

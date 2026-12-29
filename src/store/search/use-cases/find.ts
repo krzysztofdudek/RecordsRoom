@@ -48,8 +48,16 @@ export function once(ids: number[], look: Look) {
 
 /** Those with some of what was asked for, the most of it first. Each part is looked for alone too, or the texts with a common word would crowd out the older ones with a rare one. */
 function withSome({ words, limit }: Asked, sieve: Sieve, look: Look) {
+  const most = Math.max(SOME, limit * 2);
+  // To look for all that begins like a word reads every text with such a beginning, however few are wanted. So the words as they were asked for come first, and that is enough where they are found often.
+  const pool = (query: Query) => {
+    const asked = look.match(asItWasAsked(query), sieve, most);
+    if (asked.ids.length > limit) return asked;
+    const all = look.match(query, sieve, most);
+    return { ids: [...new Set([...asked.ids, ...all.ids])], cut: asked.cut || all.cut };
+  };
   const any = [words.flatMap(({ query }) => query.flat())];
-  const pools = [any, ...words.length <= FEW ? words.map(({ query }) => query) : []].map((query) => look.match(query, sieve, Math.max(SOME, limit * 2)));
+  const pools = [any, ...words.length <= FEW ? words.map(({ query }) => query) : []].map(pool);
   const found = [...new Set(pools.flatMap(({ ids }) => ids))].map((id) => {
     const held = look.holds(id, words.map(({ query }) => query));
     return { id, without: words.filter((_, at) => !held[at]).map(({ said }) => said) };
@@ -102,7 +110,7 @@ export function resultsOf(asked: Asked, look: Look, close: Close[]) {
     more: found.length > shown.filter(({ part }) => part === undefined).length,
     // None alone, and still something without them: it takes them all.
     leftNothing: guilty.length || whole.length || !filters.size || !finds([]) ? guilty : [...filters.keys()],
-    common: first.cut || forms.cut || some.cut ? words.filter(({ query }) => query.some((ways) => look.isCommon([ways]))).map(({ said }) => said) : [],
+    common: first.cut || forms.cut || some.cut ? words.filter(({ query }) => query.some((ways) => look.isCommon(asItWasAsked([ways])) || look.isCommon([ways]))).map(({ said }) => said) : [],
     state: look.state(),
   };
 }

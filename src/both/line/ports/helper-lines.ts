@@ -6,8 +6,8 @@ export type Helper = { ask(line: unknown): Promise<unknown>; end(): void };
 export type HelperLines = {
   /** `spoken` comes back once the writer that runs, or is being started, has told something. For one that ends without a word it never does. */
   writer: Helper & { spoken(): Promise<void> };
-  /** The reader of the area that the leave is for. It gets the area at its start, and no question names one. */
-  reader(leave: MayRead): Helper;
+  /** A reader of the area that the leave is for, one for each `seat`. It gets the area at its start, and no question names one. */
+  reader(leave: MayRead, seat?: number): Helper;
   /** Writes the lists of an older archive. */
   lists: Helper;
   /** Hears what the writer tells at its start and after each change. Comes back when the first has been heard, or with `ENDED` when the writer ended before that. */

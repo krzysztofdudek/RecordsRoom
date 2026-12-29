@@ -236,7 +236,7 @@ export const FAULTS = [
   { what: 'the doubted are put aside without another try', at: STORE, swap: ['for (const sum of doubted.keys()) doubted.set(sum, true);', 'for (const sum of [...doubted.keys()]) putAside(sum);'], by: 'puts no healthy one aside' },
   { what: 'what went through in an earlier delivery still counts', at: STORE, swap: ['for (const sum of doubted.keys()) doubted.set(sum, false);', ''], by: 'full again' },
   { what: 'the doubted are not tried longest untried first', at: STORE, swap: ['doubted.delete(one.sum);\n                doubted.set(one.sum, false);', 'doubted.set(one.sum, false);'], by: 'not held back by them' },
-  { what: 'a late question is still given to the reader', at: STORE, swap: ["if (isLate) return 'late';", ''], by: 'late before its turn' },
+  { what: 'a late question is still given to the reader', at: STORE, swap: ["if (isLate && !waiting.get(same)) return 'late';", ''], by: 'late before its turn' },
   { what: 'the quiet time starts while a question is left', at: STORE, swap: ['if (!reading.open) reading.quiet', 'reading.quiet'], by: 'no question of the area is left' },
   { what: 'a program that was ended is started all the same', at: PIPES, swap: ['if (run === mine) launch(mine);', 'launch(mine);'], by: 'before it could start' },
   { what: 'deliveries do not wait in turn', at: STORE, swap: ['return await toWriter(async () => {\n          // This key', 'return await inTurn()(async () => {\n          // This key'], by: 'one delivery at a time' },

@@ -45,6 +45,23 @@ test('an agent asks in its own area alone, and it is written down which conversa
   assert.deepEqual((await records('poster', { words: ['poster'] })).area, 'Studio');
 });
 
+test('the command asks again by itself after late, and says that nobody could look after 25 seconds', async () => {
+  const { kestrel, world } = await withT3();
+  const asks = async () => kestrel.records([{ source: 't3', place: 'one' }], { words: ['pilot'] });
+  await kestrel.hold('reader Halden');
+  const slow = await asks();
+  await world.pass(12);
+  assert.equal(slow.said, undefined);
+  await kestrel.release('reader Halden');
+  assert.equal((slow.said as unknown as Answer).looked, 'through');
+  await kestrel.hold('reader Halden');
+  const stuck = await asks();
+  await world.pass(24);
+  assert.equal(stuck.said, undefined);
+  await world.pass(1);
+  assert.equal((stuck.said as unknown as Answer).lines[0], `Nobody could look: the archive did not answer in time. Ask the same again, it goes on looking. ${LOOKED}`);
+});
+
 test('without a taker nobody could look, and the line says that it is this computer', async () => {
   const { kestrel, records } = await withT3();
   await kestrel.taker('kill');

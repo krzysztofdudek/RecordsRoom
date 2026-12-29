@@ -29,7 +29,7 @@ Five decisions carry the rest:
 |---|---|---|
 | store | the store's computer | the network. It opens no file of the archive. It starts the next four and passes questions and deliveries on |
 | writer | the same, one | all files of the archive. It alone changes them, but for the note of what was handed out |
-| reader | the same, one for each area that is asked | the folder of its area and `places.sqlite`, only to read, and the note of what was handed out |
+| reader | the same, up to three for each area that is asked | the folder of its area and `places.sqlite`, only to read, and the note of what was handed out |
 | lists | the same, one, while somebody waits for the lists of an older archive | what came from that archive, in all areas, and the marks of what was forgotten, only to read, and the folder that the lists go into |
 | model | the same, one | the file of the model. Texts go in, numbers come out |
 | taker | each computer where something arises | what T3 and the agents' programs keep, only to read, and a folder of its own |
@@ -38,7 +38,7 @@ Five decisions carry the rest:
 
 - **The store** has to answer while the writer works. Node waits while SQLite runs, and strangers can call this program. So it opens no database. The writer tells it the keys, the cards and the rights, at the start and after each change.
 - **The writer** is one, so all changes come in one order and no two programs wait for each other's lock. A lock on the folder keeps a second one out. It works in steps of at most a second, and longer work, such as a file made anew, is cut into slices. The person's orders go first. Then deliveries, the index and the copy get one step each in turn, so none of them waits until the others have nothing left.
-- **A reader** that takes too long is ended, and nothing else with it. A mistake in it reaches the words of one area at most. It starts with the first question and ends after two quiet minutes.
+- **A reader** that takes too long is ended, and nothing else with it. A mistake in it reaches the words of one area at most. It starts when a question finds no reader of its area free, and ends after two quiet minutes. So three questions of one area are answered at the same time, and a fourth waits. A reader is a Node of its own with what SQLite keeps for one question: about 110 MB at the hardest one over 500,000 places of an invented archive.
 - **The model** holds more than a gigabyte of memory. When it fails, the search by words goes on.
 - **The document reader** opens files that strangers wrote. It gets 30 seconds and 500 MB, and then it ends.
 - **`records` speaks to the store itself.** It is a command and no server, so an agent's program holds nothing of it between two questions.
@@ -441,6 +441,8 @@ What comes from an older archive stops earlier, at a number of its own ("An olde
 
 SQLite's own word search does the work. A text goes in with small letters and without marks on them. A word is cut to its stem by a list of endings, for Polish and for English, so "refunds" finds "refund". Titles, names, sources and days are words of their own kind, so a filter costs no more than a word, and `as-of` is a filter on the time something was said. An entry of `words` with several words asks for all of them in one entry of the archive, but for the little words, a fixed list for each language. The texts that hold those too come first, and `little-word` names them. A word that stands in very many texts counts only in the latest 25,000 of them. The place of a text among the words says the day it was said, so a filter by time looks up the moment only on a day of which less than all is asked for.
 
+**What holds only some of the words** is looked for by the words as they were asked, so by their stems. Only where those find too few is all that begins like a word looked for too, for SQLite then reads every text with such a beginning, however few are wanted. A word with a hyphen, a dot, a slash or an underscore is the words it is made of.
+
 ### By meaning
 
 **A model turns a text into a row of numbers, and texts that mean the same get rows that are alike.** The model is bge-m3 as F16, one file of 1.2 GB. It reads Polish and English, may be passed on freely, and runs in `llama-server`, the program of llama.cpp. None of this is built yet.
@@ -501,7 +503,7 @@ A question takes these steps:
 
 1. `records` finds the conversation it runs in, asks the taker for that conversation's area, and sends the question with the asker's day. When T3 runs the conversation, it sends T3's id as well as the program's. When the taker does not answer, `records` says `Nobody could look`, with `failed`, and `records check` says what mends it.
 2. The store checks the key, asks `mayRead`, and hands the question to the reader of that area.
-3. The reader looks. After five seconds the asker hears `late`. The reader goes on for up to 30 seconds and keeps the answer for two minutes, in case the same question comes again.
+3. A reader looks. After five seconds the asker hears `late`. The reader goes on for up to 30 seconds and keeps the answer for two minutes, in case the same question comes again. A question that waited for a free reader and was asked again meanwhile keeps its place. `records` asks again by itself, five times in all, so about 25 seconds pass before it says that nobody could look.
 4. The reader notes which conversation gets which keys, and only then lets the answer go. When it cannot note it, there is no answer. The note also knows whether this conversation was told already that the archive needs the person.
 5. The answer travels as data and as finished lines. `records` prints the lines. It words one itself only when the store is away, too old, or has no key for this computer.
 
@@ -749,7 +751,7 @@ Goals, until `test/sizes/` measures them on invented archives.
 |---|---|---|
 | a question by words over 300,000 entries | 300 ms; the first one after a quiet time 1 s | 18 kinds of question, 20 times each |
 | a question by meaning as well | 1 s with the model in memory, by words alone after 3 s | some questions, live on a real computer |
-| memory | store 100 MB, and up to 400 MB while one of the longest deliveries comes in, writer 500 MB, reader and lists 250 MB each, taker 160 MB, and up to 260 MB while it brings one of the longest lines, model 1.5 GB | the peak at 1 GB and at 10 GB of records is the same |
+| memory | store 100 MB, and up to 400 MB while one of the longest deliveries comes in, writer 500 MB, each of up to three readers of an area and lists 250 MB, taker 160 MB, and up to 260 MB while it brings one of the longest lines, model 1.5 GB | the peak at 1 GB and at 10 GB of records is the same |
 | one step of the writer | 1 s; packing a whole file 5 s | the longest step in the run |
 | from a message to finding it | 3 minutes by words, an hour by meaning on a small server | by words the simulated days that stand, by meaning live on a real computer |
 | a deletion of a conversation that ten others read | the key stops opening after 100 ms, all is done after a minute, and with a million things after three | real files |

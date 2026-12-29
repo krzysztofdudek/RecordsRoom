@@ -54,8 +54,8 @@ import { registerOn } from './ports/store/records/register.ts';
 import { ALWAYS_REAL } from './real-only.ts';
 import { openTaker, type TakersThings } from './taker.ts';
 
-/** `keys` names the computers that have joined. `weighed`: of so many texts with a word a search finds the best, when it is not as many as in the program. `isNew`: nobody has chosen a passphrase. Else it is `the passphrase`. `at`: where other computers reach its store, and `keeps`: it has one that no other reaches. `model`: its release has a program for the search by meaning. */
-export type Computer = { cards: Record<string, unknown>; keys: string[]; weighed?: number; isNew?: true; at?: string; keeps?: true; model?: Partial<Modelled> };
+/** `keys` names the computers that have joined. `weighed`: of so many texts with a word a search finds the best, when it is not as many as in the program. `isNew`: nobody has chosen a passphrase. Else it is `the passphrase`. `at`: where other computers reach its store, and `keeps`: it has one that no other reaches. `model`: its release has a program for the search by meaning. `readers`: of one area, when they are not as many as in the program. */
+export type Computer = { cards: Record<string, unknown>; keys: string[]; weighed?: number; readers?: number; isNew?: true; at?: string; keeps?: true; model?: Partial<Modelled> };
 type Typed = Parameters<typeof terminalWith>[0];
 /** What of a computer outlives its programs. The index is made anew from the records. */
 export type Things = { disk: Disk; given: GivenFile; taker: TakersThings; own?: StoreFile; model?: Modelled };
@@ -89,7 +89,7 @@ export const shownBy = (computer: string) => {
 type Fault = { name: string; about: string; times: number | 'always'; later?: number };
 
 /** One computer: its disk, its programs, and what may go wrong with each of them. */
-export function openComputer(name: string, { cards, keys, weighed, isNew, at, keeps, model }: Computer, clock: Clock & { set(to: string): void }, chance: Chance, stores: Stores, saved?: Things) {
+export function openComputer(name: string, { cards, keys, weighed, readers, isNew, at, keeps, model }: Computer, clock: Clock & { set(to: string): void }, chance: Chance, stores: Stores, saved?: Things) {
   const files = { ...cards };
   const [log, life]: string[][] = [[], []];
   const disk = { ...emptyDisk(), ...saved?.disk };
@@ -203,7 +203,7 @@ export function openComputer(name: string, { cards, keys, weighed, isNew, at, ke
   });
   let store: ReturnType<typeof makeStore> | undefined;
   const modelled: Modelled | undefined = saved?.model ?? (model && { isHere: false, published: 'here', files: {}, asked: [], fetched: 0, ends: 0, ...model });
-  const opened = () => store ??= makeStore({ clock, helpers, log: keptLog(log), ...modelled ? { model: modelOn(modelled, () => pause('model')) } : {} });
+  const opened = () => store ??= makeStore({ clock, helpers, log: keptLog(log), ...readers ? { readers } : {}, ...modelled ? { model: modelOn(modelled, () => pause('model')) } : {} });
   let door: Promise<ReturnType<typeof callsDoor>> | undefined;
   /** The door opens once the store has started. */
   const atDoor = () => door ??= opened().then((store) => callsDoor({ store, clock, log: keptLog(log) }));

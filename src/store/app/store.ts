@@ -8,6 +8,8 @@ import { bringerFrom, heardFrom, keepCounting, type Beat, type Meaning, type Sta
 import { MODEL, type MeaningModel } from '../search/offers.ts';
 
 const LATE = 5_000;
+/** So many questions of one area are answered at the same time, each by its own reader. */
+const READERS = 3;
 /** How long a reader may be at one question. */
 const HELD = 30_000;
 const STILL = 60_000;
@@ -43,13 +45,32 @@ function inTurn() {
   };
 }
 
+/** Lets so many run at the same time as there are seats, the others in the order in which they came. The lowest free seat is taken first. */
+function seatsFor(most: number) {
+  const free = Array.from({ length: most }, (_, seat) => seat);
+  const waiting: ((seat: number) => void)[] = [];
+  return async <T>(work: (seat: number) => Promise<T>) => {
+    const seat = await (free.length ? free.shift()! : new Promise<number>((got) => { waiting.push(got); }));
+    try {
+      return await work(seat);
+    } finally {
+      const next = waiting.shift();
+      if (next) next(seat);
+      else {
+        free.push(seat);
+        free.sort((a, b) => a - b);
+      }
+    }
+  };
+}
+
 type NoAnswer = 'late' | 'not-allowed' | 'not-set-up' | 'broken' | 'failed';
 type Caller = { computer: string };
 type Refused = { said: 'no-key' } | { said: 'key-taken-back'; at: string };
-type Reading = { turn: ReturnType<typeof inTurn>; open: number; reader?: Helper; quiet?: () => void };
+type Reading = { turn: ReturnType<typeof seatsFor>; seats: { reader?: Helper; quiet?: () => void }[] };
 
 /** What the program at the network does: it knows who may, and hands the rest on. It has no way to a file of the archive, and it answers nobody before the writer has told it who may. Without a `model` nothing is searched by meaning. */
-export async function makeStore({ clock, helpers, log, model }: { clock: Clock; helpers: HelperLines; log: Log; model?: MeaningModel }) {
+export async function makeStore({ clock, helpers, log, model, readers = READERS }: { clock: Clock; helpers: HelperLines; log: Log; model?: MeaningModel; readers?: number }) {
   const endSilent = (kind: WriterLine['do'] | 'start', ms: number) => {
     log.say(`the writer was silent and was ended at ${kind}, after seconds`, ms / 1000);
     helpers.writer.end();
@@ -182,19 +203,21 @@ export async function makeStore({ clock, helpers, log, model }: { clock: Clock; 
 
   /** Answers that came too late, or are still being looked for, by who asks and what. */
   const late = new Map<string, Promise<Answer | NoAnswer>>();
+  /** How many wait for this answer now. */
+  const waiting = new Map<string, number>();
   const readings = new Map<string, Reading>();
   /** Other files stand in the place of the archive once the writer has started again. Whatever was known of the ones before is forgotten, and no program holds them open. */
   const anew = async () => {
     helpers.writer.end();
     await writer({ do: 'look' });
-    for (const { reader } of readings.values()) reader?.end();
+    for (const { seats } of readings.values()) for (const seat of seats) seat?.reader?.end();
     late.clear();
     beats.clear();
     for (const [name, said] of Object.entries(known.heard)) beats.set(name, said);
     indexSoon();
   };
   const readingOf = (area: string) => {
-    const reading = readings.get(area) ?? { turn: inTurn(), open: 0 };
+    const reading = readings.get(area) ?? { turn: seatsFor(readers), seats: [] };
     readings.set(area, reading);
     return reading;
   };
@@ -359,28 +382,29 @@ export async function makeStore({ clock, helpers, log, model }: { clock: Clock; 
       const lateness = new Promise<'late'>((done) => { tooLate = () => done('late'); });
       const stop = clock.later(LATE, () => { isLate = true; tooLate(); });
       const look = () => {
-        reading.quiet?.();
-        reading.open += 1;
-        // Asked at once, so that whoever waits for the reader does not wait for it as well.
+        // Asked at once, so that whoever waits for a reader does not wait for it as well.
         const meant = meaning?.of(question.question);
-        return reading.turn(async () => {
+        return reading.turn(async (n) => {
+          const seat = reading.seats[n] ??= {};
+          seat.quiet?.();
           try {
-            if (isLate) return 'late';
+            // Whoever asked again while it waited keeps its place.
+            if (isLate && !waiting.get(same)) return 'late';
             // The card may have changed while the question waited.
             const still = mayRead(known.cards, computer, area);
             if (!still) return 'not-allowed';
-            const reader = reading.reader = helpers.reader(still);
+            const reader = seat.reader = helpers.reader(still, n);
             const line = { ...question, computer, card: known.cards.find(({ name }) => name === area), standing: standingIn(area, await meant) };
             let said = await within(reader, line, HELD);
-            if (said === ENDED && !isLate) said = await within(reader, line, HELD);
+            if (said === ENDED && (!isLate || waiting.get(same))) said = await within(reader, line, HELD);
             return said === ENDED ? 'failed' : said as Answer;
           } finally {
-            reading.open -= 1;
-            if (!reading.open) reading.quiet = clock.later(QUIET, () => reading.reader?.end());
+            seat.quiet = clock.later(QUIET, () => seat.reader?.end());
           }
         });
       };
       const answered = late.get(same) ?? look();
+      waiting.set(same, (waiting.get(same) ?? 0) + 1);
       try {
         const said = await Promise.race([answered, lateness]);
         if (said !== 'late') late.delete(same);
@@ -392,6 +416,8 @@ export async function makeStore({ clock, helpers, log, model }: { clock: Clock; 
         return said;
       } finally {
         stop();
+        const left = waiting.get(same)! - 1;
+        if (left) waiting.set(same, left); else waiting.delete(same);
       }
     },
   };

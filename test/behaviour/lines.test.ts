@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { LONGEST, linesOf, written } from '../../src/both/line/offers.ts';
-import { openWorld, type Move } from '../../sim/world.ts';
+import { openWorld, type Move, type World } from '../../sim/world.ts';
 import { LAPTOP } from '../../sim/worlds/laptop.ts';
 
-const open = async (first: Move[] = []) => {
-  const world = await openWorld(LAPTOP, first);
+/** One reader of each area, so that a second question has to wait behind the first. */
+const ONE: World = { ...LAPTOP, computers: { kestrel: { ...LAPTOP.computers.kestrel!, readers: 1 } } };
+const open = async (first: Move[] = [], laptop: World = ONE) => {
+  const world = await openWorld(laptop, first);
   return { world, kestrel: world.on('kestrel') };
 };
 const note = (text: string) => ({ area: 'Halden', source: 'claude-code', place: 'returns', id: text, version: '1', text });
@@ -209,6 +211,19 @@ test('a question that is late before its turn is not given to the reader', async
   await world.pass(5);
   await kestrel.release(READER);
   assert.deepEqual(kestrel.log, []);
+});
+
+test('three questions of one area are looked at at the same time, and a fourth waits for a free reader', async () => {
+  const { world, kestrel } = await open([], LAPTOP);
+  const all = [];
+  for (const word of ['audit', 'mill', 'ledger', 'pallet']) {
+    await kestrel.hold(READER);
+    all.push(await kestrel.ask('Halden', word));
+  }
+  assert.deepEqual(said(all), [undefined, undefined, undefined, undefined]);
+  assert.deepEqual([1, 2, 3, 4].map((n) => kestrel.life.includes(`${READER}${n > 1 ? ` ${n}` : ''} started`)), [true, true, true, false]);
+  await world.pass(5);
+  assert.deepEqual(said(all), ['late', 'late', 'late', 'late']);
 });
 
 test('the two quiet minutes start only when no question of the area is left', async () => {

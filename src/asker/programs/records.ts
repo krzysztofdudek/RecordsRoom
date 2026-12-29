@@ -43,7 +43,7 @@ const ownStore = ownStoreIn(folder, named ? archive : undefined);
 const to = { host, port: Number(port), on: here, certificate: certificateOf(key), ...await ownStore.read() };
 const ports = { caller: callerHere(), store: lineTo(to), on: to.on, zone: systemZone() };
 const taker = takerAt(`${folder}/taker.sock`, systemClock);
-const records = makeRecords({ ...ports, clock: systemClock, taker });
+const records = makeRecords({ ...ports, clock: systemClock, taker, waits: () => stderrLog.say('the archive has not answered yet and is still asked, after seconds', 5) });
 const terminal = terminalHere();
 const open = makeOpen({ ...ports, terminal, ownStore, at: (file) => resolve(file) });
 const waiting = makeWaiting({ ...ports, terminal, clock: systemClock, taker, here });
