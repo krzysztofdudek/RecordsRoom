@@ -1,1 +1,48 @@
 # Records Room
+
+Records Room remembers what you and your agents said at work, and finds it again. It is for a person who works with coding agents, on one computer or on several, and does not want to say the same thing twice.
+
+## Install
+
+You need Node 24 or later from nodejs.org to pack it. In a copy of this repository:
+
+```
+node install/pack.mjs <new folder>
+sh <new folder>/install --store     # on the computer that keeps the archive
+records open                        # there, yourself: choose a passphrase
+```
+
+For another computer to reach the archive, install there with `sh <new folder>/install --store --address <address>`. On the other computer pack and type `sh <new folder>/install`, then do what it prints.
+
+The plugin for Claude Code:
+
+```
+claude plugin marketplace add krzysztofdudek/RecordsRoom
+claude plugin install records-room@records-room-marketplace
+```
+
+## Ask
+
+```
+records find <word> <word>
+records before-you-ask "<your question>" --words <two or three single words of it>
+records read <key> --before 5 --after 5
+records check
+```
+
+## What it needs
+
+- Linux with systemd on the computer that keeps the archive. Other computers run Linux or macOS.
+- T3 0.1.18 or later, where new conversations come from.
+- A card for each area of your work, in `~/.oma/areas`, in the form of [House Rules](https://github.com/krzysztofdudek/HouseRules). It says who may bring and read the area. You write it yourself.
+- For the search by meaning: OpenSSL 3, libgomp, an x64 or arm64 processor and at least 2 GB of free memory.
+
+## What it does not do yet
+
+- It does not delete or move a single thing, and it cannot drop old things after a time you choose.
+- It does not read the words of PDF, Word, PowerPoint or Excel files.
+- What another program hands over, such as mail or a meeting, is kept, but no search finds it.
+- It does not tell you about a newer release. You update by installing the newer one by hand.
+- It does not run on Windows, and a Mac cannot keep the archive.
+
+[docs/design.md](docs/design.md) says what it is meant to do, and much of that is not built. [docs/architecture.md](docs/architecture.md) says what is.

@@ -30,3 +30,6 @@ records check                                 how it is on this computer
 ```
 
 When you pass on what the person said, give the key and the day.
+
+**A fault of Records Room itself.** When it does something else than its texts say, and doing what `records check` advises does not mend it, report it. Ten lines at most: what you did, what happened, what should have happened, the version, the system, and what `records check` says. Replace every name, address, path and key by an invented one.
+When a conversation called "Records Room • Lead" is among this person's, send the report there. Otherwise look whether the fault is known (`gh issue list -R krzysztofdudek/RecordsRoom --state all --search "<words>"`, with general words, never a name or a path of the person). When it is not, show the person the exact text, and open the issue only after their yes.
