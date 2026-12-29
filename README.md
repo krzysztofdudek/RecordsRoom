@@ -44,6 +44,8 @@ records read <key> --before 5 --after 5
 records check
 ```
 
+The archive stays on your computers, and on the disks that you name for its copies. What an agent reads from it goes to the company whose model that agent uses.
+
 ## What it needs
 
 - Linux with systemd on the computer that keeps the archive. Other computers run Linux or macOS.
