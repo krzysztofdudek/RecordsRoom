@@ -16,9 +16,9 @@ const program = (path: string, body: string) => {
   chmodSync(path, 0o755);
 };
 /** A home with a stand-in for `records`, and with the store's key when the computer belongs to an archive. */
-function home({ records, belongs = true, onPath = true }: { records?: string; belongs?: boolean; onPath?: boolean }) {
+function home({ records, belongs = true, onPath = true, keeps = '.oma/records-room/data' }: { records?: string; belongs?: boolean; onPath?: boolean; keeps?: string }) {
   const folder = join(scratch, `${++homes}`);
-  const [bin, local, own] = [join(folder, 'bin'), join(folder, '.local/bin'), join(folder, '.local/share/records-room')];
+  const [bin, local, own] = [join(folder, 'bin'), join(folder, '.local/bin'), join(folder, keeps)];
   for (const one of [bin, local, own]) mkdirSync(one, { recursive: true });
   if (records !== undefined) program(join(onPath ? bin : local, 'records'), records);
   if (belongs) writeFileSync(join(own, 'store.pem'), 'a key');
@@ -49,8 +49,8 @@ test('it says nothing when records says nothing, and on a computer without an ar
 });
 
 test('a records that is missing or fails gets the sentence for that', async () => {
-  const all = [home({}), home({ records: 'echo half; exit 1' })];
-  assert.deepEqual(await Promise.all(all.map((one) => hears(one))), [{ code: 0, said: NO_ANSWER }, { code: 0, said: NO_ANSWER }]);
+  const all = [home({}), home({ records: 'echo half; exit 1' }), home({ keeps: '.local/share/records-room' })];
+  assert.deepEqual(await Promise.all(all.map((one) => hears(one))), all.map(() => ({ code: 0, said: NO_ANSWER })));
 });
 
 test('a records that stands still is ended after two seconds, and gets the same sentence', async () => {

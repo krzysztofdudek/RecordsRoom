@@ -1,6 +1,7 @@
+import { arch, release, type } from 'node:os';
 import { resolve } from 'node:path';
 import { foldersOfCards, nameIn } from '../../both/areas/adapters/card-files/folder.ts';
-import { nobody } from '../../both/answers/offers.ts';
+import { nobody, releaseLine } from '../../both/answers/offers.ts';
 import { stderrLog } from '../../both/faults/adapters/log/stderr.ts';
 import { keyIn } from '../../both/line/adapters/store-line/key.ts';
 import { tlsLine } from '../../both/line/adapters/store-line/tls.ts';
@@ -20,7 +21,7 @@ import { makeRecords } from '../app/records.ts';
 import { makeWaiting } from '../app/waiting.ts';
 import { callerHere } from '../asking/adapters/caller/programs-above.ts';
 import { ownNoteIn } from '../asking/adapters/own-note/file.ts';
-import { ownStoreIn } from '../asking/adapters/own-store/file.ts';
+import { ownStoreIn, releaseIn } from '../asking/adapters/own-store/file.ts';
 import { takerAt } from '../asking/adapters/own-taker/socket.ts';
 import { proposalHere } from '../asking/adapters/proposal/file.ts';
 import { terminalHere } from '../asking/adapters/terminal/tty.ts';
@@ -53,5 +54,5 @@ const check = makeCheck({ ...ports, terminal, clock: systemClock, taker, note: o
 const collections = makeCollections({ ...ports, clock: systemClock, taker, here });
 const openCollections = makeOpenCollections({ ...ports, terminal, clock: systemClock, taker, here });
 const hello = makeHello({ caller: ports.caller, taker, ownStore });
-const { code, text } = await terminalDoor({ records, open, waiting, older, olderLists, computers, check, hello, collections, openCollections, at: (folder) => resolve(folder) }, typed);
+const { code, text } = await terminalDoor({ records, open, waiting, older, olderLists, computers, check, hello, collections, openCollections, at: (folder) => resolve(folder), stamp: () => releaseLine(releaseIn(resolve(import.meta.dirname, '../../..')), `${type()} ${release()} ${arch()}`) }, typed);
 print(text, code);

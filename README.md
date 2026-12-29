@@ -21,6 +21,20 @@ claude plugin marketplace add krzysztofdudek/RecordsRoom
 claude plugin install records-room@records-room-marketplace
 ```
 
+For Codex:
+
+```
+codex plugin marketplace add krzysztofdudek/RecordsRoom
+codex plugin add records-room@records-room-marketplace
+```
+
+For Copilot:
+
+```
+copilot plugin marketplace add krzysztofdudek/RecordsRoom
+copilot plugin install records-room@records-room-marketplace
+```
+
 ## Ask
 
 ```
@@ -41,7 +55,6 @@ records check
 
 - It does not delete or move a single thing, and it cannot drop old things after a time you choose.
 - It does not read the words of PDF, Word, PowerPoint or Excel files.
-- What another program hands over, such as mail or a meeting, is kept, but no search finds it.
 - It does not tell you about a newer release. You update by installing the newer one by hand.
 - It does not run on Windows, and a Mac cannot keep the archive.
 

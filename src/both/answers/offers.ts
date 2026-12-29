@@ -6,7 +6,7 @@ export { collectionsLines } from './wording/collections.ts';
 export { entriesOf, entryAt } from './domain/waiting.ts';
 export { beforeLines } from './wording/before.ts';
 export { foundLines } from './wording/found.ts';
-export { archiveGoneLine, healthLines } from './wording/health.ts';
+export { archiveGoneLine, healthLines, releaseLine } from './wording/health.ts';
 export { HELLO } from './wording/hello.ts';
 export { lacksLine, UNREADABLE } from './wording/lacks.ts';
 export { nobody, unanswered } from './wording/nobody.ts';

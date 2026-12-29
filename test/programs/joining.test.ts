@@ -136,6 +136,7 @@ test('two laptops join a running store that listens at a named address, and each
   // The note and the store of a real taker, read by the real command.
   const { code, said } = await records(kestrel, 1, undefined, 'check');
   assert.match(said, /^Works\. Brought to harbor last: today, \d\d:\d\d\.$/m);
+  assert.match(said.trimEnd(), /\nRecords Room \d+\.\d+\.\d+, on \S+ \S+ \S+\.$/);
   assert.equal(code, 0);
 
   // A key says which computer it is, and no name does.

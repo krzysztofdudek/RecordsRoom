@@ -137,7 +137,7 @@ function collectionsIn([first, ...typed]: string[], at: (folder: string) => stri
 }
 
 /** A line in a terminal: what is printed, and the exit code. */
-export async function terminalDoor({ records, open, waiting, older, olderLists, computers, check, hello, collections, openCollections, at }: { openCollections: ReturnType<typeof makeOpenCollections>; collections: ReturnType<typeof makeCollections>; at: (folder: string) => string; records: (question: object) => Promise<Answer>; open: ReturnType<typeof makeOpen>; waiting: ReturnType<typeof makeWaiting>; older: ReturnType<typeof makeOlder>; olderLists: ReturnType<typeof makeOlderLists>; computers: ReturnType<typeof makeComputers>; check: ReturnType<typeof makeCheck>; hello: ReturnType<typeof makeHello> }, typed: string[]): Promise<{ code: number; text: string }> {
+export async function terminalDoor({ records, open, waiting, older, olderLists, computers, check, hello, collections, openCollections, at, stamp }: { openCollections: ReturnType<typeof makeOpenCollections>; collections: ReturnType<typeof makeCollections>; at: (folder: string) => string; stamp?: () => string; records: (question: object) => Promise<Answer>; open: ReturnType<typeof makeOpen>; waiting: ReturnType<typeof makeWaiting>; older: ReturnType<typeof makeOlder>; olderLists: ReturnType<typeof makeOlderLists>; computers: ReturnType<typeof makeComputers>; check: ReturnType<typeof makeCheck>; hello: ReturnType<typeof makeHello> }, typed: string[]): Promise<{ code: number; text: string }> {
   const word = typed.join(' ');
   const copy = word.startsWith(RESTORE) ? word.slice(RESTORE.length).trim() : undefined;
   const meaning = meaningIn(typed);
@@ -153,7 +153,7 @@ export async function terminalDoor({ records, open, waiting, older, olderLists, 
   }
   if (word === 'check') {
     const { is, lines } = await check();
-    return { code: HEALTH[is], text: lines.join('\n') };
+    return { code: HEALTH[is], text: [...lines, ...stamp ? [stamp()] : []].join('\n') };
   }
   // The plugin types it at the start of a session, so the help leaves it out.
   if (word === 'hello') {

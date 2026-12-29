@@ -15,10 +15,11 @@ The first release of Records Room.
 - A question is also searched by meaning, with a model that runs on the computer of the archive. That computer fetches the model once from Hugging Face, 1.2 GB. `records open meaning off` switches it off.
 - A plugin for Claude Code, Codex and Copilot tells an agent at the start of a session that the archive is there.
 - `records collections add` puts a folder of your own into the archive after your yes, and the Workspace of an area is searched too.
-- `records check` says whether a computer works, what is broken and what mends it, and what waits for you.
+- `records check` says whether a computer works, what is broken and what mends it, and what waits for you. It ends with the version and the system, for a report of a fault.
 - `records open waiting` lets you say whose the conversations are that no card gives to an area.
 - Documents with a Polish or a British ID number are kept apart from what agents read.
 - You name a disk or a folder for a nightly copy, and `records open restore` goes back to it.
+- Another tool can hand over messages, mails, calendar events and meetings, and they are found like the rest.
 - An older archive can hand over what it holds, and `records older whose` gives an area to what has none.
 
 ### For the agent that updates

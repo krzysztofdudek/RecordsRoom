@@ -627,6 +627,7 @@ Waits for a person. They see it with: records open state
 
 The third is `Broken.`, with what mends it. The fourth is `Not joined yet.`, on a computer that belongs to no archive, with what to type (section 11).
 
+- **The last line names the release and the system,** also when something is broken, so that a report of a fault can carry it: `Records Room 0.1.0, build 0.1.0-4f1c2a9b0d3e, on Linux 6.8.0 x64.` The examples here leave it out.
 - **Their exit codes** are 0, 4, 1 and 5. When several things are wrong, each has its lines, what is broken first, and the first one gives the code.
 - **The time behind `Works.`** is the last at which harbor took something from mill, or had all that mill has for it. Before that it says `Works. Nothing was brought to harbor yet.`
 - **When harbor is away for more than an hour,** a second line says so, and it is still `Works.`: `harbor has not answered since today, 07:05. What is said here waits.`

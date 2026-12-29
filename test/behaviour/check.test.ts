@@ -4,7 +4,7 @@ import { shownBy } from '../../sim/computer.ts';
 import { openWorld } from '../../sim/world.ts';
 import { THREADS } from '../../sim/worlds/threads.ts';
 import { refusedFor, troublesIn, worksBy } from '../../src/asker/asking/domain/health.ts';
-import { healthLines, type Health } from '../../src/both/answers/offers.ts';
+import { healthLines, releaseLine, type Health } from '../../src/both/answers/offers.ts';
 import type { Left } from '../../src/both/line/offers.ts';
 
 const MINUTE = 60;
@@ -220,6 +220,10 @@ const NOW = '2026-12-15T08:15:00.000Z';
 const LEFT: Left = { at: NOW, heard: 'away', since: '2026-12-02T07:15:00.000Z', waits: 2.6 * GB, free: 10.8 * GB, floor: 10 * GB, trouble: CALM };
 /** As the person reads it, or an agent. */
 const troubles = (left: Left, isPerson = true) => troublesIn(left, NOW, isPerson);
+test('the last line of records check names the release with its build, and the system', () => {
+  assert.equal(releaseLine({ version: '0.1.0', sum: '4f1c2a9b0d3e77aa' }, 'Linux 6.8.0 x64'), 'Records Room 0.1.0, build 0.1.0-4f1c2a9b0d3e, on Linux 6.8.0 x64.');
+});
+
 test('records check names each folder in which cards lie', () => {
   const doubt: Health = { is: 'person', why: 'doubt', stays: [{ why: 'no-folder', conversations: 1 }], folders: { claimed: [], unsure: [], ofNoArea: [], moved: [] } };
   const named = (...cards: string[]) => healthLines(doubt, 'kestrel', 'harbor', at, 'Europe/Berlin', cards)[1];

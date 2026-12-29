@@ -26,7 +26,8 @@ if ! said=$(
 ); then
   said=
   # With the store's key in the taker's folder, this computer belongs to an archive.
-  if [ -f "$HOME/.local/share/records-room/store.pem" ]; then
+  # The second is the folder of an earlier release, while a computer still runs from it.
+  if [ -f "$HOME/.oma/records-room/data/store.pem" ] || [ -f "$HOME/.local/share/records-room/store.pem" ]; then
     said='This computer has an archive, Records Room, but its command gives no answer. Ask the person, and tell them: records check'
   fi
 fi
