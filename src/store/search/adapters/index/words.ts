@@ -63,16 +63,17 @@ function lookInto(file: File, weighed: number): Look {
   };
   const read = (id: number) => thing.get(Math.floor(unitAt(id) / UNITS)) as Thing;
   const listed = file.prepare('select 1 from words where rowid = ?');
-  /** The place says the day. When less than a day is asked for, the entry has the moment. */
-  const within = ({ from = 0, to = Number.MAX_SAFE_INTEGER }: Sieve, more: boolean) => more ? `and (select at from things where number = words.rowid % ${NUMBERS} / ${UNITS}) between ${from} and ${to - 1}` : '';
+  /** The place says the day. Only on a day of which less than all is asked for, the entry has to say the moment, and looking at it takes long. */
+  const within = ({ from = 0, to = Number.MAX_SAFE_INTEGER }: Sieve, { more, whole }: ReturnType<typeof placesWithin>) => more ? `and (words.rowid between ${whole.first} and ${whole.last} or (select at from things where number = words.rowid % ${NUMBERS} / ${UNITS}) between ${from} and ${to - 1})` : '';
   const unit = (id: number) => file.prepare('select who, name, text from units where unit = ?').get(unitAt(id)) as Unit;
 
   return {
     match: (query: Query, sieve: Sieve, most: number) => {
       const what = matching(query, sieve.about);
-      const { first, last, more } = placesWithin(sieve.from, sieve.to);
+      const places = placesWithin(sieve.from, sieve.to);
+      const { first, last } = places;
       const from = beyond(what, first, last);
-      const ids = file.prepare(`select rowid as place from words where words match ? and rowid between ? and ? ${within(sieve, more)} order by bm25(words, 1.0, 0.0), rowid desc limit ?`).all(what, from ?? first, last, most).map((row) => row.place as number);
+      const ids = file.prepare(`select rowid as place from words where words match ? and rowid between ? and ? ${within(sieve, places)} order by bm25(words, 1.0, 0.0), rowid desc limit ?`).all(what, from ?? first, last, most).map((row) => row.place as number);
       return { ids, cut: from !== undefined };
     },
     isCommon: (query) => beyond(matching(query, []), 0, Number.MAX_SAFE_INTEGER) !== undefined,
@@ -137,9 +138,10 @@ function lookInto(file: File, weighed: number): Look {
       return Object.fromEntries((file.prepare(kept).all() as { week: number; places: number; sum: number }[]).map(({ week, places, sum }) => [mondayOf(week), { places, sum }]));
     },
     places: (sieve) => {
-      const { first, last, more } = placesWithin(sieve.from, sieve.to);
+      const places = placesWithin(sieve.from, sieve.to);
+      const { first, last } = places;
       const what = sieve.about.length ? 'words match ? and' : '';
-      const all = file.prepare(`select rowid as place from words where ${what} rowid between ? and ? ${within(sieve, more)} order by rowid`);
+      const all = file.prepare(`select rowid as place from words where ${what} rowid between ? and ? ${within(sieve, places)} order by rowid`);
       return all.all(...sieve.about.length ? [matching([], sieve.about)] : [], first, last).map(({ place }) => place as number);
     },
     isListed: (id) => listed.get(id) !== undefined,
@@ -171,7 +173,8 @@ function lookInto(file: File, weighed: number): Look {
     state: () => {
       const { whole } = file.prepare('select whole from state').get() as { whole: number | null };
       const files = file.prepare('select name, upto, passed from files order by name desc').all() as { name: string; upto: number; passed: string | null }[];
-      const { things, out } = file.prepare('select iif((select whole from state) is null, (select count(*) from things), 0) as things, (select count(*) from things where missing is not null) as "out"').get() as { things: number; out: number };
+      // The weeks are kept as the index is written. Counting `things` would read all that was made of it so far.
+      const { things, out } = file.prepare('select iif((select whole from state) is null, (select coalesce(sum(places), 0) from weeks), 0) as things, (select count(*) from things where missing is not null) as "out"').get() as { things: number; out: number };
       return {
         isWhole: whole !== null,
         files: Object.fromEntries(files.flatMap(({ name, upto, passed }) => passed === null ? [[name, upto]] : [])),

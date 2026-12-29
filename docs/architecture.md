@@ -439,7 +439,7 @@ What comes from an older archive stops earlier, at a number of its own ("An olde
 
 ### By words
 
-SQLite's own word search does the work. A text goes in with small letters and without marks on them. A word is cut to its stem by a list of endings, for Polish and for English, so "refunds" finds "refund". Titles, names, sources and days are words of their own kind, so a filter costs no more than a word, and `as-of` is a filter on the time something was said. An entry of `words` with several words asks for all of them in one entry of the archive, but for the little words, a fixed list for each language. The texts that hold those too come first, and `little-word` names them. A word that stands in very many texts counts only in the latest 25,000 of them.
+SQLite's own word search does the work. A text goes in with small letters and without marks on them. A word is cut to its stem by a list of endings, for Polish and for English, so "refunds" finds "refund". Titles, names, sources and days are words of their own kind, so a filter costs no more than a word, and `as-of` is a filter on the time something was said. An entry of `words` with several words asks for all of them in one entry of the archive, but for the little words, a fixed list for each language. The texts that hold those too come first, and `little-word` names them. A word that stands in very many texts counts only in the latest 25,000 of them. The place of a text among the words says the day it was said, so a filter by time looks up the moment only on a day of which less than all is asked for.
 
 ### By meaning
 
@@ -491,6 +491,7 @@ The first line of an answer is worked out from what the store knows, never from 
 - **Away, silent, resting.** Without a word a computer is away after an hour and silent after three days. The person can say that it rests, until it speaks again.
 - **The gaps** are a list: a silent computer, a missing source, T3 that cannot be read, an older archive on its way, a damaged week, an index that is behind, a loss, words that wait because it is in doubt whose they are ("The taker"), and each thing that came and is not searched. Each has its `reason` or `note`, and an asker hears those of its area. What no card names is no gap, and neither is what has no folder or is of an area that does not come here.
 - **What was held outside T3** is no gap. The number comes with the `beat`, and stands only where nothing was found.
+- **No question reads all of the archive.** What it takes from the register is found by an index of it: the highest number of each file, the next thing of a file, one thing by its number. While an index is made for the first time, the share that is done is the places of its words, which it sums by week as it is written, held against the highest number in the register. Things have one row of numbers, so no fewer have come: the share is rough, and with several areas smaller than the truth.
 - **An error is a third kind of answer.** A reader that fails, a file that cannot be opened and a refusal of SQLite become `Nobody could look`.
 
 ## What is handed out

@@ -308,3 +308,12 @@ test('a word in very many texts is weighed only in the latest of them, and is na
   const both = await find(['order', 'forklift']);
   assert.deepEqual([ids(both), common(both)], [['0'], []]);
 });
+
+test('from a moment to a moment, both edges count to the millisecond, also far from UTC and with whole days between', async () => {
+  const { bring, find } = await open();
+  const said = ['2026-12-08T21:59:59.999Z', '2026-12-08T22:00:00.000Z', '2026-12-10T12:00:00.000Z', '2026-12-12T09:59:59.999Z', '2026-12-12T10:00:00.001Z'];
+  await bring(...said.map((at, n) => user(`${n}`, 'The audit.', { said: at })));
+  const all = async (filters: object) => ids(await find('audit', filters)).toSorted();
+  assert.deepEqual(await all({ from: '2026-12-09T12:00:00+14:00', to: '2026-12-13T00:00:00+14:00' }), ['1', '2', '3']);
+  assert.deepEqual(await all({ from: '2026-12-09T12:00:00+14:00', to: '2026-12-09T13:00:00+14:00' }), ['1']);
+});

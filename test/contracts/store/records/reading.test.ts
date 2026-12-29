@@ -47,7 +47,7 @@ function contract(side: string, make: () => Side) {
 
   test(`${side} reading: an area into which nothing came has nothing, and says so`, async () => {
     const { reading } = open();
-    assert.deepEqual([await reading.files(HALDEN), await reading.unread(HALDEN), await reading.count(HALDEN), await reading.next(HALDEN, '2026-12-14.1', 0), await reading.cameBefore(HALDEN, 9), await reading.cameFrom(HALDEN, 'mill'), await reading.kept(HALDEN, [1]), await reading.opened(HALDEN, 'ha-7xk3paw57b'), await reading.pieces(HALDEN, []), await reading.isElsewhere(HALDEN, 'mill', [{ source: 't3', place: 'one' }])], [{}, [], 0, undefined, undefined, undefined, [], undefined, [], false]);
+    assert.deepEqual([await reading.files(HALDEN), await reading.unread(HALDEN), await reading.next(HALDEN, '2026-12-14.1', 0), await reading.cameBefore(HALDEN, 9), await reading.cameFrom(HALDEN, 'mill'), await reading.kept(HALDEN, [1]), await reading.opened(HALDEN, 'ha-7xk3paw57b'), await reading.pieces(HALDEN, []), await reading.isElsewhere(HALDEN, 'mill', [{ source: 't3', place: 'one' }])], [{}, [], undefined, undefined, undefined, [], undefined, [], false]);
   });
 
   test(`${side} reading: how far each file goes, what came behind a number and before it, and when a computer brought last`, async () => {
@@ -57,7 +57,7 @@ function contract(side: string, make: () => Side) {
     await bring('older', { said: '2026-12-01T09:00:00Z' });
     clock.set('2026-12-15T10:30:00.000Z');
     await bring('two');
-    assert.deepEqual([await reading.files(HALDEN), await reading.count(HALDEN)], [{ '2026-12-14.1': 3, '2026-11-30.1': 2 }, 3]);
+    assert.deepEqual(await reading.files(HALDEN), { '2026-12-14.1': 3, '2026-11-30.1': 2 });
     assert.deepEqual([await reading.next(HALDEN, '2026-12-14.1', 0), await reading.next(HALDEN, '2026-12-14.1', 1), await reading.next(HALDEN, '2026-12-14.1', 3)], [{ number: 1, came: '2026-12-15T08:30:00.000Z' }, { number: 3, came: '2026-12-15T10:30:00.000Z' }, undefined]);
     assert.deepEqual([await reading.cameBefore(HALDEN, 3), await reading.cameBefore(HALDEN, 1)], ['2026-12-15T09:30:00.000Z', undefined]);
     assert.deepEqual([await reading.cameFrom(HALDEN, 'kestrel'), await reading.cameFrom(HALDEN, 'mill'), await reading.cameFrom(HALDEN, 'wren')], ['2026-12-15T08:30:00.000Z', '2026-12-15T10:30:00.000Z', undefined]);
@@ -83,7 +83,7 @@ function contract(side: string, make: () => Side) {
     await bring('one');
     clock.set('2026-12-15T09:30:00.000Z');
     await older('line/2', line('two'));
-    assert.deepEqual([await reading.files(HALDEN), await reading.count(HALDEN), await reading.unread(HALDEN)], [{ '2026-12-14.1': 2, 'older/2026-12-14.1': 3 }, 3, []]);
+    assert.deepEqual([await reading.files(HALDEN), await reading.unread(HALDEN)], [{ '2026-12-14.1': 2, 'older/2026-12-14.1': 3 }, []]);
     const kept = await reading.kept(HALDEN, [3, 2, 1]);
     assert.deepEqual(kept.map(({ number, file }) => [number, file]), [[3, 'older/2026-12-14.1'], [2, '2026-12-14.1'], [1, 'older/2026-12-14.1']]);
     const [two, own, one] = kept;
@@ -99,7 +99,7 @@ function contract(side: string, make: () => Side) {
     const { reading, bring } = open();
     await bring('one', { names: ['old/1'] });
     const [one] = await reading.kept(HALDEN, [1]);
-    assert.deepEqual([await reading.opened(STUDIO, one!.key), await reading.opened(STUDIO, one!.within!), await reading.opened(STUDIO, 'old/1'), await reading.kept(STUDIO, [1]), await reading.files(STUDIO), await reading.count(STUDIO), await reading.cameFrom(STUDIO, 'mill')], [undefined, undefined, undefined, [], {}, 0, undefined]);
+    assert.deepEqual([await reading.opened(STUDIO, one!.key), await reading.opened(STUDIO, one!.within!), await reading.opened(STUDIO, 'old/1'), await reading.kept(STUDIO, [1]), await reading.files(STUDIO), await reading.cameFrom(STUDIO, 'mill')], [undefined, undefined, undefined, [], {}, undefined]);
   });
 
   test(`${side} reading: a conversation that went on in another area is elsewhere, and one that nobody knows is not`, async () => {

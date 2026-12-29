@@ -51,7 +51,6 @@ export function readingIn(archive: string, picked: (path: string, numbers: numbe
       ] as { name: string }[][]).map((all) => all.map(({ name }) => name)) as [string[], string[]];
       return [...new Set([...held, ...filesIn(area)])].filter((name) => !noted.includes(name) && !isSound(`${archive}/areas/${area}/records/${name}.sqlite`)).toSorted().map((name) => calledIn(area, name));
     }),
-    count: async (leave) => inEach(leave, 0, (file) => (file.prepare('select count(*) as n from kept').get() as { n: number }).n).reduce((all, one) => all + one),
     next: async (leave, name, number) => {
       const { area, file: its } = lyingIn(signIn(leave), name);
       return inRegister(area, undefined, (file) => {

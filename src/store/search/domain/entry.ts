@@ -86,10 +86,10 @@ export const NUMBERS = 2 ** 37;
 export const placeOf = (at: number, unit: number) => Math.floor(at / DAY) * NUMBERS + unit;
 export const unitAt = (place: number) => place % NUMBERS;
 const LAST = DAY * 2 ** 15;
-/** The places of all that was said from one moment up to and without another, and whether more stands there: the rest of the day of either. */
+/** The places of all that was said from one moment up to and without another, and whether more stands there: the rest of the day of either. `whole`: the places of the days of which all was asked for, none when `first` comes after `last`. */
 export function placesWithin(from = 0, to = LAST) {
   const [first, last] = [from, to].map((one) => Math.min(Math.max(one, 0), LAST)) as [number, number];
-  return { first: placeOf(first, 0), last: placeOf(last + DAY - 1, 0) - 1, more: first % DAY !== 0 || last % DAY !== 0 };
+  return { first: placeOf(first, 0), last: placeOf(last + DAY - 1, 0) - 1, more: first % DAY !== 0 || last % DAY !== 0, whole: { first: placeOf(first + DAY - 1, 0), last: placeOf(last, 0) - 1 } };
 }
 
 export type Kind = 'source' | 'computer' | 'project' | 'who' | 'name' | 'collection';

@@ -13,8 +13,8 @@ import type { Meaning } from './by-meaning.ts';
 export type Bringer = { computer: string; at?: string; upTo?: string; waits?: number; t3?: Reported['t3']; refused?: true; isUnfinished?: true; isStranger?: true; inDoubt?: true; older?: string[] };
 /** `since`: the store runs from then on. `noRoom`: the index has none on its disk. `meaning`: how the search by meaning is, unless nobody asked for it. */
 export type Standing = { since: string; bringers: Bringer[]; collections?: { id: string; name: string }[]; noRoom?: true; meaning?: Meaning };
-/** `came`: when the last thing of each computer came, by its name. `behind`: the first thing that is not in the index, and when the last one before it came. `open`: the files of the records that the index has not read to their end, and `unread` those that cannot be read, which it may not know. `older`: the same as `behind`, of what older archives handed over, or `unknown` where the register cannot tell. `count`: all things that came. */
-export type Facts = { now: string; standing: Standing; came: Record<string, string>; state: State; open: string[]; unread: string[]; behind?: Behind; older?: Behind | 'unknown'; count: number };
+/** `came`: when the last thing of each computer came, by its name. `behind`: the first thing that is not in the index, and when the last one before it came. `open`: the files of the records that the index has not read to their end, and `unread` those that cannot be read, which it may not know. `older`: the same as `behind`, of what older archives handed over, or `unknown` where the register cannot tell. `highest`: the highest number among the files of the records. Things have one row of numbers, so no fewer have come, and counting them would read every one. */
+export type Facts = { now: string; standing: Standing; came: Record<string, string>; state: State; open: string[]; unread: string[]; behind?: Behind; older?: Behind | 'unknown'; highest: number };
 type Behind = { came: string; before?: string };
 
 const HOUR = 60 * 60_000;
@@ -50,14 +50,14 @@ const lastBefore = ({ came, before }: Behind) => before !== undefined && before 
 
 /** Worked out from what the store and the register know, and never from what was found, nor from what the index says of itself. */
 export function howFar(area: string, facts: Facts): Reach | Reason {
-  const { now, state, unread, behind, older, count } = facts;
+  const { now, state, unread, behind, older, highest } = facts;
   const { gaps, notes, waiting, upTo } = bringing(facts);
   const limits = [upTo, now];
   const newest = facts.open.filter((name) => !isBeside(name)).toSorted().at(-1);
   if (newest !== undefined && !state.isWhole) {
     // The newest is read first, so once something was read nothing is missing of what came after this week.
     const from = new Date(time(newest.slice(0, 10)) + 7 * DAY).toISOString();
-    if (from > now || !Object.entries(state.files).some(([name, upTo]) => upTo && !isBeside(name))) return { reason: 'no-index', done: Math.min(99, Math.floor(100 * state.things / count)) };
+    if (from > now || !Object.entries(state.files).some(([name, upTo]) => upTo && !isBeside(name))) return { reason: 'no-index', done: Math.min(99, Math.floor(100 * state.things / highest)) };
     gaps.push({ reason: 'index-again', from: from.slice(0, 10) });
   } else if (behind) {
     limits.push(lastBefore(behind));

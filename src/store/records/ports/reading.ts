@@ -8,8 +8,6 @@ export type Reading = {
   files(leave: MayRead): Promise<Record<string, number> | 'unknown'>;
   /** The files that lie in the records or hold noted pieces, and that cannot be read and are not among `files`. After a loss the register knows how far the others are, and not these. */
   unread(leave: MayRead): Promise<string[]>;
-  /** So many pieces were noted. */
-  count(leave: MayRead): Promise<number>;
   /** The first piece of that file behind this number. */
   next(leave: MayRead, file: string, number: number): Promise<{ number: number; came: string } | undefined>;
   /** When the last piece before this number came. */

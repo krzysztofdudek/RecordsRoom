@@ -27,7 +27,6 @@ export function readingOn(disk: Disk): Reading {
       const whole = parts.filter(({ damaged }) => damaged !== 'whole' && damaged !== 'shut').map(nameOf);
       return [...new Set([...parts.map(nameOf), ...[...register?.pieces?.values() ?? []].map(({ file }) => file)])].filter((name) => !noted.includes(name) && !whole.includes(name)).toSorted().map(called);
     }),
-    count: async (leave) => notedOf(leave).length,
     next: async (leave, file, after) => {
       const next = notedOf(leave).find((one) => one.file === file && one.number > after);
       return next && { number: next.number, came: next.came };

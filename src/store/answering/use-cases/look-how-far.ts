@@ -24,7 +24,7 @@ export async function lookHowFar(reading: Reading, leave: MayRead, area: string,
   const [own, older] = [await behindIn(behind), await behindIn(handed)];
   const came = await Promise.all(standing.bringers.map(async ({ computer }) => [computer, await reading.cameFrom(leave, computer)] as const));
   return howFar(area, {
-    now, standing, state, open, unread, count: await reading.count(leave),
+    now, standing, state, open, unread, highest: Math.max(0, ...Object.values(files).filter(Number.isFinite)),
     came: Object.fromEntries(came.flatMap(([computer, at]) => at === undefined ? [] : [[computer, at]])),
     ...own ? { behind: own } : {}, ...handed.length ? { older: older ?? 'unknown' } : {},
   });
