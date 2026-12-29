@@ -222,6 +222,7 @@ const LEFT: Left = { at: NOW, heard: 'away', since: '2026-12-02T07:15:00.000Z', 
 const troubles = (left: Left, isPerson = true) => troublesIn(left, NOW, isPerson);
 test('the last line of records check names the release with its build, and the system', () => {
   assert.equal(releaseLine({ version: '0.1.0', sum: '4f1c2a9b0d3e77aa' }, 'Linux 6.8.0 x64'), 'Records Room 0.1.0, build 0.1.0-4f1c2a9b0d3e, on Linux 6.8.0 x64.');
+  assert.equal(releaseLine({ version: '0.1.1', sum: '4f1c2a9b0d3e77aa', commit: '9c2e5f10ab' }, 'Linux 6.8.0 x64'), 'Records Room 0.1.1, build 0.1.1-4f1c2a9b0d3e, commit 9c2e5f1, on Linux 6.8.0 x64.');
 });
 
 test('records check names each folder in which cards lie', () => {
