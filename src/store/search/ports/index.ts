@@ -19,7 +19,7 @@ export type Stands = { number: number; id: string; at: string; says: boolean; ba
 export type Turn = { id: number; number: number; who: Who; at: number };
 /** What was written in a piece, and in the last one before it that somebody replies to. `asks`: the piece holds the question beside the answer, so that is what was replied to. */
 export type Exchange = { its: Turn[]; before: Turn[]; asks?: true };
-/** `holding`: for each query the pieces that have it. `newest`: the exchanges of each conversation that has every one of them somewhere, the newest first, read as far as somebody goes. `desk`: of these, those of Front Desk alone, read the same way. */
+/** `holding`: for each query the pieces that have it. `newest`: the exchanges in which the person wrote and that may hold them all, the newest first, read as far as somebody goes. Those that surely cannot are left out. `desk`: of these, those of Front Desk alone, read the same way. */
 export type Around = { holding: Set<number>[]; newest: Iterable<Exchange>; desk: Iterable<Exchange> };
 
 /** One state of the index, whatever is written meanwhile. An `id` holds within it. */

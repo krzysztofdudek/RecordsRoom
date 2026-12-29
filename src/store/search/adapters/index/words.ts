@@ -1,7 +1,7 @@
 import { isDamage } from '../../../../both/database.ts';
 import { BY_ID, type Holds, type Said, type Who } from '../../../../both/conversations/offers.ts';
 import { fromJson } from '../../../../both/json.ts';
-import { BY_ITS_ID, backFrom, IS_NOBODYS, NUMBERS, TITLES, UNITS, namesOf, placesWithin, shownOf, unitAt, type Twin } from '../../domain/entry.ts';
+import { aboutWord, BY_ITS_ID, backFrom, IS_NOBODYS, NUMBERS, TITLES, UNITS, namesOf, placesWithin, shownOf, unitAt, type Twin } from '../../domain/entry.ts';
 import { excerptOf } from '../../domain/excerpt.ts';
 import { mondayOf, REST, WEEK } from '../../domain/meaning.ts';
 import { holdsAll, type Query, type Sieve } from '../../domain/question.ts';
@@ -78,40 +78,49 @@ function lookInto(file: File, weighed: number): Look {
     },
     isCommon: (query) => beyond(matching(query, []), 0, Number.MAX_SAFE_INTEGER) !== undefined,
     around: (queries, replies): Around => {
-      const having = file.prepare(`select distinct things.number as number, conversation from words join things on things.number = words.rowid % ${NUMBERS} / ${UNITS} where words match ?`);
-      let inAll: Set<number> | undefined;
-      const holding = queries.map((query) => {
-        const rows = having.all(matching(query, [])) as { number: number; conversation: number }[];
-        const here = new Set(rows.map((row) => row.conversation));
-        inAll = new Set(inAll ? [...inAll].filter((one) => here.has(one)) : here);
-        return new Set(rows.map((row) => row.number));
-      });
+      const placesOf = (what: string) => file.prepare('select rowid as place from words where words match ? order by rowid desc').all(what).map((row) => row.place as number);
+      const numberAt = (place: number) => Math.floor(unitAt(place) / UNITS);
+      const holding = queries.map((query) => new Set(placesOf(matching(query, [])).map(numberAt)));
+      const standing = file.prepare('select number, conversation from json_each(?) cross join things on number = value order by at desc, number desc');
+      const piecesOf = (numbers: Iterable<number>) => standing.all(JSON.stringify([...numbers])) as { number: number; conversation: number }[];
+      const [rarest = new Set<number>()] = holding.toSorted((a, b) => a.size - b.size);
+      /** The conversations that have the rarest of what was asked for, and whether one piece there has all of it. What very many have stands in nearly every conversation, so to look for it there takes longer than it saves. */
+      const reached = rarest.size > weighed ? undefined : new Map<number, boolean>();
+      if (reached) for (const { number, conversation } of piecesOf(rarest)) reached.set(conversation, reached.get(conversation) || holding.every((some) => some.has(number)));
+      /** Without a word of its own a piece can only reply to a message that has them all. */
+      const mayHold = (number: number, conversation: number) => !reached || reached.get(conversation) || reached.has(conversation) && holding.some((some) => some.has(number));
       const turns = file.prepare(`select unit as id, number, who, at from things join units on unit between number * ${UNITS} and number * ${UNITS} + ${UNITS - 1} where conversation = ? and listed is not null and text <> '' order by at, number, unit`);
+      const read = new Map<number, Map<number, Exchange>>();
+      /** A conversation is read once it is reached. */
+      const exchangesOf = (conversation: number) => {
+        const known = read.get(conversation);
+        if (known) return known;
+        const exchanges = new Map<number, Exchange>();
+        let before: Turn[] = [];
+        for (const [one, its] of Map.groupBy(turns.all(conversation) as Turn[], (turn) => turn.number)) {
+          exchanges.set(one, { its, before });
+          const replied = its.filter(({ who }) => replies.has(who));
+          if (replied.length) before = replied;
+        }
+        read.set(conversation, exchanges);
+        return exchanges;
+      };
       // An answer of Front Desk, one that was handed to another tool, and a box of T3 that asked hold their question themselves. A quotation in a message does not.
       const asks = "source in ('front-desk', 'assistant') or source = 't3' and things.id >= 'turn_items/' and things.id < 'turn_items0'";
-      const latest = file.prepare(`select number, conversation, ${asks} as asks from things join conversations on conversations.id = conversation where conversation in (select value from json_each(?)) and given is null order by at desc, number desc`);
-      /** A conversation is read once it is reached. */
-      function* newest(of: typeof latest) {
-        const read = new Map<number, Map<number, Exchange>>();
-        for (const row of of.iterate(JSON.stringify([...inAll ?? []]))) {
-          const { number, conversation, asks } = row as { number: number; conversation: number; asks: number };
-          let exchanges = read.get(conversation);
-          if (!exchanges) {
-            exchanges = new Map();
-            let before: Turn[] = [];
-            for (const [one, its] of Map.groupBy(turns.all(conversation) as Turn[], (turn) => turn.number)) {
-              exchanges.set(one, { its, before });
-              const replied = its.filter(({ who }) => replies.has(who));
-              if (replied.length) before = replied;
-            }
-            read.set(conversation, exchanges);
+      const asking = file.prepare(`select ${asks} as asks from things join conversations on conversations.id = conversation where number = ?`);
+      /** It begins from what the person wrote, for that is little beside all that has the words. A place says the day, and the moment is looked up day by day. */
+      function* newest(about: string[]) {
+        const places = placesOf(matching([], [aboutWord('who', 'person'), ...about]));
+        for (let from = 0, to = 0; from < places.length; from = to) {
+          const day = Math.floor(places[from]! / NUMBERS);
+          while (to < places.length && Math.floor(places[to]! / NUMBERS) === day) to++;
+          for (const { number, conversation } of piecesOf(new Set(places.slice(from, to).map(numberAt)))) {
+            const exchange = mayHold(number, conversation) ? exchangesOf(conversation).get(number) : undefined;
+            if (exchange) yield asking.get(number)!.asks ? { ...exchange, asks: true as const } : exchange;
           }
-          const exchange = exchanges.get(number);
-          if (exchange) yield asks ? { ...exchange, asks: true as const } : exchange;
         }
       }
-      const ofDesk = file.prepare(`select number, conversation, ${asks} as asks from things join conversations on conversations.id = conversation where conversation in (select value from json_each(?)) and given is null and source = 'front-desk' order by at desc, number desc`);
-      return { holding, newest: newest(latest), desk: newest(ofDesk) };
+      return { holding, newest: newest([]), desk: newest([aboutWord('source', 'front-desk')]) };
     },
     words: (id) => unit(id).text,
     // SQLite would gather every text for a beginning again for each one that is asked.

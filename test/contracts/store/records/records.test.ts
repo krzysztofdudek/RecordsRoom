@@ -17,6 +17,8 @@ import { filesIn as indexFilesIn, FORM, openFile } from '../../../../src/store/s
 import { wordsIn } from '../../../../src/store/search/adapters/index/words.ts';
 import { wordsInto } from '../../../../src/store/search/adapters/index-writing/words.ts';
 import { DAY, NUMBERS, UNITS, unitAt } from '../../../../src/store/search/domain/entry.ts';
+import { stemOf } from '../../../../src/store/search/domain/words.ts';
+import type { Who } from '../../../../src/both/conversations/offers.ts';
 import { catchUp, type Piece } from '../../../../src/store/records/offers.ts';
 
 type Records = ReturnType<typeof recordsIn>;
@@ -623,6 +625,37 @@ test('the places that are listed without a word are those of the word index, als
   assert.ok(typeof found !== 'string');
   assert.deepEqual(found.all, all);
   assert.deepEqual(found.some, all.filter((place) => Math.floor(place / NUMBERS) >= Date.parse('2026-12-03') / DAY));
+});
+
+test('what the person said is looked for from their own words, and alike whether or not very many texts have what is asked for', async () => {
+  const files = indexFilesIn(mkdtempSync(join(scratch, 'around-')));
+  const index = wordsInto(() => files, seededChance('around'));
+  const entry = (number: number, place: string, who: Who, text: string, hour: number) => ({
+    number, source: 'claude-code', place, id: `${number}`, version: '1', sum: createHash('sha256').update(`${number}`).digest('hex'), computer: 'kestrel', came: LATER, at: Date.parse('2026-12-01T00:00:00.000Z') + hour * 60 * 60_000,
+    said: [{ who, text }],
+  });
+  await index.add('a1', '2026-12-14.1', 9, [
+    // What came first was said last.
+    entry(1, 'till', 'the person, typed', 'Yes.', 40), entry(2, 'till', 'an agent', 'Are refunds paid in cash?', 30),
+    entry(3, 'desk', 'an agent', 'Are refunds late?', 10), entry(4, 'desk', 'the person, typed', 'Cash only.', 11), entry(5, 'desk', 'the person, typed', 'Lunch.', 12),
+    entry(6, 'floor', 'the person, typed', 'Cash is short.', 50), entry(7, 'floor', 'an agent', 'Cash it is.', 51),
+    entry(8, 'plan', 'the person, typed', 'Refunds in cash.', 5), entry(9, 'plan', 'an agent', 'Refunds and cash.', 6),
+  ], [], 100);
+  await index.finish('a1');
+  const queries = ['refunds', 'cash'].map((word) => [[{ words: [stemOf(word)] }]]);
+  const lookedAt = async (weighed?: number) => {
+    const found = await wordsIn(files, FORM, weighed).look((look) => {
+      const { holding, newest, desk } = look.around(queries, new Set<Who>(['an agent']));
+      const all = [...newest].map(({ its, before }) => ({ number: its[0]!.number, before: before[0]?.number }));
+      const has = ({ number, before }: typeof all[number]) => holding.every((some) => some.has(number) || before !== undefined && some.has(before));
+      return { all: all.map(({ number }) => number), having: all.filter(has), desk: [...desk].length };
+    });
+    assert.ok(typeof found !== 'string');
+    return found;
+  };
+  const having = [{ number: 1, before: 2 }, { number: 4, before: 3 }, { number: 8, before: undefined }];
+  assert.deepEqual(await lookedAt(), { all: [1, 4, 8], having, desk: 0 });
+  assert.deepEqual(await lookedAt(1), { all: [6, 1, 5, 4, 8], having, desk: 0 });
 });
 
 test('real records: a file that the disk did not take whole gets no name', () => {
