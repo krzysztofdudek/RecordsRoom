@@ -1,4 +1,4 @@
-import { bringersOf, clientsAt, clientsOf, mayBring, toldAs, whose as whoseOf, withGone, type CardFiles, type Cards, type Found, type Repositories, type Staying } from '../../both/areas/offers.ts';
+import { bringersOf, clientsAt, clientsOf, mayBring, takersOfRest, toldAs, whose as whoseOf, withGone, type CardFiles, type Cards, type Found, type Repositories, type Staying } from '../../both/areas/offers.ts';
 import { OLDER } from '../../both/conversations/offers.ts';
 import { collectionsLines, type Collections, type Proposing } from '../../both/answers/offers.ts';
 import { MOST_THINGS } from '../../both/line/offers.ts';
@@ -54,6 +54,8 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
   let heardOfDesk: { unread: number; refused?: true; waits?: number } = { unread: 0 };
   /** Of each tool, the look at which what waits there was tried last. */
   const tried = new Map<string, number>();
+  /** Under which cards that was, for a card may give what waits an area. */
+  const triedUnder = new Map<string, string>();
   /** What the person said of things in the older archive here, and for each tool what of it was heeded since this start. */
   let whose = last?.whose;
   const heeded = new Map<string, string>();
@@ -97,7 +99,8 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
       roots.set(folder, known);
       return known;
     };
-    return { cards: all, stand: sumOfCards(now) === settled, isTaken, namesOf, repositoryOf, judged: new Map() };
+    const takers = takersOfRest(all);
+    return { cards: all, ...takers.length === 1 && !all.unread.length ? { rest: takers[0]! } : {}, stand: sumOfCards(now) === settled, isTaken, namesOf, repositoryOf, judged: new Map() };
   };
 
   /** Asked of the disk also where one card alone needs no answer, for a client's card may come before the file goes. */
@@ -232,7 +235,7 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
     };
     const lostFolders = gone.size ? { gone: { folders: inOrderOf(gone).slice(0, 3).map(([folder]) => folder), many: gone.size } } : {};
     const both = (more: Pick<Trouble, 'lostFrom'> = {}) => ({
-      own: { ofNoArea: free, ...taken.length ? { claimed: taken } : {}, ...notHere.length ? { notHere } : {}, unsure: doubted, ...lostFolders, ...common, ...more, ...threads.length ? { moved: threads } : {}, ...notLet ? { notLet } : {}, ...late.length ? { late: { conversations: new Set(late.map(({ conversation }) => conversation)).size, since: late.map(({ since }) => since).toSorted()[0]! } } : {} },
+      own: { ...takersOfRest(now.cards).length > 1 ? { twoTakeRest: true as const } : {}, ofNoArea: free, ...taken.length ? { claimed: taken } : {}, ...notHere.length ? { notHere } : {}, unsure: doubted, ...lostFolders, ...common, ...more, ...threads.length ? { moved: threads } : {}, ...notLet ? { notLet } : {}, ...late.length ? { late: { conversations: new Set(late.map(({ conversation }) => conversation)).size, since: late.map(({ since }) => since).toSorted()[0]! } } : {} },
       told: { ofNoArea: [], unsure: [], ...common, ...more },
       notTaken: areas,
     });
@@ -429,8 +432,9 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
     for (const tool of takes && mayAsk ? asked : []) {
       const { name, older } = tool;
       const areas = JSON.stringify(whose);
-      const again = tries.look - (tried.get(name) ?? -HOUR) >= HOUR || older && areas !== undefined && heeded.get(name) !== areas;
+      const again = tries.look - (tried.get(name) ?? -HOUR) >= HOUR || triedUnder.get(name) !== sum || older && areas !== undefined && heeded.get(name) !== areas;
       if (again) tried.set(name, tries.look);
+      if (again) triedUnder.set(name, sum);
       const its = reached;
       const taken = await takeOffered({ now: tries.now, tools, seen, here, store, send, say: sendPart, isOver: () => over }, tool, its[name], again, whose);
       if (again && taken.how !== 'over' && taken.how !== 'broken' && taken.how !== 'stop') heeded.set(name, areas ?? '');
@@ -478,7 +482,8 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
 
   /** In which area the conversation with these names goes on, if anybody can tell, whether its thread works for another one, whether the store lets this computer read it or what it said in place of that, whether the taker is so new that it cannot, since when the store is away, and whether nobody can tell only because T3 cannot be read. A thread that has just begun, or went to another project, stands so in T3 alone. */
   const whoseIs = async (names: string[]): Promise<{ area?: string; mayRead?: boolean; refused?: Heard; isNew?: true; isUnread?: true; away?: string; isHelper?: true }> => {
-    const now = await seen();
+    // What a card takes as the rest says nothing of what an agent there may read.
+    const now = { ...await seen(), rest: undefined };
     const threads = await t3.threads();
     const thread = typeof threads === 'string' ? undefined : threads.find(({ id }) => names.includes(id));
     const its = [...shelf.copies.values()].filter(({ place, conversation }) => names.includes(place) || names.includes(conversation));

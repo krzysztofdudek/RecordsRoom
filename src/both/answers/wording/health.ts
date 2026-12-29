@@ -115,6 +115,7 @@ export function healthLines(one: Health, on: string, store: string, now: string,
         `If it asks for none, the card there is missing or does not name ${here}. Name ${here} there too, under agents_on.`,
       ];
     }
+    case 'two take the rest': return ['Waits for a person. Two or more cards here have takes_the_rest, so none of them counts. Leave it on one.'];
     case 'older waits': return one.needs === undefined ? [
       'Waits for a person. Nothing comes in from the older archive, because what has to stay free for it is no number.',
       'Write how many GiB that are, such as 45, alone into ~/.oma/records-room/config/older-floor.txt',

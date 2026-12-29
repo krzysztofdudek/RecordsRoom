@@ -604,3 +604,36 @@ test('each conversation is counted once, and the days say no more than they have
   assert.deepEqual(said([waits(undefined), waits(undefined, { words: 'Once more' })]), ['These 2 conversations without a folder stay on kestrel for good. harbor never gets them, and no agent finds them.', 'Nothing is deleted. You can still give one of them to an area later.', SURE]);
   assert.equal(said(['~/a', '~/b', '~/c', '~/d'].map((one) => waits(one)))[0], 'These 4 conversations from ~ stay on kestrel for good. harbor never gets them, and no agent finds them.');
 });
+
+const REST = { ...HALDEN, kind: 'own', takes_the_rest: true };
+/** kestrel keeps one conversation of each kind that waits, of no card, of two, of a folder that is gone and without a folder, and one that the card of Studio names. */
+async function unclaimed(cards: Cards) {
+  const all = await open(cards, { 'Halden.json': HALDEN, 'Studio.json': STUDIO });
+  const { does, starts } = all;
+  await does('goes', '/ada/trials');
+  for (const [id, folder] of Object.entries({ sketch: '/ada/sketches', tool: '/ada/studio/tools', trial: '/ada/trials', none: undefined, easel: '/ada/studio' })) await does('writes', `${id}/${id}.jsonl`, typed(`Count the ${id}.`, '2026-12-14', folder));
+  await starts();
+  return all;
+}
+const sorted = (all: string[]) => all.map((one) => /Count the (\w+)/.exec(one)?.[1]).toSorted();
+
+test('a card that takes the rest gets what waited, within minutes, and records check says so no more, while an agent reads what it read before', async () => {
+  const { kestrel, check, minutes, held, t3 } = await unclaimed({ 'Halden.json': HALDEN, 'Studio.json': WAITS.claimed, 'Garden.json': GARDEN });
+  assert.match((await check())[0]!, /^Waits for a person\. 4 conversations stay/);
+  await kestrel.card('Halden.json', REST);
+  await minutes(5);
+  assert.deepEqual([sorted(held('Halden')), sorted(held())], [['none', 'sketch', 'tool', 'trial'], ['easel']]);
+  assert.match((await check()).join('\n'), /^Works\./);
+  // A new thread in a folder that no card names has no area to read, as before.
+  await t3('project', 'beds', '/ada/beds', 'Beds');
+  await t3('thread', 'new', 'beds', 'The beds');
+  const asked = await kestrel.types({ conversations: [{ source: 't3', place: 'new' }] }, 'before-you-ask', 'beds');
+  assert.match(JSON.stringify(asked.said), /Nobody could look/);
+});
+
+test('of two cards that take the rest none counts, and records check says it in one line', async () => {
+  const { check, held } = await unclaimed({ 'Halden.json': REST, 'Studio.json': { ...WAITS.claimed, kind: 'own', takes_the_rest: true }, 'Garden.json': GARDEN });
+  const said = await check();
+  assert.deepEqual([said.filter((one) => one.includes('takes_the_rest')), sorted(held('Halden'))], [['Waits for a person. Two or more cards here have takes_the_rest, so none of them counts. Leave it on one.'], []]);
+  assert.match(said.join('\n'), /4 conversations stay on kestrel/);
+});

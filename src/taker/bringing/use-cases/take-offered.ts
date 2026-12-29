@@ -28,9 +28,9 @@ type Settled = { later: Reached['later']; unreadable: number[]; marks: Set<strin
 const laterOf = ({ at, area, its, numbered }: Offered | NotOffered, whose = area): Later => ({ at, ...whose === undefined ? {} : { area: whose }, ...its === undefined ? {} : { id: its }, ...numbered === undefined ? {} : { version: numbered } });
 
 /** Whose a thing is that a tool offers: the area that it names, else the only one whose card has this computer bring such things. An older archive knows itself whose each thing is, and without a name nobody does. Nor does anybody beside a client's card that was taken away. Whatever the store does not let this computer bring stays here. */
-function areaFor({ cards: { cards, unread }, isTaken }: Seen, here: string, { area, source }: Pick<Offered, 'area' | 'source'>) {
+function areaFor({ cards: { cards, unread }, isTaken, rest }: Seen, here: string, { area, source }: Pick<Offered, 'area' | 'source'>, isLeft: boolean) {
   const all = cards.map(({ name }) => name).filter((name) => mayBring(cards, here, name, source));
-  const its = area !== undefined ? all.find((name) => name === area) : source !== OLDER && all.length === 1 && !unread.length && !cards.some(({ isGone }) => isGone) ? all[0] : undefined;
+  const its = area !== undefined ? all.find((name) => name === area) : source !== OLDER && all.length === 1 && !unread.length && !cards.some(({ isGone }) => isGone) ? all[0] : isLeft ? undefined : all.find((name) => name === rest);
   return its !== undefined && isTaken(its, source) ? its : undefined;
 }
 
@@ -155,7 +155,7 @@ export async function takeOffered({ now, tools, seen, here, store, send, say, is
         else settled.unreadable.push(one.at);
         continue;
       }
-      const area = areaFor(now, here, one);
+      const area = areaFor(now, here, one, areas?.[one.its] === null);
       if (area === undefined) {
         if (isOlder && one.area !== undefined) return 'refused';
         settled.later.push(later);

@@ -512,6 +512,14 @@ mill      conversations, Front Desk, Workspace, collections           up to 15 D
 kestrel   conversations, Front Desk, Teams, mail, calendar, meetings  up to 14 December 2026, 22:40
 ```
 
+**A card may take what would wait.** Write `"takes_the_rest": true` on a card of your own (`"kind": "own"`). On a computer where exactly one card has it, what would wait because nobody knows whose it is goes to that card's area instead, what waits already too, within minutes after you changed the card: a folder that no card names, that two cards claim, or that is gone, no folder at all, something of another tool without an area, and a file of such a folder. `records check` no longer says that it waits, and `records open waiting` no longer lists it. It needs no new yes.
+
+- A folder that is gone and that one card names goes to the area of that card, a client's too.
+- What you once left with `stay` stays. What went from one project to another waits as before.
+- A card that cannot be read still keeps things waiting, and so does a folder that still stands where a card may claim it and nobody can tell: these may be a client's.
+- An agent reads what it read before.
+- When two cards have it, none counts, and all stays as without it. `records check` says: `Waits for a person. Two or more cards here have takes_the_rest, so none of them counts. Leave it on one.`
+
 ### Conversations come from T3
 
 On each computer the taker reads T3's own database, once a minute and only to read. All agents' programs stand there in one form, and T3 says who wrote each message: you, another agent, or a program.

@@ -10,6 +10,8 @@ export type Card = {
   readonly shows?: Shows;
   /** The person's own. Every other card is a client's, also one that does not say. */
   readonly isOwn?: true;
+  /** A card of the person's own that gets what no card claims. */
+  readonly takesTheRest?: true;
   /** It stood here once and was taken away. */
   readonly isGone?: true;
 };
@@ -88,7 +90,7 @@ export const isCard = (file: string) => /\.json/i.test(file);
 export function cardFrom(said: unknown, here: string): Card | Why {
   if (said === NOT_READABLE) return 'not readable';
   if (said === undefined) return 'torn';
-  const { area, name, kind, read_by, archive_also_read_by, agents_on, sources, recognise, workspace_folder } = fieldsOf(said);
+  const { area, name, kind, read_by, archive_also_read_by, agents_on, sources, recognise, workspace_folder, takes_the_rest } = fieldsOf(said);
   if (typeof area === 'number' && area > 1) return 'newer form';
   const [readers, agents, from] = [listOf(read_by, isName), listOf(agents_on, isName), listOf(sources, isSource)];
   const others = listOf(archive_also_read_by, isAlsoReads);
@@ -103,6 +105,7 @@ export function cardFrom(said: unknown, here: string): Card | Why {
     sources: from.map(({ kind, on }) => ({ kind, on: computer(on) })),
     ...others.length ? { archive_also_read_by: others } : {},
     ...kind === 'own' ? { isOwn: true } : {},
+    ...kind === 'own' && takes_the_rest === true ? { takesTheRest: true } : {},
     ...recognise === undefined && workspace_folder === undefined ? {} : { shows: { ...shows, computers: shows.computers.map(computer) } },
   };
 }

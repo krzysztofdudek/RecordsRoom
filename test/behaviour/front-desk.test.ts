@@ -154,3 +154,11 @@ test('when an end is undone, the newest text is the one that counts', async () =
   assert.deepEqual([held().length, (await ask(['refunds', 'receipt'])).first.map(({ back }) => back)], [3, [undefined]]);
   assert.equal(deskLine(held().at(-1)!.text)!.back, undefined);
 });
+
+test('words to the coordinator go to the card that takes the rest, once one does', async () => {
+  const { gives, held, kestrel, world } = await open({ 'Halden.json': card('Halden'), 'Mill.json': { area: 1, name: 'Mill', agents_on: ['mill'] } });
+  await gives([WORDS]);
+  await kestrel.card('Halden.json', { ...card('Halden'), kind: 'own', takes_the_rest: true });
+  await world.pass(5 * MINUTE);
+  assert.deepEqual([held().map(({ id }) => id), note(kestrel).trouble.desk], [['W1'], undefined]);
+});

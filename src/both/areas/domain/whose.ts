@@ -28,7 +28,16 @@ export function toldAs(folder: string, homes: readonly string[]) {
 const mayClaim = (card: Card, isKnown: boolean) => !isKnown && Boolean(card.shows?.repositories.length) || placesOf(card).some((one) => one.includes('*') || !one.startsWith('/'));
 
 /** The areas of the clients whose cards name a folder in which this lies, by any of its names. */
-export const clientsAt = ({ cards }: Cards, names: readonly string[]) => cards.filter((one) => !one.isOwn && placesOf(one).some((place) => names.some((name) => lies(plain(name), place)))).map(({ name }) => name);
+export const clientsAt = ({ cards }: Cards, names: readonly string[]) => namersAt(cards.filter((one) => !one.isOwn), names);
+const namersAt = (cards: readonly Card[], names: readonly string[]) => cards.filter((one) => placesOf(one).some((place) => names.some((name) => lies(plain(name), place)))).map(({ name }) => name);
+
+/** The areas of the cards that take the rest. It counts when there is one. */
+export const takersOfRest = ({ cards }: Cards) => cards.filter(({ takesTheRest, isGone }) => takesTheRest && !isGone).map(({ name }) => name);
+/** Where what waits goes when a card takes the rest: of a folder that is gone and that one card names, to that one. */
+export const restAt = ({ cards }: Cards, names: readonly string[], rest: string) => {
+  const its = namersAt(cards, names);
+  return its.length === 1 ? its[0]! : rest;
+};
 
 /** A card, and the places by which it names a folder. */
 type Named = { card: Card; places: string[] };

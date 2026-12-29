@@ -21,6 +21,7 @@ The first release of Records Room.
 - You name a disk or a folder for a nightly copy, and `records open restore` goes back to it.
 - Another tool can hand over messages, mails, calendar events and meetings, and they are found like the rest.
 - An older archive can hand over what it holds, and `records older whose` gives an area to what has none.
+- A card with `takes_the_rest` gives its area every conversation that no card claims, so that none waits for you.
 
 ### For the agent that updates
 

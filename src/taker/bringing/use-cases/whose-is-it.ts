@@ -1,5 +1,5 @@
 import { dirname, basename, join } from 'node:path';
-import { claimantsOf, clientsAt, mayBring, whose, type Cards, type Found } from '../../../both/areas/offers.ts';
+import { claimantsOf, clientsAt, mayBring, restAt, whose, type Cards, type Found } from '../../../both/areas/offers.ts';
 import { filesOf, tellsOf } from '../../../both/conversations/offers.ts';
 import { wordKey, type Copy, type Lay } from '../domain/copy.ts';
 import { isChosen } from '../domain/fetched.ts';
@@ -8,8 +8,8 @@ import { nameOfFile, pathIn } from './fetch.ts';
 import { giveUp, type Shelf } from './make-room.ts';
 import { linesOf } from './read-lines.ts';
 
-/** The cards of this moment, and those of clients that were taken away. `stand`: they were the same at two looks in a row, a minute apart, and nothing else stood so since. `namesOf` gives the names of a folder on this computer, `repositoryOf` what Git says of the last of them, and `judged` whose each folder is that was asked for in this moment. */
-export type Seen = { cards: Cards; stand: boolean; isTaken: IsTaken; namesOf(folder: string): Promise<string[]>; repositoryOf(folder: string): Promise<Found>; judged: Map<string, Promise<ReturnType<typeof whose> | 'not here'>> };
+/** The cards of this moment, and those of clients that were taken away. `stand`: they were the same at two looks in a row, a minute apart, and nothing else stood so since. `namesOf` gives the names of a folder on this computer, `repositoryOf` what Git says of the last of them, and `judged` whose each folder is that was asked for in this moment. `rest`: the area of the one card that takes what would wait. */
+export type Seen = { cards: Cards; rest?: string; stand: boolean; isTaken: IsTaken; namesOf(folder: string): Promise<string[]>; repositoryOf(folder: string): Promise<Found>; judged: Map<string, Promise<ReturnType<typeof whose> | 'not here'>> };
 /** Whether the store lets this computer bring a thing of this kind into this area. */
 export type IsTaken = (area: string, source: string) => boolean;
 
@@ -26,6 +26,16 @@ function byFolder({ cards, namesOf, repositoryOf, judged }: Seen, here: string, 
   return known;
 }
 
+/** What would wait for a folder that nobody claims, given to the card that takes the rest. A doubt about a folder that stands there still waits. */
+async function orTheRest(seen: Seen, here: string, source: string, folder: string | undefined, said: Awaited<ReturnType<typeof byFolder>>) {
+  const { cards, rest, namesOf } = seen;
+  if (rest === undefined || said !== 'nobody' && said !== 'two cards' && said !== 'unsure') return said;
+  const gone = folder !== undefined && await isGone(seen, folder);
+  if (said === 'unsure' && !gone) return said;
+  const area = gone ? restAt(cards, await namesOf(folder), rest) : rest;
+  return mayBring(cards.cards, here, area, source) ? { area } : 'not here';
+}
+
 /**
  * Whose a conversation is: the area that the store named, else the one that the person named, else the one that its folder tells. Else why it goes nowhere.
  * What an earlier store named counts only when the area that its folder tells comes to this one too.
@@ -37,7 +47,8 @@ function byFolder({ cards, namesOf, repositoryOf, judged }: Seen, here: string, 
 export async function areaFor(seen: Seen, here: string, shelf: Shelf, { conversation, source, between }: Pick<Copy, 'conversation' | 'source' | 'between'>): Promise<{ area: string } | 'nobody' | 'two cards' | 'not here' | 'unsure' | 'no folder' | 'not yet' | 'moved' | 'stays'> {
   const { cards, stand } = seen;
   if (between) {
-    const [from, to] = [await areaFor(seen, here, shelf, { conversation: between.from, source }), await areaFor(seen, here, shelf, { conversation: between.to, source })];
+    const claimed = { ...seen, rest: undefined };
+    const [from, to] = [await areaFor(claimed, here, shelf, { conversation: between.from, source }), await areaFor(claimed, here, shelf, { conversation: between.to, source })];
     if (from === 'not yet' || to === 'not yet') return 'not yet';
     if (typeof from === 'string' || typeof to === 'string' || from.area !== to.area) return 'moved';
     for (const folder of between.among ?? []) {
@@ -52,10 +63,11 @@ export async function areaFor(seen: Seen, here: string, shelf: Shelf, { conversa
   if (word) return word.area === undefined ? 'stays' : { area: word.area };
   if (!stand) return 'not yet';
   // What names no folder may have been said at a client's whose card is gone. A terminal has no name.
-  if (folder === undefined && conversation && cards.cards.some(({ isGone }) => isGone)) return 'no folder';
-  const said = await byFolder(seen, here, source, folder);
+  const noFolder = () => seen.rest === undefined || cards.unread.length ? 'no folder' as const : mayBring(cards.cards, here, seen.rest, source) ? { area: seen.rest } : 'not here' as const;
+  if (folder === undefined && conversation && cards.cards.some(({ isGone }) => isGone)) return noFolder();
+  const said = await orTheRest(seen, here, source, folder, await byFolder(seen, here, source, folder));
   if (area !== undefined && typeof said === 'object' && seen.isTaken(said.area, source)) return mayBring(cards.cards, here, area, source) ? { area } : 'not here';
-  return typeof said === 'string' && folder === undefined ? 'no folder' : said;
+  return typeof said === 'string' && folder === undefined ? noFolder() : said;
 }
 
 /**
@@ -65,7 +77,7 @@ export async function areaFor(seen: Seen, here: string, shelf: Shelf, { conversa
 export async function eitherOf(seen: Seen, here: string, shelf: Shelf, { source, between }: Pick<Copy, 'source' | 'between'>, isTaken = seen.isTaken) {
   if (!between) return [];
   const all = [];
-  for (const conversation of [between.to, between.from]) all.push(await areaFor(seen, here, shelf, { conversation, source }));
+  for (const conversation of [between.to, between.from]) all.push(await areaFor({ ...seen, rest: undefined }, here, shelf, { conversation, source }));
   for (const folder of between.among ?? []) all.push(await byFolder(seen, here, source, folder || undefined));
   const areas = all.flatMap((one) => typeof one === 'string' || !isTaken(one.area, source) ? [] : [one.area]);
   return areas.length === all.length ? areas : [];
@@ -116,7 +128,10 @@ export async function mayGoAlong(seen: Seen, here: string, shelf: Shelf, convers
   const isByOwn = () => whose({ ...seen.cards, cards: seen.cards.cards.filter(({ isOwn }) => isOwn) }, here, names, found) === said;
   if (said !== 'unsure' && !(said === 'two cards' && isByOwn())) return 'no';
   const word = shelf.words.get(wordKey(conversation, name));
-  return !word ? 'unknown' : word.area === area ? 'yes' : 'no';
+  if (word) return word.area === area ? 'yes' : 'no';
+  const gone = found === 'gone' && !seen.cards.unread.length;
+  if (seen.rest === undefined || said === 'unsure' && !gone) return 'unknown';
+  return (gone ? restAt(seen.cards, names.slice(-1), seen.rest) : seen.rest) === area ? 'yes' : 'no';
 }
 
 /** The clients whose cards name the place of a file. */

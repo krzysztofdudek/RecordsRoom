@@ -245,6 +245,8 @@ The taker also reads `recognise`, `workspace_folder` and `kind`. They say whose 
 - **Everything else** comes from the computer that `sources` names, and from nobody when it names none or two.
 - **A kind that does not stand there** is left out. Nobody brings it, the state names it, and the rest of the card holds.
 
+**The card that takes the rest** has `takes_the_rest: true` and is one of the person's own. The taker gives its area to what would wait, where it decides whose a thing is (`areaFor` in `src/taker/bringing/use-cases/whose-is-it.ts`, and beside it for files, for the things of tools and for Front Desk). So the rule of the wall on who may bring holds for it as for any area, and it adds no right: the card field waits for no yes, and what an agent may read is asked without it. It counts only while it is the only such card and every card can be read. For a folder that is gone, the one card that names it by a folder comes first.
+
 **A card that cannot be read** shuts its own area and no other, also when a second, good card names the same area. Only the new conversations of other areas wait beside it, unless they lie in an area's own Workspace, because the card might claim their folder. Its `name` says which area that is, or else the name of its file. The wall gives back each such card with its reason, and the state shows it *(not built yet)*:
 
 | Reason | When | The words after `No agent reads Halden, and nothing comes in for it.` |
