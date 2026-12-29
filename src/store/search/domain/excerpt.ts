@@ -7,22 +7,26 @@ type Found = Span & { word: number };
 
 /** So much of a text stands beside a result. */
 const SOME = 600;
+/** So far behind the first of the asked words the rest of a long text is looked at, for looking at a whole file takes seconds. */
+const FAR = 200_000;
 /** So far from its end a cut looks for a space. */
 const NEAR = 60;
 
 /** A short text whole, and of a long one the place where most different words of the question meet, or its beginning. `before` and `after`: something was left out there. */
 export function excerptOf(text: string, asked: Term[][]) {
-  const { from, to } = text.length <= SOME ? { from: 0, to: text.length } : around(text, meeting(found(text, asked)));
+  const { from, to } = text.length <= SOME ? { from: 0, to: text.length } : around(text, meeting(found(text, asked), asked.length));
   return { text: text.slice(from, to), ...from > 0 ? { before: true as const } : {}, ...to < text.length ? { after: true as const } : {} };
 }
 
-/** The shortest stretch with the most different words, the first of several. */
-function meeting(all: Found[]): Span | undefined {
+/** The shortest stretch with the most different words, the first of several. One with all the asked words ends the look. */
+function meeting(places: Iterable<Found>, wanted: number): Span | undefined {
+  const all: Found[] = [];
   const inside = new Map<number, number>();
   let first = 0;
   let most = 0;
   let best: Span | undefined;
-  for (const last of all) {
+  for (const last of places) {
+    all.push(last);
     inside.set(last.word, (inside.get(last.word) ?? 0) + 1);
     // The first of them goes once it is too far away, or stands there again.
     for (let one = all[first]!; one !== last && (last.to - one.from > SOME || inside.get(one.word)! > 1); one = all[first]!) {
@@ -33,12 +37,13 @@ function meeting(all: Found[]): Span | undefined {
     }
     const span = { from: all[first]!.from, to: last.to };
     if (inside.size > most || inside.size === most && best && span.to - span.from < best.to - best.from) [best, most] = [span, inside.size];
+    if (most === wanted) break;
   }
   return best;
 }
 
 /** Where any form of an asked word stands. `word`: which of them. */
-function found(text: string, asked: Term[][]): Found[] {
+function* found(text: string, asked: Term[][]): Generator<Found> {
   const terms = asked.flatMap((all, word) => all.map(({ words, start }) => ({ words, start, word })));
   const rows = terms.filter(({ words }) => words.length > 1);
   const single = terms.filter(({ words }) => words.length === 1);
@@ -52,8 +57,10 @@ function found(text: string, asked: Term[][]): Found[] {
   const longest = Math.max(0, ...rows.map(({ words }) => words.length));
   /** The last few, for words that are a row of letters. */
   const before: { part: string; from: number }[] = [];
-  const out: Found[] = [];
+  let end = Infinity;
   for (const { raw, from, to } of placed(text)) {
+    if (from > end) return;
+    const out: Found[] = [];
     const { terms, word } = known.get(raw) ?? which(raw);
     known.set(raw, { terms, word });
     if (word !== undefined) out.push({ word, from, to });
@@ -65,8 +72,9 @@ function found(text: string, asked: Term[][]): Found[] {
         if (its.length === words.length && its.every((one, at) => one.part === words[at])) out.push({ word: row, from: its[0]!.from, to });
       }
     }
+    if (out.length) end = Math.min(end, out[0]!.from + FAR);
+    yield* out;
   }
-  return out;
 }
 
 /** As much as fits, a third of the room before the words and the rest behind them, cut between words. */

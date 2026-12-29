@@ -1,18 +1,5 @@
 # Changelog
 
-## Unreleased
-
-### Added
-
-- `records find` finds the files that an older archive handed over by their words, when they are text. Of a very long one the first 1,000,000 bytes are searched.
-- `records read <key> --whole` gives the words of such a file.
-- `records read <key> --into <file>` writes a file from the archive into a new file on your computer, also a picture or a PDF.
-
-### Changed
-
-- An answer names the kinds of what could not be read, such as pictures, PDF files or lines of conversations.
-- After the update the archive reads again by itself what it could not read before. It begins once nothing from an older archive has come for an hour.
-
 ## 0.1.0 (2026-12-29)
 
 The first release of Records Room.
@@ -34,6 +21,11 @@ The first release of Records Room.
 - You name a disk or a folder for a nightly copy, and `records open restore` goes back to it.
 - Another tool can hand over messages, mails, calendar events and meetings, and they are found like the rest.
 - An older archive can hand over what it holds, and `records older whose` gives an area to what has none.
+- `records find` finds the files that an older archive handed over by their words, when they are text. Of a very long one the first 1,000,000 bytes are searched.
+- `records read <key> --whole` gives the words of such a file.
+- `records read <key> --into <file>` writes a file from the archive into a new file on your computer, also a picture or a PDF.
+- An answer names the kinds of what could not be read, such as pictures, PDF files or lines of conversations.
+- After the update the archive reads again by itself what it could not read before. It begins once nothing from an older archive has come for an hour.
 - A card with `takes_the_rest` gives its area every conversation that no card claims, so that none waits for you.
 
 ### For the agent that updates
