@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { areaOf, bringersOf, KINDS, mayBring, mayRead } from '../../both/areas/offers.ts';
 import { ordered } from '../../both/answers/offers.ts';
 import { ENDED, type Answer, type Answered, type Areas, type FilePart, type Helper, type HelperLines, type ListsAsked, type ListsLine, type Opens, type Order, type Question, type Reported, type Said, type Thing, type Told, type WriterLine } from '../../both/line/offers.ts';
-import type { Clock } from '../../both/time/offers.ts';
+import { restAfter, type Clock } from '../../both/time/offers.ts';
 import { bringerFrom, heardFrom, keepCounting, type Beat, type Meaning, type Standing } from '../answering/offers.ts';
 import { MODEL, type MeaningModel } from '../search/offers.ts';
 
@@ -13,7 +13,7 @@ const STILL = 60_000;
 /** The writer reads each register through before it says anything, which grows with the archive. */
 const START = 10 * 60_000;
 const PAUSE = 5_000;
-/** After so many steps of the index in a row, as when it is made in a new form, each next one waits, for others need the disk too. */
+/** After so many steps of the index in a row, as when it is made in a new form, each next one waits as long as the one before took, up to `REST`, for others need the disk too. */
 const AT_ONCE = 20;
 const REST = 1_000;
 /** Deliveries that come close together are read for the search at once. */
@@ -124,14 +124,18 @@ export async function makeStore({ clock, helpers, model }: { clock: Clock; helpe
   /** For the one step that the writer said would take long, and no other. */
   let long: number | undefined;
   const index = () => {
-    void toWriter(() => long === undefined ? writer({ do: 'index' }) : writer({ do: 'index', within: long }, STILL + long)).then((said) => {
+    let began = '';
+    void toWriter(() => {
+      began = clock.now();
+      return long === undefined ? writer({ do: 'index' }) : writer({ do: 'index', within: long }, STILL + long);
+    }).then((said) => {
       long = undefined;
       if (typeof said === 'object') {
         long = (said as { takes: number }).takes;
         return index();
       }
       isFull = said === 'full';
-      if (said === 'more') return void (++steps > AT_ONCE ? clock.later(REST, index) : index());
+      if (said === 'more') return void (++steps > AT_ONCE ? clock.later(restAfter(began, clock.now(), REST), index) : index());
       if (said !== 'done') return void clock.later(PAUSE, index);
       [indexing, steps] = [false, 0];
       meaning?.soon();

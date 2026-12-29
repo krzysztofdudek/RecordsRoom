@@ -7,7 +7,7 @@ import type { Attempt, IndexWriting, Known, Passed } from '../ports/index-writin
 const PIECES = 512;
 const BYTES = 4 * 1024 * 1024;
 /** So many are read again in one step. */
-const ANEW = 64;
+const ANEW = 512;
 const TIMES = 3;
 /** A step that may take longer than this is told of before it is begun. */
 const SHORT = 30_000;

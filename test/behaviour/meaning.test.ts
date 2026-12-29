@@ -284,7 +284,7 @@ test('the counting waits while a copy is being made', async () => {
   const before = model.asked.length;
   await kestrel.release('writer');
   assert.equal(model.asked.length, before);
-  await world.pass(30);
+  await world.pass(MINUTE);
   assert.deepEqual(model.asked.slice(before), [{ what: 'counting', texts: ['The forklift waits.'] }]);
 });
 

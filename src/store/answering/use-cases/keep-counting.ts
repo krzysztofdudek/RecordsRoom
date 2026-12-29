@@ -1,9 +1,9 @@
 import { ENDED, type Means, type ModelIs, type Told, type WriterLine } from '../../../both/line/offers.ts';
-import type { Clock } from '../../../both/time/offers.ts';
+import { restAfter, type Clock } from '../../../both/time/offers.ts';
 import type { Meaning } from '../domain/by-meaning.ts';
 import { closedAt, meantBy, MODEL, packed, type MeaningModel, type ToCount } from '../../search/offers.ts';
 
-/** Between two steps, so that nobody else waits long for the disk. */
+/** Between two steps, so that nobody else waits long for the disk. After one that only compared it is no longer than that step was. */
 const REST = 1_000;
 /** While a copy or the index is being made. */
 const BEHIND = 30_000;
@@ -39,8 +39,9 @@ export function keepCounting({ clock, model, told, isBusy, writer }: Of) {
   /** How long until the next step, or nothing when there is nothing more to do. */
   const step = async (): Promise<number | undefined> => {
     if (isBusy()) return BEHIND;
+    const began = clock.now();
     const said = await writer({ do: 'meaning' });
-    if (said === 'more') return REST;
+    if (said === 'more') return restAfter(began, clock.now(), REST);
     if (said === ENDED) return MINUTE;
     if (said === 'full') return HOUR;
     if (said === 'done' || means() === 'off') return undefined;

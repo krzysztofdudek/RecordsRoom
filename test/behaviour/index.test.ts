@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { FLOOR } from '../../src/both/room/offers.ts';
+import { restAfter } from '../../src/both/time/offers.ts';
 import { openWorld } from '../../sim/world.ts';
 import { LAPTOP } from '../../sim/worlds/laptop.ts';
 
@@ -219,16 +220,20 @@ test('while an older archive comes in nothing is read a second time, and an hour
   assert.deepEqual(await quay(), ['both']);
 });
 
+test('a step is followed by a rest as long as it took, which a long one or a clock that somebody set does not stretch', () => {
+  const after = (ended: string) => restAfter('2026-12-15T08:00:00.000Z', ended, 1_000);
+  assert.deepEqual([after('2026-12-15T08:00:00.180Z'), after('2026-12-15T08:00:07.000Z'), after('2026-12-14T08:00:00.000Z')], [180, 1_000, 0]);
+});
 test('many pieces that an earlier release could not read, with others between them, are all read once a newer one starts', async () => {
   const { world, kestrel, find, restart } = await open();
   for (let turn = 0; turn < 10; turn++) {
-    for (const [less, count] of [[true, 12], [false, 5]] as const) {
+    for (const [less, count] of [[true, 55], [false, 5]] as const) {
       await kestrel.readsLess(less);
       await kestrel.bring(Array.from({ length: count }, (_, n) => user(`${turn}-${less}-${n}`, `The audit ${turn} of shelf ${n}.`)));
       await world.pass(20);
     }
   }
-  assert.equal(leftOut(await find('audit')), 120);
+  assert.equal(leftOut(await find('audit')), 550);
   await kestrel.readsLess(false);
   await restart();
   await world.pass(60);
