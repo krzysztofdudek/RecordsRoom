@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -61,6 +62,16 @@ function contract(side: string, make: () => Side) {
     assert.deepEqual([await reading.next(HALDEN, '2026-12-14.1', 0), await reading.next(HALDEN, '2026-12-14.1', 1), await reading.next(HALDEN, '2026-12-14.1', 3)], [{ number: 1, came: '2026-12-15T08:30:00.000Z' }, { number: 3, came: '2026-12-15T10:30:00.000Z' }, undefined]);
     assert.deepEqual([await reading.cameBefore(HALDEN, 3), await reading.cameBefore(HALDEN, 1)], ['2026-12-15T09:30:00.000Z', undefined]);
     assert.deepEqual([await reading.cameFrom(HALDEN, 'kestrel'), await reading.cameFrom(HALDEN, 'mill'), await reading.cameFrom(HALDEN, 'wren')], ['2026-12-15T08:30:00.000Z', '2026-12-15T10:30:00.000Z', undefined]);
+  });
+
+  test(`${side} reading: a file is read in the folder in which its piece lies, and none that is kept apart or of another area`, async () => {
+    const { ports, reading } = make();
+    const [bytes, sum] = [Buffer.from('Seven shelves.'), createHash('sha256').update('Seven shelves.').digest('hex')];
+    await ports.files.put(`${signOf('Halden')}/older`, { sum, size: bytes.length, from: 0, bytes });
+    const read = async (leave: typeof HALDEN, file: string) => { const its = await reading.bytes(leave, file, sum, 6, 5); return its && Buffer.from(its).toString(); };
+    assert.deepEqual([await read(HALDEN, 'older/2026-12-14.1'), await read(HALDEN, '2026-12-14.1'), await read(STUDIO, 'older/2026-12-14.1')], ['shelv', undefined, undefined]);
+    await ports.files.setApart(`${signOf('Halden')}/older`, sum);
+    assert.equal(await read(HALDEN, 'older/2026-12-14.1'), undefined);
   });
 
   test(`${side} reading: a key opens its thing, that of a conversation the last piece of it, and a name of another tool the same`, async () => {

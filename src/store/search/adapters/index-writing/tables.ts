@@ -49,3 +49,17 @@ export const WEEKS = `
     delete from weeks where places = 0;
   end;
 `;
+
+/** How many things are not searched, or not whole, by what they lack, so that no question counts them. Nobody noted that in an earlier release, and until such a thing is read again it stands under no name. */
+export const LEFT_OUT = `
+  alter table things add column lacks text;
+  create table left_out (lacks text primary key, things integer not null) strict, without rowid;
+  insert into left_out select '', n from (select count(*) as n from things where missing is not null) where n > 0;
+  create trigger left_out_in after insert on things when new.missing is not null begin
+    insert into left_out values (coalesce(new.lacks, ''), 1) on conflict (lacks) do update set things = things + 1;
+  end;
+  create trigger left_out_gone after delete on things when old.missing is not null begin
+    update left_out set things = things - 1 where lacks = coalesce(old.lacks, '');
+    delete from left_out where things = 0;
+  end;
+`;

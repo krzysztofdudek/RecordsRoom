@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { aboutOf, make, sealOf } from '../../src/store/records/adapters/records/file.ts';
+import { attachmentsIn } from '../../src/store/records/adapters/files/folder.ts';
 import { recordsIn } from '../../src/store/records/adapters/records/weeks.ts';
 import { textSum } from '../../src/store/records/domain/piece.ts';
 import type { Register } from '../../src/store/records/offers.ts';
@@ -82,7 +83,7 @@ async function making(folder: string) {
   const records = recordsIn(folder);
   const files = await records.files(AREA);
   const register: Register = { files: async () => files, numberOf: async () => undefined, keyOf: async () => undefined, lastOf: async () => undefined, isMade: async () => true, add: async () => {}, hold: async () => {}, settle: async () => {}, clear: async () => {}, withCalls: async () => [], highestIn: async () => 0, remove: async () => {} };
-  const step = follower({ records, register, index: wordsInto((area) => filesIn(`${folder}/areas/${area}`), { bytes: randomBytes }), room: { free: async () => Infinity }, floor: 0, mayTryAnew: () => true });
+  const step = follower({ records, files: attachmentsIn(folder), register, index: wordsInto((area) => filesIn(`${folder}/areas/${area}`), { bytes: randomBytes }), room: { free: async () => Infinity }, floor: 0, mayTryAnew: () => true });
   const began = performance.now();
   let [steps, longest] = [0, 0];
   for (let more: unknown = 'more'; more === 'more'; steps++) {

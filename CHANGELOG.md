@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `records find` finds the files that an older archive handed over by their words, when they are text. Of a very long one the first 1,000,000 bytes are searched.
+- `records read <key> --whole` gives the words of such a file.
+- `records read <key> --into <file>` writes a file from the archive into a new file on your computer, also a picture or a PDF.
+
+### Changed
+
+- An answer names the kinds of what could not be read, such as pictures, PDF files or lines of conversations.
+- After the update the archive reads again by itself what it could not read before. It begins once nothing from an older archive has come for an hour.
+
 ## 0.1.0 (2026-12-29)
 
 The first release of Records Room.

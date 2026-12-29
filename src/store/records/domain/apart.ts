@@ -21,6 +21,8 @@ export const isBeside = (file: string) => file.startsWith(`${FROM_OLDER.slice(1)
 export const lyingIn = (area: string, file: string) => isBeside(file) ? { area: besideOf(area), file: file.slice(FROM_OLDER.length) } : { area, file };
 /** The folder of an area into which this source brings. */
 export const folderFor = (area: string, source: string) => source === OLDER ? olderOf(area) : area;
+/** The folders in which the files lie that a piece of this one may name. */
+export const holdersOf = (area: string) => area.endsWith(APART) ? [area, area.slice(0, -APART.length)] : [area];
 /** The area itself, for a place stands in that. */
 export const areaAround = (area: string) => area.split('/')[0]!;
 

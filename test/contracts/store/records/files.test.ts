@@ -60,6 +60,14 @@ function contract(side: string, make: () => { open(): Files; left(area: string, 
       assert.deepEqual([await open().has('a1/older', sum), await open().has('a1/older/apart', sum), await open().put('a1/older', part(0, 0))], [false, true, WHOLE.length]);
     }
   });
+  test(`${side} files: a part of one is read where it lies, an area gives none that is kept apart, and what is kept apart may name one of the area`, async () => {
+    const files = make().open();
+    await files.put('a1/older', part(0, 99));
+    const read = async (area: string, ...more: [number, number]) => { const its = await files.read(area, sum, ...more); return its && Buffer.from(its).toString(); };
+    assert.deepEqual([await read('a1/older', 4, 8), await read('a1/older', 24, 99), await read('a1/older/apart', 0, 3), await read('a2/older', 0, 3)], ['scanners', 'January.', 'The', undefined]);
+    await files.setApart('a1/older', sum);
+    assert.deepEqual([await read('a1/older', 0, 3), await read('a1/older/apart', 0, 3)], [undefined, 'The']);
+  });
   test(`${side} files: an empty file is one too`, async () => {
     const files = make().open();
     const none = createHash('sha256').digest('hex');

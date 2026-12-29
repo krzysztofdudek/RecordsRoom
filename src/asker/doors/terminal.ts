@@ -3,6 +3,7 @@ import type { makeCheck } from '../app/check.ts';
 import type { makeCollections, makeOpenCollections } from '../app/collections.ts';
 import type { makeComputers } from '../app/computers.ts';
 import type { makeHello } from '../app/hello.ts';
+import type { makeLayDown } from '../app/lay-down.ts';
 import type { makeOlder } from '../app/older.ts';
 import type { makeOlderLists } from '../app/older-lists.ts';
 import type { makeOpen } from '../app/open.ts';
@@ -13,6 +14,7 @@ records before-you-ask "<question>" --words <word> <word>
                               what the person said about it, before you ask them
   --question "<what you want to know>"    by the meaning of the question too, and by words alone with: --by words
 records read <key>            a result, and what stands around it: --before 5 --after 5, --whole, --exact
+records read <key> --into <file>    a file of an older archive, or any thing, with all its bytes, into a new file here
 records read --next <key>     what goes on with a page
 records check                 how it is on this computer, and what to do about it
 records collections           the collections that this computer brings
@@ -137,7 +139,7 @@ function collectionsIn([first, ...typed]: string[], at: (folder: string) => stri
 }
 
 /** A line in a terminal: what is printed, and the exit code. */
-export async function terminalDoor({ records, open, waiting, older, olderLists, computers, check, hello, collections, openCollections, at, stamp }: { openCollections: ReturnType<typeof makeOpenCollections>; collections: ReturnType<typeof makeCollections>; at: (folder: string) => string; stamp?: () => string; records: (question: object) => Promise<Answer>; open: ReturnType<typeof makeOpen>; waiting: ReturnType<typeof makeWaiting>; older: ReturnType<typeof makeOlder>; olderLists: ReturnType<typeof makeOlderLists>; computers: ReturnType<typeof makeComputers>; check: ReturnType<typeof makeCheck>; hello: ReturnType<typeof makeHello> }, typed: string[]): Promise<{ code: number; text: string }> {
+export async function terminalDoor({ records, layDown, open, waiting, older, olderLists, computers, check, hello, collections, openCollections, at, stamp }: { openCollections: ReturnType<typeof makeOpenCollections>; collections: ReturnType<typeof makeCollections>; at: (folder: string) => string; stamp?: () => string; records: (question: object) => Promise<Answer>; layDown: ReturnType<typeof makeLayDown>; open: ReturnType<typeof makeOpen>; waiting: ReturnType<typeof makeWaiting>; older: ReturnType<typeof makeOlder>; olderLists: ReturnType<typeof makeOlderLists>; computers: ReturnType<typeof makeComputers>; check: ReturnType<typeof makeCheck>; hello: ReturnType<typeof makeHello> }, typed: string[]): Promise<{ code: number; text: string }> {
   const word = typed.join(' ');
   const copy = word.startsWith(RESTORE) ? word.slice(RESTORE.length).trim() : undefined;
   const meaning = meaningIn(typed);
@@ -176,6 +178,11 @@ export async function terminalDoor({ records, open, waiting, older, olderLists, 
   }
   const joins = await (olderIn(older, typed) ?? joiningIn(computers, typed));
   if (joins) return { code: CAME[joins.came], text: joins.lines.join('\n') };
+  const [does, key, into, file, ...rest] = typed;
+  if (does === 'read' && key && into === '--into' && file && !rest.length) {
+    const { came, lines } = await layDown(key, at(file));
+    return { code: CAME[came], text: lines.join('\n') };
+  }
   const asked = questionIn(typed);
   if (!asked) return { code: typed[0] === 'help' ? 0 : 2, text: HELP };
   const { lines, ...said } = await records(asked.question);

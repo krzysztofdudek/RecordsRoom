@@ -1,5 +1,5 @@
 import { areaOf, signOf, type MayRead } from '../../../../src/both/areas/offers.ts';
-import { besideOf, isOlder, searchedIn } from '../../../../src/store/records/domain/apart.ts';
+import { besideOf, isOlder, lyingIn, searchedIn } from '../../../../src/store/records/domain/apart.ts';
 import { nameSum, placeSum } from '../../../../src/store/records/domain/piece.ts';
 import type { Reading } from '../../../../src/store/records/ports/reading.ts';
 import { nameOf, type Disk } from './records.ts';
@@ -47,6 +47,10 @@ export function readingOn(disk: Disk): Reading {
       return undefined;
     },
     pieces: async (leave, of) => foldersOf(leave).flatMap(({ parts }) => parts).flatMap(({ pieces, damaged }) => pieces.filter((one) => of.some(({ number }) => number === one.number)).map((one) => damaged === 'whole' || damaged === 'shut' || damaged && one === pieces.at(-1) ? { number: one.number, damaged: true } : structuredClone(one))),
+    bytes: async (leave, file, sum, from, most) => {
+      const its = disk.files.get(`${lyingIn(signOf(areaOf(leave)), file).area} ${sum}`);
+      return its?.whole ? Uint8Array.from(its.bytes.subarray(from, from + most)) : undefined;
+    },
     isElsewhere: async (leave, computer, all) => {
       const [last] = all.flatMap((one) => disk.places.of.get(placeSum(one))?.filter((stands) => stands.computer === computer).toSorted((a, b) => a.number - b.number).at(-1) ?? []);
       return last !== undefined && last.area !== signOf(areaOf(leave));

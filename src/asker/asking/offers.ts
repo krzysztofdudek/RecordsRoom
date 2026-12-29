@@ -1,4 +1,5 @@
 export type { Caller } from './ports/caller.ts';
+export type { NewFile } from './ports/new-file.ts';
 export type { OwnNote } from './ports/own-note.ts';
 export type { OwnStore } from './ports/own-store.ts';
 export type { OwnTaker, Whose } from './ports/own-taker.ts';
@@ -9,6 +10,7 @@ export { collections, openCollections } from './use-cases/collections.ts';
 export { check, type Checked } from './use-cases/check.ts';
 export { hello } from './use-cases/hello.ts';
 export { join, joined, letIn } from './use-cases/join.ts';
+export { layDown } from './use-cases/lay-down.ts';
 export { olderLists } from './use-cases/older-lists.ts';
 export { orderWhose, proposeWhose, whoseOlder } from './use-cases/older-whose.ts';
 export { order, type Done, type Given } from './use-cases/order.ts';

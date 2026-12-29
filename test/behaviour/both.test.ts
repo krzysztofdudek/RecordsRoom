@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { openWorld } from '../../sim/world.ts';
 import { LAPTOP } from '../../sim/worlds/laptop.ts';
+import { sumOf } from '../../src/taker/bringing/domain/copy.ts';
 
 const MINUTE = 60;
 const SAID = '2026-06-03T08:55:00.000Z';
@@ -9,7 +10,7 @@ const card = (name: string) => ({ area: 1, name, agents_on: ['this computer'], r
 type Item = Record<string, unknown>;
 type Outside = { outside: string };
 type Result = { key: string; who: string; kind: string; source: string; computer: string; at: string; name?: Outside; title: Outside; text: Outside; id: Outside; names: Outside[] };
-type Said = { looked: string; upTo: string; lines: string[]; results: Result[]; gaps: object[]; notes: { note: string; things?: number }[]; entries?: { key: string; who: string; name?: Outside; text?: Outside }[]; refused?: string; title?: Outside };
+type Said = { looked: string; upTo: string; lines: string[]; results: Result[]; gaps: object[]; notes: { note: string; things?: number; lacks?: Record<string, number> }[]; entries?: { key: string; who: string; name?: Outside; text?: Outside }[]; refused?: string; title?: Outside };
 const thing = (at: number, kind: string, more: Item = {}): Item => ({ at, from: 'cabinet', id: `${kind}/${at}`, version: 1, kind, area: 'Halden', said: SAID, ...more });
 const words = (id: string, content: string, more: Item = {}) => JSON.stringify({ type: 'user', uuid: id, sessionId: 'returns', message: { role: 'user', content }, ...more });
 const line = (at: number, text: string, more: Item = {}) => thing(at, 'line', { program: 'Claude Code', conversation: 'returns', computer: 'finch', line: at, words: text, ...more });
@@ -18,8 +19,8 @@ const message = (id: string, text: string, more: Item = {}) => ({ run_id: 'r1', 
 const own = (id: string, content: string, more: object = {}) => ({ area: 'Halden', source: 'claude-code', place: 'returns', id, version: '1', said: SAID, text: words(id, content), ...more });
 
 /** Kestrel with these things of an older archive in its store, and the search done with them. */
-async function open(items: Item[], more: Item = {}) {
-  const world = await openWorld({ ...LAPTOP, computers: { kestrel: { keys: ['kestrel'], cards: { 'Halden.json': card('Halden'), 'Studio.json': card('Studio') } } } });
+async function open(items: Item[], more: Item = {}, areas = ['Halden', 'Studio']) {
+  const world = await openWorld({ ...LAPTOP, computers: { kestrel: { keys: ['kestrel'], cards: Object.fromEntries(areas.map((name) => [`${name}.json`, card(name)])) } } });
   const kestrel = world.on('kestrel');
   await kestrel.taker('start');
   await world.pass(MINUTE);
@@ -159,16 +160,89 @@ test('the title that an own source gave stands, and else the newest of the older
 
 test('what nobody can read of it is counted and not found, and its key opens it as it is', async () => {
   const { ask, find } = await open([thing(1, 'raw', { words: 'scanners', was: ['c-9'] }), line(2, 'scanners', { program: 'Tabulator', was: ['c-8'] }), thing(3, 'meeting', { lines: 'scanners' })]);
-  assert.deepEqual([(await find('scanners')).length, (await ask({ words: ['scanners'] })).notes], [0, [{ note: 'left-out', things: 3 }]]);
+  assert.deepEqual([(await find('scanners')).length, (await ask({ words: ['scanners'] })).notes], [0, [{ note: 'left-out', things: 3, lacks: { line: 1, thing: 2 } }]]);
   assert.equal((JSON.parse((await ask({ read: 'c-9' })).entries![0]!.text!.outside) as Item).words, 'scanners');
   assert.deepEqual((await ask({ read: 'c-8' })).entries!.map(({ who, text }) => [who, text!.outside]), [['as its source gave it', 'scanners']]);
 });
 
-test('a file beside a conversation is found by its name, and what is in it is counted as not searched', async () => {
-  const { ask } = await open([thing(1, 'file', { conversation: 'returns', path: 'out/pallets.csv' })]);
-  const { results, notes } = await ask({ words: ['pallets'] });
-  assert.deepEqual([results.map(({ title }) => title.outside), notes], [['pallets.csv'], [{ note: 'left-out', things: 1 }]]);
-  assert.match((await ask({ read: results[0]!.key })).entries![0]!.text!.outside, /out\/pallets\.csv/);
+const beside = (text: string) => [{ name: 'words', sum: sumOf(Buffer.from(text)), bytes: Buffer.byteLength(text) }];
+/** Things of the kind `file`, by their paths, and the bytes that the older archive gives for them. */
+const filed = (all: Record<string, string>, more: Item = { collection: 'Notes' }) => ({
+  items: Object.entries(all).map(([path, text], n) => thing(n + 1, 'file', { path, files: beside(text), was: [`c-${n + 1}`], ...more })),
+  files: Object.fromEntries(Object.entries(all).map(([, text], n) => [`file/${n + 1} words`, text])),
+});
+
+test('a text that an older archive kept as a file is found by its words, under its folder and name, and opened alone and whole', async () => {
+  const [plan, other] = ['# Doors\n\n  The scanners fit through the wide ones.\n', 'Nothing of that kind.'];
+  const { items, files } = filed({ 'notes/Returns/plan.md': plan, 'notes/Returns/other.md': other });
+  const { ask, find } = await open(items, { files });
+  const [found, ...more] = await find('scanners', 'wide');
+  assert.deepEqual([more, found!.who, found!.title.outside], [[], "the file's words", 'notes/Returns/plan.md']);
+  assert.deepEqual((await find('plan')).length, 1);
+  for (const question of [{ read: found!.key }, { read: 'c-1', whole: true }, { read: 'c-1', exact: true }]) assert.deepEqual((await ask(question)).entries!.map(({ text }) => text!.outside), [plan]);
+  assert.deepEqual((await ask({ words: ['scanners'] })).notes, []);
+  assert.deepEqual((await ask({ read: found!.key }, 'Studio')).refused, 'no such key');
+});
+
+test('a long text goes on from page to page until all of it was given, and an answer says how much of it is searched', async () => {
+  const long = `${'Paid 5 € in the hall 🌊. '.repeat(50_000)}The scanners.`;
+  const { items, files } = filed({ 'notes/long.txt': long });
+  const { ask, find } = await open(items, { files, step: 1 << 20 });
+  assert.deepEqual([(await find('hall')).length, (await find('scanners')).length], [1, 0]);
+  const { notes, lines } = await ask({ words: ['hall'] });
+  assert.deepEqual(notes, [{ note: 'left-out', things: 1, lacks: { long: 1 } }]);
+  assert.ok(lines.includes('1 thing that came could not be read whole: 1 long text of which only the first 1,000,000 bytes are searched. What was not read is not searched.'));
+  let all = '';
+  let page = await ask({ read: 'c-1', whole: true }) as Said & { next?: string };
+  for (let n = 0; n < 4; n++) {
+    all += page.entries![0]!.text!.outside;
+    page = await ask({ next: page.next! }) as typeof page;
+  }
+  assert.ok(all.length > 40_000 && long.startsWith(all));
+});
+
+test('files that are too much for one step are all searched', async () => {
+  const { items, files } = filed(Object.fromEntries([1, 2, 3, 4].map((n) => [`notes/${n}.txt`, `${'-'.repeat(300_000)} The scanners ${n}.`])));
+  const { ask, find } = await open(items, { files, step: 1 << 20 });
+  assert.deepEqual([(await find('scanners')).length, (await ask({ words: ['scanners'] })).notes], [4, []]);
+});
+
+test('what is no text stands in the answer by its kind, and says what it is when it is opened', async () => {
+  const inside = 'no\0text';
+  const { items, files } = filed({ 'notes/plan.pdf': 'PDF', 'notes/a.png': 'one', 'notes/b.png': 'two', 'notes/odd.md': inside, 'returns/tool-results/print.txt': 'The scanners were printed.' }, { conversation: 'returns' });
+  const { ask, find } = await open([...items, thing(9, 'mail', { words: 'See the plan.', files: beside('x') }), thing(10, 'raw', { words: 'odd' }), line(11, 'no JSON')], { files: { ...files, 'mail/9 words': 'x' } });
+  const { notes, lines } = await ask({ words: ['plan'] });
+  assert.deepEqual(notes, [{ note: 'left-out', things: 7, lacks: { attached: 1, file: 1, line: 1, pdf: 1, picture: 2, thing: 1 } }]);
+  assert.ok(lines.includes('7 things that came could not be read whole: 2 pictures, 1 message with something attached, 1 other file that is no text, 1 line of a conversation, 1 PDF file, 1 other thing. What was not read is not searched.'), lines[1]);
+  assert.deepEqual([(await find('scanners')).length, (await ask({ read: 'c-5' })).entries![0]!.text!.outside], [0, 'The scanners were printed.']);
+  const { key } = (await find('odd'))[0]!;
+  assert.equal((await ask({ read: key })).entries![0]!.text!.outside, `[no text: a file of another kind, 7 bytes. To have it as a file: records read ${key} --into <file>]`);
+});
+
+test('the bytes of a file go into a new one in as many parts as it takes, and nothing that stands there is changed', async () => {
+  const film = `\0${'reel '.repeat(300_000)}`;
+  const { items, files } = filed({ 'notes/doors.mp4': film });
+  const { kestrel } = await open(items, { files, step: 1 << 20 }, ['Halden']);
+  const into = async (key: string, path: string) => (await kestrel.types("nobody's", 'read', key, '--into', path)).said as { code: number; text: string };
+  const { code, text } = await into('c-1', '/work/doors.mp4');
+  assert.deepEqual([code, text.startsWith('Written, as it was: /work/doors.mp4, 1,500,001 bytes. [records:from '), Buffer.from(kestrel.laidDown('/work/doors.mp4')!).equals(Buffer.from(film))], [0, true, true]);
+  assert.deepEqual(await into('c-1', '/work/doors.mp4'), { code: 1, text: 'Nothing was written: something stands at /work/doors.mp4 already. Name a new file.' });
+  assert.deepEqual([await into('c-7', '/work/other'), kestrel.laidDown('/work/other')], [{ code: 1, text: 'No such key here: c-7.' }, undefined]);
+});
+
+test('a file of an older archive that an earlier release did not read is searched by itself once a newer one starts', async () => {
+  const { items, files } = filed({ 'notes/plan.md': 'The scanners fit.', 'notes/a.png': 'one' });
+  const { ask, find, kestrel, world } = await open([], {});
+  await kestrel.readsLess('no word');
+  await kestrel.taker('tool', 'cabinet', { items, files, older: true });
+  await world.pass(2 * MINUTE);
+  assert.deepEqual([(await find('scanners')).length, (await ask({ words: ['scanners'] })).notes[0]!.things], [0, 2]);
+  await kestrel.readsLess(false);
+  await kestrel.kill('writer');
+  // Nothing of an older archive comes for an hour first.
+  await world.pass(62 * MINUTE);
+  const { results, notes } = await ask({ words: ['scanners'] });
+  assert.deepEqual([results.length, notes], [1, [{ note: 'left-out', things: 1, lacks: { picture: 1 } }]]);
 });
 
 test('nothing of it that is kept apart is found or opened, also when the same words stand beside', async () => {

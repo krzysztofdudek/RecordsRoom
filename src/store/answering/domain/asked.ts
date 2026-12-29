@@ -18,12 +18,12 @@ export function askedOf(line: unknown, now: string): Asked {
   };
 }
 
-/** What of a thing somebody wants to read. `before` and `after`: so many entries beside the opened one. `whole`: from the first one on. `exact`: only this, as its source gave it. Or `next`, what goes on with a page. */
-export type Wanted = { key: string; before: number; after?: number; whole: boolean; exact: boolean } | { next: string };
+/** What of a thing somebody wants to read. `before` and `after`: so many entries beside the opened one. `whole`: from the first one on. `exact`: only this, as its source gave it. `bytes`: the same, or the file that it is, as bytes from there on. Or `next`, what goes on with a page. */
+export type Wanted = { key: string; before: number; after?: number; whole: boolean; exact: boolean; bytes?: number } | { next: string };
 export function wantedFrom(question: unknown): Wanted | undefined {
-  const { read, next, before = 0, after, whole = false, exact = false, ...more } = fieldsOf(question);
+  const { read, next, before = 0, after, whole = false, exact = false, bytes, ...more } = fieldsOf(question);
   const isCount = (one: unknown): one is number => typeof one === 'number' && Number.isSafeInteger(one) && one >= 0;
-  if (Object.keys(more).length || !isCount(before) || after !== undefined && !isCount(after) || typeof whole !== 'boolean' || typeof exact !== 'boolean') return undefined;
+  if (Object.keys(more).length || !isCount(before) || after !== undefined && !isCount(after) || bytes !== undefined && !isCount(bytes) || typeof whole !== 'boolean' || typeof exact !== 'boolean') return undefined;
   if (typeof next === 'string') return read === undefined ? { next } : undefined;
-  return typeof read === 'string' ? { key: read, before, ...after === undefined ? {} : { after }, whole, exact } : undefined;
+  return typeof read === 'string' ? { key: read, before, ...after === undefined ? {} : { after }, whole, exact, ...bytes === undefined ? {} : { bytes } } : undefined;
 }

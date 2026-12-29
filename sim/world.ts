@@ -111,6 +111,7 @@ export async function openWorld({ firstDay, seed, computers }: World, first: Mov
       types: (...given: Parameters<typeof on.types>) => { move(name, 'types', ...given); return answered(on.types(...given)); },
       /** A file lies on this computer, for `records` to read. */
       lays: (path: string, text: string) => made(['lays', path, text], () => on.lays(path, text)),
+      laidDown: on.laidDown,
       /** Whoever waited at a terminal, for which `opens` was given a null, types this now. */
       typesNow: (text: string) => made(['typesNow', text], () => on.typesNow(text)),
       given: on.given,

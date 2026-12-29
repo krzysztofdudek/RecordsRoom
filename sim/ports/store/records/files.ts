@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { apartOf } from '../../../../src/store/records/domain/apart.ts';
+import { apartOf, holdersOf } from '../../../../src/store/records/domain/apart.ts';
 import { holdsIdNumber } from '../../../../src/store/records/domain/id-numbers.ts';
 import type { Files } from '../../../../src/store/records/ports/files.ts';
 import { writing, type Disk } from './records.ts';
@@ -13,6 +13,10 @@ const setApart = (disk: Disk, area: string, sum: string) => {
 export const filesOn = (disk: Disk): Files => ({
   setApart: async (area, sum) => setApart(disk, area, sum),
   has: async (area, sum) => disk.files.get(`${area} ${sum}`)?.whole === true,
+  read: async (area, sum, from, most) => {
+    const its = holdersOf(area).map((one) => disk.files.get(`${one} ${sum}`)).find((one) => one?.whole);
+    return its && Uint8Array.from(its.bytes.subarray(from, from + most));
+  },
   put: async (area, { sum, size, from, bytes, apart }) => {
     const name = `${apartOf(area)} ${sum}`;
     if (disk.files.get(`${area} ${sum}`)?.whole) {

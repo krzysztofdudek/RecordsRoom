@@ -29,7 +29,7 @@ export type Tells = { id?: string; version?: string; said?: string; folder?: str
 const toolLine = (text: string): Line | undefined => fieldsOf(fromJson(text)).kind === 'handed' ? { holds: { parts: [] }, said: [] } : handedLine(text);
 const READERS: ReadonlyMap<string, (text: string, noted?: Who) => Line | undefined> = new Map([['claude-code', claudeLine], ['codex', codexLine], ['copilot', copilotLine], ['t3', rowLine], ['front-desk', deskLine], ...[...BY_ID].map((source) => [source, toolLine] as const)]);
 const readLine = (source: string, text: string, noted?: Who) => READERS.get(source)?.(text, noted);
-/** What the thing says that an older archive handed over. A file beside a conversation says how it is called, and what is in it was not read. */
+/** What the thing says that an older archive handed over. A file says only how it is called, for its bytes lie beside it. */
 function olderLine(text: string): Line | undefined {
   const inside = insideOf(text);
   const thing = fieldsOf(fromJson(text));

@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readSync, renameSync, rmSync, statSync, writeSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { apartOf } from '../../domain/apart.ts';
+import { apartOf, holdersOf } from '../../domain/apart.ts';
 import { idNumbers } from '../../domain/id-numbers.ts';
 import type { Files } from '../../ports/files.ts';
+import { bytesAt } from './bytes.ts';
 
 const STEP = 1024 * 1024;
 function on<T>(path: string, flags: string, work: (file: number) => T) {
@@ -40,6 +41,13 @@ export function attachmentsIn(archive: string): Files {
   const setApart = async (area: string, sum: string) => move(`${folderOf(area)}/${sum}`, folderOf(apartOf(area)), sum, folderOf(area), `${archive}/areas/${area}`);
   return {
     has: async (area, sum) => existsSync(`${folderOf(area)}/${sum}`),
+    read: async (area, sum, from, most) => {
+      for (const one of holdersOf(area)) {
+        const found = bytesAt(`${folderOf(one)}/${sum}`, from, most);
+        if (found) return found;
+      }
+      return undefined;
+    },
     setApart,
     put: async (area, { sum, size, from, bytes, apart }) => {
       const folder = folderOf(apartOf(area));

@@ -1,6 +1,6 @@
 import type { MayRead } from '../../../both/areas/offers.ts';
-import { lacksLine, pageLines, refused, UNREADABLE, type Entry, type Outside, type Page, type Reach, type Reason } from '../../../both/answers/offers.ts';
-import { cutIn, didIn, gaveIn, insideOf, OLDER, type Did, type Said } from '../../../both/conversations/offers.ts';
+import { lacksLine, noTextLine, pageLines, refused, UNREADABLE, type Entry, type Outside, type Page, type Reach, type Reason } from '../../../both/answers/offers.ts';
+import { cutIn, didIn, gaveIn, insideOf, OLDER, olderFileIn, type Did, type Said } from '../../../both/conversations/offers.ts';
 import type { Given, Place, Rest } from '../../handing/offers.ts';
 import { isBeside, type Numbered, type Reading } from '../../records/offers.ts';
 import { fieldsOf, fromJson } from '../../../both/json.ts';
@@ -8,6 +8,7 @@ import type { Index, Look, Stands, State } from '../../search/offers.ts';
 import { wantedFrom, type Asked } from '../domain/asked.ts';
 import { lettersOf, partOf, titleOf } from '../domain/part.ts';
 import { kindOf, type Found } from './find-words.ts';
+import { partOfFile, textOfFile } from './hand-file.ts';
 
 /** So many letters has a page at most, all lines counted. */
 export const LONGEST_PAGE = 12_000;
@@ -130,10 +131,14 @@ export async function readPage({ index, reading, given }: Ports, leave: MayRead,
   const opened = goesOn && !rest ? undefined : await reading.opened(leave, asked.key);
   const [kept] = opened ? await reading.kept(leave, [opened.number]) : [];
   const isWhole = asked.whole || opened?.whole === true;
+  const from = 'bytes' in asked ? asked.bytes : undefined;
+  // What an older archive handed over may be a file, and that stands for itself, whatever lay in the same folder.
+  const [piece] = kept && !opened!.whole && (from !== undefined || isBeside(kept.file)) ? await reading.pieces(leave, [kept]) : [];
+  const file = piece && 'text' in piece ? olderFileIn(piece) : undefined;
   const looked = await index.look((look) => {
     const talk = kept?.within === undefined ? undefined : look.conversation(kept.number);
     // One thing alone needs nothing of what stands around it, and that may be thousands of entries.
-    return { state: look.state(), talk, stretch: talk && !asked.exact ? stretchIn(look, talk, kept!.number, isWhole, asked, rest) : undefined };
+    return { state: look.state(), talk, stretch: talk && !asked.exact && !file && from === undefined ? stretchIn(look, talk, kept!.number, isWhole, asked, rest) : undefined };
   });
   if (looked === 'failed') return { reason: 'failed' };
   const { state, talk, stretch } = looked === 'no-index' ? { state: undefined, talk: undefined, stretch: undefined } : looked;
@@ -142,12 +147,32 @@ export async function readPage({ index, reading, given }: Ports, leave: MayRead,
   /** The same words for a key that never was, one of another area, and one that is gone. */
   const none = (isPart = reach.looked === 'part'): Found => ({ keys: [], answer: () => refused({ refused: 'no such key', about: goesOn ? wanted.next : asked.key }, isPart) });
   if (!kept) return none();
+  if (from !== undefined) {
+    if (!piece) return { keys: [], answer: () => refused({ refused: 'no such page' }) };
+    const part = 'text' in piece ? await partOfFile(reading, leave, kept.file, piece, asGiven(piece), from) : undefined;
+    if (!part) return { reason: 'failed' };
+    const { name, size, sum, bytes } = part;
+    return { keys: [kept.key], answer: () => ({ ...reach, key: kept.key, name: outside(name), size, sum, bytes: Buffer.from(bytes).toString('base64'), lines: [] }) };
+  }
   const page = async (draft: Draft, count: number, entriesAt: (n: number) => Promise<Entry[]>, onward: (taken: number, letters: number) => Rest | undefined): Promise<Found> => {
     const { taken, letters, keys, answer } = await fill(reach, { ...draft, title: titleOf(draft.title) }, zone, mark, count, rest?.letters ?? 0, entriesAt);
     const more = onward(taken, letters);
     return { keys, answer, ...more ? { rest: more } : {} };
   };
   const programOf = talk?.program === undefined ? {} : { with: talk.program };
+
+  if (file && piece && 'text' in piece) {
+    const start = rest?.letters ?? 0;
+    const found = await textOfFile(reading, leave, kept.file, file, start, LONGEST_PAGE);
+    const { source, computer, said, came } = piece;
+    const at = said ?? came;
+    const text = found?.text ?? (found ? noTextLine(found.kind, found.size, kept.key) : UNREADABLE);
+    const draft: Draft = { key: kept.key, opened: kept.key, kind: 'document', source, computer: talk?.computer ?? computer, title: titleOf(outside(file.name)), from: at, to: at, first: 1, of: 1, asked: 0 };
+    const { letters, keys, answer } = await fill(reach, draft, zone, mark, 1, 0, async () => [{ key: kept.key, at, who: "the file's words", text: outside(text) }]);
+    // Of a file the bytes are counted, so that no page has to read what stands before it.
+    const end = start + Buffer.byteLength(letters ? text.slice(0, letters) : text);
+    return { keys, answer, ...found?.text !== undefined && end < found.size ? { rest: { key: kept.key, letters: end } } : {} };
+  }
 
   // What an older archive had, and nobody can read or nobody said, still opens by itself.
   if (asked.exact || kept.within === undefined || stretch && !rest && !stretch.isShown && isBeside(kept.file)) {

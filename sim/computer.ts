@@ -36,6 +36,7 @@ import { makeOlderLists } from '../src/asker/app/older-lists.ts';
 import { makeOpen } from '../src/asker/app/open.ts';
 import { makeRecords } from '../src/asker/app/records.ts';
 import { makeHello } from '../src/asker/app/hello.ts';
+import { makeLayDown } from '../src/asker/app/lay-down.ts';
 import { makeWaiting } from '../src/asker/app/waiting.ts';
 import { modelOn, type Modelled } from './ports/store/search/meaning-model.ts';
 import { vectorsOn } from './ports/store/search/vectors.ts';
@@ -43,6 +44,7 @@ import { proofOn } from './ports/store/person/proof.ts';
 import { computersOn } from './ports/store/state/computers.ts';
 import type { Caller } from '../src/asker/asking/offers.ts';
 import { terminalDoor } from '../src/asker/doors/terminal.ts';
+import { newFileOn } from './ports/asker/asking/new-file.ts';
 import { proposalOn } from './ports/asker/asking/proposal.ts';
 import { terminalWith } from './ports/asker/asking/terminal.ts';
 import { callerWith } from './ports/asker/asking/caller.ts';
@@ -114,7 +116,7 @@ export function openComputer(name: string, { cards, keys, weighed, readers, isNe
   /** What a start of the writer has of the index. */
   const indexWriting = () => {
     const index = ALWAYS_REAL.indexWriting(indexOf, chance, undefined, disk.copies?.life);
-    const add: typeof index.add = (area, file, upTo, entries, ...more) => index.add(area, file, upTo, readsLess ? entries.map((one) => ({ ...one, said: readsLess === 'no word' ? [] : one.said.map((said) => ({ ...said, text: `${said.text.slice(0, 9)} (cut)` })), title: undefined, given: undefined, unread: true })) : entries, ...more);
+    const add: typeof index.add = (area, file, upTo, entries, ...more) => index.add(area, file, upTo, readsLess ? entries.map((one) => ({ ...one, said: readsLess === 'no word' ? [] : one.said.map((said) => ({ ...said, text: `${said.text.slice(0, 9)} (cut)` })), title: undefined, given: undefined, unread: true, lacks: undefined })) : entries, ...more);
     const fits = <T extends unknown[], R>(what: 'index' | 'anew', work: (...given: T) => Promise<R>) => async (...given: T) => fails(what) ? 'full' as const : work(...given);
     return { ...index, add: fits('index', add), anew: fits('anew', index.anew) };
   };
@@ -245,6 +247,9 @@ export function openComputer(name: string, { cards, keys, weighed, readers, isNe
     lineTo: (to) => ({ order: async (order) => (await lineTo(from, to)).order(order) }),
   });
   const recordsOf = async (who: Awaited<ReturnType<Caller['who']>>, zone = 'Europe/Berlin') => makeRecords({ clock, caller: callerWith(who), taker: takerWith(taker.answers), store: await ownLine(), on: onOwn(), zone });
+  /** What `records` wrote into new files, by their paths. */
+  const laidDown: Record<string, Uint8Array> = {};
+  const layDownOf = async (who: Awaited<ReturnType<Caller['who']>>) => makeLayDown({ records: await recordsOf(who), file: newFileOn(laidDown) });
   /** A store whose archive is away has no key, and answers nobody. */
   const orWithout = <T extends { order: unknown }>(store: T) => own.away === undefined ? store : { ...store, order: async () => ({ said: 'away' as const }) };
   const checkOf = async (who: Awaited<ReturnType<Caller['who']>>, typed?: Typed) => makeCheck({ caller: callerWith(who), terminal: terminalWith(typed, []), clock, taker: takerWith(taker.answers), note: ownNoteOn(taker.saves().note), store: orWithout(await ownLine()), ownStore: ownStoreOn(own), here: name, shown: shownBy(name), zone: 'Europe/Berlin', cardsAt: async () => ['~/.oma/areas'] });
@@ -389,13 +394,14 @@ export function openComputer(name: string, { cards, keys, weighed, readers, isNe
     /** What `records` does for an agent in the conversation with these names. */
     records: async (conversations: { source: string; place: string }[], question: object, zone?: string) => (await recordsOf({ conversations }, zone))(question),
     /** The line that somebody types after `records`. */
-    types: async (who: Awaited<ReturnType<Caller['who']>>, ...typed: string[]) => terminalDoor({ records: await recordsOf(who), open: await openOf(who, undefined, []), waiting: await waitingOf(who, undefined, []), older: await olderFor(who, undefined, []), olderLists: await listsOf(who, undefined, []), computers: await computersOf(who, undefined, []), check: await checkOf(who), hello: helloOf(who), ...await collectionsOf(who) }, typed),
+    types: async (who: Awaited<ReturnType<Caller['who']>>, ...typed: string[]) => terminalDoor({ records: await recordsOf(who), layDown: await layDownOf(who), open: await openOf(who, undefined, []), waiting: await waitingOf(who, undefined, []), older: await olderFor(who, undefined, []), olderLists: await listsOf(who, undefined, []), computers: await computersOf(who, undefined, []), check: await checkOf(who), hello: helloOf(who), ...await collectionsOf(who) }, typed),
     /** The person types `records` and this word in a window of their own, or in this one, and then these lines, at this computer or at the one of this name. */
     opens: async (word: string, typed: Typed, { who = "nobody's", from = name }: { who?: Awaited<ReturnType<Caller['who']>>; from?: string } = {}) => {
       const shown: string[] = [];
-      const { code, text } = await terminalDoor({ records: await recordsOf(who), open: await openOf(who, typed, shown, from), waiting: await waitingOf(who, typed, shown), older: await olderFor(who, typed, shown, from), olderLists: await listsOf(who, typed, shown, from), computers: await computersOf(who, typed, shown, from), check: await checkOf(who, typed), hello: helloOf(who), ...await collectionsOf(who, typed, shown) }, word.split(' '));
+      const { code, text } = await terminalDoor({ records: await recordsOf(who), layDown: await layDownOf(who), open: await openOf(who, typed, shown, from), waiting: await waitingOf(who, typed, shown), older: await olderFor(who, typed, shown, from), olderLists: await listsOf(who, typed, shown, from), computers: await computersOf(who, typed, shown, from), check: await checkOf(who, typed), hello: helloOf(who), ...await collectionsOf(who, typed, shown) }, word.split(' '));
       return { code, shown: [...shown, ...text ? text.split('\n') : []] };
     },
+    laidDown: (path: string) => laidDown[path],
     lays: (path: string, text: string) => { laid[path] = text; },
     /** Whoever sat at a terminal and waited types this now. */
     typesNow: (text: string) => sits?.resolve(text),

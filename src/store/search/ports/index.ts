@@ -9,9 +9,9 @@ export type Shown = { number: number; source: string; place: Outside; id: Outsid
 /**
  * What it knows of itself. `isWhole`: once nothing was missing. `files`: how far each file of the records is read, without
  * those that were `passed` over because they cannot be read. `leftOut`: so many things are kept and not searched,
- * or not all that may be said in them, for nobody could read it. `things`: how many places its words have, as long as it is not whole.
+ * or not all that may be said in them, for nobody could read it. `lacks`: how many of these lack what, under no name where nobody noted it. `things`: how many places its words have, as long as it is not whole.
  */
-export type State = { isWhole: boolean; files: Record<string, number>; passed: string[]; things: number; leftOut: number };
+export type State = { isWhole: boolean; files: Record<string, number>; passed: string[]; things: number; leftOut: number; lacks: Record<string, number> };
 /** A piece of a conversation as it stands now, also one that no search finds. `says`: somebody said something in it. */
 export type Stands = { number: number; id: string; at: string; says: boolean; back?: Back; holds?: Holds };
 

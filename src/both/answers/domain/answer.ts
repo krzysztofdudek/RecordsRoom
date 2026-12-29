@@ -28,12 +28,12 @@ export type Gap =
   | { reason: 'older-coming'; name?: string }
   | { reason: 'meaning-broken' }
   | { reason: 'meaning-behind'; upTo?: string; from?: string };
-/** What an answer says although it looked through. `things` could not be read, and those that `wait` are still on their computer. `inDoubt`: nobody knows whose something there is. `meaning-hours`: what was said later than `upTo` is counted for the search by meaning when its hours begin `again`. */
+/** What an answer says although it looked through. `things` could not be read, or not whole, of which so many `lacks` name by their kind, and those that `wait` are still on their computer. `inDoubt`: nobody knows whose something there is. `meaning-hours`: what was said later than `upTo` is counted for the search by meaning when its hours begin `again`. */
 export type Note =
   | { note: 'away'; computer: string; since: string }
   | { note: 'common-word'; word: string }
   | { note: 'little-word'; words: string[] }
-  | { note: 'left-out'; things: number }
+  | { note: 'left-out'; things: number; lacks?: Record<string, number> }
   | { note: 'left-out'; computer: string; wait: number }
   | { note: 'left-out'; computer: string; inDoubt: true }
   | { note: 'meaning-off' }

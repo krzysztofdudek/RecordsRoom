@@ -18,6 +18,19 @@ function gapLine(gap: Gap, { full, day }: Times) {
   }
 }
 
+/** What could not be read, one of it and more. */
+const LACKS: Record<string, [string, string]> = {
+  picture: ['picture', 'pictures'], film: ['film or recording', 'films and recordings'], pdf: ['PDF file', 'PDF files'], office: ['Office document', 'Office documents'], packed: ['packed file', 'packed files'], file: ['other file that is no text', 'other files that are no text'],
+  long: ['long text of which only the first 1,000,000 bytes are searched', 'long texts of which only the first 1,000,000 bytes are searched'], attached: ['message with something attached', 'messages with something attached'], line: ['line of a conversation', 'lines of conversations'], thing: ['other thing', 'other things'],
+};
+/** The most of it first, and what nobody noted at the end. */
+function lackingLine({ things, lacks = {} }: { things: number; lacks?: Record<string, number> }) {
+  const named = Object.entries(lacks).filter(([lack]) => LACKS[lack]).toSorted(([, a], [, b]) => b - a);
+  const rest = things - named.reduce((so, [, n]) => so + n, 0);
+  const all = [...named.map(([lack, n]) => `${counted(n)} ${LACKS[lack]![n === 1 ? 0 : 1]}`), ...named.length && rest > 0 ? [`${counted(rest)} of which nobody noted the kind`] : []];
+  return `${things === 1 ? '1 thing' : `${counted(things)} things`} that came could not be read whole${all.length ? `: ${all.join(', ')}` : ''}. What was not read is not searched.`;
+}
+
 function noteLine(note: Note, { full, time }: Times) {
   switch (note.note) {
     case 'away': return `${note.computer} has been away since ${full(note.since)}. What came to it later is not here.`;
@@ -28,7 +41,7 @@ function noteLine(note: Note, { full, time }: Times) {
     case 'left-out':
       if ('inDoubt' in note) return `Something said on ${note.computer} waits for the person, because nobody knows whose it is.`;
       if ('computer' in note) return note.wait === 1 ? `1 thing waits on ${note.computer}, because the archive cannot take it yet.` : `${counted(note.wait)} things wait on ${note.computer}, because the archive cannot take them yet.`;
-      return note.things === 1 ? '1 thing that came could not be read whole. What was not read is not searched.' : `${counted(note.things)} things that came could not be read whole. What was not read is not searched.`;
+      return lackingLine(note);
   }
 }
 

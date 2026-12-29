@@ -70,7 +70,8 @@ export function howFar(area: string, facts: Facts): Reach | Reason {
     else gaps.push({ reason: 'older-coming' });
   }
   for (const week of new Set([...state.passed, ...unread].map((name) => lyingIn('', name).file.slice(0, 10)).toSorted())) gaps.push({ reason: 'damaged', week });
-  if (state.leftOut) waiting.unshift({ note: 'left-out', things: state.leftOut });
+  const lacks = Object.entries(state.lacks).filter(([lack]) => lack);
+  if (state.leftOut) waiting.unshift({ note: 'left-out', things: state.leftOut, ...lacks.length ? { lacks: Object.fromEntries(lacks) } : {} });
   return { looked: gaps.length ? 'part' : 'through', area, upTo: earliest(limits)!, gaps, notes: [...notes, ...waiting] };
 }
 

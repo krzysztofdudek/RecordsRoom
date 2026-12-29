@@ -269,7 +269,7 @@ test('a film that an earlier release counted as not read is counted no more once
   await kestrel.readsLess(false);
   await restart();
   const found = await find('audit');
-  assert.deepEqual([ids(found), found.looked, leftOut(found)], [['messages/film'], 'through', 1]);
+  assert.deepEqual([ids(found), found.looked, leftOut(found)], [['messages/plan', 'messages/film'], 'through', 1]);
 });
 
 test('a piece that an earlier release read and over which this one ends is left out after some tries, and the others are read', async () => {

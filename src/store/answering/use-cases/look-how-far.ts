@@ -4,7 +4,7 @@ import { isBeside, type Reading } from '../../records/offers.ts';
 import type { State } from '../../search/offers.ts';
 import { howFar, type Standing } from '../domain/how-far.ts';
 
-const NOTHING: State = { isWhole: false, files: {}, passed: [], things: 0, leftOut: 0 };
+const NOTHING: State = { isWhole: false, files: {}, passed: [], things: 0, leftOut: 0, lacks: {} };
 
 /** Holds the index, as it was when somebody looked into it, against the register of now. What came in between counts as missing. */
 export async function lookHowFar(reading: Reading, leave: MayRead, area: string, now: string, standing: Standing, state = NOTHING): Promise<Reach | Reason> {

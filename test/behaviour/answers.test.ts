@@ -51,6 +51,7 @@ for (const [note, line] of [
   [{ note: 'common-word', word: 'order' }, 'The word "order" stands in very many texts. Only the latest 25,000 were weighed.'],
   [{ note: 'little-word', words: ['the', 'not'] }, 'Not looked for, because they stand in nearly every text: the, not.'],
   [{ note: 'left-out', things: 2 }, '2 things that came could not be read whole. What was not read is not searched.'],
+  [{ note: 'left-out', things: 30_386, lacks: { attached: 1, picture: 21_000, pdf: 9_300, office: 80 } }, '30,386 things that came could not be read whole: 21,000 pictures, 9,300 PDF files, 80 Office documents, 1 message with something attached, 5 of which nobody noted the kind. What was not read is not searched.'],
   [{ note: 'left-out', computer: 'kestrel', wait: 12 }, '12 things wait on kestrel, because the archive cannot take them yet.'],
 ] as [Note, string][]) {
   test(`looked through, ${note.note}: ${line}`, () => {

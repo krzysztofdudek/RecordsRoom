@@ -5,6 +5,8 @@
 export type Files = {
   /** Whether all of it is there. An area does not tell of one that is kept apart. */
   has(area: string, sum: string): Promise<boolean>;
+  /** So many bytes of a whole file at most, from there on. An area does not give one that is kept apart, and what is kept apart may name one that lies in the area. */
+  read(area: string, sum: string, from: number, most: number): Promise<Uint8Array | undefined>;
   /** Takes a whole file that stands in the area to what is kept apart there. */
   setApart(area: string, sum: string): Promise<void>;
   /**

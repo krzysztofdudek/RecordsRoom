@@ -11,6 +11,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { holdsOf } from '../../src/both/conversations/offers.ts';
 import { recordsIn } from '../../src/store/records/adapters/records/weeks.ts';
 import { textSum } from '../../src/store/records/domain/piece.ts';
+import { attachmentsIn } from '../../src/store/records/adapters/files/folder.ts';
 import { registersIn } from '../../src/store/records/adapters/register/file.ts';
 import { filesIn, FORM, nameOf, type IndexFiles } from '../../src/store/search/adapters/index/files.ts';
 import { wordsIn } from '../../src/store/search/adapters/index/words.ts';
@@ -81,7 +82,7 @@ const narrow = { room: true };
 const opened = async (files = (folder: string): IndexFiles => { const its = filesIn(folder); return { ...its, hasRoom: (form) => narrow.room && its.hasRoom(form) }; }, form = FORM) => {
   const records = recordsIn(folder);
   const index = wordsInto((area) => files(join(folder, 'areas', area)), { bytes: randomBytes }, form);
-  return { records, index, step: follower({ records, register: registersIn(folder), index, room: { free: async () => Infinity }, floor: 0, mayTryAnew: () => true }) };
+  return { records, index, step: follower({ records, files: attachmentsIn(folder), register: registersIn(folder), index, room: { free: async () => Infinity }, floor: 0, mayTryAnew: () => true }) };
 };
 const through = async (step: () => Promise<unknown>) => { let [said, steps]: [unknown, number] = ['more', 0]; for (; said === 'more'; steps++) said = await step(); return { said, steps }; };
 

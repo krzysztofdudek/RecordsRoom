@@ -1,4 +1,4 @@
-import { BY_ID, byWriter, insideOf, lineOf, OLDER, standOf, whomOf, type Back, type Holds, type Said } from '../../../both/conversations/offers.ts';
+import { BY_ID, byWriter, insideOf, isPrintout, kindOfFile, lackOf, lineOf, OLDER, olderFileIn, standOf, whomOf, type Back, type Holds, type Lack, type Said } from '../../../both/conversations/offers.ts';
 import { fieldsOf, fromJson } from '../../../both/json.ts';
 import { isChanging, isFile, momentOf, textSum, type Numbered } from '../../records/offers.ts';
 import { BESIDE, plain, wordsOf } from './words.ts';
@@ -6,11 +6,11 @@ import { BESIDE, plain, wordsOf } from './words.ts';
 /**
  * What the index keeps of a piece. `said` is one text for each who wrote in it. `title` with `given` is the name of the whole
  * conversation from here on, given by a person or by a program. `unread`: something in it could not be read, or all of it, so
- * that is not searched, and it is told. The rest is as in a line of `both/conversations`.
+ * that is not searched, and it is told: `lacks` says what that is. The rest is as in a line of `both/conversations`.
  */
 export type Entry = {
   number: number; source: string; place: string; id: string; version: string; sum: string; names?: string[]; computer: string;
-  came: string; at: number; holds?: Holds & { native?: string }; title?: string; given?: boolean; said: Said[]; unread?: true;
+  came: string; at: number; holds?: Holds & { native?: string }; title?: string; given?: boolean; said: Said[]; unread?: true; lacks?: Lack;
   project?: string; back?: Back; same?: string; copied?: true;
 };
 
@@ -52,20 +52,37 @@ function fitting(all: Said[]): Said[] {
 /** A database cuts a text at a zero byte, and changes half a character. */
 const kept = (text: string) => text.toWellFormed().replaceAll('\0', ' ');
 
-/** What a command or a tool gave back is named in `holds` and gives no words, and neither does what only repeats a message. */
-export function entryOf(piece: Numbered): Entry {
+/** So many bytes of a file are searched, and the answers name them. */
+export const SEARCHED = 1_000_000;
+/** The bytes of an older archive's file that may be a text, when they do not stand in the thing itself. */
+export function besideIn(piece: Numbered) {
+  const { name = '', sum, size = 0 } = olderFileIn(piece) ?? {};
+  return sum === undefined || isPrintout(name) || kindOfFile(name) !== 'file' ? undefined : { sum, size };
+}
+
+/** What a command or a tool gave back is named in `holds` and gives no words, and neither does what only repeats a message. `beside`: the beginning of the text that `besideIn` named, when it is one. */
+export function entryOf(piece: Numbered, beside?: string): Entry {
   const { number, source, id, names, said, came, project, text } = piece;
   const entry = { number, ...asItself(piece), names, came, at: momentOf(said, came), said: [] };
   if (isFile(source)) return { ...entry, title: kept(id), said: [{ who: "the file's words", text: kept(text) }] };
   const line = lineOf(source, text);
-  if (!line) return { ...entry, unread: true };
+  const file = olderFileIn(piece);
+  if (file) {
+    const its = { ...entry, ...line ? { holds: line.holds } : {}, title: kept(file.name) };
+    if (isPrintout(file.name)) return its;
+    const words = file.words?.slice(0, SEARCHED) ?? beside;
+    if (words === undefined) return { ...its, unread: true, lacks: kindOfFile(file.name) };
+    const isLong = file.words === undefined ? (file.size ?? 0) > SEARCHED : file.words.length > SEARCHED;
+    return { ...its, said: [{ who: "the file's words", text: kept(words) }], ...isLong ? { unread: true, lacks: 'long' } : {} };
+  }
+  if (!line) return { ...entry, unread: true, lacks: lackOf(piece, false) };
   const { holds, native, said: all, title, unread, ...about } = line;
   return {
     ...entry, ...about, holds: { ...holds, ...native === undefined ? {} : { native } },
     ...title ? { title: kept(title.text), ...title.given === undefined ? {} : { given: title.given } } : {},
     ...project === undefined ? {} : { project: kept(project) },
     said: fitting(byWriter(all)).map((one) => ({ ...one, text: kept(one.text) })),
-    ...unread ? { unread } : {},
+    ...unread ? { unread, lacks: lackOf(piece, !holds.strange) } : {},
   };
 }
 

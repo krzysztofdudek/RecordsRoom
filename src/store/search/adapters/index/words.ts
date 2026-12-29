@@ -184,12 +184,15 @@ function lookInto(file: File, weighed: number): Look {
       const { whole } = file.prepare('select whole from state').get() as { whole: number | null };
       const files = file.prepare('select name, upto, passed from files order by name desc').all() as { name: string; upto: number; passed: string | null }[];
       // The weeks are kept as the index is written. Counting `things` would read all that was made of it so far.
-      const { things, out } = file.prepare('select iif((select whole from state) is null, (select coalesce(sum(places), 0) from weeks), 0) as things, (select count(*) from things where missing is not null) as "out"').get() as { things: number; out: number };
+      const { things } = file.prepare('select iif((select whole from state) is null, (select coalesce(sum(places), 0) from weeks), 0) as things').get() as { things: number };
+      // The writer of this release has not opened an index without this table yet.
+      const kept = file.prepare("select 1 from sqlite_master where name = 'left_out'").get() ? 'select lacks, things from left_out' : "select '' as lacks, count(*) as things from things where missing is not null";
+      const lacks = Object.fromEntries((file.prepare(kept).all() as { lacks: string; things: number }[]).map((one) => [one.lacks, one.things]));
       return {
         isWhole: whole !== null,
         files: Object.fromEntries(files.flatMap(({ name, upto, passed }) => passed === null ? [[name, upto]] : [])),
         passed: files.flatMap(({ name, passed }) => passed === null ? [] : [name]),
-        things, leftOut: out,
+        things, leftOut: Object.values(lacks).reduce((so, n) => so + n, 0), lacks,
       };
     },
   };

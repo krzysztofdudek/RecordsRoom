@@ -1,11 +1,14 @@
 import type { DiskRoom } from '../../../both/room/offers.ts';
-import { besideOf, lyingIn, searchedIn, type Records, type Register } from '../../records/offers.ts';
-import { entryOf, type Entry } from '../domain/entry.ts';
+import { textFrom } from '../../../both/conversations/offers.ts';
+import { besideOf, lyingIn, searchedIn, type Files, type Numbered, type Records, type Register } from '../../records/offers.ts';
+import { besideIn, entryOf, SEARCHED, type Entry } from '../domain/entry.ts';
 import type { Attempt, IndexWriting, Known, Passed } from '../ports/index-writing.ts';
 
 /** In one step, so that it stays well under a second. */
 const PIECES = 512;
 const BYTES = 4 * 1024 * 1024;
+/** Of files. All of it is words, and those take the longest. */
+const FILE_BYTES = 512 * 1024;
 /** So many are read again in one step. */
 const ANEW = 512;
 const TIMES = 3;
@@ -39,7 +42,7 @@ function next(before: Attempt | undefined, after: number): Attempt {
  * when an index of a new form is begun beside the one before. Until it fits, that one answers. `mayTryAnew`: whether what could not
  * be read is tried again now. Each of these takes as long as many new things, so it waits while an older archive comes in.
  */
-export function follower({ records: all, register, index, room, floor, mayTryAnew }: { records: Records; register: Register; index: IndexWriting; room: DiskRoom; floor: number; mayTryAnew(): boolean }) {
+export function follower({ records: all, files, register, index, room, floor, mayTryAnew }: { records: Records; files: Pick<Files, 'read'>; register: Register; index: IndexWriting; room: DiskRoom; floor: number; mayTryAnew(): boolean }) {
   const areas = new Map<string, State>();
   /** The files of an area and those that an older archive handed over for it, each by the name that the search has for it. */
   const inBoth = async (area: string, filesOf: (folder: string) => Promise<Record<string, number>>) => {
@@ -73,6 +76,20 @@ export function follower({ records: all, register, index, room, floor, mayTryAne
     return state;
   };
 
+  /** An entry for each piece, with the words of the file that it names, and no more of them once those files have so many bytes. */
+  const entriesFrom = async (area: string, name: string, pieces: Numbered[]) => {
+    const entries: Entry[] = [];
+    let room = FILE_BYTES;
+    for (const piece of pieces) {
+      const its = besideIn(piece);
+      if (its && room <= 0) break;
+      const bytes = its && await files.read(lyingIn(area, name).area, its.sum, 0, SEARCHED);
+      room -= bytes?.length ?? 0;
+      entries.push(entryOf(piece, bytes && textFrom(bytes, bytes.length === its!.size)));
+    }
+    return entries;
+  };
+
   const read = async (area: string, file: string, last: number, known: Known | undefined, state: State) => {
     const after = known?.upTo ?? 0;
     const before = await index.attempt(area, file);
@@ -86,12 +103,16 @@ export function follower({ records: all, register, index, room, floor, mayTryAne
     }
     const found = await records.after(area, file, after, attempt.most, BYTES);
     if (typeof found === 'string') return void state.passed.set(file, found);
-    const numbers = [...found.pieces.map(({ number }) => number), ...found.unread];
+    const entries = await entriesFrom(area, file, found.pieces);
+    // Where the files had no more room, the next step goes on from there.
+    const end = entries.length < found.pieces.length ? entries.at(-1)!.number : Infinity;
+    const unread = found.unread.filter((number) => number <= end);
+    const numbers = [...entries.map(({ number }) => number), ...unread];
     // The register may know of more than a file holds that lost something meanwhile. The next start finds that out.
-    return index.add(area, file, numbers.length ? Math.max(...numbers) : last, found.pieces.map(entryOf), found.unread.map((number) => ({ number, why: 'damaged' as const })), most);
+    return index.add(area, file, numbers.length ? Math.max(...numbers) : last, entries, unread.map((number) => ({ number, why: 'damaged' as const })), most);
   };
 
-  /** Only what can be read now, or has words that can, is put in anew, so the others cost nothing but the look. */
+  /** The index leaves out what it has as it is, so the others cost nothing but the look. */
   const tryAnew = async (area: string, state: State) => {
     for (const [file, its] of state.anew) {
       const before = await index.attempt(area, file);
@@ -113,10 +134,11 @@ export function follower({ records: all, register, index, room, floor, mayTryAne
         // Where the room ran out before the last of them, the next step goes on from there.
         const reached = Math.max(0, ...pieces.map(({ number }) => number), ...unread) || numbers.at(-1)!;
         const wanted = new Set(numbers.filter((number) => number <= reached));
-        entries.push(...pieces.filter(({ number }) => wanted.has(number)).map(entryOf));
-        last = Math.max(first, ...wanted);
+        const its = pieces.filter(({ number }) => wanted.has(number));
+        entries.push(...await entriesFrom(area, file, its));
+        last = entries.length < its.length ? entries.at(-1)!.number : Math.max(first, ...wanted);
       }
-      state.full = await index.add(area, file, last, entries.filter(({ unread, said }) => !unread || said.length), isTooMuch ? [{ number: first, why: 'failed' }] : [], Math.min(PIECES, attempt.most * FEWER)) === 'full';
+      state.full = await index.add(area, file, last, entries, isTooMuch ? [{ number: first, why: 'failed' }] : [], Math.min(PIECES, attempt.most * FEWER)) === 'full';
       if (state.full) return 'full';
       its.after = last;
       return 'more';
