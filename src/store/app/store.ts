@@ -10,6 +10,8 @@ const LATE = 5_000;
 /** How long a reader may be at one question. */
 const HELD = 30_000;
 const STILL = 60_000;
+/** The writer reads each register through before it says anything, which grows with the archive. */
+const START = 10 * 60_000;
 const PAUSE = 5_000;
 /** After so many steps of the index in a row, as when it is made in a new form, each next one waits, for others need the disk too. */
 const AT_ONCE = 20;
@@ -57,7 +59,7 @@ export async function makeStore({ clock, helpers, model }: { clock: Clock; helpe
 
   let known: Told = { cards: [], unread: [], unknown: [], computers: [], heard: {}, isSetUp: false };
   for (;;) {
-    const stop = clock.later(STILL, () => helpers.writer.end());
+    const stop = clock.later(START, () => helpers.writer.end());
     const first = await helpers.told((said) => { known = said; });
     stop();
     if (first !== ENDED) break;
@@ -76,9 +78,9 @@ export async function makeStore({ clock, helpers, model }: { clock: Clock; helpe
 
   const toWriter = inTurn();
   let queued = 0;
-  const writer = async (line: WriterLine) => {
-    const said = await within(helpers.writer, line, STILL);
-    return said === ENDED ? within(helpers.writer, line, STILL) : said;
+  const writer = async (line: WriterLine, ms = STILL) => {
+    const said = await within(helpers.writer, line, ms);
+    return said === ENDED ? within(helpers.writer, line, ms) : said;
   };
   /** The things over which the writer ended twice, and whether something has gone through since, in this delivery. */
   const doubted = new Map<string, boolean>();
@@ -119,8 +121,15 @@ export async function makeStore({ clock, helpers, model }: { clock: Clock; helpe
   let indexing = false;
   let steps = 0;
   let isFull = false;
+  /** For the one step that the writer said would take long, and no other. */
+  let long: number | undefined;
   const index = () => {
-    void toWriter(() => writer({ do: 'index' })).then((said) => {
+    void toWriter(() => long === undefined ? writer({ do: 'index' }) : writer({ do: 'index', within: long }, STILL + long)).then((said) => {
+      long = undefined;
+      if (typeof said === 'object') {
+        long = (said as { takes: number }).takes;
+        return index();
+      }
       isFull = said === 'full';
       if (said === 'more') return void (++steps > AT_ONCE ? clock.later(REST, index) : index());
       if (said !== 'done') return void clock.later(PAUSE, index);

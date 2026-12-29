@@ -83,7 +83,7 @@ const opened = async (files = (folder: string): IndexFiles => { const its = file
   const index = wordsInto((area) => files(join(folder, 'areas', area)), { bytes: randomBytes }, form);
   return { records, index, step: follower({ records, register: registersIn(folder), index, room: { free: async () => Infinity }, floor: 0, mayTryAnew: () => true }) };
 };
-const through = async (step: () => Promise<string>) => { let [said, steps] = ['more', 0]; for (; said === 'more'; steps++) said = await step(); return { said, steps }; };
+const through = async (step: () => Promise<unknown>) => { let [said, steps]: [unknown, number] = ['more', 0]; for (; said === 'more'; steps++) said = await step(); return { said, steps }; };
 
 /** Everything but what differs each time: the signs, and by which number a file or a conversation goes. */
 function heldIn(path: string) {

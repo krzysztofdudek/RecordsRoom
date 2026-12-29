@@ -86,6 +86,9 @@ function isOfLife(file: File, life: string) {
   return !made || made.name === life;
 }
 
+/** Writing a file anew took 12 ms for each MB on a fast disk. This allows a slow one eight times as long. */
+const BYTES_A_MS = 10_000;
+
 /** `filesOf` gives the files of an area by its sign. `life`: the name of the archive's own, another one since it went back to a copy. An index from before that has words that the archive no longer has, and goes. */
 export function wordsInto(filesOf: (area: string) => IndexFiles, chance: Chance, form: number = FORM, life = ''): IndexWriting {
   const open = new Map<string, File>();
@@ -247,6 +250,7 @@ export function wordsInto(filesOf: (area: string) => IndexFiles, chance: Chance,
       const away = file.prepare(`delete from gone where unit between ? * ${UNITS} and ? * ${UNITS} + ${UNITS - 1}`);
       for (const number of numbers) away.run(number, number);
     }) ?? fits(() => settleJournal(open.get(area)!)),
+    owes: async (area) => on(area, (file) => file.prepare('select left from state').get()!.left) ? Math.ceil(filesOf(area).sizeOf(form) / BYTES_A_MS) : 0,
     anew: async (area) => {
       if (!on(area, (file) => file.prepare('select left from state').get()!.left)) return;
       if (!filesOf(area).hasRoom(form)) return 'full';

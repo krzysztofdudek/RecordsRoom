@@ -67,6 +67,18 @@ test('the shipped writer makes the index, the shipped reader finds in it, and on
   assert.deepEqual([statSync(area()).mode & 0o077, statSync(indexOf()).mode & 0o077], [0, 0]);
 });
 
+test('writing an index anew that would take longer than a step may is told of first, and done when the time is given', async () => {
+  const file = new DatabaseSync(join(indexOf(), 'index.2.sqlite'));
+  file.exec('update state set left = 1');
+  file.close();
+  const writer = start('writer');
+  const { takes } = await writer.ask({ do: 'index', within: 0 }) as { takes: number };
+  assert.ok(takes > 0);
+  assert.equal(await writer.ask({ do: 'index', within: takes }), 'done');
+  assert.equal(await writer.ask({ do: 'index', within: 0 }), 'done');
+  await writer.kill();
+});
+
 test('an index of the form before answers until the new one lacks nothing, and goes then', async () => {
   for (const more of ['', '-wal', '-shm']) renameSync(join(indexOf(), `index.2.sqlite${more}`), join(indexOf(), `index.sqlite${more}`));
   const writer = start('writer');

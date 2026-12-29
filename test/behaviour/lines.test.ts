@@ -266,7 +266,7 @@ test('a writer that fails before it first tells is started again after a pause',
 test('a writer that stands still before it first tells is ended and started again', async () => {
   const { world, kestrel } = await open([['kestrel', 'hold', 'writer']]);
   const asked = await kestrel.ask('Halden', 'audit');
-  await world.pass(65);
+  await world.pass(605);
   assert.deepEqual(asked.said, HALDEN);
 });
 

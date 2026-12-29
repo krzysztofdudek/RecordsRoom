@@ -37,6 +37,8 @@ export type IndexWriting = {
   letGo(area: string, numbers: number[]): Promise<'full' | void>;
   /** What was removed still stands in the file and its journal until this has written both anew. That it has to be done is noted, and when nothing was removed since, nothing is. */
   anew(area: string): Promise<'full' | void>;
+  /** So many ms `anew` may keep the writer silent, as it is one step. 0 when nothing is to be written anew. */
+  owes(area: string): Promise<number>;
   /** The file is no longer one of the records. */
   drop(area: string, file: string): Promise<'full' | void>;
   /** Nothing is missing now. Those of an earlier form go. */

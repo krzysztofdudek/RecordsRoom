@@ -85,7 +85,7 @@ async function making(folder: string) {
   const step = follower({ records, register, index: wordsInto((area) => filesIn(`${folder}/areas/${area}`), { bytes: randomBytes }), room: { free: async () => Infinity }, floor: 0, mayTryAnew: () => true });
   const began = performance.now();
   let [steps, longest] = [0, 0];
-  for (let more = 'more'; more === 'more'; steps++) {
+  for (let more: unknown = 'more'; more === 'more'; steps++) {
     const from = performance.now();
     more = await step();
     longest = Math.max(longest, performance.now() - from);

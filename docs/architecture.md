@@ -45,7 +45,7 @@ Five decisions carry the rest:
 
 **On one computer the programs speak in lines of JSON,** over pipes. Two answer at a socket file in a folder that only the person's account opens: the model, and the taker for `records`. The lines between the store and its helpers are a port, `helper-lines`: ask, answer, ended, and what the writer tells by itself. So the simulator can lose a line, or let a helper die in the middle.
 
-**A program that ended is started again.** When it ended twice over one thing, the next things are tried, up to five. As soon as one of them goes through, those that failed before it are put aside. When all of them fail, the fault lies elsewhere, and nothing is put aside. So two bad things side by side block nobody, and a full disk puts nothing aside. What was put aside is tried again each day and after an update, and the taker keeps it until it was taken. A line is at most 64 MB long. A helper that says anything else than a whole line of its own kind is ended, and so is a writer that stood still for a minute.
+**A program that ended is started again.** When it ended twice over one thing, the next things are tried, up to five. As soon as one of them goes through, those that failed before it are put aside. When all of them fail, the fault lies elsewhere, and nothing is put aside. So two bad things side by side block nobody, and a full disk puts nothing aside. What was put aside is tried again each day and after an update, and the taker keeps it until it was taken. A line is at most 64 MB long. A helper that says anything else than a whole line of its own kind is ended, and so is a writer that stood still for a minute. Two things may take longer. At its start the writer reads each register through, so then it has ten minutes. And before it writes a large index anew it says how long that may take, and has a minute more than that ("The index").
 
 **The log** gets fixed lines with numbers, and no word that anybody wrote, because no deletion reaches it. No program writes into the system's temporary folder, for the same reason.
 
@@ -68,7 +68,7 @@ All of it lies in one folder of the person's profile, the same on macOS and on L
 
 | Folder | What lies there | When it is gone |
 |---|---|---|
-| `config/` | the settings: `address.txt`, `copies.txt`, `archive.txt`, `older-floor.txt`, and `tools/` with one file for each tool that hands something over | somebody sets them again |
+| `config/` | the settings: `address.txt`, `copies.txt`, `archive.txt`, `older-floor.txt`, `model.txt`, and `tools/` with one file for each tool that hands something over | somebody sets them again |
 | `data/` | what must not be lost: `archive/`, the key of this computer, the store it belongs to, the taker's note, and what waits | it is lost, unless a copy has it |
 | `cache/` | what can be made again: `index/<area>/`, and later `model/`, and `files/` with what was laid out for an agent *(both not built yet)* | it is made or fetched again |
 | `program/` | the releases, one folder for each, `current`, and on a Mac the log, because launchd opens it before our program runs and needs its folder | somebody installs one |
@@ -435,6 +435,7 @@ What comes from an older archive stops earlier, at a number of its own ("An olde
 - **When a release brings a new form,** the new index is begun once it fits beside the old one above the floor. Until then the old one answers and gets nothing new, and the state and an answer that lacks something say that there is no room. Once it is begun, only the new index gets what comes in, and after an hour an answer says so.
 - **In steps, because one step would be too long.** To write an index of a million things anew at once took 11 seconds on a fast disk, and the store ends a writer that is silent for a minute. Made again in steps it takes 70 seconds there and longer on a slow disk, and nothing waits for it. After a power cut it goes on where it was.
 - **What is owed is noted** in the index, with the number of the deletion. An index begun after that number pays for it and for all before it. What comes in meanwhile goes into both files. What is deleted meanwhile leaves both, and is owed once more. Shortening owes nothing.
+- **Writing a file anew is one step**, and nothing else is done by the writer meanwhile: deliveries wait, questions are answered. When it may take over 30 seconds, at 100 ms for each MB of the file, the writer first says so and does nothing, and the store then gives that one step the time and a minute more. So a hung writer is still ended. Such a long step also waits while an older archive comes in, until nothing of that came for an hour. Measured on an invented index of 1.2 million things and 600 MB: 3 seconds to put its word index together and 4 to write it anew, so about a minute and a quarter for 13 million things of that size.
 
 ### By words
 

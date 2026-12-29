@@ -158,7 +158,7 @@ export async function makeWriter(ports: Ports) {
     if (line.do === 'heard') return await ports.index.isThere() ? 'noted' : 'no index';
     if (line.do === 'look') return 'told';
     if (line.do === 'index') {
-      const said = await follow();
+      const said = await follow(line.within);
       isFull = said === 'full';
       return said;
     }

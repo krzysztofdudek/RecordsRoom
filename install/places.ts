@@ -46,7 +46,7 @@ export function around(folders: string[]) {
 }
 
 /** Each setting, where it lay among the rest, and its name now. */
-const SETTINGS = [['archive/address.txt', 'address.txt'], ['archive/copies.txt', 'copies.txt'], ['older-floor.txt', 'older-floor.txt'], ['tools', 'tools']] as const;
+const SETTINGS = [['archive/address.txt', 'address.txt'], ['archive/copies.txt', 'copies.txt'], ['older-floor.txt', 'older-floor.txt'], ['archive/model.txt', 'model.txt'], ['tools', 'tools']] as const;
 const gone = (path: string) => rmSync(path, { recursive: true, force: true });
 function copied(from: string, to: string) {
   gone(to);

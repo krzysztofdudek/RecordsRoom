@@ -9,6 +9,8 @@ const BYTES = 4 * 1024 * 1024;
 /** So many are read again in one step. */
 const ANEW = 64;
 const TIMES = 3;
+/** A step that may take longer than this is told of before it is begun. */
+const SHORT = 30_000;
 const FEWER = 8;
 
 /** Since the start: how far each file went then, which files are passed over, which are no longer there, whether the disk is full, and between which numbers what could not be read then is still to be tried. */
@@ -122,7 +124,7 @@ export function follower({ records: all, register, index, room, floor, mayTryAne
   };
 
   /** Brings an area one step on. What waits until no area lacks anything of its own sources is given back as `goesOn`, and `isOlder` when it reads what an older archive handed over. */
-  const step = async (area: string): Promise<'more' | 'full' | { isOlder: boolean; goesOn(): Promise<'more' | 'full' | 'done'> }> => {
+  const step = async (area: string, within: number): Promise<'more' | 'full' | { isOlder: boolean; goesOn(): Promise<'more' | 'full' | 'done' | { takes: number }> }> => {
     const needs = areas.has(area) ? 0 : await index.needs(area);
     if (needs && await room.free() < needs + floor) return 'full';
     const state = areas.get(area) ?? await compared(area);
@@ -142,7 +144,13 @@ export function follower({ records: all, register, index, room, floor, mayTryAne
     const file = Object.keys(last).filter((one) => !state.passed.has(one) && (known[one]?.upTo ?? 0) < last[one]!).toSorted(latestFirst)[0];
     if (file === undefined) {
       // Last, so that nothing new waits for the room that writing the file anew needs.
-      return { isOlder: false, goesOn: async () => await index.finish(area) ?? (mayTryAnew() ? await tryAnew(area, state) : undefined) ?? await index.anew(area) ?? 'done' };
+      const writtenAnew = async () => {
+        const takes = await index.owes(area);
+        // A long one waits, as what could not be read does, while an older archive comes in.
+        if (takes > within) return mayTryAnew() ? { takes } : 'done';
+        return await index.anew(area) ?? 'done';
+      };
+      return { isOlder: false, goesOn: async () => await index.finish(area) ?? (mayTryAnew() ? await tryAnew(area, state) : undefined) ?? await writtenAnew() };
     }
     const goesOn = async () => {
       state.full = await read(area, file, last[file]!, known[file], state) === 'full';
@@ -151,11 +159,12 @@ export function follower({ records: all, register, index, room, floor, mayTryAne
     return isOlders(file) ? { isOlder: true, goesOn } : goesOn();
   };
 
-  return async () => {
+  /** `within`: so many ms this step may take. One that would take longer is not done, and its time is given back. */
+  return async (within = SHORT) => {
     let full = false;
     const waits = [];
     for (const area of new Set((await all.areas()).map((folder) => searchedIn(folder, '').area))) {
-      const said = await step(area);
+      const said = await step(area, within);
       if (said === 'more') return said;
       if (said !== 'full') waits.push(said);
       // An area that waits for room holds up no other.
@@ -163,7 +172,7 @@ export function follower({ records: all, register, index, room, floor, mayTryAne
     }
     for (const { goesOn } of waits.toSorted((a, b) => Number(a.isOlder) - Number(b.isOlder))) {
       const said = await goesOn();
-      if (said === 'more') return said;
+      if (said === 'more' || typeof said === 'object') return said;
       full ||= said === 'full';
     }
     return full ? 'full' : 'done';
