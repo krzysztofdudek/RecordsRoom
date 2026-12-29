@@ -4,8 +4,7 @@ import { fromJson } from '../../../../both/json.ts';
 import { aboutWord, BY_ITS_ID, backFrom, IS_NOBODYS, NUMBERS, TITLES, UNITS, namesOf, placesWithin, shownOf, unitAt, type Twin } from '../../domain/entry.ts';
 import { excerptOf } from '../../domain/excerpt.ts';
 import { mondayOf, REST, WEEK } from '../../domain/meaning.ts';
-import { holdsAll, type Query, type Sieve } from '../../domain/question.ts';
-import { wordsOf } from '../../domain/words.ts';
+import { type Query, type Sieve } from '../../domain/question.ts';
 import type { Around, Exchange, Index, Look, Shown, Stands, Turn } from '../../ports/index.ts';
 import { FORM, type File, type IndexFiles } from './files.ts';
 
@@ -63,6 +62,8 @@ function lookInto(file: File, weighed: number): Look {
   };
   const read = (id: number) => thing.get(Math.floor(unitAt(id) / UNITS)) as Thing;
   const listed = file.prepare('select 1 from words where rowid = ?');
+  const signOf = file.prepare('select sign from units where unit = ?');
+  const having = file.prepare('select rowid as place from words where words match ?');
   /** `at`: the column that holds the place. The place says the day. Only on a day of which less than all is asked for, the entry has to say the moment, and looking at it takes long. */
   const within = ({ from = 0, to = Number.MAX_SAFE_INTEGER }: Sieve, { more, whole }: ReturnType<typeof placesWithin>, at = 'words.rowid') => more ? `and (${at} between ${whole.first} and ${whole.last} or (select at from things where number = ${at} % ${NUMBERS} / ${UNITS}) between ${from} and ${to - 1})` : '';
   const unit = (id: number) => file.prepare('select who, name, text from units where unit = ?').get(unitAt(id)) as Unit;
@@ -123,10 +124,12 @@ function lookInto(file: File, weighed: number): Look {
       return { holding, newest: newest([]), desk: newest([aboutWord('source', 'front-desk')]) };
     },
     words: (id) => unit(id).text,
-    // SQLite would gather every text for a beginning again for each one that is asked.
-    holds: (id, queries) => {
-      const words = [read(id).title ?? '', unit(id).text].flatMap(wordsOf);
-      return queries.map((query) => holdsAll(words, query));
+    // Each is found by its sign, all of them at once: SQLite would gather every text for a beginning again for each one that is asked.
+    holds: (ids, queries) => {
+      const signs = ids.flatMap((id) => (signOf.get(unitAt(id)) as { sign: string | null }).sign ?? []);
+      if (!signs.length) return queries.map(() => new Set());
+      const these = `(${signs.map((sign) => `"${sign}"`).join(' OR ')})`;
+      return queries.map((query) => new Set(having.all(`${these} AND ${matching(query, [])}`).map(({ place }) => place as number)));
     },
     conversationOf: (id) => read(id).conversation,
     saying: (id) => {

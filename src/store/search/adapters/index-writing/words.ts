@@ -181,7 +181,8 @@ export function wordsInto(filesOf: (area: string) => IndexFiles, chance: Chance,
     add: async (area, name, upTo, entries, left, most) => put(area, (file) => {
       const id = fileOf(file, name);
       const conversation = file.prepare('insert into conversations (source, place) values (?, ?) on conflict (source, place) do update set place = place returning id');
-      const put = file.prepare('insert into things (number, file, conversation, id, version, sum, names, computer, at, came, holds, given, title, project, back, same, copied, missing, lacks) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict (number) do nothing');
+      const put = file.prepare('insert into things (number, file, conversation, id, version, sum, names, computer, at, came, holds, given, title, project, back, same, copied, missing) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict (number) do nothing');
+      const lacks = file.prepare('insert into lacking (number, lacks) values (?, ?)');
       const says = file.prepare('insert into units (unit, who, name, text) values (?, ?, ?, ?) on conflict (unit) do nothing');
       const alike = file.prepare(ALIKE);
       const miss = file.prepare('insert into things (number, file, missing) values (?, ?, ?) on conflict (number) do update set missing = excluded.missing where missing is not null');
@@ -189,7 +190,7 @@ export function wordsInto(filesOf: (area: string) => IndexFiles, chance: Chance,
       const silent = file.prepare(`delete from units where unit between ? * ${UNITS} and ? * ${UNITS} + ${UNITS - 1}`);
       const touched = new Map<string, Place>();
       const known = new Map<string, number>();
-      const before = file.prepare("select lacks, title from things where number = ? and missing = 'unread'");
+      const before = file.prepare("select (select lacks from lacking where number = things.number) as lacks, title from things where number = ? and missing = 'unread'");
       const spoken = file.prepare(`select 1 from units where unit between ? * ${UNITS} and ? * ${UNITS} + ${UNITS - 1}`);
       /** One that still cannot be read whole would be written again at each start. An index of an earlier release has not noted why, nor words that it did not find. */
       const isAsBefore = ({ number, unread, lacks, title, said }: Entry) => {
@@ -206,7 +207,8 @@ export function wordsInto(filesOf: (area: string) => IndexFiles, chance: Chance,
         const its = known.get(key) ?? (conversation.get(one.source, one.place) as { id: number }).id;
         known.set(key, its);
         const same = one.same === undefined ? null : checksum([one.same], 16);
-        put.run(one.number, id, its, one.id, one.version, Buffer.from(one.sum, 'hex'), one.names?.length ? JSON.stringify(one.names) : null, one.computer, one.at, one.came, one.holds ? JSON.stringify(one.holds) : null, one.given === undefined ? null : Number(one.given), one.title ?? null, one.project ?? null, one.back ? backAsNumber(one.back) : null, same, one.copied ? 1 : null, one.unread ? 'unread' : null, one.lacks ?? null);
+        const isNew = put.run(one.number, id, its, one.id, one.version, Buffer.from(one.sum, 'hex'), one.names?.length ? JSON.stringify(one.names) : null, one.computer, one.at, one.came, one.holds ? JSON.stringify(one.holds) : null, one.given === undefined ? null : Number(one.given), one.title ?? null, one.project ?? null, one.back ? backAsNumber(one.back) : null, same, one.copied ? 1 : null, one.unread ? 'unread' : null).changes;
+        if (isNew && one.unread && one.lacks) lacks.run(one.number, one.lacks);
         // The name of a conversation, or of a thing without a word in it, has no writer that anybody can prove.
         const said = one.said.length || one.title === undefined ? one.said : [{ who: 'nobody knows who' as const, text: '' }];
         for (const [n, { who, name, text }] of said.entries()) says.run(one.number * UNITS + n, who, name ?? null, text);

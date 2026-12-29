@@ -58,10 +58,9 @@ function withSome({ words, limit }: Asked, sieve: Sieve, look: Look) {
   };
   const any = [words.flatMap(({ query }) => query.flat())];
   const pools = [any, ...words.length <= FEW ? words.map(({ query }) => query) : []].map(pool);
-  const found = [...new Set(pools.flatMap(({ ids }) => ids))].map((id) => {
-    const held = look.holds(id, words.map(({ query }) => query));
-    return { id, without: words.filter((_, at) => !held[at]).map(({ said }) => said) };
-  }).filter(({ without }) => without.length < words.length);
+  const all = [...new Set(pools.flatMap(({ ids }) => ids))];
+  const holding = look.holds(all, words.map(({ query }) => query));
+  const found = all.map((id) => ({ id, without: words.filter((_, at) => !holding[at]!.has(id)).map(({ said }) => said) })).filter(({ without }) => without.length < words.length);
   const groups = [...Map.groupBy(found, ({ without }) => without.length)].toSorted(([a], [b]) => a - b).map(([, all]) => all);
   const ids = once(groups.flatMap((all) => spread(all.map(({ id }) => id), look)), look);
   return { found: ids.slice(0, limit + 1).map((id) => found.find((one) => one.id === id)!), cut: pools.some(({ cut }) => cut) };

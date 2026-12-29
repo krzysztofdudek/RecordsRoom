@@ -50,16 +50,26 @@ export const WEEKS = `
   end;
 `;
 
-/** How many things are not searched, or not whole, by what they lack, so that no question counts them. Nobody noted that in an earlier release, and until such a thing is read again it stands under no name. */
+/**
+ * `lacking`: what a thing lacks that is not searched, or not whole. `left_out`: how many there are of each, so that no question
+ * counts them. Nobody noted it in an earlier release, and until such a thing is read again it counts under no name. A column of
+ * `things` would not do: SQLite reads all rows of a strict table when it gets one more.
+ */
 export const LEFT_OUT = `
-  alter table things add column lacks text;
+  create table lacking (number integer primary key, lacks text not null) strict;
   create table left_out (lacks text primary key, things integer not null) strict, without rowid;
   insert into left_out select '', n from (select count(*) as n from things where missing is not null) where n > 0;
   create trigger left_out_in after insert on things when new.missing is not null begin
-    insert into left_out values (coalesce(new.lacks, ''), 1) on conflict (lacks) do update set things = things + 1;
+    insert into left_out values ('', 1) on conflict (lacks) do update set things = things + 1;
+  end;
+  create trigger left_out_named after insert on lacking begin
+    update left_out set things = things - 1 where lacks = '';
+    insert into left_out values (new.lacks, 1) on conflict (lacks) do update set things = things + 1;
+    delete from left_out where things = 0;
   end;
   create trigger left_out_gone after delete on things when old.missing is not null begin
-    update left_out set things = things - 1 where lacks = coalesce(old.lacks, '');
+    update left_out set things = things - 1 where lacks = coalesce((select lacks from lacking where number = old.number), '');
+    delete from lacking where number = old.number;
     delete from left_out where things = 0;
   end;
 `;

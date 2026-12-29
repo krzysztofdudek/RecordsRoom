@@ -31,8 +31,8 @@ export type Look = {
   around(queries: Query[], replies: ReadonlySet<Who>): Around;
   /** The words of one `id`, whole. */
   words(id: number): string;
-  /** Which of these it has. */
-  holds(id: number, queries: Query[]): boolean[];
+  /** Which of these texts have what each of the queries asks for. */
+  holds(ids: number[], queries: Query[]): Set<number>[];
   conversationOf(id: number): number;
   /** What was said there, when it is a conversation with an agent. */
   saying(id: number): Saying | undefined;
