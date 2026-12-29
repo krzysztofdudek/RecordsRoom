@@ -10,6 +10,8 @@ export const OLDER = 'older';
 const PROGRAMS: ReadonlyMap<unknown, string> = new Map([['Claude Code', 'claude-code'], ['Codex', 'codex'], ['Copilot', 'copilot']]);
 /** By the kind of a thing that no program of an agent wrote, the source that brings such a thing here. */
 const OTHERS: ReadonlyMap<unknown, string> = new Map([['message', 'teams'], ['mail', 'mail'], ['event', 'calendar'], ['meeting', 'meetings'], ['answer', 'assistant'], ['reason', 'assistant']]);
+/** The sources to which another tool brings its things too. An id counts within its kind and its `from`, in whatever chat or thread the thing stands. */
+export const BY_ID: ReadonlySet<string> = new Set(OTHERS.values());
 /** What stands before the name in a table of T3. */
 const TABLE = /^.*projection_/;
 

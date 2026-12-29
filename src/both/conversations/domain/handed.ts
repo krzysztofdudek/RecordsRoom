@@ -23,7 +23,7 @@ function sayingIn(thing: Fields, asPerson: Who): Omit<Said, 'text'> {
  */
 export function handedLine(text: string): Line | undefined {
   const thing = fieldsOf(fromJson(text));
-  const { kind, words, title, question, lines, withdrawn } = thing;
+  const { kind, words, title, question, lines, withdrawn, files } = thing;
   if (!['message', 'mail', 'event', 'meeting', 'answer', 'reason'].includes(String(kind))) return undefined;
   if (withdrawn === true) return { holds: { parts: [] }, said: [] };
   const spoken = listOf(lines).map(fieldsOf);
@@ -35,5 +35,7 @@ export function handedLine(text: string): Line | undefined {
     ...isText(words) ? [{ ...sayingIn(thing, kind === 'answer' ? 'the person, answering' : 'the person, typed'), text: words }] : [],
     ...spoken.flatMap((one) => isText(one.words) ? [{ ...sayingIn(one, 'the person, spoken'), text: one.words }] : []),
   ];
-  return { holds: { parts: said.length ? [{ is: 'words' }] : [], ...known ? {} : { strange: true } }, said, ...isText(title) ? { title: { text: title } } : {}, ...known ? {} : { unread: true } };
+  // Nobody looks into an attached file.
+  const unread = !known || listOf(files).length > 0;
+  return { holds: { parts: said.length ? [{ is: 'words' }] : [], ...known ? {} : { strange: true } }, said, ...isText(title) ? { title: { text: title } } : {}, ...unread ? { unread } : {} };
 }

@@ -1,6 +1,6 @@
 # Records Room: handing something over
 
-**The way in is built.** The taker starts a tool, asks it with `items` and `file`, brings all its kinds to the store, and answers `kept` with `here`, `later` and `unreadable`. **The rest is not built yet:** `safe` is always 0, and `deleted` and `done` are empty, so a tool keeps all of its own. What came in is kept, and no search finds it. A thing that is `withdrawn` is kept like any other. Nothing answers `given` or `delete`.
+**The way in is built.** The taker starts a tool, asks it with `items` and `file`, brings all its kinds to the store, and answers `kept` with `here`, `later` and `unreadable`. **What came in is searched:** a message, a mail, an event, a meeting and an answer are found by their words and titles and opened with what stands in their chat or thread, and what was taken back is found no more. An attached file is kept and not looked into, and the answers say so. **The rest is not built yet:** `safe` is always 0, and `deleted` and `done` are empty, so a tool keeps all of its own. Nothing answers `given` or `delete`.
 
 For whoever builds a tool that has something for Records Room. The world and the sections are those of [design.md](design.md).
 

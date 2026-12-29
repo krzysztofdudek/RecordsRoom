@@ -4,7 +4,8 @@ import { fault } from '../../../../both/faults/offers.ts';
 import { fromJson } from '../../../../both/json.ts';
 import type { Chance } from '../../../../both/time/offers.ts';
 import type { Who } from '../../../../both/conversations/offers.ts';
-import { type Entry, IS_NOBODYS, ITS, SIGN_LETTERS, TITLES, type Twin, UNITS, backAsNumber, listed, placeOf, shownOf, signFrom, tailOf, unitAt } from '../../domain/entry.ts';
+import { BY_ID } from '../../../../both/conversations/offers.ts';
+import { BY_ITS_ID, type Entry, IS_NOBODYS, ITS, SIGN_LETTERS, TITLES, type Twin, UNITS, backAsNumber, listed, placeOf, shownOf, signFrom, tailOf, unitAt } from '../../domain/entry.ts';
 import { BESIDE } from '../../domain/words.ts';
 import type { Attempt, IndexWriting, Known } from '../../ports/index-writing.ts';
 import { FORM, type File, type IndexFiles } from '../index/files.ts';
@@ -22,13 +23,16 @@ const checksum = (words: readonly string[], bytes = 8) => createHash('sha256').u
 
 /** Which of the things of these conversations are shown now, by their ids, and what that changes in the list of words. */
 function listAgain(file: File, touched: Map<string, Place>, chance: Chance) {
-  const twins = file.prepare(`select number, version, hex(sum) as sum, same, copied, exists (select 1 from units where ${ITS}) as said, ${IS_NOBODYS} as nobodys, ${IS_LISTED} as listed from things where conversation = ? and id = ? and given is null`);
+  const columns = `number, version, hex(sum) as sum, same, copied, exists (select 1 from units where ${ITS}) as said, ${IS_NOBODYS} as nobodys, ${IS_LISTED} as listed`;
+  const twins = file.prepare(`select ${columns} from things where conversation = ? and id = ? and given is null`);
+  const byId = file.prepare(`select ${columns} from things join conversations on conversations.id = conversation where ${BY_ITS_ID}`);
   // Of copies alone the first one stands.
   const elsewhere = file.prepare('select 1 from things where same = ? and (copied is null or number < ?) and (conversation, id) is not (?, ?)');
   const called = file.prepare(`select number, ${IS_LISTED} as listed, title, given from things where conversation = ? and given is not null order by ${TITLES}`);
-  const changes: { number: number; put: boolean }[] = [];
+  // By the number, for the texts of one thing may be met from each conversation in which one of them stands.
+  const changes = new Map<number, boolean>();
   const compare = (all: { number: number; listed: number }[], shown: number[]) => {
-    for (const one of all) if (!!one.listed !== shown.includes(one.number)) changes.push({ number: one.number, put: !one.listed });
+    for (const one of all) if (!!one.listed !== shown.includes(one.number)) changes.set(one.number, !one.listed);
   };
   for (const { id, source, thing } of touched.values()) {
     if (thing === null) {
@@ -37,12 +41,12 @@ function listAgain(file: File, touched: Map<string, Place>, chance: Chance) {
       const same = all.filter((one) => one.title === all[0]!.title && one.given === all[0]!.given).toSorted((a, b) => b.number - a.number);
       compare(all, same.slice(-1).map(({ number }) => number));
     } else {
-      const all = twins.all(id, thing) as (Twin & { said: number; listed: number; same: Uint8Array | null; copied: number | null })[];
+      const all = (BY_ID.has(source) ? byId.all(source, thing, id) : twins.all(id, thing)) as (Twin & { said: number; listed: number; same: Uint8Array | null; copied: number | null })[];
       const stands = ({ number, said, same, copied }: typeof all[number]) => said && !(copied && elsewhere.get(same, number, id, thing));
       compare(all, shownOf(source, all).filter((number) => stands(all.find((one) => one.number === number)!)));
     }
   }
-  return change(file, changes, chance);
+  return change(file, [...changes].map(([number, put]) => ({ number, put })), chance);
 }
 
 /** SQLite writes all it holds in its memory to the disk whenever a place comes that lies before the last one, so they go in their order. */
@@ -132,6 +136,7 @@ export function wordsInto(filesOf: (area: string) => IndexFiles, chance: Chance,
       file.exec('begin immediate');
       try {
         if (!file.prepare("select 1 from sqlite_master where name = 'weeks'").get()) file.exec(WEEKS);
+        file.exec('create index if not exists by_thing on things (id)');
         const done = work(file);
         file.exec('commit');
         return done;

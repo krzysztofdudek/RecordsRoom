@@ -1,4 +1,4 @@
-import { byWriter, insideOf, lineOf, OLDER, standOf, whomOf, type Back, type Holds, type Said } from '../../../both/conversations/offers.ts';
+import { BY_ID, byWriter, insideOf, lineOf, OLDER, standOf, whomOf, type Back, type Holds, type Said } from '../../../both/conversations/offers.ts';
 import { fieldsOf, fromJson } from '../../../both/json.ts';
 import { isChanging, isFile, momentOf, textSum, type Numbered } from '../../records/offers.ts';
 import { BESIDE, plain, wordsOf } from './words.ts';
@@ -26,9 +26,16 @@ const isFromOlder = ({ version }: { version: string }) => version.startsWith(FRO
 /** So that 10 comes after 9. */
 const rank = (version: string) => version.replace(/\d+/g, (digits) => digits.padStart(20, '0'));
 
+/** An older archive's chat or thread is noted as `in/…`, so a tool's is too, and the two are read as one. */
+function asOlderNames(place: string, text: string) {
+  const within = fieldsOf(fromJson(text)).in;
+  const [from] = fromJson(place) as [string];
+  return typeof within === 'string' && within ? JSON.stringify([from, `in/${within}`]) : place;
+}
+
 /** What an older archive handed over stands among all else as if its own source had brought it. Without the computer from which it came there, nobody knows that. */
 function asItself({ source, place, id, version, sum, computer, text }: Numbered) {
-  if (source !== OLDER) return { source, place, id, version, sum, computer };
+  if (source !== OLDER) return { source, place: BY_ID.has(source) ? asOlderNames(place, text) : place, id, version, sum, computer };
   const from = fieldsOf(fromJson(text)).computer;
   const inside = insideOf(text);
   return { ...standOf({ source, place, id, text }), version: `${FROM_OLDER}${rank(version)}`, sum: inside ? textSum(inside.text) : sum, computer: typeof from === 'string' ? kept(from) : '' };
@@ -65,6 +72,11 @@ export function entryOf(piece: Numbered): Entry {
 export const DAY = 24 * 60 * 60_000;
 /** More writers than one piece has. What each of them said in it is a unit, which is found by itself. */
 export const UNITS = 8;
+/**
+ * The texts of one thing of a source where the id counts within the `from`, in whatever chat or thread each stands: what was
+ * taken back comes without one. It is asked with the source, the id and the conversation of one of them.
+ */
+export const BY_ITS_ID = `conversations.source = ? and things.id = ? and json_extract(place, '$[0]') = (select json_extract(place, '$[0]') from conversations where id = ?) and given is null`;
 /** The units of a thing. */
 export const ITS = `unit between things.number * ${UNITS} and things.number * ${UNITS} + ${UNITS - 1}`;
 export const IS_NOBODYS = `exists (select 1 from units where ${ITS} and who = 'nobody knows who')`;

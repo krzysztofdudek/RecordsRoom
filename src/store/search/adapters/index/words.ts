@@ -1,7 +1,7 @@
 import { isDamage } from '../../../../both/database.ts';
-import type { Holds, Said, Who } from '../../../../both/conversations/offers.ts';
+import { BY_ID, type Holds, type Said, type Who } from '../../../../both/conversations/offers.ts';
 import { fromJson } from '../../../../both/json.ts';
-import { backFrom, IS_NOBODYS, NUMBERS, TITLES, UNITS, namesOf, placesWithin, shownOf, unitAt, type Twin } from '../../domain/entry.ts';
+import { BY_ITS_ID, backFrom, IS_NOBODYS, NUMBERS, TITLES, UNITS, namesOf, placesWithin, shownOf, unitAt, type Twin } from '../../domain/entry.ts';
 import { excerptOf } from '../../domain/excerpt.ts';
 import { mondayOf, REST, WEEK } from '../../domain/meaning.ts';
 import { holdsAll, type Query, type Sieve } from '../../domain/question.ts';
@@ -26,7 +26,11 @@ const matching = (query: Query, about: string[]) => [
 
 function lookInto(file: File, weighed: number): Look {
   const thing = file.prepare('select number, source, place, things.id as id, conversation, computer, at, title, given, project, back, same, copied, holds, version from things join conversations on conversations.id = conversation where number = ?');
-  const twinsOf = (one: Thing) => (file.prepare(`select number, version, hex(sum) as sum, names, ${IS_NOBODYS} as nobodys from things where conversation = ? and id = ? and given is null`).all(one.conversation, one.id) as (Twin & { names: string | null })[])
+  const columns = `number, version, hex(sum) as sum, names, ${IS_NOBODYS} as nobodys`;
+  const inConversation = file.prepare(`select ${columns} from things where conversation = ? and id = ? and given is null`);
+  const byId = file.prepare(`select ${columns} from things join conversations on conversations.id = conversation where ${BY_ITS_ID}`);
+  const textsOf = ({ source, conversation }: Pick<Thing, 'source' | 'conversation'>, id: string) => BY_ID.has(source) ? byId.all(source, id, conversation) : inConversation.all(conversation, id);
+  const twinsOf = (one: Thing) => (textsOf(one, one.id) as (Twin & { names: string | null })[])
     .map((twin) => ({ ...twin, names: fromJson(twin.names ?? '[]') as string[] }));
   const calledNow = file.prepare(`select title from things where conversation = ? and given is not null order by ${TITLES} limit 1`);
   const unitsOf = file.prepare(`select who, name, text from units where unit between ? * ${UNITS} and ? * ${UNITS} + ${UNITS - 1} order by unit`);
@@ -153,7 +157,7 @@ function lookInto(file: File, weighed: number): Look {
       if (!one) return undefined;
       const entries = () => {
         const all = file.prepare(`select number, id, version, hex(sum) as sum, at, back, holds, ${IS_NOBODYS} as nobodys, exists (select 1 from units where unit between number * ${UNITS} and number * ${UNITS} + ${UNITS - 1} and text <> '') as says from things where conversation = ? and given is null`).all(one.conversation) as (Twin & { id: string; at: number; back: number | null; holds: string | null; says: number })[];
-        const shown = new Set([...Map.groupBy(all, ({ id }) => id).values()].flatMap((twins) => shownOf(one.source, twins)));
+        const shown = new Set([...Map.groupBy(all, ({ id }) => id)].flatMap(([id, twins]) => shownOf(one.source, BY_ID.has(one.source) ? textsOf(one, id) as Twin[] : twins)));
         return all.filter((entry) => shown.has(entry.number)).toSorted((a, b) => a.at - b.at || a.number - b.number)
           .map(({ number, id, at, back, holds, says }): Stands => ({ number, id, at: new Date(at).toISOString(), says: says === 1, ...back ? { back: backFrom(back) } : {}, ...holds === null ? {} : { holds: fromJson(holds) as Holds } }));
       };

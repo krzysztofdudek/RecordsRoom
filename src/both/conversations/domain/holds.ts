@@ -5,7 +5,7 @@ import { copilotLine } from './copilot.ts';
 import { deskLine } from './desk.ts';
 import { fieldsOf, fromJson } from '../../json.ts';
 import { handedLine } from './handed.ts';
-import { insideOf, notedWho, OLDER } from './older.ts';
+import { BY_ID, insideOf, notedWho, OLDER } from './older.ts';
 import { rowLine, rowTells } from './t3.ts';
 import type { Said, Who } from './who.ts';
 
@@ -25,7 +25,9 @@ export type Line = { holds: Holds; said: Said[]; title?: { text: string; given?:
 /** What a line says of itself. `version` is the time that T3 gave a row, for a line of Claude Code never changes. */
 export type Tells = { id?: string; version?: string; said?: string; folder?: string };
 
-const READERS: ReadonlyMap<string, (text: string, noted?: Who) => Line | undefined> = new Map([['claude-code', claudeLine], ['codex', codexLine], ['copilot', copilotLine], ['t3', rowLine], ['front-desk', deskLine]]);
+/** What another tool brought. What it notes that it handed to an agent says nothing. */
+const toolLine = (text: string): Line | undefined => fieldsOf(fromJson(text)).kind === 'handed' ? { holds: { parts: [] }, said: [] } : handedLine(text);
+const READERS: ReadonlyMap<string, (text: string, noted?: Who) => Line | undefined> = new Map([['claude-code', claudeLine], ['codex', codexLine], ['copilot', copilotLine], ['t3', rowLine], ['front-desk', deskLine], ...[...BY_ID].map((source) => [source, toolLine] as const)]);
 const readLine = (source: string, text: string, noted?: Who) => READERS.get(source)?.(text, noted);
 /** What the thing says that an older archive handed over. A file beside a conversation says how it is called, and what is in it was not read. */
 function olderLine(text: string): Line | undefined {
