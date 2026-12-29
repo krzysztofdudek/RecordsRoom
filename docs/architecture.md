@@ -111,7 +111,7 @@ Until this release the programs lay in `~/.local/lib/records-room/` and all else
 1. **It takes the newest release** of the public repository from one fixed address, and only when its number is higher than that of the running one and the file fits the checksum published with it.
 2. **It unpacks the release beside the running one,** points the name `current` at it, and has the programs started again from there.
 3. **The new store shows that it works.** It opens the state and the latest week, answers one question to itself, and says that it is ready. Before that it takes nothing in. When it needs another form of a file, it makes a new file and leaves the old one.
-4. **When it is not ready after two minutes,** `current` points at the one before again, and that one is started. Nothing was taken in, so nothing is lost.
+4. **When it is not ready after twelve minutes,** or its service has ended by itself three times, `current` points at the one before again, and that one is started. Nothing was taken in, so nothing is lost. Twelve, because a store with much in it gives its writer ten at the start. The installer says each minute that it still waits. `install --back` starts the old release by that release's own installer, with its own limit.
 
 Whoever typed the command reads at once how it ended:
 

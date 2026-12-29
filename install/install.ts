@@ -29,8 +29,8 @@ const laid = () => [TAKER, STORE].filter((unit) => unit !== undefined).filter((u
 const PORT = 7373;
 /** The path of a file on this computer that the store takes for the search by meaning, before it fetches one. */
 const modelFile = () => join(addressFile(), '../model.txt');
-/** How long a store may take until it answers. */
-const READY_MS = 2 * 60_000;
+/** How long a store may take until it answers: longer than the ten minutes that it gives its writer at the start. */
+const READY_MS = 12 * 60_000;
 /** A store that ended by itself so often ends the next time too. */
 const TRIES = 3;
 /** A program that breaks at its start is started again after five seconds, so one that stands so long after its start has not. */
@@ -82,7 +82,9 @@ const answers = (host = '127.0.0.1') => new Promise<boolean>((done) => {
   line.once('secureConnect', () => over(true)).once('error', () => over(false)).once('timeout', () => over(false)).once('close', () => done(false));
 });
 async function isReady(unit: string) {
-  for (const until = performance.now() + READY_MS; performance.now() < until; await sleep(250)) {
+  const began = performance.now();
+  for (let minute = 1; performance.now() - began < READY_MS; await sleep(250)) {
+    if (performance.now() - began >= minute * 60_000) say(`The archive is still starting, ${minute++} min so far. With much in it that takes long.`);
     if (await answers()) return true;
     if (services.againOf(unit) >= TRIES) return false;
   }
