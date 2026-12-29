@@ -89,6 +89,10 @@ console.log(`type check ${checked}`);
 console.log(`${sum((one) => one.tests.length)} tests, ${sum((one) => one.failed.length)} failed, ${seconds(performance.now() - began)} on the clock, ${seconds(sum((one) => one.busy ?? 0))} of processor time in the tests`);
 console.log(results.map(({ name, tests, busy }) => `${name}: ${tests.length} tests, ${seconds(busy ?? 0)}`).join(' · '));
 const behaviour = results.find(({ name }) => name === 'behaviour')?.busy;
+const overBudget = hasBudget && behaviour > BUDGET_MS && `the tests of behaviour took ${seconds(behaviour)} of processor time and may take ${seconds(BUDGET_MS)}`;
+/** The owner's decision: on GitHub the budget only warns. */
+const onlyWarns = process.env.GITHUB_ACTIONS === 'true';
+if (overBudget && onlyWarns) console.log(`::warning::${overBudget}`);
 const atRoot = readdirSync(root, { withFileTypes: true }).filter((one) => !['node_modules', '.git'].includes(one.name));
 const everyTest = [...atRoot.filter((one) => !one.isDirectory()).map((one) => one.name), ...below(atRoot.filter((one) => one.isDirectory()).map((one) => one.name))].filter((path) => /\.(test|spec)\.[cm]?[jt]sx?$/.test(path));
 const faults = [
@@ -100,6 +104,6 @@ const faults = [
   ...results.filter(({ busy }) => busy !== undefined).flatMap(({ files, tests }) => files.filter((file) => !tests.some((one) => one.file === join(root, file))).map((file) => `${file} holds no test`)),
   ...results.flatMap(({ left }) => left.map(({ name }) => `"${name}" is skipped or still to do, and none may be`)),
   ...below(['test', 'sim']).filter((file) => file.endsWith('.ts') && ONLY.test(readFileSync(join(root, file), 'utf8'))).map((file) => `${file} holds an "only", and it keeps the tests beside it from running`),
-  hasBudget && behaviour > BUDGET_MS && `the tests of behaviour took ${seconds(behaviour)} of processor time and may take ${seconds(BUDGET_MS)}`,
+  !onlyWarns && overBudget,
 ].filter(Boolean);
 if (faults.length || results.some(red)) end(faults);
