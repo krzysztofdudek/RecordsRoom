@@ -472,6 +472,8 @@ if (commit) {
   mkdirSync(from);
   execFileSync('tar', ['-x', '-C', from], { input: execFileSync('git', ['archive', commit], { maxBuffer: 1e9 }) });
   execFileSync(process.execPath, [join(from, 'install/pack.mjs'), join(scratch, 'before')], { stdio: 'ignore' });
+  // A release of before packs a Node as it lies, and the accounts of that computer have to read it.
+  chmodSync(join(scratch, 'before/node'), 0o755);
 }
 proved('packed');
 const parts = [whole, changes, odd, withoutLeave, together, meaning, ...commit ? [updated, waits] : []].filter(({ name }) => only === 'all' || name === only);
