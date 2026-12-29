@@ -38,6 +38,7 @@ function contract(side: string, open: Side) {
     const helpers = make(log);
     const heard: Told[] = [];
     await helpers.told((said) => { heard.push(said); });
+    await helpers.writer.spoken();
     assert.deepEqual([heard, await helpers.writer.ask({ die: 'before' })], [[TOLD], ENDED]);
     assert.deepEqual([await helpers.writer.ask({}), heard], [{ n: 1 }, [TOLD, TOLD]]);
     helpers.writer.end();

@@ -17,7 +17,7 @@ export type Fate = 'before' | 'done' | 'after' | 'half' | 'garbled' | 'stray' | 
 export type Watch = { fate(name: string, line: string): Fate; log: Log; life: string[] };
 
 function helper(name: string, start: Start, watch: Watch, hear?: (said: Told) => void) {
-  type Run = { talking: ReturnType<typeof talk>; turn: Promise<Program | typeof ENDED | undefined>; ended: PromiseWithResolvers<typeof ENDED>; halved?: string };
+  type Run = { talking: ReturnType<typeof talk>; turn: Promise<Program | typeof ENDED | undefined>; ended: PromiseWithResolvers<typeof ENDED>; spoke: PromiseWithResolvers<void>; halved?: string };
   let run: Run | undefined;
   const over = (mine: Run, byItself: boolean) => {
     if (run !== mine) return;
@@ -31,7 +31,7 @@ function helper(name: string, start: Start, watch: Watch, hear?: (said: Told) =>
   const begin = () => {
     if (run) return run;
     watch.life.push(`${name} started`);
-    const mine: Run = run = { talking: talk(hear, () => over(mine, true), watch.log), turn: Promise.resolve(undefined), ended: Promise.withResolvers() };
+    const mine: Run = run = { talking: talk(hear && ((said) => { mine.spoke.resolve(); hear(said); }), () => over(mine, true), watch.log), turn: Promise.resolve(undefined), ended: Promise.withResolvers(), spoke: Promise.withResolvers() };
     mine.turn = start(say(mine)).then((program) => {
       if (program === ENDED) over(mine, true);
       return program;
@@ -65,6 +65,7 @@ function helper(name: string, start: Start, watch: Watch, hear?: (said: Told) =>
   let asked = 0;
   return {
     begin,
+    spoken: () => begin().spoke.promise,
     ask: (line: unknown) => new Promise<unknown>((done) => {
       const n = ++asked;
       const text = written({ n, ask: line });

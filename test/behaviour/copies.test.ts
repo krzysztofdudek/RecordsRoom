@@ -97,6 +97,22 @@ test('the log says when the store ended its writer for its silence, after how lo
   assert.ok(harbor.log.some((line) => /^the writer was silent and was ended at \w+, after seconds 60$/.test(line)), harbor.log.join('\n'));
 });
 
+test('a writer that is started again has the ten minutes of the first one for its start, and then a minute for each step', async () => {
+  const { world, harbor } = await open();
+  const silent = () => harbor.log.filter((line) => line.startsWith('the writer was silent'));
+  await world.pass(MINUTE);
+  await harbor.hold('writer');
+  const sent = await harbor.bring([said('one')], 'mill');
+  // The next one stands still at its start.
+  await harbor.hold('writer');
+  await world.pass(MINUTE);
+  assert.deepEqual(silent(), ['the writer was silent and was ended at take, after seconds 60']);
+  await world.pass(8 * MINUTE);
+  assert.equal(silent().length, 1);
+  await harbor.release('writer');
+  assert.deepEqual(sent.said, ['here']);
+});
+
 test('a copy that failed leaves the last one, the state says so, and it is tried again after an hour', async () => {
   const { world, harbor, brings, state } = await open();
   await brings('one');

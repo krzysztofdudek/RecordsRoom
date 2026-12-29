@@ -4,7 +4,8 @@ import type { ENDED, Told } from '../domain/lines.ts';
 /** A program that the store speaks with in lines. `ask` gives `ENDED` when the program ended before it answered, also when it could not be started, and the next call starts it again, once the old one is gone. */
 export type Helper = { ask(line: unknown): Promise<unknown>; end(): void };
 export type HelperLines = {
-  writer: Helper;
+  /** `spoken` comes back once the writer that runs, or is being started, has told something. For one that ends without a word it never does. */
+  writer: Helper & { spoken(): Promise<void> };
   /** The reader of the area that the leave is for. It gets the area at its start, and no question names one. */
   reader(leave: MayRead): Helper;
   /** Writes the lists of an older archive. */

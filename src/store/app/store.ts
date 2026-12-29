@@ -54,12 +54,23 @@ export async function makeStore({ clock, helpers, log, model }: { clock: Clock; 
     log.say(`the writer was silent and was ended at ${kind}, after seconds`, ms / 1000);
     helpers.writer.end();
   };
-  /** A program that stands still over a line is ended. */
+  /** A program that stands still over a line is ended. Each writer has for its start what the first one has, and `ms` only from its first word on. */
   const within = async (helper: Helper, line: unknown, ms: number) => {
-    const stop = clock.later(ms, () => helper === helpers.writer ? endSilent((line as WriterLine).do, ms) : helper.end());
+    const isWriter = helper === helpers.writer;
+    let isOver = false;
+    let stop = clock.later(isWriter ? START : ms, () => isWriter ? endSilent('start', START) : helper.end());
     try {
-      return await helper.ask(line);
+      const answer = helper.ask(line);
+      if (isWriter) {
+        void helpers.writer.spoken().then(() => {
+          if (isOver) return;
+          stop();
+          stop = clock.later(ms, () => endSilent((line as WriterLine).do, ms));
+        });
+      }
+      return await answer;
     } finally {
+      isOver = true;
       stop();
     }
   };

@@ -12,6 +12,7 @@ type Run = {
   held: string[];
   exited: Promise<void>;
   ended: PromiseWithResolvers<typeof ENDED>;
+  spoke: PromiseWithResolvers<void>;
 };
 
 /** What Node writes beside the lines is thrown away, for it may quote a file, and other accounts may read the log. */
@@ -47,12 +48,13 @@ function helper(start: () => ChildProcess, log: Log, hear?: (said: Told) => void
   };
   const begin = () => {
     if (run) return run;
-    const mine: Run = run = { talking: talk(hear, () => mine.program?.kill('SIGKILL'), log), held: [], exited: gone, ended: Promise.withResolvers() };
+    const mine: Run = run = { talking: talk(hear && ((said) => { mine.spoke.resolve(); hear(said); }), () => mine.program?.kill('SIGKILL'), log), held: [], exited: gone, ended: Promise.withResolvers(), spoke: Promise.withResolvers() };
     void gone.then(() => { if (run === mine) launch(mine); });
     return mine;
   };
   return {
     begin,
+    spoken: () => begin().spoke.promise,
     ask: (line: unknown) => new Promise<unknown>((resolve) => {
       // Written first: what cannot be written fails here, before anybody waits for it.
       const n = ++asked;
