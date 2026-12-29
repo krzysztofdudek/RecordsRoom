@@ -1275,7 +1275,7 @@ The first line is `Looked at part of Halden, up to 15 December 2026, 09:28.` Eac
 - `common-word`: `The word "order" stands in very many texts. Only the latest 25,000 were weighed.`
 - `little-word`: `Not looked for, because they stand in nearly every text: the, not.`
 - `resting` (when a card names that computer for a source): `kestrel has been at rest since 14 December 2026. Teams, mail, calendar and meetings end there.`
-- `left-out`: `2 things that came could not be read. They are not searched.` · `12 things wait on kestrel, because the archive cannot take them yet.` · `Something said on mill waits for the person, because nobody knows whose it is.` (after a move, when two cards claim its folder, when a card there may claim it, or when its folder is gone, section 7; in each area that mill works for, until the person has settled it)
+- `left-out`: `2 things that came could not be read whole. What was not read is not searched.` · `12 things wait on kestrel, because the archive cannot take them yet.` · `Something said on mill waits for the person, because nobody knows whose it is.` (after a move, when two cards claim its folder, when a card there may claim it, or when its folder is gone, section 7; in each area that mill works for, until the person has settled it)
 - `outside-t3` (when nothing holds the words): in the line `Left out:` as `5 conversations on mill since 10 December that were held outside T3 (not taken)`
 - `collection-ended`: `"Shop floor handbooks" ends on 9 December 2026. Its folder on mill is gone.`
 - `lost` (when nothing holds the words or the dates touch it): `Lost: what arose on harbor from 1 to 15 December 2026.`

@@ -60,7 +60,7 @@ test('an attached file is told as not looked through', async () => {
   const attached = { name: 'plan.png', sum: sumOf(Buffer.from(plan)), bytes: plan.length };
   const { ask } = await open([message(1, 'The scanners fit.', { files: [attached] })], [], { 'message/1 plan.png': plan });
   const { results, lines } = await ask({ words: ['scanners'] });
-  assert.deepEqual([results.length, lines.includes('1 thing that came could not be read. It is not searched.')], [1, true]);
+  assert.deepEqual([results.length, lines.includes('1 thing that came could not be read whole. What was not read is not searched.')], [1, true]);
 });
 
 test('a higher version stands in place of the earlier one, and what was taken back is found no more', async () => {

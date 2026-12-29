@@ -50,7 +50,7 @@ for (const [note, line] of [
   [{ note: 'away', computer: 'kestrel', since: at(14, '22:40') }, 'kestrel has been away since 14 December 2026, 22:40. What came to it later is not here.'],
   [{ note: 'common-word', word: 'order' }, 'The word "order" stands in very many texts. Only the latest 25,000 were weighed.'],
   [{ note: 'little-word', words: ['the', 'not'] }, 'Not looked for, because they stand in nearly every text: the, not.'],
-  [{ note: 'left-out', things: 2 }, '2 things that came could not be read. They are not searched.'],
+  [{ note: 'left-out', things: 2 }, '2 things that came could not be read whole. What was not read is not searched.'],
   [{ note: 'left-out', computer: 'kestrel', wait: 12 }, '12 things wait on kestrel, because the archive cannot take them yet.'],
 ] as [Note, string][]) {
   test(`looked through, ${note.note}: ${line}`, () => {

@@ -28,7 +28,7 @@ function noteLine(note: Note, { full, time }: Times) {
     case 'left-out':
       if ('inDoubt' in note) return `Something said on ${note.computer} waits for the person, because nobody knows whose it is.`;
       if ('computer' in note) return note.wait === 1 ? `1 thing waits on ${note.computer}, because the archive cannot take it yet.` : `${counted(note.wait)} things wait on ${note.computer}, because the archive cannot take them yet.`;
-      return note.things === 1 ? '1 thing that came could not be read. It is not searched.' : `${counted(note.things)} things that came could not be read. They are not searched.`;
+      return note.things === 1 ? '1 thing that came could not be read whole. What was not read is not searched.' : `${counted(note.things)} things that came could not be read whole. What was not read is not searched.`;
   }
 }
 
