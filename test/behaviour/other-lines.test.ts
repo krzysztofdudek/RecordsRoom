@@ -111,3 +111,20 @@ const GAVE: [string, string, unknown, string][] = [
   ['codex', 'blocks', item('custom_tool_call_output', { call_id: 'c', output: [typed('three'), typed('shelves')] }), 'three\nshelves'],
 ];
 for (const [source, what, line, text] of GAVE) test(`what came back in a line of ${source} is told: ${what}`, () => assert.equal(gaveIn(source, JSON.stringify(line), 'c'), text));
+
+const inCopilot = (type: string, data: Fields) => {
+  const { holds, said, unread } = lineOf('copilot', JSON.stringify(event(type, data)))!;
+  return [holds.parts.map(({ is }) => is), said.map(({ who, text }) => [who, text]), unread];
+};
+
+test('the other lines of Copilot are read, and an answer is the person\'s only where the line says that a person gave it', () => {
+  assert.deepEqual(inCopilot('session.permissions_changed', { mode: 'plan' }), [[], [], undefined]);
+  assert.deepEqual(inCopilot('external_tool.requested', { toolCallId: 'c' }), [['command'], [], undefined]);
+  assert.deepEqual(inCopilot('system.notification', { content: TOLD }), [['words'], [['a program', TOLD]], undefined]);
+  assert.deepEqual(inCopilot('model.message', { content: TOLD, reasoningText: 'First the audit.' }), [['thinking', 'words'], [['an agent', TOLD]], undefined]);
+  const answered = (actor: string, more: Fields = {}) => inCopilot('human_response.recorded', { actor, response: { question: ASKED, answer: 'On Monday.' }, ...more })[1];
+  for (const [actor, more, who] of [['human_response', {}, 'the person, answering'], ['human_response', { predicted: true }, 'nobody knows who'], ['host_automation', {}, 'nobody knows who']] as const) {
+    assert.deepEqual(answered(actor, more), [['an agent', ASKED], [who, 'On Monday.']]);
+  }
+  assert.equal(inCopilot('human_response.recorded', { actor: 'human_response', response: { note: TOLD } })[2], true);
+});

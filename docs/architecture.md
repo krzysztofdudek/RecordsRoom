@@ -299,6 +299,8 @@ A card that cannot be read takes nothing out of this copy, and neither does one 
 
 **What it means is worked out later,** by the program that makes the index. When T3 or Claude Code changes its form, the next release reads the old pieces again.
 
+**What has no words counts as read.** Each program writes kinds of lines and rows that hold counts, ids, times and states alone. `both/conversations` names them by kind: `claude-forms.ts` for Claude Code, `copilot.ts` for Copilot, `t3-forms.ts` for T3. Where no field of such a kind was seen, a field with a number, a switch, a day, an id, a path or a short name changes nothing, and a longer text makes it count as not read. A text file that was attached is searched as the file's words, as the program showed it to its agent. A PDF file and a picture count as not read. An answer to a question is the person's only where the line says that a person gave it.
+
 **A file is kept once in its area,** under its checksum, however many pieces name it. Those are attachments. A picture inside a line stays there, because packing finds most repeats.
 
 ### Whose a thing is

@@ -1,5 +1,5 @@
 import { fieldsOf, fromJson } from '../../json.ts';
-import { ATTACHMENTS, BLOCKS, FILE, IN_A_RESULT, LINES, MESSAGES, NAMED_FILE, SOURCE, TASK, USAGE, fits, hides, mayHoldWords, type Form } from './claude-forms.ts';
+import { ARTIFACT, ATTACHMENTS, BLOCKS, FILE, IN_A_RESULT, LINES, MESSAGES, NAMED_FILE, SOURCE, TASK, USAGE, fits, hides, mayHoldWords, type Form } from './claude-forms.ts';
 import type { Kind, Line, Part } from './holds.ts';
 import { isByAProgram, type Said, type Who } from './who.ts';
 
@@ -11,6 +11,15 @@ const DATA = '"data":"';
 const REPEATS: ReadonlySet<unknown> = new Set(['queue-operation', 'api-request-blob']);
 
 const isText = (said: unknown) => typeof said === 'string';
+
+/** What the program showed its agent of an attached text file. Nothing when the line does not have all of the file, or shows it in another form. */
+function shownOfFile(rendered: unknown, content: unknown): string[] | undefined {
+  const { type, file } = fieldsOf(content);
+  const { numLines, totalLines } = fieldsOf(file);
+  if (type !== 'text' || !Array.isArray(rendered) || typeof numLines === 'number' && typeof totalLines === 'number' && numLines < totalLines) return undefined;
+  const all = rendered.map(fieldsOf).flatMap(({ content: shown }) => Array.isArray(shown) ? shown.map(fieldsOf).map((block) => block.type === 'text' ? block.text : undefined) : [shown]);
+  return all.length && all.every((one) => typeof one === 'string' && one !== '') ? all as string[] : undefined;
+}
 
 /** What of a line that is too long is no picture and no document. Those stand in one row of letters each. */
 function withoutPictures(text: string) {
@@ -111,7 +120,8 @@ export function claudeLine(whole: string, noted: Who = 'nobody knows who'): Line
   const saying = (content: unknown) => each(content, () => say(content), block);
 
   // Only texts: an object may not let itself be made into one.
-  expect(line, LINES.get([line.type, line.subtype, line.operation].filter(isText).join('/')));
+  const kind = [line.type, line.subtype, line.operation].filter(isText).join('/');
+  expect(line, LINES.get(kind) ?? (kind.startsWith('artifact-') ? ARTIFACT : undefined));
   switch (line.type) {
     case 'attachment': {
       const attached = fieldsOf(line.attachment);
@@ -130,7 +140,9 @@ export function claudeLine(whole: string, noted: Who = 'nobody knows who'): Line
       if (attached.type === 'file') {
         expect(attached.content, NAMED_FILE);
         expect(fieldsOf(attached.content).file, FILE);
-        unread = true;
+        const shown = shownOfFile(line.rendered, attached.content);
+        if (shown) tell("the file's words", ...shown);
+        else unread = true;
         hold('document given', line.uuid);
       }
       break;
@@ -139,6 +151,13 @@ export function claudeLine(whole: string, noted: Who = 'nobody knows who'): Line
       // What somebody typed behind a command of the program stands here.
       if (line.subtype === 'local_command') saying(line.content);
       if (line.subtype === 'away_summary') tell('an agent', line.content);
+      if (line.subtype === 'scheduled_task_fire') tell('a program', ...new Set([line.content, line.prompt]));
+      break;
+    case 'result':
+      tell('an agent', ...textsIn(line.result));
+      break;
+    case 'started':
+      tell('a program', line.label);
       break;
     case 'queue-operation':
       if (line.operation !== 'dequeue' && !(line.operation === 'enqueue' && line.content === undefined)) saying(line.content);
@@ -177,7 +196,9 @@ export function claudeLine(whole: string, noted: Who = 'nobody knows who'): Line
     }
   }
   // Where nothing but usage could be read, the rest may be what was said. In these kinds it may also stand beside words that were read.
-  const beside = line.type === 'frame-link' || line.type === 'system' && line.subtype === 'away_summary' || line.type === 'attachment' && fieldsOf(line.attachment).type === 'task_reminder';
+  const beside = ['frame-link', 'result', 'started'].some((one) => one === line.type)
+    || line.type === 'system' && ['away_summary', 'scheduled_task_fire'].some((one) => one === line.subtype)
+    || line.type === 'attachment' && ['task_reminder', 'file'].some((one) => one === fieldsOf(line.attachment).type);
   unread ||= hidden && (beside || [...found.values()].every(({ is }) => is === 'usage'));
   return { holds: { parts: [...found.values()], ...strange ? { strange } : {} }, said, title, ...unread ? { unread } : {} };
 }

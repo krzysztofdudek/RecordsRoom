@@ -235,3 +235,27 @@ test('words in the name of a field are words', () => {
   const result = read(attached({ type: 'structured_output', toolUseID: 'call-1', data: { shelves: { 'the top one': 'full' } } }));
   assert.deepEqual(result.said.map(({ text }) => text), ['the top one\nfull']);
 });
+
+const found = (line: unknown) => {
+  const { said, unread } = read(line);
+  return [said.map(({ who, text }) => [who, text]), unread];
+};
+const noted = (type: string, more: Fields) => ({ type, sessionId: 'returns', timestamp: AT, ...more });
+
+test('a kind of line or attachment with no words counts as read, and as not read when a longer text stands in it', () => {
+  for (const line of [noted('relocated', { to: '/work/shelves', count: 2 }), noted('artifact-made', { id: 'one' }), system('bridge_status', {}), attached({ type: 'diagnostics', files: [] })]) assert.deepEqual(found(line), [[], undefined], JSON.stringify(line));
+  for (const line of [noted('relocated', { why: 'After the audit.' }), system('bridge_status', { content: 'After the audit.' }), attached({ type: 'date_change', note: 'After the audit.' })]) assert.deepEqual(found(line), [[], true], JSON.stringify(line));
+});
+
+test('what a helper found, what it was called and what a schedule sent are searched as an agent\'s or a program\'s', () => {
+  assert.deepEqual(found(noted('result', { key: 'k', result: { note: 'Three shelves.' } })), [[['an agent', 'Three shelves.']], undefined]);
+  assert.deepEqual(found(noted('started', { label: 'count the shelves' })), [[['a program', 'count the shelves']], undefined]);
+  assert.deepEqual(found(system('scheduled_task_fire', { content: 'Count them.', prompt: 'Count them.' })), [[['a program', 'Count them.']], undefined]);
+});
+
+test('an attached text file is searched as the file\'s words, and counts as not read where the line does not show it', () => {
+  const rendered = [{ type: 'user', content: 'Three shelves.' }];
+  assert.deepEqual(found({ ...attached(file), rendered }), [[["the file's words", 'Three shelves.']], undefined]);
+  assert.deepEqual(found({ ...attached({ ...file, content: { type: 'pdf', file: {} } }), rendered }), [[], true]);
+  assert.deepEqual(found(attached(file)), [[], true]);
+});

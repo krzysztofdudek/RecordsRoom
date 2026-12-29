@@ -39,9 +39,26 @@ export function hides(said: unknown, known: Form | undefined) {
 const EACH = 'cwd:s dataFlowOn:b entrypoint:s gitBranch:s isSidechain:b session_id:s sessionId:s sessionKind:s slug:s timestamp:s type:s userType:s version:s';
 const SYSTEM = `${EACH} content:s isMeta:b level:s parentUuid:s0 subtype!:s uuid:s`;
 const QUEUE = 'operation!:s sessionId:s timestamp:s type:s';
+/** Of these kinds no field was seen beside what every line has. Whatever else stands in one is judged by whether it may hold words. */
+const BARE = `${EACH} uuid:s parentUuid:s0`;
+const BARE_SYSTEM = `${BARE} subtype!:s level:s isMeta:b`;
+export const ARTIFACT = form(BARE);
 /** By the type of the line, and of a note of the system or of the queue by its kind too. */
 export const LINES = formsOf({
   'agent-name': 'agentName!:s sessionId:s type:s',
+  'history-suppression': BARE,
+  relocated: BARE,
+  'worktree-state': BARE,
+  launched: BARE,
+  'continued-in': BARE,
+  'fork-context-ref': BARE,
+  bridge_status: BARE,
+  agents_killed: BARE,
+  'system/bridge_status': BARE_SYSTEM,
+  'system/agents_killed': BARE_SYSTEM,
+  result: `${BARE} result:soa`,
+  started: `${BARE} label:s`,
+  'system/scheduled_task_fire': `${SYSTEM} prompt:s`,
   'ai-title': 'aiTitle!:s sessionId:s type:s',
   'api-request': 'agentId:s base:s cacheControl:a echoWireToolInputs:b id:s keep:n params:o querySource:s requestDigest:s sessionId:s shapeHash:s tail:a thread:o timestamp:s type:s version:s',
   'api-request-blob': 'agentId:s hash:s message!:o sessionId:s type:s',
@@ -92,6 +109,10 @@ export const ATTACHMENTS = formsOf({
   auto_mode: 'autoModeConsentFlow:b bashFirst:b bashFirstSteer:s bypass:b carried:b finishExposedWork:b steerOnly:b type:s',
   bash_output_audience_note: 'toolUseID:s type:s',
   batching_reminder_sent: 'clearAt:s model:s text:s type:s',
+  date_change: 'type:s',
+  opened_file_in_ide: 'type:s',
+  thinking_stripped: 'type:s',
+  diagnostics: 'type:s',
   command_permissions: 'allowedTools:a disallowedTools:a type:s',
   compact_file_reference: 'displayPath:s filename:s pathOnly:b type:s',
   credential_org: 'organizationUuid:s type:s',

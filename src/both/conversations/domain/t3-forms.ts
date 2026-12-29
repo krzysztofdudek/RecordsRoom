@@ -40,9 +40,13 @@ export const ROWS = formsOf({
   run_attempts: 'attemptOrdinal:n completedAt:s0 id!:s nativeThreadId:s0 providerInstanceId:s providerThreadId:s0 providerTurnId:s0 reason:s rootNodeId:s0 runId:s startedAt:s0 startedModes:o status:s',
   provider_turns: 'completedAt:s0 id!:s model:s0 nativeTurnRef:o0 nodeId:s0 ordinal:n providerThreadId:s runAttemptId:s0 startedAt:s0 status:s tokenUsage:o0 turnTokenUsage:o0',
   provider_sessions: 'capabilities:o createdAt:s cwd:s driver:s extensionStatuses:a id!:s lastError:0 model:s0 providerInstanceId:s startupPhase:s status:s updatedAt:s',
-  context_transfers: 'basePoint:0 consumedAt:s0 createdAt:s createdBy:s error:0 id!:s resolution:0 sourcePoint:o0 sourceProviderInstanceId:s0 sourceThreadId:s sourceTokenUsage:o0 status:s targetProviderInstanceId:s0 targetRunId:s0 targetThreadId:s0 type:s updatedAt:s',
+  context_transfers: 'basePoint:0o consumedAt:s0 createdAt:s createdBy:s error:0 id!:s resolution:0o sourcePoint:o0 sourceProviderInstanceId:s0 sourceThreadId:s sourceTokenUsage:o0 status:s targetProviderInstanceId:s0 targetRunId:s0 targetThreadId:s0 type:s updatedAt:s',
   // `history` repeats messages that have rows of their own, under who said them.
   context_handoffs: 'coveredRunOrdinals:o createdAt:s createdByProviderInstanceId:s0 delivery:o0 fromProviderThreadIds:a history:o0 id!:s status:s strategy:s summaryMessageId:s0 summaryText:s0 targetRunId:s0 threadId:s toProviderThreadId:s transferId:s0 updatedAt:s',
+  // The fields of the program of T3 0.1.18, for no database that was looked at had a plan.
+  plans: 'detailInTurnItem:b explanation:s id!:s kind!:s markdown:s nodeId:s0 reportedByRunId:s runId:s0 status:s steps:a threadId:s',
+  // These are columns, as those of a project.
+  scheduled_tasks: 'task_id!:s title:s prompt!:s enabled:n schedule_json:s project_id:s thread_id:s0 workspace_strategy_json:s0 model_selection_json:s0 runtime_mode:s interaction_mode:s created_by:s creation_source:s created_at:s updated_at:s next_run_at:s0 last_run_at:s0 last_run_status:s0 last_run_error:s0 run_count:n webhook_token:s0 webhook_secret:s0 last_run_webhook_delivery_id:s0 thread_mode:s0 pending_outcome_thread_id:s0 pending_outcome_message_id:s0 gate_script:s0 send_mode:s0 last_run_queued:n0 created_from_json:s0',
   // T3 keeps a project in columns alone, so these are the row itself.
   projects: 'project_id!:s title:s workspace_root:s scripts_json:s0 created_at:s updated_at:s deleted_at:s0 default_model_selection_json:s0 default_thread_env_mode:s0 favicon_path:s0 auto_pull:n project_icon_json:s0 pinned_at:s0 archived_at:s0 has_custom_title:n tracked_folders_json:s0',
 });
@@ -70,10 +74,14 @@ export const ITEMS = formsOf({
   secret_request: `${EACH} delivery:s label!:s placeholder:s reason:s secretStatus:s url:s`,
   subagent: `${EACH} childThreadId:s0 driver:s origin:s progress:s prompt!:s providerInstanceId:s remoteChild:o result:s0 subagentId:s`,
   system_notice: `${EACH} level:s mcpSignIn:o message:s`,
+  todo_list: `${EACH} explanation:s planId:s steps!:a`,
   user_input_request: `${EACH} answeredBy:o questionAnswer:o0 questions!:a requestId:s responseMode:s`,
   user_message: `${EACH} ${FROM} inputIntent:s messageId!:s modelSwitch:o`,
   web_search: `${EACH} patterns:a results:a`,
 });
+
+/** A step of a list of tasks, in a plan or in an entry. */
+export const STEP = formsOf({ step: 'id:s status:s text!:s' }).get('step');
 
 /** What a message names beside its text, by its kind. In two of them the writer says something. */
 export const NAMED: ReadonlySet<unknown> = new Set(['image', 'file', 'terminal', 'element', 'preview-annotation', 'review-comment', 'mention', 'skill', 'thread', 'environment', 'response']);

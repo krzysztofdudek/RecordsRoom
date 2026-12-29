@@ -245,3 +245,17 @@ test('words of a project or a handover beside an unknown field are searched, and
     assert.deepEqual([saidIn(text).map((one) => one[1]), lineOf('t3', text)!.unread], [[words], true], text);
   }
 });
+
+test('rows that only count are read, unless words could stand in one', () => {
+  const counted = (more: Fields) => lineOf('t3', rowText({ id: 'thread_item_counts/a', row: { thread_id: 'one', item_count: 2, ...more } }))!;
+  assert.deepEqual([counted({}).unread, counted({}).holds, counted({ note: 'After the audit.' }).unread], [undefined, { parts: [] }, true]);
+});
+
+test('what a schedule sends is a program\'s, and the steps of a plan or a list are an agent\'s', () => {
+  const schedule = rowText({ id: 'scheduled_tasks/a', row: { task_id: 'a', title: 'Nightly count', prompt: 'Count the shelves.' } });
+  const steps = [{ id: '1', text: 'Count the shelves.', status: 'pending' }];
+  for (const [text, who, words] of [[schedule, 'a program', 'Nightly count\nCount the shelves.'], [row('plans', { kind: 'todo_list', steps }), 'an agent', 'Count the shelves.'], [entry('todo_list', { steps }), 'an agent', 'Count the shelves.']] as const) {
+    assert.deepEqual([saidIn(text), lineOf('t3', text)!.unread], [[[who, words]], undefined], text);
+  }
+  assert.equal(lineOf('t3', row('context_transfers', { basePoint: { runId: 'run-1' }, resolution: { why: 'After the audit.' } }))!.unread, true);
+});

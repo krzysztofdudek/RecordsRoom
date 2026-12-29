@@ -2,7 +2,7 @@ import { fieldsOf, fromJson } from '../../json.ts';
 import { fits, hides, mayHoldWords } from './claude-forms.ts';
 import { LOOKED_THROUGH } from './claude.ts';
 import type { Line, Part, Tells } from './holds.ts';
-import { ITEMS, NAMED, OWN, ROWS } from './t3-forms.ts';
+import { ITEMS, NAMED, OWN, ROWS, STEP } from './t3-forms.ts';
 import { isByAProgram, type Said, type Who } from './who.ts';
 import { isWordless } from './wordless.ts';
 
@@ -111,6 +111,14 @@ function boxIn(turn: unknown, answered: unknown, { id, questions, questionAnswer
   };
 }
 
+/** The texts of the steps of a list of tasks. `unread`: something in it may hold words that are not among them. */
+function stepsIn(steps: unknown) {
+  return {
+    texts: listOf(steps).map((one) => fieldsOf(one).text),
+    unread: steps !== undefined && (!Array.isArray(steps) || steps.some((one) => !isText(fieldsOf(one).text) || hides(one, STEP))),
+  };
+}
+
 function entryIn(turn: unknown, answered: unknown, entry: Fields, noted: Who): Found {
   const { id, type, messageId } = entry;
   const has = (...names: string[]) => names.some((name) => entry[name] !== undefined && entry[name] !== null);
@@ -132,6 +140,10 @@ function entryIn(turn: unknown, answered: unknown, entry: Fields, noted: Who): F
     }
     // T3 puts it together from what was said in the thread before, the person's words too. They stand under who said them in their own rows.
     case 'handoff': return { said: saidBy('a program', entry.summary), parts: parts('words'), known: true };
+    case 'todo_list': {
+      const { texts, unread } = stepsIn(entry.steps);
+      return { said: agents(entry.explanation, ...texts), parts: parts('words'), known: true, unread };
+    }
     case 'reasoning': return { said: [], parts: parts('thinking'), known: true };
     case 'file_search':
     case 'command_execution':
@@ -149,15 +161,26 @@ const PROGRAMS: Record<string, string> = { claudeAgent: 'Claude Code', codex: 'C
 const tableOf = (id: unknown) => isText(id) ? id.slice(0, id.indexOf('/')) : '';
 
 /** In a row of these, what is not known may stand beside words that were read. */
-const BESIDE_WORDS: ReadonlySet<string> = new Set(['projects', 'context_handoffs']);
+const BESIDE_WORDS: ReadonlySet<string> = new Set(['projects', 'context_handoffs', 'plans', 'scheduled_tasks']);
+/** These count rows, or join a session to its thread. */
+const WORDLESS: ReadonlySet<string> = new Set(['turn_item_ordinal_buckets', 'turn_item_counts', 'thread_item_counts', 'provider_session_bindings']);
+/** What T3 keeps in columns, without a payload. */
+const IN_COLUMNS: ReadonlySet<string> = new Set(['projects', 'scheduled_tasks']);
 
 /** What the rows of the other tables say. The rest of them is ids, times, states and paths. */
 function besideIn(table: string, kept: Fields, noted: Who): Found {
-  const id = kept.id ?? kept.project_id;
+  const id = kept.id ?? kept.task_id ?? kept.project_id;
   const saying = (who: Who, text: unknown): Found => ({ said: isText(text) && text ? [{ who, text }] : [], parts: isText(text) && text ? [{ is: 'words', ...isText(id) ? { id } : {} }] : [], known: true });
   // The names and commands of scripts, and what an extension says of itself, have no form that was seen.
   if (table === 'projects') return { ...saying(noted, kept.title), unread: isText(kept.scripts_json) && kept.scripts_json !== '[]' };
   if (table === 'provider_sessions') return { ...saying(noted, undefined), unread: mayHoldWords(kept.extensionStatuses) };
+  // What a schedule sends, nobody typed at that moment.
+  if (table === 'scheduled_tasks') return { ...saying('a program', [kept.title, kept.prompt].filter((one) => isText(one) && one).join('\n')), unread: mayHoldWords([kept.gate_script, kept.last_run_error, kept.created_from_json]) };
+  if (table === 'plans') {
+    const { texts, unread } = stepsIn(kept.steps);
+    return { ...saying('an agent', [kept.markdown, kept.explanation, ...texts].filter((one) => isText(one) && one).join('\n')), unread };
+  }
+  if (table === 'context_transfers') return { ...saying(noted, undefined), unread: mayHoldWords([kept.basePoint, kept.resolution]) };
   // T3 puts the summary together, as it does that of the entry `handoff`.
   return saying('a program', table === 'context_handoffs' ? kept.summaryText : undefined);
 }
@@ -168,7 +191,8 @@ export function rowLine(text: string, noted: Who = NOBODY): Line | undefined {
   const { id, row, back, answered } = fieldsOf(fromJson(text));
   const { payload_json: payload, run_id: turn, created_at: at, title } = fieldsOf(row);
   const table = tableOf(id);
-  const kept = fieldsOf(table === 'projects' ? row : fromJson(isText(payload) ? payload : ''));
+  if (WORDLESS.has(table) && !mayHoldWords(row)) return { holds: { parts: [] }, said: [] };
+  const kept = fieldsOf(IN_COLUMNS.has(table) ? row : fromJson(isText(payload) ? payload : ''));
   const isEntry = table === 'turn_items';
   const native = table === 'provider_threads' ? fieldsOf(kept.nativeThreadRef).nativeId : undefined;
   const program = table === 'provider_threads' && isText(kept.driver) && Object.hasOwn(PROGRAMS, kept.driver) ? PROGRAMS[kept.driver] : undefined;
