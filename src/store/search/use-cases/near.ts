@@ -24,22 +24,33 @@ export type Behind = { none?: true; upTo?: string; from?: string };
  */
 export async function behind(index: Index, vectors: Vectors, before: string, now: string): Promise<Behind | undefined> {
   const kept = await vectors.marks();
-  const missing = await index.look((look) => Object.entries(look.weeks()).filter(([week, mark]) => !isAlike(mark, kept[week])).map(([week]) => ({ week, places: look.places({ about: [], ...weekFrom(week) }) })));
-  if (typeof missing === 'string') return undefined;
-  const loose: number[] = [];
-  for (const { week, places } of missing) {
-    const had = new Set(await vectors.placesOf(week));
-    // A week may hold more places than a call takes arguments.
-    for (const place of places) if (!had.has(place)) loose.push(place);
-  }
-  loose.sort((a, b) => b - a);
+  const listed = await index.look((look) => look.weeks());
+  if (typeof listed === 'string') return undefined;
+  const differing = Object.entries(listed).filter(([week, mark]) => !isAlike(mark, kept[week])).map(([week]) => week).toSorted().toReversed();
   const last = await vectors.countedAfter(-1);
-  const waitsBelow = async (place: number) => {
-    const waits = await vectors.waitsBefore(place, before);
-    const other = await index.look((look) => ({ place: loose.find((one) => one < place && look.timesOf(one).came < before) }));
-    return Math.max(waits ?? -1, typeof other === 'string' ? -1 : other.place ?? -1);
+  if (!last) return differing.length || await vectors.waitsBefore(Infinity, now) !== undefined ? { none: true } : undefined;
+  const lists = new Map<string, number[]>();
+  /** The places of this week that have no row yet, the latest first. */
+  const looseIn = async (week: string) => {
+    const had = new Set(await vectors.placesOf(week));
+    const its = await index.look((look) => ({ places: look.places({ about: [], ...weekFrom(week) }).filter((place) => !had.has(place)).toReversed() }));
+    return typeof its === 'string' ? [] : its.places;
   };
-  if (!last) return loose.length || await vectors.waitsBefore(Infinity, now) !== undefined ? { none: true } : undefined;
+  /** The latest place before this one that is not counted and came before the moment. Only as many weeks are listed as it takes to find it. */
+  const waitsBelow = async (place: number) => {
+    const waits = await vectors.waitsBefore(place, before) ?? -1;
+    for (const week of differing) {
+      const { from, to } = weekFrom(week);
+      const its = placesWithin(from, to);
+      if (its.last <= waits) break;
+      if (its.first >= place) continue;
+      const loose = lists.get(week) ?? await looseIn(week);
+      lists.set(week, loose);
+      const other = await index.look((look) => ({ place: loose.find((one) => one < place && look.timesOf(one).came < before) }));
+      if (typeof other !== 'string' && other.place !== undefined) return Math.max(waits, other.place);
+    }
+    return waits;
+  };
   const latest = await waitsBelow(Infinity);
   if (latest < 0) return undefined;
   const [later, older] = latest > last.last ? [latest, await waitsBelow(last.last)] : [-1, latest];

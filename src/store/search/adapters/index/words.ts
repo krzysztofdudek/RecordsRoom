@@ -63,8 +63,8 @@ function lookInto(file: File, weighed: number): Look {
   };
   const read = (id: number) => thing.get(Math.floor(unitAt(id) / UNITS)) as Thing;
   const listed = file.prepare('select 1 from words where rowid = ?');
-  /** The place says the day. Only on a day of which less than all is asked for, the entry has to say the moment, and looking at it takes long. */
-  const within = ({ from = 0, to = Number.MAX_SAFE_INTEGER }: Sieve, { more, whole }: ReturnType<typeof placesWithin>) => more ? `and (words.rowid between ${whole.first} and ${whole.last} or (select at from things where number = words.rowid % ${NUMBERS} / ${UNITS}) between ${from} and ${to - 1})` : '';
+  /** `at`: the column that holds the place. The place says the day. Only on a day of which less than all is asked for, the entry has to say the moment, and looking at it takes long. */
+  const within = ({ from = 0, to = Number.MAX_SAFE_INTEGER }: Sieve, { more, whole }: ReturnType<typeof placesWithin>, at = 'words.rowid') => more ? `and (${at} between ${whole.first} and ${whole.last} or (select at from things where number = ${at} % ${NUMBERS} / ${UNITS}) between ${from} and ${to - 1})` : '';
   const unit = (id: number) => file.prepare('select who, name, text from units where unit = ?').get(unitAt(id)) as Unit;
 
   return {
@@ -134,14 +134,15 @@ function lookInto(file: File, weighed: number): Look {
     },
     weeks: () => {
       // An index that the writer of this release has not opened yet keeps no sums, so its words are walked.
-      const kept = file.prepare("select 1 from sqlite_master where name = 'weeks'").get() ? 'select week, places, sum from weeks' : `select ${WEEK} as week, count(*) as places, sum(rowid % ${REST}) as sum from words group by week`;
+      const kept = file.prepare("select 1 from sqlite_master where name = 'weeks'").get() ? 'select week, places, sum from weeks' : `select ${WEEK} as week, count(*) as places, sum(rowid % ${REST}) as sum from words_docsize group by week`;
       return Object.fromEntries((file.prepare(kept).all() as { week: number; places: number; sum: number }[]).map(({ week, places, sum }) => [mondayOf(week), { places, sum }]));
     },
     places: (sieve) => {
       const places = placesWithin(sieve.from, sieve.to);
       const { first, last } = places;
-      const what = sieve.about.length ? 'words match ? and' : '';
-      const all = file.prepare(`select rowid as place from words where ${what} rowid between ? and ? ${within(sieve, places)} order by rowid`);
+      // SQLite reads all of `words` for a stretch of places without a word to match. `words_docsize`, where FTS5 keeps a row for each of them, has them by their number.
+      const [table, at, what] = sieve.about.length ? ['words', 'words.rowid', 'words match ? and'] : ['words_docsize', 'words_docsize.id', ''];
+      const all = file.prepare(`select ${at} as place from ${table} where ${what} ${at} between ? and ? ${within(sieve, places, at)} order by ${at}`);
       return all.all(...sieve.about.length ? [matching([], sieve.about)] : [], first, last).map(({ place }) => place as number);
     },
     isListed: (id) => listed.get(id) !== undefined,

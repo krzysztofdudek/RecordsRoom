@@ -16,7 +16,7 @@ import { recordsIn } from '../../../../src/store/records/adapters/records/weeks.
 import { filesIn as indexFilesIn, FORM, openFile } from '../../../../src/store/search/adapters/index/files.ts';
 import { wordsIn } from '../../../../src/store/search/adapters/index/words.ts';
 import { wordsInto } from '../../../../src/store/search/adapters/index-writing/words.ts';
-import { UNITS, unitAt } from '../../../../src/store/search/domain/entry.ts';
+import { DAY, NUMBERS, UNITS, unitAt } from '../../../../src/store/search/domain/entry.ts';
 import { catchUp, type Piece } from '../../../../src/store/records/offers.ts';
 
 type Records = ReturnType<typeof recordsIn>;
@@ -601,6 +601,28 @@ test('a word in fewer than 25,000 texts is weighed in all of them, and in more o
   await index.add('a1', '2026-12-14.1', 3127, [entry(3127, 2, '2026-12-03')], [], 4000);
   await index.finish('a1');
   assert.deepEqual(await look(), { cut: true, isCommon: true, texts: 25_000, isFirstThere: false });
+});
+
+test('the places that are listed without a word are those of the word index, also after things were changed and taken out', async () => {
+  const files = indexFilesIn(mkdtempSync(join(scratch, 'places-')));
+  const index = wordsInto(() => files, seededChance('places'));
+  const entry = (number: number, id: string, version: string, day: string) => ({
+    number, source: 'claude-code', place: 'returns', id, version, sum: createHash('sha256').update(`${number}`).digest('hex'), computer: 'kestrel', came: LATER, at: Date.parse(day),
+    said: [{ who: 'another person' as const, text: `Order ${number}.` }],
+  });
+  const days = ['2026-11-20T10:00:00.000Z', '2026-12-02T10:00:00.000Z', '2026-12-15T10:00:00.000Z'];
+  await index.add('a1', '2026-12-14.1', 30, Array.from({ length: 30 }, (_, n) => entry(n + 1, `${n}`, '1', days[n % 3]!)), [], 100);
+  await index.add('a1', '2026-12-14.1', 33, [entry(31, '1', '2', days[2]!), entry(32, '2', '2', days[0]!), entry(33, '3', '2', days[1]!)], [], 100);
+  await index.remove('a1', [5, 6, 31], 'dropped');
+  await index.finish('a1');
+  const file = files.open(FORM);
+  const all = file.prepare('select rowid as place from words order by rowid').all().map(({ place }) => place as number);
+  files.close(file);
+  assert.equal(all.length, 28);
+  const found = await wordsIn(files).look((look) => ({ all: look.places({ about: [] }), some: look.places({ about: [], from: Date.parse('2026-12-02T11:00:00.000Z') }) }));
+  assert.ok(typeof found !== 'string');
+  assert.deepEqual(found.all, all);
+  assert.deepEqual(found.some, all.filter((place) => Math.floor(place / NUMBERS) >= Date.parse('2026-12-03') / DAY));
 });
 
 test('real records: a file that the disk did not take whole gets no name', () => {
