@@ -430,7 +430,7 @@ async function meaning() {
   const added = await as('root', `apt-get update > /dev/null && DEBIAN_FRONTEND=noninteractive ${line} --yes`);
   assert.equal(added.code, 0, added.text);
   const second = await installs('');
-  assert.deepEqual([second.code, second.text.includes('meaning')], [4, false], second.text);
+  assert.deepEqual([second.code, second.text.includes('search by meaning')], [4, false], second.text);
   proved('once that is there, it starts');
 }
 

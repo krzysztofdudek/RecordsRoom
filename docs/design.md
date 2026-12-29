@@ -635,7 +635,7 @@ Waits for a person. They see it with: records open state
 
 The third is `Broken.`, with what mends it. The fourth is `Not joined yet.`, on a computer that belongs to no archive, with what to type (section 11).
 
-- **The last line names the release and the system,** also when something is broken, so that a report of a fault can carry it: `Records Room 0.1.0, build 0.1.0-4f1c2a9b0d3e, on Linux 6.8.0 x64.` The examples here leave it out.
+- **The last line names the release and the system,** also when something is broken, so that a report of a fault can carry it: `Records Room 0.1.1, build 0.1.1-4f1c2a9b0d3e, commit 9c2e5f1, on Linux 6.8.0 x64.` A release packed without a commit leaves that part out. The examples here leave the line out.
 - **Their exit codes** are 0, 4, 1 and 5. When several things are wrong, each has its lines, what is broken first, and the first one gives the code.
 - **The time behind `Works.`** is the last at which harbor took something from mill, or had all that mill has for it. Before that it says `Works. Nothing was brought to harbor yet.`
 - **When harbor is away for more than an hour,** a second line says so, and it is still `Works.`: `harbor has not answered since today, 07:05. What is said here waits.`
@@ -875,6 +875,41 @@ Done, today, 10:05. harbor has 0.6.0. The archive was away for 6 seconds.
 ```
 
 Until then somebody unpacks the new release on that computer and types `sh install` in its folder.
+
+**Which release is newer** is told by its number, and within one number by the time of the commit it was packed from. A release packed without Git, or with changes that are not committed, has no commit and counts as older than any with one. Packing writes that into the release and prints it. An older one is not put over a newer one by chance:
+
+```
+$ sh install          (on harbor, in the folder of an older release)
+Nothing was changed: the release here, 0.6.0 of commit 9c2e5f1, is newer than this one, 0.5.2 of commit 41d0a7b.
+To put this one in all the same, type it once more with --older.
+```
+
+The installer of 0.1.0 compares nothing.
+
+**The build's name**, such as `0.6.0-4f1c2a9b0d3e`, is the number and a checksum of every file that was packed: the programs, the installer, `LICENSE`, the Node, and on Linux `llama-server`. So the same commit packed with another Node, or for another processor, has another name. The commit is not part of it: two commits that pack the same files have one name, and the one put in last is the one `records check` names.
+
+**Going back** to the release before the last update is one command:
+
+```
+$ sh ~/.oma/records-room/program/current/install --back          (on harbor)
+Records Room 0.5.2 of commit 41d0a7b runs on harbor again. To return to 0.6.0 of commit 9c2e5f1: sh ~/.oma/records-room/program/0.6.0-4f1c2a9b0d3e/install
+```
+
+- **The installer that is there does it,** and waits for the older store as long as it waits for any.
+- **What the older one cannot read is said first,** and nothing changes until `--back --older`. A newer form of the records stays unread. An index of a newer form is made anew by the older release, and so is what was counted for the search by meaning. An install with `--older` says the same.
+- **Why `--back` and no new word.** Both ways lead to the release that ran before. Whoever wants it should not have to know where that release kept its files.
+- **One step only.** After `--back` there is no release before this one, until the next install.
+
+**How the installer ends,** also after `--back`:
+
+| Exit code | Meaning |
+|---|---|
+| 0 | It is in place, and `records check` says `Works.` |
+| 1 | It was not done: nothing was changed, or the release did not start and the one before goes on. `--stop` and `--remove` end with 0 or 1. |
+| 3 | It is in place and does not work: `records check` says `Broken.`, a service does not start, the address does not answer, or the command `records` belongs to another program. |
+| 4 | It is in place and waits for the person: a passphrase, a yes, or joining. |
+
+With 3 and 4 the last lines are those of `records check`. The installer asks it for up to two minutes while it still says that Records Room has just started. Going back to a release that kept everything elsewhere runs that release's own installer and ends with 0 or 3.
 
 When a release does not start or did not arrive whole, the computer goes on with the one it has and says why ([architecture.md](architecture.md), "How an update comes in").
 
@@ -1171,6 +1206,8 @@ $ sh install                                  (on mill)
 Records Room 0.5.2 runs on mill. What is said here waits here until it has joined.
 Not joined yet. On the computer that keeps the archive type: records computers add mill <mill's key>
 ```
+
+Both end with exit code 4 and the lines of `records check` below these, which say what they wait for (section 10). The examples leave those out.
 
 `--address` is an address of harbor that the others reach. Without it the archive answers on harbor alone. How mill goes on stands in section 10.
 

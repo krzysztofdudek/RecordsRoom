@@ -4,7 +4,7 @@ Records Room remembers what you and your agents said at work, and finds it again
 
 ## Install
 
-You need Node 24 or later from nodejs.org to pack it. In a copy of this repository:
+You need Node 24 or later from nodejs.org to pack it. In a clone of this repository:
 
 ```
 node install/pack.mjs <new folder>
@@ -13,6 +13,21 @@ records open                        # there, yourself: choose a passphrase
 ```
 
 For another computer to reach the archive, install there with `sh <new folder>/install --store --address <address>`. On the other computer pack and type `sh <new folder>/install`, then do what it prints.
+
+To update, pack the newer release and type `sh <new folder>/install`. The installer refuses an older one unless you add `--older`. To return to the release you had before the last update:
+
+```
+sh ~/.oma/records-room/program/current/install --back
+```
+
+The installer ends with one of these codes:
+
+| Code | Meaning |
+|---|---|
+| 0 | It works. |
+| 1 | It was not done. The installer says why. |
+| 3 | It is in place and does not work. |
+| 4 | It is in place and waits for you: choose a passphrase, or join. |
 
 The plugin for Claude Code:
 
