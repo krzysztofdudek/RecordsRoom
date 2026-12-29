@@ -250,6 +250,12 @@ export function wordsInto(filesOf: (area: string) => IndexFiles, chance: Chance,
       const away = file.prepare(`delete from gone where unit between ? * ${UNITS} and ? * ${UNITS} + ${UNITS - 1}`);
       for (const number of numbers) away.run(number, number);
     }) ?? fits(() => settleJournal(open.get(area)!)),
+    upgrade: async (area) => {
+      if (!filesOf(area).forms().includes(form)) return;
+      fits(() => on(area, () => {}));
+      // Left as it was found: the step that needs it opens it again.
+      close(area);
+    },
     owes: async (area) => on(area, (file) => file.prepare('select left from state').get()!.left) ? Math.ceil(filesOf(area).sizeOf(form) / BYTES_A_MS) : 0,
     anew: async (area) => {
       if (!on(area, (file) => file.prepare('select left from state').get()!.left)) return;

@@ -20,6 +20,8 @@ type Ports = { clock: Clock; chance: Chance; here: string; at?: string; shown: s
 /** The writer reads the cards and the keys for each line, counts of the cards what the person has let count, and tells the store what they say before it answers. */
 export async function makeWriter(ports: Ports) {
   await catchUp(ports);
+  // Before anything is told, for only then may the writer be silent that long.
+  for (const area of new Set((await ports.records.areas()).map((folder) => searchedIn(folder, '').area))) await ports.index.upgrade(area);
   let isQuiet = true;
   let stopQuiet = () => {};
   const olderComes = () => {

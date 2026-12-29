@@ -39,6 +39,8 @@ export type IndexWriting = {
   anew(area: string): Promise<'full' | void>;
   /** So many ms `anew` may keep the writer silent, as it is one step. 0 when nothing is to be written anew. */
   owes(area: string): Promise<number>;
+  /** Gives an index that is there what an earlier release did not make in it, each in one step over all of it. */
+  upgrade(area: string): Promise<void>;
   /** The file is no longer one of the records. */
   drop(area: string, file: string): Promise<'full' | void>;
   /** Nothing is missing now. Those of an earlier form go. */

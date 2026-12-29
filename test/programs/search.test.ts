@@ -79,6 +79,25 @@ test('writing an index anew that would take longer than a step may is told of fi
   await writer.kill();
 });
 
+test('what an earlier release did not make in an index is made before the writer answers anything', async () => {
+  const path = join(indexOf(), 'index.2.sqlite');
+  const has = () => {
+    const file = new DatabaseSync(path);
+    const found = file.prepare("select count(*) as n from sqlite_master where name = 'by_thing'").get()!.n;
+    file.close();
+    return found;
+  };
+  const file = new DatabaseSync(path);
+  file.exec('drop index by_thing');
+  file.close();
+  const writer = start('writer');
+  assert.equal(await writer.ask({ do: 'look' }), 'told');
+  assert.equal(has(), 1);
+  // Left open, with its journal, as the tests after this one find it.
+  assert.equal(await index(writer), 'done');
+  await writer.kill();
+});
+
 test('an index of the form before answers until the new one lacks nothing, and goes then', async () => {
   for (const more of ['', '-wal', '-shm']) renameSync(join(indexOf(), `index.2.sqlite${more}`), join(indexOf(), `index.sqlite${more}`));
   const writer = start('writer');
