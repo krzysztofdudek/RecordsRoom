@@ -115,6 +115,7 @@ test('it stops after 0.8 seconds, and then says neither that there is nothing no
     show: (id: number) => ({ number: id }),
     saying: () => undefined,
     match: () => ({ ids: [], cut: false }),
+    holds: () => [],
     state: () => undefined,
   };
   const index = { look: async (work: (its: unknown) => object) => work(look) } as unknown as Index;
