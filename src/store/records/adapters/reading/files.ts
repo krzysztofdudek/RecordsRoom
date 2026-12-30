@@ -1,6 +1,6 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { areaOf, signOf } from '../../../../both/areas/offers.ts';
-import { openToWrite } from '../../../../both/database.ts';
+import { isDamage, openToWrite, reportDamage } from '../../../../both/database.ts';
 import { besideOf, isOlder, lyingIn, searchedIn } from '../../domain/apart.ts';
 import { nameSum, placeSum } from '../../domain/piece.ts';
 import type { Reading } from '../../ports/reading.ts';
@@ -24,7 +24,15 @@ export function readingIn(archive: string, picked: (path: string, numbers: numbe
   const signIn = (leave: Parameters<typeof areaOf>[0]) => signOf(areaOf(leave));
   /** That of the area, and that of what an older archive handed over for it. */
   const foldersOf = (leave: Parameters<typeof areaOf>[0]) => [signIn(leave), besideOf(signIn(leave))];
-  const inRegister = <T>(area: string, nothing: T, work: (file: ReturnType<typeof openToWrite>) => T) => asked(`${archive}/areas/${area}/register.sqlite`, nothing, (file) => file.prepare("select 1 from sqlite_master where name = 'reach'").get() ? work(file) : nothing);
+  const inRegister = <T>(area: string, nothing: T, work: (file: ReturnType<typeof openToWrite>) => T) => {
+    const path = `${archive}/areas/${area}/register.sqlite`;
+    try {
+      return asked(path, nothing, (file) => file.prepare("select 1 from sqlite_master where name = 'reach'").get() ? work(file) : nothing);
+    } catch (error) {
+      if (isDamage(error)) reportDamage(path);
+      throw error;
+    }
+  };
   /** What each of the two says. */
   const inEach = <T>(leave: Parameters<typeof areaOf>[0], nothing: T, work: (file: ReturnType<typeof openToWrite>) => T) => foldersOf(leave).map((area) => inRegister(area, nothing, work));
   const filesIn = (area: string) => {

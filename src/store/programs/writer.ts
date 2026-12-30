@@ -64,7 +64,15 @@ await linesDoor(async () => {
     all.set(area, its);
     return its;
   };
-  const writer = await makeWriter({ clock: systemClock, chance: systemChance, here, ...address ? { at: addressAs(address) } : {}, shown: shownOf(keyIn(folder, systemChance)), unpacked: 2 * 1024 ** 3, cards: cardsIn(cards, here), records, files: attachmentsIn(folder), register: registersIn(folder), places: placesIn(folder), orders, proof: passphraseIn(folder, systemClock, systemChance), computers: computersIn(folder), copy, way, room: roomAt(folder, indexes), there: roomAt(place), floor: FLOOR, olderFloor: () => olderFloorFrom(existsSync(floors) ? readFileSync(floors, 'utf8') : undefined), zone: systemZone(), index, indexOf: (area) => wordsIn(filesIn(`${indexes}/${area}`)), vectors, tell: tellStore });
+  const [register, places] = [registersIn(folder), placesIn(folder)];
+  // At a stop of the store every program of it gets this signal, or this one finds its pipe at an end. Both end with 0, and after a fault nothing is closed, so the next start reads these files through.
+  process.on('SIGTERM', () => process.exit());
+  process.once('exit', (code) => {
+    if (code) return;
+    register.close();
+    places.close();
+  });
+  const writer = await makeWriter({ clock: systemClock, chance: systemChance, here, ...address ? { at: addressAs(address) } : {}, shown: shownOf(keyIn(folder, systemChance)), unpacked: 2 * 1024 ** 3, cards: cardsIn(cards, here), records, files: attachmentsIn(folder), register, places, orders, proof: passphraseIn(folder, systemClock, systemChance), computers: computersIn(folder), copy, way, room: roomAt(folder, indexes), there: roomAt(place), floor: FLOOR, olderFloor: () => olderFloorFrom(existsSync(floors) ? readFileSync(floors, 'utf8') : undefined), zone: systemZone(), index, indexOf: (area) => wordsIn(filesIn(`${indexes}/${area}`)), vectors, tell: tellStore });
   await writer({ do: 'look' });
   return (line) => writer(line as WriterLine);
 });

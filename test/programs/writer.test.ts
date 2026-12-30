@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, watch, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { createInterface } from 'node:readline';
 import test, { after } from 'node:test';
 import { started } from '../driver/program.ts';
 import { archiveIn, CONFIG, homeOf, named, newArchive } from '../driver/home.ts';
@@ -290,4 +293,22 @@ test('the shipped writer without its state and its orders takes nothing, says wh
   assert.deepEqual([(await orders(third, { order: 'open' })).ordered, await asks(third, take(1, 'two').ask), await asks(third, take(1, 'three').ask)], ['state', HERE, HERE]);
   await third.kill();
   assert.deepEqual(held(on), ['one', 'two', 'three']);
+});
+
+test('the shipped writer closes its places and registers when the store is stopped, and marks them so', async () => {
+  const on = archive();
+  for (const end of ['SIGTERM', 'end of the pipe'] as const) {
+    const program = spawn(process.execPath, ['src/store/programs/writer.ts', homeOf(on)], { env: { ...process.env, HOME: homeOf(on) }, stdio: ['pipe', 'pipe', 'ignore'] });
+    running.push({ kill: async () => { program.kill('SIGKILL'); } });
+    const gone = once(program, 'close');
+    const lines = createInterface({ input: program.stdout! });
+    const taken = new Promise<void>((done) => { lines.on('line', (line) => { if ((JSON.parse(line) as { n?: number }).n === 1) done(); }); });
+    program.stdin!.write(`${JSON.stringify(take(1, end))}\n`);
+    await taken;
+    if (end === 'SIGTERM') program.kill(end);
+    else program.stdin!.end();
+    assert.deepEqual(await gone, [0, null], end);
+    const area = join(on, 'areas', readdirSync(join(on, 'areas'))[0]!);
+    assert.deepEqual([existsSync(join(on, 'places.sqlite.sound')), existsSync(join(area, 'register.sqlite.sound'))], [true, true], end);
+  }
 });

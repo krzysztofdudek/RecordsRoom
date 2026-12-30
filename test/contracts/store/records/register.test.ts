@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -290,4 +290,40 @@ decided('real', () => {
       return () => file.close();
     },
   };
+});
+
+test('real register: one that was closed is not read through at the next open, and one that was not, or that a reader reports, is', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'register-marks-'));
+  after(() => rmSync(folder, { recursive: true, force: true }));
+  const path = `${folder}/areas/a1/register.sqlite`;
+  const first = registersIn(folder);
+  await first.add('a1', [{ sum: 'one', number: 1, file: '2026-12-14.1' }], [{ number: 1, key: 'ha-one', file: '2026-12-14.1', came: '2026-12-15T08:30:00.000Z', computer: 'kestrel' }]);
+  assert.equal(existsSync(`${path}.sound`), false);
+  first.close();
+  assert.equal(existsSync(`${path}.sound`), true);
+  // An index that no look for a sum touches, so only reading the file through finds that it is no page any more.
+  const file = new DatabaseSync(path);
+  const { rootpage, page_size: size } = file.prepare("select rootpage, page_size from sqlite_master, pragma_page_size where name = 'by_key'").get() as { rootpage: number; page_size: number };
+  file.close();
+  /** Spoilt while it is open, so that the mark of its end fits the spoilt file. */
+  const marked = async () => {
+    const register = registersIn(folder);
+    await register.files('a1');
+    const bytes = readFileSync(path);
+    bytes.fill(0xff, (rootpage - 1) * size, rootpage * size);
+    writeFileSync(path, bytes);
+    register.close();
+  };
+  const holds = async () => {
+    const register = registersIn(folder);
+    const number = await register.numberOf('a1', 'one');
+    assert.equal(existsSync(`${path}.sound`), false);
+    register.close();
+    return number;
+  };
+  await marked();
+  assert.equal(await holds(), 1, 'it is taken as it was left');
+  await marked();
+  writeFileSync(`${path}.damaged`, '');
+  assert.deepEqual([await holds(), existsSync(`${path}.damaged`)], [undefined, false], 'read through, and made anew');
 });

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test, { after } from 'node:test';
@@ -207,4 +207,14 @@ contract('real', () => {
       for (const end of ['', '-wal', '-shm']) rmSync(of(`register.sqlite${end}`), { force: true });
     },
   };
+});
+
+test('real reading: a register that it finds damaged is reported, for the writer to read through at its next start', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'reading-damaged-'));
+  after(() => rmSync(folder, { recursive: true, force: true }));
+  const path = `${folder}/areas/${signOf('Halden')}/register.sqlite`;
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, 'no database '.repeat(400));
+  await assert.rejects(readingIn(folder, pickedFrom, isSound).files(HALDEN));
+  assert.equal(existsSync(`${path}.damaged`), true);
 });

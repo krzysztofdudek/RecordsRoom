@@ -1,5 +1,5 @@
 import { mkdirSync } from 'node:fs';
-import { openDerived, together } from '../../../../both/database.ts';
+import { closeDerived, openDerived, together } from '../../../../both/database.ts';
 import type { Register } from '../../ports/register.ts';
 
 /** An earlier form had no keys, and `reach` under another name. So nothing is noted there, and it is made again. A later one had no `calls`, and forgets how far it was for the same reason. */
@@ -20,11 +20,12 @@ const TABLES = `
 export function registersIn(folder: string): Register & { close(): void } {
   const open = new Map<string, ReturnType<typeof openDerived>>();
   const { begin, end, hold, settle } = together();
+  const pathOf = (area: string) => `${folder}/areas/${area}/register.sqlite`;
   const of = (area: string) => {
     let file = open.get(area);
     if (!file) {
       mkdirSync(`${folder}/areas/${area}`, { recursive: true, mode: 0o700 });
-      open.set(area, file = openDerived(`${folder}/areas/${area}/register.sqlite`, TABLES));
+      open.set(area, file = openDerived(pathOf(area), TABLES));
     }
     return file;
   };
@@ -84,7 +85,7 @@ export function registersIn(folder: string): Register & { close(): void } {
       file.exec('commit');
     },
     close: () => {
-      for (const file of open.values()) file.close();
+      for (const [area, file] of open) closeDerived(file, pathOf(area));
       open.clear();
     },
   };

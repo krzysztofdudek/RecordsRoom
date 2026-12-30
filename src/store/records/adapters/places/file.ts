@@ -1,5 +1,5 @@
 import { mkdirSync } from 'node:fs';
-import { openDerived, together } from '../../../../both/database.ts';
+import { closeDerived, openDerived, together } from '../../../../both/database.ts';
 import type { Places, Stands } from '../../ports/places.ts';
 
 /** `number` is that of the first thing that came to this area. An earlier form of these tables had one area for each place, under other names. */
@@ -7,7 +7,8 @@ const TABLES = 'create table if not exists stands (sum text not null, area text 
 
 export function placesIn(folder: string): Places & { close(): void } {
   mkdirSync(folder, { recursive: true, mode: 0o700 });
-  const file = openDerived(`${folder}/places.sqlite`, TABLES);
+  const path = `${folder}/places.sqlite`;
+  const file = openDerived(path, TABLES);
   const { begin, end, hold, settle } = together();
   return {
     of: async (sum) => (file.prepare('select area, computer from stands where sum = ? order by number').all(sum) as Stands[]).map(({ area, computer }) => ({ area, computer })),
@@ -24,6 +25,6 @@ export function placesIn(folder: string): Places & { close(): void } {
     hold,
     settle,
     upTo: async (folder) => (file.prepare('select coalesce(max(number), 0) as n from complete where area = ?').get(folder) as { n: number }).n,
-    close: () => file.close(),
+    close: () => closeDerived(file, path),
   };
 }

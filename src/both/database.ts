@@ -1,5 +1,6 @@
-import { accessSync, closeSync, constants, existsSync, fsyncSync, openSync, renameSync, rmSync, statSync } from 'node:fs';
+import { accessSync, closeSync, constants, existsSync, fsyncSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
+import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 /** Somebody who opens or closes the same file holds it for a moment. */
@@ -160,12 +161,14 @@ export function holdAlone(path: string) {
   }
 }
 
-/** Opens a file, reads it through once, and makes its tables. */
-function openSound(path: string, tables: string) {
+/** Opens a file, reads it through once when `isRead`, and makes its tables. */
+function openSound(path: string, tables: string, isRead = true) {
   const file = openToWrite(path);
   try {
-    const { quick_check: found } = file.prepare('pragma quick_check').get() as { quick_check: string };
-    if (found !== 'ok') throw Object.assign(new Error('damaged'), { errcode: 11 });
+    if (isRead) {
+      const { quick_check: found } = file.prepare('pragma quick_check').get() as { quick_check: string };
+      if (found !== 'ok') throw Object.assign(new Error('damaged'), { errcode: 11 });
+    }
     file.exec(tables);
     return file;
   } catch (error) {
@@ -190,15 +193,47 @@ export function isSound(path: string, question: string) {
   }
 }
 
-/** For a file that can be made again from others: a damaged one gives way to an empty one. */
-export function openDerived(path: string, tables: string) {
+const stampOf = (path: string) => { const { size, mtimeMs } = statSync(path); return `${size} ${mtimeMs}`; };
+/** A reader that was ended leaves an empty journal, which holds nothing. */
+const isTakenIn = (path: string) => !statSync(`${path}-wal`, { throwIfNoEntry: false })?.size;
+const reportOf = (path: string) => `${path}.damaged`;
+/** Whoever only reads a file that is made from others says so here, for the one who keeps it reads it through at its next start. */
+export const reportDamage = (path: string) => writeFileSync(reportOf(path), '');
+
+/** Whether the file is as `closeDerived` left it. The mark goes before anything is written, also at a power cut, so that it is there only after an end that went well. */
+function takeMark(path: string) {
+  const mark = `${path}.sound`;
+  if (!existsSync(mark)) return false;
+  const isSo = !existsSync(reportOf(path)) && existsSync(path) && isTakenIn(path) && readFileSync(mark, 'utf8') === stampOf(path);
+  rmSync(mark);
+  const folder = openSync(dirname(path), 'r');
   try {
-    return openSound(path, tables);
+    fsyncSync(folder);
+  } finally {
+    closeSync(folder);
+  }
+  return isSo;
+}
+
+/** For a file that can be made again from others: a damaged one gives way to an empty one. To read one of gigabytes through takes minutes, so that is done only when `closeDerived` did not end it last, or a reader found it damaged. */
+export function openDerived(path: string, tables: string) {
+  const isRead = !takeMark(path);
+  let file;
+  try {
+    file = openSound(path, tables, isRead);
   } catch (error) {
     if (!isDamage(error)) throw error;
     forget(path);
-    return openSound(path, tables);
+    file = openSound(path, tables);
   }
+  rmSync(reportOf(path), { force: true });
+  return file;
+}
+
+/** Closes a file of `openDerived`, and marks it when its journal was taken into it. */
+export function closeDerived(file: DatabaseSync, path: string) {
+  file.close();
+  if (isTakenIn(path)) writeFileSync(`${path}.sound`, stampOf(path));
 }
 
 /** For a file that nobody else can make again, and that gives its room back to the disk. A damaged one is put beside, with its journal, and an empty one takes its place. */
