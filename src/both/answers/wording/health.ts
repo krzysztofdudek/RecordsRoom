@@ -1,5 +1,6 @@
 import type { Staying } from '../../areas/offers.ts';
 import type { Health } from '../domain/health.ts';
+import { elsewhereLine } from './elsewhere.ts';
 import { plain } from './fence.ts';
 import { counted, dayOf, recentIn, timesIn } from './times.ts';
 
@@ -132,6 +133,7 @@ export function healthLines(one: Health, on: string, store: string, now: string,
       const unread = one.unread ? [`${counted(one.unread)} ${long.length ? '' : one.unread === 1 ? 'thing here ' : 'things here '}cannot be read`] : [];
       return [`${[...long, ...unread].join(', and ')}. ${one.tooLong + one.unread === 1 ? 'It did not come in.' : 'None of them came in.'}`];
     }
+    case 'elsewhere': return [elsewhereLine(one.there, now, zone)];
     case 'first': return ['Waits for a person. Nobody has chosen a passphrase for this archive yet. The person chooses it first: records open'];
     case 'state': return ['Waits for a person. They see it with: records open state'];
   }

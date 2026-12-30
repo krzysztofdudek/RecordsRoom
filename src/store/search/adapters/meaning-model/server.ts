@@ -7,6 +7,7 @@ import type { Clock } from '../../../../both/time/offers.ts';
 import { LENGTH, MODEL } from '../../domain/meaning.ts';
 import type { MeaningModel } from '../../ports/meaning-model.ts';
 import { filesOf } from './file.ts';
+import { ollama } from './ollama.ts';
 
 const SECOND = 1_000;
 const GB = 1_000_000_000;
@@ -113,10 +114,12 @@ export function modelIn({ folder, program, clock, given, needs = MODEL, from, fr
   const file = `${folder}/${needs.sum.slice(0, 12)}.gguf`;
   const files = filesOf(folder, file, clock, needs, from);
   const [question, counting] = [KINDS.question, KINDS.counting].map((kind) => server(kind, program, folder, file, clock, free)) as [ReturnType<typeof server>, ReturnType<typeof server>];
+  const { end, ...elsewhere } = ollama(clock);
   // Nothing may be left behind, whatever ends this program.
   process.once('exit', () => { for (const one of [question, counting]) one.end(); });
   const isHere = () => existsSync(file) && statSync(file).size === needs.size;
   return {
+    ...elsewhere,
     numbersOf: async (texts, what) => isHere() ? (what === 'question' ? question : counting).numbersOf(texts) : 'away',
     isHere,
     bring: async (path) => {
@@ -126,6 +129,7 @@ export function modelIn({ folder, program, clock, given, needs = MODEL, from, fr
     },
     end: () => {
       files.stop();
+      end();
       question.end();
       counting.end();
     },

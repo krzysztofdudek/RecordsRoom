@@ -24,6 +24,8 @@ export type Vectors = {
   anew(): Promise<'full' | void>;
   /** The latest first, each text once. */
   waiting(most: number): Promise<Waits[]>;
+  /** So many texts wait. One that waits in two weeks counts twice. */
+  waits(): Promise<number>;
   /** Without numbers a text is one that the model cannot take, and waits no more. */
   keep(rows: { sum: string; numbers?: Float32Array }[]): Promise<'full' | void>;
   /** The latest place before this one that waits since an earlier moment. */

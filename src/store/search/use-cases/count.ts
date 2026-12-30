@@ -6,9 +6,8 @@ import type { Placed, Vectors, Waits } from '../ports/vectors.ts';
 
 /** In one step, so that it stays well under a second. */
 const PLACES = 512;
-/** So many texts are counted at once, and so many letters: one long message takes a small server half a minute. */
-const TEXTS = 4;
-const LETTERS = 3000;
+/** So many texts are counted at once, and so many letters: one long message takes a small server half a minute. Another computer has a graphics card, and each call to it goes over the network. */
+const AT_ONCE = { here: { texts: 4, letters: 3000 }, elsewhere: { texts: 16, letters: 20_000 } };
 /** With so many waiting the counting is far behind. */
 const MANY = 2000;
 /** So much stays free above the floor, so that counting never takes the last room from what comes in. */
@@ -42,18 +41,18 @@ export function counting({ of, clock, room, floor }: { of(area: string): Of; clo
   };
 
   /** The texts themselves stand in the index alone. */
-  const textsOf = async ({ index, vectors }: Of, waits: Waits[]) => {
+  const textsOf = async ({ index, vectors }: Of, waits: Waits[], most: number) => {
     const found = await index.look((look) => waits.map((one) => ({ ...one, text: look.isListed(one.place) ? countedOf(look.worded(one.place))[one.part] : undefined })));
     if (typeof found === 'string') return [];
     const isRight = ({ sum, text }: typeof found[number]) => text !== undefined && sumOf(text) === sum;
     // It was read otherwise meanwhile, so it is compared once more.
     for (const { place } of found.filter((one) => !isRight(one))) await vectors.put(weekOf(place), [place], [], clock.now());
     let letters = 0;
-    return found.filter(isRight).flatMap(({ sum, text = '' }, n) => n && (letters += text.length) > LETTERS ? [] : [{ sum, text }]);
+    return found.filter(isRight).flatMap(({ sum, text = '' }, n) => n && (letters += text.length) > most ? [] : [{ sum, text }]);
   };
 
   return {
-    next: async (areas: string[]): Promise<'more' | 'full' | ToCount | undefined> => {
+    next: async (areas: string[], where: keyof typeof AT_ONCE = 'here'): Promise<'more' | 'full' | ToCount | undefined> => {
       let full = false;
       const all = [];
       for (const area of areas) {
@@ -73,7 +72,7 @@ export function counting({ of, clock, room, floor }: { of(area: string): Of; clo
       if (!first) return full ? 'full' : undefined;
       const free = await room.free() - await floor();
       if (full || free < SPARE) return 'full';
-      const texts = await textsOf(of(first.area), first.waits.slice(0, TEXTS));
+      const texts = await textsOf(of(first.area), first.waits.slice(0, AT_ONCE[where].texts), AT_ONCE[where].letters);
       const isFarBehind = all.reduce((sum, { waits }) => sum + waits.length, 0) >= MANY;
       return texts.length ? { area: first.area, texts, free, isFarBehind } : 'more';
     },

@@ -1,5 +1,5 @@
 import type { Right } from '../../../both/areas/offers.ts';
-import type { Areas, Means } from '../../../both/line/offers.ts';
+import type { Areas, Means, There } from '../../../both/line/offers.ts';
 
 /** `key` is the public half. */
 export type Key = { name: string; key: string; takenBack?: string };
@@ -21,4 +21,7 @@ export type Orders = {
   /** What the person said last of the search by meaning. Until then it is on, at any hour. */
   means(): Promise<Means>;
   keepMeans(means: Means): Promise<void>;
+  /** The Ollama that counts new texts, or nothing while the store's own computer does. */
+  there(): Promise<There | undefined>;
+  keepThere(there: There | undefined): Promise<void>;
 };

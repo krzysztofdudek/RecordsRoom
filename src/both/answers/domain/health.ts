@@ -1,3 +1,4 @@
+import type { Elsewhere } from './answer.ts';
 import type { Staying } from '../../areas/offers.ts';
 
 /** Folders of this computer, the one with the most conversations first. */
@@ -8,7 +9,7 @@ type Folders = string[];
  * results. `takes nothing`: the store has taken nothing in since then, and `isOwn` says that it stands on this computer. `no-key` and `stranger`: `adds` is what somebody types there. `not there` and `stands still`: the archive on this computer is, and `archive gone`: it is not in the folder that a setting names.
  *
  * The person is waited for when the store is `away`, `bytes` wait and there is room for `room` more, `until` a moment that nobody
- * knows better. `lost`: from this day on. `doubt`: conversations stay, by the reason, and it `works` when nobody can do anything for them yet. `folders` are for the person alone, and of those that are `gone` three stand for all. `not let`: the store does not let this computer bring so many of their own. `two take the rest`: more than one card here takes the rest. `kept`: so many things are too long or cannot be read. `late`: something of so many was offered to the store then, and it has not taken it. `older waits`: nothing more comes in from the older archive on this computer, because `free` bytes are free where it `needs` so many, or what the person wrote is no number. `desk`: Front Desk does not give its answers to this computer, or so many words to its coordinator wait here without an area. `first`: nobody has chosen a passphrase, and
+ * knows better. `lost`: from this day on. `doubt`: conversations stay, by the reason, and it `works` when nobody can do anything for them yet. `folders` are for the person alone, and of those that are `gone` three stand for all. `not let`: the store does not let this computer bring so many of their own. `two take the rest`: more than one card here takes the rest. `kept`: so many things are too long or cannot be read. `late`: something of so many was offered to the store then, and it has not taken it. `older waits`: nothing more comes in from the older archive on this computer, because `free` bytes are free where it `needs` so many, or what the person wrote is no number. `desk`: Front Desk does not give its answers to this computer, or so many words to its coordinator wait here without an area. `elsewhere`: another computer counts new texts for the search by meaning. `first`: nobody has chosen a passphrase, and
  * `state`: something stands there for them.
  */
 export type Health =
@@ -31,4 +32,5 @@ export type Health =
   | { is: 'person'; why: 'older waits'; free: number; needs?: number }
   | { is: 'works'; why: 'desk'; refused?: true; waits?: number }
   | { is: 'works'; why: 'kept'; tooLong: number; unread: number }
+  | ({ is: 'works'; why: 'elsewhere' } & { there: Elsewhere })
   | { is: 'person'; why: 'first' | 'state' };

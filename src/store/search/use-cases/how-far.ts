@@ -23,6 +23,19 @@ async function missingFrom({ records, register, indexOf }: Of, area: string): Pr
   return came.toSorted()[0];
 }
 
+/** So many texts of all areas wait to be counted, as far as they can be read. */
+export async function howManyWait({ records, vectors }: Pick<Of, 'records' | 'vectors'>) {
+  let all = 0;
+  for (const area of new Set((await records.areas()).map((folder) => searchedIn(folder, '').area))) {
+    try {
+      all += await vectors(area).waits();
+    } catch {
+      // Whatever it is, the state says that this search does not answer.
+    }
+  }
+  return all;
+}
+
 /**
  * How far both searches have come, the worst over all areas. `meaning`: `off`, nothing when the release has no search by
  * meaning, and `ask` when it has one. Nothing when the archive holds nothing.

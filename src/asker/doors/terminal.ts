@@ -27,6 +27,7 @@ records open waiting          whose the conversations are that wait on this comp
 records open copies accept    what the last copy lacks, and the yes to it: only the person
 records open restore <copy>   goes back to the nightly copy, called as the state calls it: only the person
 records open meaning on [<file>]     the search by meaning, with a model of your own, or: off, from 19:00 to 07:00 to count at night. Only the person
+records open meaning at <address> <model>            new texts are counted by an Ollama there, or again by the archive's computer: here. Only the person
 records older whose           what of an older archive on this computer has no known area
 records older whose propose <file>                 proposes the areas for it, one line of JSON for each group or id
 records open older whose [yes]                     that proposal with folders and titles, and the yes to it: only the person
@@ -77,6 +78,8 @@ function questionIn([does, ...typed]: string[]): { question: object; isJson: boo
 function meaningIn([open, meaning, ...typed]: string[]) {
   if (open !== 'open' || meaning !== 'meaning') return undefined;
   const [first, second, third, fourth] = typed;
+  if (first === 'here' && typed.length === 1) return { there: 'here' as const };
+  if (first === 'at' && second && third && typed.length === 3) return { there: { address: second, model: third } };
   if (first === 'from' && third === 'to' && typed.length === 4) {
     const means = meansFrom({ from: second, to: fourth });
     return means && { means };
@@ -144,7 +147,7 @@ export async function terminalDoor({ records, layDown, open, waiting, older, old
   const word = typed.join(' ');
   const copy = word.startsWith(RESTORE) ? word.slice(RESTORE.length).trim() : undefined;
   const meaning = meaningIn(typed);
-  const opens = meaning ? 'meaning' : copy === undefined ? OPENS[word] : 'restore';
+  const opens = meaning ? 'there' in meaning ? 'counting' : 'meaning' : copy === undefined ? OPENS[word] : 'restore';
   if (opens) {
     const { came, lines } = await open(opens, meaning ?? (copy === undefined ? {} : { copy }));
     return { code: CAME[came], text: lines.join('\n') };

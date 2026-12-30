@@ -220,6 +220,7 @@ export function vectorsIn(folder: string, copied: (name: string) => string | und
       }
       return all.slice(0, most);
     },
+    waits: async () => weeks().reduce((so, week) => so + (looked(week, (file) => (file.prepare('select count(*) as n from texts where row is null').get() as { n: number }).n) ?? 0), 0),
     keep: async (rows) => fits(() => {
       for (const week of weeks()) {
         const its = known.get(week)?.waits === false ? [] : looked(week, (file) => {

@@ -1,6 +1,7 @@
 import { REASONS, type Right, type Staying } from '../../areas/offers.ts';
-import type { Copies, Missing, NoCopy, Ordered, Own, Searched, State } from '../domain/answer.ts';
+import type { Copies, Elsewhere, Missing, NoCopy, Ordered, Own, Searched, State } from '../domain/answer.ts';
 import { inColumns } from './columns.ts';
+import { countsLines, elsewhereLine, noOllamaLine } from './elsewhere.ts';
 import { plain } from './fence.ts';
 import { counted, dayOf, recentIn, timesIn } from './times.ts';
 
@@ -105,17 +106,18 @@ function stayLines(computers: State['computers']) {
 }
 
 const NOT_BY_MEANING = { off: 'switched off', none: 'nothing yet', broken: 'does not answer' };
-function searchLines({ words, meaning }: Searched, now: string, zone: string) {
+function searchLines({ words, meaning }: Searched, elsewhere: Elsewhere | undefined, now: string, zone: string) {
   const recent = recentIn(now, zone);
   const byMeaning = meaning === undefined ? [] : [typeof meaning === 'string' ? `by meaning: ${NOT_BY_MEANING[meaning]}` : `by meaning up to ${recent(meaning.upTo)}`];
   return [
     '', 'SEARCH',
     `  ${[words === undefined ? 'by words: nothing yet' : `by words up to ${recent(words)}`, ...byMeaning].join(' · ')}`,
     ...typeof meaning === 'object' && meaning.from !== undefined ? [`  What was said before ${recent(meaning.from)}, still waits to be counted by meaning.`] : [],
+    ...elsewhere ? [`  ${elsewhereLine(elsewhere, now, zone)}`] : [],
   ];
 }
 
-function stateLines({ on, computers, waits = [], setAnew, copies, noRoom, noModel, search }: State, now: string, zone: string) {
+function stateLines({ on, computers, waits = [], setAnew, copies, noRoom, noModel, search, elsewhere }: State, now: string, zone: string) {
   const recent = recentIn(now, zone);
   const rows = [['COMPUTERS', 'works for', 'last word'], ...computers.map(({ name, areas, at }) => [`  ${plain(name)}`, areas.map(plain).join(', ') || 'no area', at === undefined ? 'none yet' : recent(at)])];
   const troubles = copies ? copyTroubles(copies, plain(on), now, zone) : [];
@@ -128,7 +130,7 @@ function stateLines({ on, computers, waits = [], setAnew, copies, noRoom, noMode
     ...troubles.length ? [...troubles, ''] : [],
     ...inColumns(rows),
     ...stayLines(computers),
-    ...search ? searchLines(search, now, zone) : [],
+    ...search ? searchLines(search, elsewhere, now, zone) : [],
     ...copies ? ['', 'COPIES', ...inColumns([[`  on ${plain(on)}`, ...copies.at === undefined ? ['none yet', ''] : [recent(copies.at), 'read back, can be restored']]])] : [],
   ];
 }
@@ -192,6 +194,9 @@ function linesOf(what: Ordered, now: string, zone: string): string[] {
     case 'key ended': return [`This key was taken back on ${timesIn(zone).full(what.ended)}, and never counts again.`];
     case 'may mean': return meansLines(what);
     case 'means': return [what.means === 'off' ? 'The search by meaning is switched off.' : what.means === 'on' ? 'The search by meaning is switched on.' : `${plain(what.on)} counts from ${what.means.from} to ${what.means.to} from now on.`];
+    case 'may count': return countsLines(what);
+    case 'counts': return [what.there ? `New texts are counted at ${plain(what.there.address)} from now on. How that goes, says: records check` : `${plain(what.on)} counts new texts itself from now on.`];
+    case 'no ollama': return [noOllamaLine(what)];
     case 'another model': return [`${plain(what.file)} is not the file that this release needs, and nothing was changed. It needs ${what.needs.name}, with the checksum ${what.needs.sum}`];
     case 'no model': return [what.why === 'full' ? `There is no room on ${plain(what.on)} for a copy of ${plain(what.file)}, and nothing was changed.` : `${plain(what.file)} cannot be read on ${plain(what.on)}, and nothing was changed.`];
     case 'model there': return [`Only ${plain(what.on)} takes a file for the search by meaning. Type it there.`];

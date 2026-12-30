@@ -2,6 +2,7 @@ import { ENDED, type Means, type ModelIs, type Told, type WriterLine } from '../
 import { restAfter, type Clock } from '../../../both/time/offers.ts';
 import type { Meaning } from '../domain/by-meaning.ts';
 import { closedAt, meantBy, MODEL, packed, type MeaningModel, type ToCount } from '../../search/offers.ts';
+import { countElsewhere } from './count-elsewhere.ts';
 
 /** Between two steps, so that nobody else waits long for the disk. After one that only compared it is no longer than that step was. */
 const REST = 1_000;
@@ -21,6 +22,7 @@ export function keepCounting({ clock, model, told, isBusy, writer }: Of) {
     const [its, zone = 'UTC'] = [means(), told()?.zone];
     return typeof its === 'string' ? undefined : closedAt(now, { ...its, zone });
   };
+  const elsewhere = countElsewhere({ clock, model });
   let missing: string | undefined;
   /** What stops the step that waits, while there is one. */
   let waits: (() => void) | undefined;
@@ -40,7 +42,7 @@ export function keepCounting({ clock, model, told, isBusy, writer }: Of) {
   const step = async (): Promise<number | undefined> => {
     if (isBusy()) return BEHIND;
     const began = clock.now();
-    const said = await writer({ do: 'meaning' });
+    const said = await writer({ do: 'meaning', ...told()?.there ? { where: 'elsewhere' } : {} });
     if (said === 'more') return restAfter(began, clock.now(), REST);
     if (said === ENDED) return MINUTE;
     if (said === 'full') return HOUR;
@@ -49,9 +51,19 @@ export function keepCounting({ clock, model, told, isBusy, writer }: Of) {
     if (its) return Math.min(HOUR, Date.parse(its.again) - Date.parse(clock.now()));
     const { area, texts, free, isFarBehind } = said as ToCount;
     if (!model.isHere()) return await brings(free) ? REST : HOUR;
-    const all = await model.numbersOf(texts.map(({ text }) => text), 'counting');
+    const given = texts.map(({ text }) => text);
+    const keeps = (all: (Float32Array | undefined)[]) => writer({ do: 'numbers', area, rows: texts.map(({ sum }, n) => ({ sum, ...all[n] ? { numbers: packed(all[n]) } : {} })) });
+    const there = told()?.there;
+    if (there) {
+      const holds = () => means() !== 'off' && told()?.there?.address === there.address && told()?.there?.model === there.model;
+      const { rows, rest } = await elsewhere.count(there, given, holds);
+      if (rows) await keeps(rows);
+      // Whatever it said of its rest, another word of the person holds at once.
+      return holds() ? Math.max(REST, rest) : REST;
+    }
+    const all = await model.numbersOf(given, 'counting');
     if (all === 'away') return 5 * MINUTE;
-    await writer({ do: 'numbers', area, rows: texts.map(({ sum }, n) => ({ sum, ...all[n] ? { numbers: packed(all[n]) } : {} })) });
+    await keeps(all);
     // Nothing is in a hurry, so on most days it takes half of its one core.
     return isFarBehind ? REST : Math.max(REST, restAfter(began, clock.now(), HOUR));
   };
@@ -67,6 +79,7 @@ export function keepCounting({ clock, model, told, isBusy, writer }: Of) {
   const anew = () => {
     waits?.();
     waits = undefined;
+    elsewhere.anew();
     if (means() === 'off') {
       missing = undefined;
       model.end();
@@ -77,7 +90,10 @@ export function keepCounting({ clock, model, told, isBusy, writer }: Of) {
 
   return {
     soon, anew,
-    is: (): ModelIs => ({ isHere: model.isHere(), ...missing === undefined ? {} : { missing } }),
+    is: (): ModelIs => {
+      const there = means() === 'off' ? undefined : told()?.there;
+      return { isHere: model.isHere(), ...missing === undefined ? {} : { missing }, ...there ? { elsewhere: elsewhere.is(there) } : {} };
+    },
     /** The person gave the file. */
     take: async (path: string) => {
       const said = await model.bring(path);

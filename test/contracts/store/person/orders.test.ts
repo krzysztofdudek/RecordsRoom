@@ -59,6 +59,15 @@ function contract(side: string, make: () => () => Orders) {
     }
     assert.deepEqual(heard, ['on', 'off', { from: '19:00', to: '07:00' }, 'on']);
   });
+  test(`${side} orders: the Ollama that the person named last counts, until they take the word back`, async () => {
+    const open = make();
+    const heard = [await open().there()];
+    for (const there of [{ address: 'https://mill.example', model: 'bge-m3' }, { address: 'https://finch.example', model: 'other' }, undefined]) {
+      await open().keepThere(there);
+      heard.push(await open().there());
+    }
+    assert.deepEqual(heard, [undefined, { address: 'https://mill.example', model: 'bge-m3' }, { address: 'https://finch.example', model: 'other' }, undefined]);
+  });
 }
 
 contract('simulated', () => {

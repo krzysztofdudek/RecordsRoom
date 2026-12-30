@@ -70,15 +70,18 @@ export type Areas = Record<string, string | null>;
 export type ListsAsked = { folder: string; from?: string; to?: string; withApart?: true };
 /** When texts are counted for the search by meaning: at any hour, never, for that search is switched off, or between these times of a day, such as `19:00`. */
 export type Means = 'on' | 'off' | { from: string; to: string };
+/** An Ollama that counts new texts for the search by meaning, and what the model is called there. */
+export type There = { address: string; model: string };
 const ORDERS = ['open', 'choose', 'passphrase'] as const;
 /**
  * A word of the person, with what proves it. `open` shows the state, `choose` sets the first passphrase and `passphrase` a new one. `allow` says yes to these rights, as they were shown. `accept` shows what the last copy lacks, and with `at` it says yes to the copy of that moment. `restore` does the same for going back to a copy, which is called as the state calls it. `zone` is that of the asker.
  * `whose` says of things that wait in the older archive on the asker's computer in which `areas` they belong, or null for what stays behind there.
  * `older lists` writes the lists of what came from an older archive into this folder, on the computer of the store alone. `withApart`: with what is kept apart, and that needs the proof. Whoever hears `lists under way` says the same again.
  * `meaning` shows what this does to the search by meaning, and with `yes` does it. `file`: the model lies there, on the computer of the store.
+ * `counting` does the same with where new texts are counted: by the store's own computer, or by the Ollama `there`.
  * `add` lets the computer of this name in, which shows this key. `anew`: another key of that computer counts no more, or this key gets another name, and that needs the proof.
  */
-export type Order = { zone: string } & ({ order: typeof ORDERS[number]; proof?: string } | { order: 'allow'; proof?: string; rights: Right[] } | { order: 'accept'; proof?: string; at?: string } | { order: 'restore'; proof?: string; copy: string; at?: string } | { order: 'whose'; proof?: string; areas: Areas } | { order: 'meaning'; proof?: string; means: Means; file?: string; yes?: true } | ({ order: 'older lists'; proof?: string } & ListsAsked) | { order: 'add'; name: string; key: string; anew?: true; proof?: string });
+export type Order = { zone: string } & ({ order: typeof ORDERS[number]; proof?: string } | { order: 'allow'; proof?: string; rights: Right[] } | { order: 'accept'; proof?: string; at?: string } | { order: 'restore'; proof?: string; copy: string; at?: string } | { order: 'whose'; proof?: string; areas: Areas } | { order: 'meaning'; proof?: string; means: Means; file?: string; yes?: true } | { order: 'counting'; proof?: string; there: There | 'here'; yes?: true } | ({ order: 'older lists'; proof?: string } & ListsAsked) | { order: 'add'; name: string; key: string; anew?: true; proof?: string });
 
 /** What the store lets the computer do that a beat came from: into which areas it brings, and things of which kinds, and which areas it reads. Of any other that computer sends nothing, not even the name. */
 export type Opens = { brings: { area: string; kinds: string[] }[]; reads: string[] };
@@ -211,7 +214,12 @@ export function meansFrom(one: unknown): Means | undefined {
   const { from, to } = fieldsOf(one);
   return isTime(from) && isTime(to) && from !== to ? { from, to } : undefined;
 }
-export function orderFrom({ order, proof, zone, name, key, anew, rights, areas, at, copy, folder, from, to, withApart, means, file, yes }: Record<string, unknown>): Order | null {
+/** Nothing when it is none. */
+export function thereFrom(one: unknown): There | undefined {
+  const { address, model } = fieldsOf(one);
+  return isField(address) && isField(model) ? { address, model } : undefined;
+}
+export function orderFrom({ order, proof, zone, name, key, anew, rights, areas, at, copy, folder, from, to, withApart, means, file, there, yes }: Record<string, unknown>): Order | null {
   if (!isField(zone) || proof !== undefined && !isField(proof)) return null;
   const said = { zone, ...proof === undefined ? {} : { proof } };
   if (order === 'add') return isField(name) && name.trim() && isField(key) ? { order, name: name.trim(), key, ...anew === true ? { anew } : {}, ...said } : null;
@@ -223,6 +231,10 @@ export function orderFrom({ order, proof, zone, name, key, anew, rights, areas, 
   if (order === 'meaning') {
     const its = meansFrom(means);
     return its && (file === undefined || isField(file) && file && its === 'on') ? { order, means: its, ...file === undefined ? {} : { file }, ...yes === true ? { yes } : {}, ...said } : null;
+  }
+  if (order === 'counting') {
+    const its = there === 'here' ? there : thereFrom(there);
+    return its ? { order, there: its, ...yes === true ? { yes } : {}, ...said } : null;
   }
   if (order === 'older lists') return isField(folder) && folder && [from, to].every((day) => day === undefined || isDay(day)) ? { order, folder, ...isDay(from) ? { from } : {}, ...isDay(to) ? { to } : {}, ...withApart === true ? { withApart } : {}, ...said } : null;
   if (order === 'accept') return at === undefined || isField(at) ? { order, ...at === undefined ? {} : { at }, ...said } : null;

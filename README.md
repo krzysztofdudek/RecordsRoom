@@ -57,7 +57,7 @@ records read <key> --before 5 --after 5
 records check
 ```
 
-The archive stays on your computers, and on the disks that you name for its copies. What an agent reads from it goes to the company whose model that agent uses.
+The archive stays on your computers, and on the disks that you name for its copies. New texts can be counted for the search by meaning by an Ollama that you name: `records open meaning at <address> <model>`. Then the texts of every area go there. What an agent reads from it goes to the company whose model that agent uses.
 
 ## What it needs
 
@@ -65,6 +65,7 @@ The archive stays on your computers, and on the disks that you name for its copi
 - T3 0.1.18 or later, where new conversations come from.
 - A card for each area of your work, in `~/.oma/areas`, in the form of [House Rules](https://github.com/krzysztofdudek/HouseRules). It says who may bring and read the area. You write it yourself.
 - For the search by meaning: OpenSSL 3, libgomp, an x64 or arm64 processor and at least 2 GB of free memory.
+- To count new texts on another computer: Ollama there with the model `bge-m3`, at an address in your private network or with https.
 
 ## What it does not do yet
 

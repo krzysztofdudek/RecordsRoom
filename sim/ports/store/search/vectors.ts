@@ -76,6 +76,7 @@ export function vectorsOn(disk: Disk, area: string): Vectors {
       }
       return [...waits.values()].slice(0, most);
     },
+    waits: async () => sound().reduce((so, { texts }) => so + [...texts.values()].filter(({ row }) => row === undefined).length, 0),
     keep: async (rows) => fits(() => {
       for (const { texts } of sound()) for (const { sum, numbers } of rows) {
         const one = texts.get(sum);

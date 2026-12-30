@@ -365,6 +365,7 @@ export async function makeStore({ clock, helpers, log, model, readers = READERS 
         if (came === 'model may come') return takeModel(meaning, said as { on: string }, order);
         if (came === 'means') meaning.anew();
       }
+      if (came === 'counts') meaning?.anew();
       if (order.order === 'older lists' && came === 'lists may begin') return writeLists(order, order.zone, upTo!);
       return said === ENDED ? 'failed' : said as Answer;
     },

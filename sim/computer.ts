@@ -205,7 +205,7 @@ export function openComputer(name: string, { cards, keys, weighed, readers, isNe
   });
   let store: ReturnType<typeof makeStore> | undefined;
   const modelled: Modelled | undefined = saved?.model ?? (model && { isHere: false, published: 'here', files: {}, asked: [], fetched: 0, ends: 0, ...model });
-  const opened = () => store ??= makeStore({ clock, helpers, log: keptLog(log), ...readers ? { readers } : {}, ...modelled ? { model: modelOn(modelled, () => pause('model')) } : {} });
+  const opened = () => store ??= makeStore({ clock, helpers, log: keptLog(log), ...readers ? { readers } : {}, ...modelled ? { model: modelOn(modelled, () => pause('model'), clock, () => pause('ollama')) } : {} });
   let door: Promise<ReturnType<typeof callsDoor>> | undefined;
   /** The door opens once the store has started. */
   const atDoor = () => door ??= opened().then((store) => callsDoor({ store, clock, log: keptLog(log) }));
@@ -294,7 +294,7 @@ export function openComputer(name: string, { cards, keys, weighed, readers, isNe
     beat: async (from = name, now = clock.now(), trouble?: Trouble, areas: Brought[] = Object.values(files).flatMap((card) => { const { name: area } = (card ?? {}) as { name?: unknown }; return typeof area === 'string' ? [{ area, upTo: now, waits: 0 }] : []; }), marks?: string[]) => (await network(from)).beat(now, trouble, areas, undefined, marks),
     send: async (things: Thing[], from = name) => (await network(from)).bring(things),
     /** The person types a word at this computer, or at the one of this name. */
-    order: async (order: Exclude<Order['order'], 'add' | 'restore' | 'whose' | 'older lists' | 'meaning'>, proof?: string, from = name, rights: Right[] = []) => (await network(from)).order({ ...order === 'allow' ? { order, rights } : { order }, zone: 'Europe/Berlin', ...proof === undefined ? {} : { proof } }),
+    order: async (order: Exclude<Order['order'], 'add' | 'restore' | 'whose' | 'older lists' | 'meaning' | 'counting'>, proof?: string, from = name, rights: Right[] = []) => (await network(from)).order({ ...order === 'allow' ? { order, rights } : { order }, zone: 'Europe/Berlin', ...proof === undefined ? {} : { proof } }),
     breaks: async (how: Break, from = name, later = 0) => (await network(from)).breaks(how, later),
     arrive: async (from = name) => (await network(from)).arrive(),
     hangUp: async (from = name) => (await network(from)).close(),

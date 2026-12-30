@@ -37,6 +37,7 @@ function contract(side: string, make: () => Side) {
     assert.deepEqual([await vectors.marks(), await waits(vectors), await near(vectors), await vectors.countedAfter(-1)], [{}, [], [], undefined]);
     await vectors.put(MON, [], [{ place: A, sums: [one] }, { place: B, sums: [two, three] }], NOW);
     await vectors.put(NEXT, [], [{ place: C, sums: [one] }, { place: C + 1, sums: [] }], NOW);
+    assert.equal(await vectors.waits(), 4);
     assert.deepEqual([await waits(vectors), (await vectors.waiting(1)).map(({ sum }) => sum), await near(vectors)], [[[C, 0], [B, 0], [B, 1]], [one], []]);
     assert.deepEqual([(await vectors.marks())[MON]?.places, (await vectors.marks())[NEXT]?.places, await vectors.placesOf(MON), await vectors.placesOf(OLD)], [2, 2, [A, B], []]);
     await vectors.keep([{ sum: one, numbers: row(2) }, { sum: two, numbers: row(1) }, { sum: three }]);

@@ -85,8 +85,10 @@ export type Copies = { at?: string; failed?: { at: string; why: NoCopy }; lacks?
 /** How far the searches have come, the worst over all areas. `words`: up to when what came is found by them, and none when some area has no index yet. `meaning`: up to when it is found by meaning, and `from`: what was said before that moment still waits. `none`: nothing is yet. None when the release has no search by meaning. */
 export type Searched = { words?: string; meaning?: 'off' | 'none' | 'broken' | { upTo: string; from?: string } };
 
-/** Each computer with a key, the areas that it brings for, and `at` which moment it spoke last. `stays`: so many conversations stay there, by the reason. `waits`: what the cards newly give, which counts once the person said yes. A store of an earlier release does not say it. `setAnew`: since then another passphrase holds than the first one. `noRoom`: the index has none on its disk. `noModel`: since then the model for the search by meaning did not come. `search`: none when nothing is kept yet. */
-export type State = { on: string; computers: { name: string; areas: string[]; at?: string; stays?: Staying[] }[]; waits?: Right[]; setAnew?: string; copies?: Copies; noRoom?: true; noModel?: string; search?: Searched };
+/** The Ollama that counts new texts for the search by meaning. It was `seen` last then, has `another` model than the archive or `none` of that name, and so many texts wait for it. */
+export type Elsewhere = { address: string; model: string; seen?: string; is?: 'another' | 'none'; waits: number };
+/** Each computer with a key, the areas that it brings for, and `at` which moment it spoke last. `stays`: so many conversations stay there, by the reason. `waits`: what the cards newly give, which counts once the person said yes. A store of an earlier release does not say it. `setAnew`: since then another passphrase holds than the first one. `noRoom`: the index has none on its disk. `noModel`: since then the model for the search by meaning did not come. `elsewhere`: another computer counts new texts. `search`: none when nothing is kept yet. */
+export type State = { on: string; computers: { name: string; areas: string[]; at?: string; stays?: Staying[] }[]; waits?: Right[]; setAnew?: string; copies?: Copies; noRoom?: true; noModel?: string; search?: Searched; elsewhere?: Elsewhere };
 /**
  * What came of a word of the person. `on`: the store's own computer. `added`: the computer with this name may come, `key` is what the
  * store shows of its own one, and `at` where others reach it, if they do. The cards let it bring into some areas, and read some, and what `waits` counts not yet.
@@ -96,11 +98,12 @@ export type State = { on: string; computers: { name: string; areas: string[]; at
  * `allowed`: these rights count now, of those that the person was shown.
  * `whose`: the things of an older archive have the areas that the person said. `not whose`: one of these may not go there, and nothing was noted.
  * `may mean`: this will be done to the search by meaning, `file` with the model that lies there, or `fetches` when it has to come from elsewhere. `means`: it is done. `model may come`: the store hears it from the writer, and looks at the file. `another model`: it is not the one that this release needs, and `no model`: there is none. `model there`: only the store's own computer takes one. `no meaning`: the release there has no program for it. In each of the last four nothing was changed.
+ * `may count`: new texts will be counted `there`, or by the store's own computer again, and no longer as `before`. They are of these areas and of so many `nameless` ones. `isBare`: the way there has no TLS. `isOff`: the search by meaning is switched off. `counts`: it is done. `no ollama`: this is none that the archive may use, and nothing was changed.
  * `lists may begin`: the store hears it from the writer, and starts their program, which reads up to this number. `lists under way`: ask again. `lists`: they stand there, or the lines say why not.
  */
 export type Ordered =
   | { ordered: 'asks for a first one'; isEmpty: boolean }
-  | { ordered: 'asks for the passphrase'; on: string; waits?: true }
+  | { ordered: 'asks for the passphrase'; on: string; waits?: true; elsewhere?: Elsewhere }
   | { ordered: 'begun'; on: string; fetches?: true }
   | { ordered: 'set anew' | 'wrong' | 'nothing typed' | 'chosen already' }
   | { ordered: 'wait'; computer: string; until: string }
@@ -120,6 +123,10 @@ export type Ordered =
   | { ordered: 'no whole key' }
   | { ordered: 'may mean'; on: string; means: Means; file?: string; fetches?: true }
   | { ordered: 'means'; on: string; means: Means }
+  | { ordered: 'may count'; on: string; there?: undefined; before?: string; isOff?: true }
+  | { ordered: 'may count'; on: string; there: { address: string; model: string }; areas: string[]; nameless: number; isBare?: true; isOff?: true }
+  | { ordered: 'counts'; on: string; there?: { address: string; model: string } }
+  | { ordered: 'no ollama'; address: string; model: string; why: 'none' | 'open' | 'model' }
   | { ordered: 'model may come'; on: string }
   | { ordered: 'another model'; file: string; needs: { name: string; sum: string } }
   | { ordered: 'no model'; on: string; file: string; why: 'none' | 'full' }

@@ -2,13 +2,13 @@ import { mkdirSync } from 'node:fs';
 import type { Right } from '../../../../both/areas/offers.ts';
 import { fromJson } from '../../../../both/json.ts';
 import { openToWrite } from '../../../../both/database.ts';
-import { meansFrom, type Areas, type Means } from '../../../../both/line/offers.ts';
+import { meansFrom, thereFrom, type Areas, type Means } from '../../../../both/line/offers.ts';
 import type { Key, Orders } from '../../ports/orders.ts';
 
 export function ordersIn(folder: string): Orders & { close(): void } {
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   const file = openToWrite(`${folder}/orders.sqlite`);
-  file.exec('create table if not exists keys (key text primary key, name text not null, takenback text) strict; create table if not exists rights (one integer primary key check (one = 1), rights text not null) strict; create table if not exists areas (computer text not null, id text not null, area text, primary key (computer, id)) strict; create table if not exists meaning (one integer primary key check (one = 1), means text not null) strict');
+  file.exec('create table if not exists keys (key text primary key, name text not null, takenback text) strict; create table if not exists rights (one integer primary key check (one = 1), rights text not null) strict; create table if not exists areas (computer text not null, id text not null, area text, primary key (computer, id)) strict; create table if not exists meaning (one integer primary key check (one = 1), means text not null) strict; create table if not exists there (one integer primary key check (one = 1), there text not null) strict');
   return {
     keys: async () => (file.prepare('select name, key, takenback from keys order by rowid').all() as { name: string; key: string; takenback: string | null }[])
       .map(({ name, key, takenback }): Key => takenback === null ? { name, key } : { name, key, takenBack: takenback }),
@@ -43,6 +43,14 @@ export function ordersIn(folder: string): Orders & { close(): void } {
       return row ? meansFrom(fromJson(row.means)) ?? 'off' : 'on';
     },
     keepMeans: async (means) => { file.prepare('insert into meaning values (1, ?) on conflict (one) do update set means = excluded.means').run(JSON.stringify(means)); },
+    there: async () => {
+      const row = file.prepare('select there from there').get() as { there: string } | undefined;
+      return row && thereFrom(fromJson(row.there));
+    },
+    keepThere: async (there) => {
+      if (there) file.prepare('insert into there values (1, ?) on conflict (one) do update set there = excluded.there').run(JSON.stringify(there));
+      else file.exec('delete from there');
+    },
     close: () => file.close(),
   };
 }

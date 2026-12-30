@@ -7,7 +7,7 @@ import { connect } from 'node:net';
 import { getPriority, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test, { after } from 'node:test';
-import { modelOn, type Modelled } from '../../../../sim/ports/store/search/meaning-model.ts';
+import { modelOn, numbersOf, type Modelled, type Ollama } from '../../../../sim/ports/store/search/meaning-model.ts';
 import { systemClock } from '../../../../src/both/time/adapters/clock/system.ts';
 import { modelIn } from '../../../../src/store/search/adapters/meaning-model/server.ts';
 import { LENGTH, likeness } from '../../../../src/store/search/domain/meaning.ts';
@@ -16,8 +16,22 @@ import type { MeaningModel } from '../../../../src/store/search/ports/meaning-mo
 type Published = Exclude<Modelled['published'], 'full'>;
 /** Somebody who fetches the file finds `published`. `right` and `another` lie on this computer. */
 type Side = { model: MeaningModel; right: string; another: string };
+/** `address`: an Ollama there has the model `invented`. Nobody answers at `nobody`. */
+type Elsewhere = { model: MeaningModel; address: string; nobody: () => Promise<string> };
 
-function contract(side: string, make: (published: Published) => Promise<Side>) {
+function contract(side: string, make: (published: Published) => Promise<Side>, elsewhere: () => Promise<Elsewhere>) {
+  test(`${side} model: an Ollama elsewhere says which bytes it has, counts each text in its place, and is away when nobody answers`, async () => {
+    const { model, address, nobody } = await elsewhere();
+    const there = { address, model: 'invented' };
+    assert.deepEqual([await model.digestAt(there), await model.digestAt({ ...there, model: 'other' })], [{ digest: 'one' }, 'none']);
+    const texts = ['The refunds wait for the audit.', 'x'.repeat(9_000), 'A crate stands on the quay.'];
+    const said = await model.numbersAt(there, texts);
+    assert.ok(said !== 'away');
+    const [one, none, other] = said.all;
+    assert.deepEqual([one!.length, none, Math.abs(likeness(one!, one!) - 1) < 1e-4, likeness(one!, other!) < 0.6], [LENGTH, undefined, true, true]);
+    const gone = { ...there, address: await nobody() };
+    assert.deepEqual([await model.digestAt(gone), await model.numbersAt(gone, texts)], ['away', 'away']);
+  });
   test(`${side} model: without its file it says nothing, and a file of the person's is held against the one that is needed`, async () => {
     const { model, right, another } = await make('here');
     assert.deepEqual([model.isHere(), await model.numbersOf(['The audit.'], 'counting')], [false, 'away']);
@@ -51,6 +65,9 @@ function contract(side: string, make: (published: Published) => Promise<Side>) {
 contract('simulated', async (published) => {
   const it: Modelled = { isHere: false, published, files: { '/ada/right.gguf': 'here', '/ada/another.gguf': 'another' }, asked: [], fetched: 0, ends: 0 };
   return { model: modelOn(it), right: '/ada/right.gguf', another: '/ada/another.gguf' };
+}, async () => {
+  const there: Ollama = { name: 'invented', digest: 'one', asked: [] };
+  return { model: modelOn({ isHere: false, published: 'here', files: {}, asked: [], fetched: 0, ends: 0, there }), address: 'https://mill.example', nobody: async () => { there.isAway = true; return 'https://mill.example'; } };
 });
 
 const folder = mkdtempSync(join(tmpdir(), 'model-'));
@@ -83,7 +100,67 @@ const real = (more: Partial<Parameters<typeof modelIn>[0]> = {}) => {
   const noted = (what: string) => existsSync(join(its, what)) ? readFileSync(join(its, what), 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [];
   return { model, folder: its, right, another, noted };
 };
-contract('real', async (which) => real({ from: await FROM[which] }));
+/** Answers as an Ollama does, and keeps what it was sent. `breaks`: the code and the text that it answers with in place of numbers. */
+async function ollamaThat(breaks: (input: string[]) => { code: number; says?: object; to?: string } | undefined = () => undefined) {
+  const asked: { url: string; body: Record<string, unknown> }[] = [];
+  const url = await published((ask, answer) => {
+    let text = '';
+    ask.setEncoding('utf8').on('data', (part) => { text += part; }).on('end', () => {
+      const body = JSON.parse(text || '{}') as Record<string, unknown>;
+      asked.push({ url: ask.url!, body });
+      if (ask.url === '/api/tags') return void answer.end(JSON.stringify({ models: [{ name: 'invented:latest', digest: 'one' }] }));
+      const input = body.input as string[];
+      const broken = breaks(input) ?? (input.some((one) => one.length > 1024) ? { code: 400, says: { error: 'the input length exceeds the context length' } } : undefined);
+      if (broken) return void answer.writeHead(broken.code, broken.to ? { location: broken.to } : {}).end(JSON.stringify(broken.says ?? {}));
+      answer.end(JSON.stringify({ embeddings: input.map((one) => [...numbersOf(one)].map((n) => n * 2)), load_duration: 5e6 }));
+    });
+  });
+  return { address: new URL(url).origin, asked, given: () => asked.filter(({ url }) => url === '/api/embed').map(({ body }) => (body.input as string[]).map((one) => one.length)) };
+}
+contract('real', async (which) => real({ from: await FROM[which] }), async () => {
+  const { address } = await ollamaThat();
+  // Port 9 of this computer, where nothing listens.
+  return { model: real().model, address, nobody: async () => 'http://127.0.0.1:9' };
+});
+
+test('real model: an Ollama gets no more than the texts and how to count them, and of one that is too long the beginning', async () => {
+  const { address, asked, given } = await ollamaThat();
+  const there = { address, model: 'invented' };
+  const { model } = real();
+  assert.ok(await model.numbersAt(there, ['one']) !== 'away');
+  assert.deepEqual(asked[0]!.body, { model: 'invented', input: ['one'], truncate: false, keep_alive: '1m', options: { num_ctx: 8192 } });
+  const said = await model.numbersAt(there, ['one', 'x'.repeat(3_000)]);
+  assert.ok(said !== 'away' && said.all.every((one) => one?.length === LENGTH));
+  assert.deepEqual(given().slice(1), [[3, 3_000], [1], [3], [3_000], [1_500], [750]]);
+});
+test('real model: an Ollama that breaks over every text is away, one that breaks over a single one keeps the others, and no text follows a redirect', async () => {
+  const other = await ollamaThat();
+  const broken = async (breaks: Parameters<typeof ollamaThat>[0], texts = ['one', 'two']) => {
+    const said = await real().model.numbersAt({ address: (await ollamaThat(breaks)).address, model: 'invented' }, texts);
+    return said === 'away' ? said : said.all.map((one) => one !== undefined);
+  };
+  assert.deepEqual([await broken(() => ({ code: 500 })), await broken(() => ({ code: 404 })), await broken(() => ({ code: 307, to: `${other.address}/api/embed` }))], ['away', 'away', 'away']);
+  assert.deepEqual([await broken((input) => input.some((one) => 'two'.startsWith(one)) ? { code: 500 } : undefined), other.asked], [[true, false], []]);
+});
+test('real model: an Ollama that stands still is given up, and so is one that the store ends', async () => {
+  const { clock, due, open } = longWaits();
+  const came: (() => void)[] = [];
+  const url = await published(() => { came.shift()!(); });
+  const { model } = real({ clock });
+  const asks = async () => {
+    const heard = new Promise<void>((done) => { came.push(done); });
+    const said = model.numbersAt({ address: new URL(url).origin, model: 'invented' }, ['one']);
+    await heard;
+    return { said };
+  };
+  const first = await asks();
+  assert.deepEqual(open(), [240_000]);
+  due(240_000);
+  assert.equal(await first.said, 'away');
+  const second = await asks();
+  model.end();
+  assert.equal(await second.said, 'away');
+});
 
 /** Its long waits come due when the test says so. */
 function longWaits() {

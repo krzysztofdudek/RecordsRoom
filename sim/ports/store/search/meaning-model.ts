@@ -1,9 +1,13 @@
 import { createHash } from 'node:crypto';
 import { LENGTH } from '../../../../src/store/search/domain/meaning.ts';
+import { PROOF } from '../../../../src/store/search/domain/proof.ts';
+import type { Clock } from '../../../../src/both/time/offers.ts';
 import type { MeaningModel } from '../../../../src/store/search/ports/meaning-model.ts';
 
+/** An Ollama on another computer, which knows one model by its `name`. `isAnother`: that has other bytes. `perText`: so many seconds it takes for each text. `asked`: the texts that came to it, by their address. */
+export type Ollama = { name: string; digest: string; isAway?: boolean; isAnother?: boolean; perText?: number; asked: { address: string; texts: string[] }[] };
 /** `published`: what somebody finds who fetches it. `files` lie on this computer. `isAway`: its program does not answer. `asked`: all that it was given. */
-export type Modelled = { isHere: boolean; published: 'here' | 'another' | 'away' | 'full'; files: Record<string, 'here' | 'another'>; isAway?: boolean; asked: { what: 'question' | 'counting'; texts: string[] }[]; fetched: number; ends: number };
+export type Modelled = { isHere: boolean; published: 'here' | 'another' | 'away' | 'full'; files: Record<string, 'here' | 'another'>; isAway?: boolean; asked: { what: 'question' | 'counting'; texts: string[] }[]; fetched: number; ends: number; there?: Ollama };
 /** What this invented model knows to mean the same. */
 const ALIKE = [['forklift', 'pallet', 'loader'], ['refund', 'money', 'return'], ['late', 'delayed', 'overdue']];
 const LONGEST = 8192;
@@ -22,9 +26,11 @@ export function numbersOf(text: string) {
   const long = Math.hypot(...numbers);
   return numbers.map((one) => one / long);
 }
+/** The right one has the numbers of the release for its known texts too. */
+const byOllama = (text: string, { isAnother }: Ollama) => PROOF.find((one) => one.text === text && !isAnother)?.numbers ?? numbersOf(isAnother ? `${text} otherwise` : text);
 
-/** `pause`: it takes as long as somebody wants. */
-export function modelOn(it: Modelled, pause = async () => {}): MeaningModel {
+/** `pause`: it takes as long as somebody wants, and so does the one elsewhere with `pauseThere`. */
+export function modelOn(it: Modelled, pause = async () => {}, clock?: Clock, pauseThere = async () => {}): MeaningModel {
   const bring = (said: Modelled['published']) => {
     it.isHere ||= said === 'here';
     return said;
@@ -34,6 +40,20 @@ export function modelOn(it: Modelled, pause = async () => {}): MeaningModel {
       it.asked.push({ what, texts });
       await pause();
       return !it.isHere || it.isAway ? 'away' : texts.map((text) => text.length > LONGEST ? undefined : numbersOf(text));
+    },
+    digestAt: async ({ model }) => {
+      const { there } = it;
+      if (!there || there.isAway) return 'away';
+      return model === there.name ? { digest: there.digest } : 'none';
+    },
+    numbersAt: async ({ address, model }, texts) => {
+      const { there } = it;
+      if (!there || there.isAway || model !== there.name) return 'away';
+      there.asked.push({ address, texts });
+      await pauseThere();
+      const { perText } = there;
+      if (perText && clock) await new Promise<void>((done) => { clock.later(perText * texts.length * 1_000, done); });
+      return there.isAway ? 'away' : { all: texts.map((text) => text.length > LONGEST ? undefined : byOllama(text, there)), loading: 0 };
     },
     isHere: () => it.isHere,
     bring: async (path) => {

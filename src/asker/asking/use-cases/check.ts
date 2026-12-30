@@ -25,7 +25,8 @@ async function ofArchive({ store, ownStore, here, zone }: Ports): Promise<Health
   const said = heard.answer as Partial<Ordered>;
   if (said.ordered === 'broken') return [{ is: 'broken', why: 'stands still' }];
   if (said.ordered === 'asks for a first one') return [{ is: 'person', why: 'first' }];
-  return said.ordered === 'asks for the passphrase' && said.waits ? [{ is: 'person', why: 'state' }] : [];
+  if (said.ordered !== 'asks for the passphrase') return [];
+  return [...said.waits ? [{ is: 'person', why: 'state' } as const] : [], ...said.elsewhere ? [{ is: 'works', why: 'elsewhere', there: said.elsewhere } as const] : []];
 }
 
 /** What keeps the store from taking anything in. `to` is the one on another computer. */

@@ -7,7 +7,7 @@ import type { Chance, Clock } from '../../both/time/offers.ts';
 import { add, mayList, order, rightsIn, type Orders, type Proof } from '../person/offers.ts';
 import { accept, copiesOf, lacks, nightly, restore, type NightCopy, type WayBack } from '../copies/offers.ts';
 import { stateOf, type Computers } from '../state/offers.ts';
-import { counting, follower, hide, howFarSearched, unpacked, type Index, type Vectors } from '../search/offers.ts';
+import { counting, follower, hide, howFarSearched, howManyWait, unpacked, type Index, type Vectors } from '../search/offers.ts';
 import { areaAround, byWeek, callsApart, catchUp, isChanging, isKnown, letGo, placeSum, searchedIn, takeIn, takePart, thingSum, type Count, type Files, type Places, type Records, type Register, type Stands } from '../records/offers.ts';
 
 /** So long nobody asks for a copy again while there is no passphrase. */
@@ -111,9 +111,11 @@ export async function makeWriter(ports: Ports) {
       const { cards, waits } = isSetUp ? await rights.count(read) : { cards: read.cards, waits: [] };
       const counts = { ...read, cards };
       const { life } = await ports.copy.noted();
-      ports.tell({ ...counts, computers: await ports.orders.keys(), heard: await ports.computers.all(), isSetUp, marks: await ports.records.marks(), whose: await ports.orders.areas(), meaning: { means: await ports.orders.means(), zone: ports.zone }, ...life === undefined ? {} : { life } });
+      const there = await ports.orders.there();
+      ports.tell({ ...counts, computers: await ports.orders.keys(), heard: await ports.computers.all(), isSetUp, marks: await ports.records.marks(), whose: await ports.orders.areas(), meaning: { means: await ports.orders.means(), zone: ports.zone, ...there ? { there } : {} }, ...life === undefined ? {} : { life } });
       return { counts, waits, isSetUp };
     };
+    const areasOf = async () => [...new Set((await ports.records.areas()).map((folder) => searchedIn(folder, '').area))];
     if (line.do === 'heard') await ports.computers.note(line.computer, line.said);
     const { counts, waits, isSetUp } = await tell();
     if (line.do === 'order') {
@@ -146,13 +148,15 @@ export async function makeWriter(ports: Ports) {
       };
       /** Without a word of its model the release has no search by meaning. */
       const searched = async () => howFarSearched(ports, line.model && (await ports.orders.means() === 'off' ? 'off' : 'ask'), ports.clock.now());
-      const state = async (setAnew?: string) => stateOf({ copies: await copiesOf(ports, copies.running()), on: ports.here, cards, waits, keys: await ports.orders.keys(), heard: await ports.computers.all(), setAnew, noRoom: isFull, noModel: line.model?.missing, search: await searched() });
+      const state = async (setAnew?: string) => stateOf({ copies: await copiesOf(ports, copies.running()), on: ports.here, cards, waits, keys: await ports.orders.keys(), heard: await ports.computers.all(), setAnew, noRoom: isFull, noModel: line.model?.missing, search: await searched(), elsewhere: line.model?.elsewhere && { ...line.model.elsewhere, waits: await howManyWait(ports) } });
+      /** Where new texts are counted, and whose they are. */
+      const counter = { areas: cards.map(({ name }) => name), nameless: async () => (await areasOf()).filter((sign) => !cards.some(({ name }) => signOf(name) === sign)).length, there: ports.orders.there, isOff: async () => await ports.orders.means() === 'off', keep: ports.orders.keepThere };
       const rightsOf = (name: string) => ({
         brings: cards.map((card) => card.name).filter((area) => bringersOf(cards, area).includes(name)),
         reads: cards.map((card) => card.name).filter((area) => mayRead(cards, name, area)),
         waits: waits.filter(({ computer }) => computer === name),
       });
-      const what = line.order.order === 'older lists' ? await mayList({ proof: ports.proof, here: ports.here }, line.computer, line.order, await ports.records.last()) : line.order.order === 'add' ? await add({ ...ports, now: ports.clock.now, rights: rightsOf }, line.computer, line.order) : await order({ proof: ports.proof, here: ports.here, isEmpty: async () => !(await ports.records.areas()).length, state, allow: (shown) => rights.allow(read, shown), whose, accept: lets, restore: goes, means: ports.orders.keepMeans, ...line.model ? { model: line.model } : {} }, line.computer, line.order);
+      const what = line.order.order === 'older lists' ? await mayList({ proof: ports.proof, here: ports.here }, line.computer, line.order, await ports.records.last()) : line.order.order === 'add' ? await add({ ...ports, now: ports.clock.now, rights: rightsOf }, line.computer, line.order) : await order({ proof: ports.proof, here: ports.here, isEmpty: async () => !(await ports.records.areas()).length, state, allow: (shown) => rights.allow(read, shown), whose, accept: lets, restore: goes, means: ports.orders.keepMeans, counts: counter, ...line.model ? { model: line.model } : {} }, line.computer, line.order);
       await tell();
       return ordered(what, ports.clock.now(), line.order.zone);
     }
@@ -169,7 +173,7 @@ export async function makeWriter(ports: Ports) {
       await tell();
       return 'noted';
     }
-    if (line.do === 'meaning') return await count.next([...new Set((await ports.records.areas()).map((folder) => searchedIn(folder, '').area))]) ?? 'done';
+    if (line.do === 'meaning') return await count.next(await areasOf(), line.where) ?? 'done';
     if (line.do === 'numbers') return await count.keep(line.area, line.rows.map(({ sum, numbers }) => ({ sum, numbers: unpacked(numbers) }))) ?? 'kept';
     if (line.do === 'copy') return isSetUp ? copies() : HOUR;
     if (line.do === 'take') {

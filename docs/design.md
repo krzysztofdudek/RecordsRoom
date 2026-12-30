@@ -381,9 +381,40 @@ It closes with the window, or after 15 minutes without a word. `records open sta
 
 **The search by meaning needs a model,** one public file of 1.2 GB *(not built yet)*. Harbor fetches it once from Hugging Face, a public place for such files, as soon as everything is found by words. It keeps the file only when its checksum is the one in the release.
 
-- **Nothing of yours stands in that request,** neither a word nor a name. Hugging Face, and the computers that hold its files, see harbor's address on the internet. The store calls nobody else.
+- **Nothing of yours stands in that request,** neither a word nor a name. Hugging Face, and the computers that hold its files, see harbor's address on the internet. The store calls nobody else, unless you name an Ollama (below).
 - **To have nothing fetched,** type `meaning off` before that, or give harbor the same file yourself: `meaning on ~/Downloads/bge-m3.gguf`. It copies the file. Another one it refuses: `~/Downloads/bge-m3.gguf is not the file that this release needs, and nothing was changed. It needs bge-m3 as F16, with the checksum 5e1b…`
 - **When the file does not come,** the state says: `The model for the search by meaning has not come from Hugging Face since today, 09:12. harbor tries again each hour. With a file of your own: records open meaning on <file>`
+
+**Another computer may count the new texts,** one that has a graphics card and runs Ollama. Until you name it no text leaves harbor for this. It replaces what stood here before, that none ever does.
+
+```
+$ records open meaning at https://mill.example bge-m3
+Passphrase for harbor:
+New texts are counted for the search by meaning at https://mill.example by bge-m3, and no longer by harbor.
+  Goes there      what is said and written in every area, new or still waiting: Halden, Studio.
+                  An area that a card adds later goes there too.
+  Stays here      every question, which harbor counts itself, and what is counted already.
+  When it is away new texts wait and are found by words alone. harbor asks again every five minutes.
+  Back again      records open meaning here
+
+Type the passphrase again to say yes, or press Enter to leave it:
+Passphrase for harbor:
+New texts are counted at https://mill.example from now on. How that goes, says: records check
+```
+
+- **Only you name it,** with the passphrase in a terminal of your own, and no agent can name another one. The hours that you set hold there too, and `meaning off` ends it.
+- **Without TLS** only an address in a private network is taken: this computer, 10/8, 172.16/12, 192.168/16, 169.254/16, 100.64/10 and names that end in `.ts.net`. The question then has one more line: `Without TLS     who sits on the way there can read it, unless the network itself encrypts, as Tailscale does.` Any other address needs https: `http://mill.example is not in a private network, so it needs https. Nothing was changed.`
+- **When it is away,** nothing is wrong and nothing waits for you. The latest texts go first once it is back. An answer says how far the search by meaning reaches, as always.
+- **It has to be the same model.** Before the first text of yours goes there it counts twelve invented ones, and harbor compares them with what its own release makes of them. When they differ it gets none of yours and nothing is taken from it.
+- **It gives way** to whoever works on that computer: few texts at a time, then a rest as long as they took, and ten minutes of rest when they took far longer than usual. A minute after the last text the model leaves its memory.
+- **`records check` on harbor and the state say how it goes,** in one of these lines:
+
+```
+By meaning new texts are counted at https://mill.example by bge-m3. It answered last today, 09:20. No text waits for it.
+By meaning new texts are counted at https://mill.example by bge-m3. It has not answered since Records Room started. 1,204 texts wait for it.
+By meaning new texts are counted at https://mill.example by bge-m3. It has no model bge-m3. 1,204 texts wait for it.
+By meaning new texts are counted at https://mill.example by bge-m3. The bge-m3 there is another model than the one of the archive, so nothing is taken from it. 1,204 texts wait for it.
+```
 
 A word that changes something first shows what it will do, and your passphrase, typed again, is the yes. With two stores each has its own passphrase, and `records open --store mill` opens the other one. One question to both is not in the first release.
 

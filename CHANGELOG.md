@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+
+### Added
+
+- `records open meaning at <address> <model>` has new texts counted for the search by meaning by an Ollama on another computer, such as one with a graphics card. It shows what goes there and asks for your passphrase. `records open meaning here` goes back.
+- `records check` on the computer of the archive, and `records open`, say where new texts are counted, when that Ollama last answered and how many texts wait.
+
 ## 0.1.2 (2026-12-30)
 
 ### Changed
