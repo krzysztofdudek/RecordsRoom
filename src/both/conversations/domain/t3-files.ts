@@ -54,12 +54,25 @@ export function filesOf(text: string): T3File[] {
   ];
 }
 
-/** Of a result that T3 cut: when that was, and whether it names the file with the rest. T3 0.1.18 says with a null that there is none, and an older one says nothing. */
-export function restOf(text: string): { at: string; named: boolean } | undefined {
+type Cut = { at: string; named: boolean; said: boolean };
+
+/**
+ * Of a result that T3 may have cut: when that was, whether it names the file with the rest, and whether T3 `said` anything of
+ * it. T3 0.1.18 writes the field only where something was cut, with a null when there is no file. An older one never writes
+ * it, so of a long result without it nobody can tell.
+ */
+export function restOf(text: string): Cut | undefined {
   if (text.length < LONG_RESULT && !text.includes('savedOutputPath')) return undefined;
   const { id, kept: { type, output, savedOutputPath: path }, updated_at } = keptIn(text);
   const isCut = id.startsWith('turn_items/') && type === 'command_execution' && (path !== undefined || isText(output) && output.length >= LONG_RESULT);
-  return isCut ? { at: String(updated_at), named: isText(path) } : undefined;
+  return isCut ? { at: String(updated_at), named: isText(path), said: path !== undefined } : undefined;
+}
+
+/** Which of the two tells about T3. Once it has written the field, a long result without it says nothing of itself. */
+export function tellsMore(one: Cut | undefined, other: Cut | undefined) {
+  if (!one || !other) return one ?? other;
+  if (one.said !== other.said) return one.said ? one : other;
+  return one.at < other.at ? other : one;
 }
 
 /** What a thread is given in the project where it is: its title, where its work stands, and what it is tied to. */

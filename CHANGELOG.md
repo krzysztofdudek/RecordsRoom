@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.1 (2026-12-30)
+
+### Fixed
+
+- `records check` no longer says that T3 cuts long results and names no file for the rest when those results came in whole, as T3 0.1.18 hands over some of more than 30,000 characters.
+
+### For the agent that updates
+
+- **Why:** an earlier build keeps running until the installer of this release is run.
+- **Do:** get the source of 0.2.1 with Git, pack it with Node 24 or later from nodejs.org (`node install/pack.mjs <new folder>`), then type `sh <new folder>/install`. Do the computer of the archive first.
+- **Only when:** the computer already has a build of Records Room.
+- **Restarts:** the installer restarts the services of Records Room itself.
+- **Check:** `records check` does not begin with `Broken.`, and its last line names `Records Room 0.2.1`.
+
 ## 0.2.0 (2026-12-30)
 
 ### Added

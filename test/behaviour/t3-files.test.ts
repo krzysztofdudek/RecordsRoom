@@ -249,8 +249,8 @@ test('at the floor a file goes once its row is in the store and it still stands,
   assert.deepEqual([said('third'), takers.faults], [[brought('viewedImagePath', OTHER)], []]);
 });
 
-test('the beat tells when T3 names no file for the newest long result, until it names one again, and an older T3 too', async () => {
-  const { minutes, does, takers, taker, kestrel } = await open(runs({ savedOutputPath: null }));
+test('the beat tells when an older T3, which never says anything of a file, has a long result, until a newer one writes the field', async () => {
+  const { minutes, does, takers, taker, kestrel } = await open(runs({ savedOutputPath: undefined }));
   const cuts = async () => {
     await minutes();
     const { trouble } = takers.note();
@@ -263,13 +263,29 @@ test('the beat tells when T3 names no file for the newest long result, until it 
   assert.equal(await cuts(), true);
   await does(['file', REST, RESULT], runs(undefined, 'next'));
   assert.equal(await cuts(), undefined);
-  // It is read last, and is older.
-  await does(['entry', 'two', 'old', 'command_execution', { input: 'count', output: 'x'.repeat(30_000), at: '2026-12-01T10:00:00.000Z' }]);
+  // Whole, though long: T3 leaves the field out where nothing was cut.
+  await does(runs({ savedOutputPath: undefined }, 'whole'));
   assert.equal(await cuts(), undefined);
-  await does(runs({ savedOutputPath: undefined }, 'last'));
+  await taker('kill');
+  await taker('start');
+  await does(runs({ savedOutputPath: undefined }, 'later'));
+  assert.equal(await cuts(), undefined);
+});
+
+test('the beat tells when T3 says that there is no file for the newest cut result, until it names one again', async () => {
+  const { minutes, does, takers } = await open(runs({ savedOutputPath: null }));
+  const cuts = async () => {
+    await minutes();
+    return takers.note().trouble.cuts;
+  };
   assert.equal(await cuts(), true);
-  await does(runs({ savedOutputPath: undefined, output: 'Short.' }, 'short'));
+  await does(runs({ savedOutputPath: undefined }, 'whole'));
   assert.equal(await cuts(), true);
+  await does(['file', REST, RESULT], runs(undefined, 'next'));
+  assert.equal(await cuts(), undefined);
+  // It is read last, and is older.
+  await does(['entry', 'two', 'old', 'command_execution', { input: 'count', output: 'x', savedOutputPath: null, at: '2026-12-01T10:00:00.000Z' }]);
+  assert.equal(await cuts(), undefined);
 });
 
 test('the beat tells when T3 is set to delete old commands, and no more once it is not', async () => {

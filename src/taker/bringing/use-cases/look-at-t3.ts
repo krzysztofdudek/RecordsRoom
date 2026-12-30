@@ -1,4 +1,4 @@
-import { filesOf, givenIn, restOf } from '../../../both/conversations/offers.ts';
+import { filesOf, givenIn, restOf, tellsMore } from '../../../both/conversations/offers.ts';
 import { LONGEST_MESSAGE, type FileOf, type Rest } from '../../../both/line/offers.ts';
 import type { NotRead, SourceT3, Stamp, Thread } from '../../sources/offers.ts';
 import { begunThread, isSpoiled, lostOf, markOf, settled, stayOf, type Copy, type Noted } from '../domain/copy.ts';
@@ -17,7 +17,7 @@ const READS = 2;
 /** T3 may write once more in the moment that a time names. */
 const MOMENT = 1000;
 
-/** `not`: why something of T3 was not read. `threads`: all of them by their ids. `more`: the time was over before all were looked at. `behind`: there was no room. `lost`: so many lines stood in a damaged copy and stand nowhere else. `rest`: of the newest long result that was read. */
+/** `not`: why something of T3 was not read. `threads`: all of them by their ids. `more`: the time was over before all were looked at. `behind`: there was no room. `lost`: so many lines stood in a damaged copy and stand nowhere else. `rest`: what the long results that were read tell of how T3 cuts. */
 export type LookAtT3 = { rest?: Rest; not?: NotRead; threads?: Map<string, Thread>; more: boolean; behind: boolean; lost: number };
 /** `before`: when all of T3 was looked through last. */
 type Ports = FetchPorts & { now: string; before: string | undefined; isOver(): boolean };
@@ -150,8 +150,7 @@ export async function lookAtT3({ t3, waiting, room, layOf, now, before, isOver }
             }
             if (its.length) files.push({ from, all: its });
             from += Buffer.byteLength(text) + END.length;
-            const cut = restOf(text);
-            if (cut && !(rest && rest.at > cut.at)) rest = cut;
+            rest = tellsMore(restOf(text), rest);
           }
           const bytes = Buffer.concat(whole.flatMap(({ text }) => [Buffer.from(text), END]));
           const copy = copyOf(conversation);

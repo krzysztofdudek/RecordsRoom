@@ -1,5 +1,5 @@
 import { bringersOf, clientsAt, clientsOf, mayBring, takersOfRest, toldAs, whose as whoseOf, withGone, type CardFiles, type Cards, type Found, type Repositories, type Staying } from '../../both/areas/offers.ts';
-import { OLDER } from '../../both/conversations/offers.ts';
+import { OLDER, tellsMore } from '../../both/conversations/offers.ts';
 import { collectionsLines, type Collections, type Proposing } from '../../both/answers/offers.ts';
 import { MOST_THINGS } from '../../both/line/offers.ts';
 import type { Areas, Brought, CollectionsAsked, FilePart, Heard, Moved, NotTaken, Opens, StoreLine, TakersNote, Thing, Trouble, Untaken, WhatWaits } from '../../both/line/offers.ts';
@@ -156,7 +156,7 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
     return true;
   };
 
-  const newestRest = ({ rest }: LookAtT3) => rest && !(last?.rest && last.rest.at > rest.at) ? rest : last?.rest;
+  const newestRest = ({ rest }: LookAtT3) => tellsMore(rest, last?.rest);
 
   /** The same, with whose each copy is that something is waited for in. */
   const seenWhole = async () => {

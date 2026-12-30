@@ -11,14 +11,14 @@ import { areasOf, troubleFrom, type Areas, type Trouble } from './messages.ts';
  * `store` tells the store to which that went from another one, and `life` the name of its life by then.
  * `notTaken`: areas whose cards here say that this computer brings, and the store does not, each with so many conversations that stay.
  * `clients`: what the cards of clients name that stand there, or stood there and were taken away.
- * `rest` is of the newest long result there: its time, and whether T3 named the file with the rest. `tools` says how far each of them is.
+ * `rest` is of the newest long result there that tells something: its time, whether T3 named the file with the rest, and whether it `said` anything of that. `tools` says how far each of them is.
  * `whose` is what the person said of things in the older archive here, and `proposed` what an agent proposed for them last.
  */
 export type TakersNote = { at: string; heard: string; since: string; brought?: string; stuck?: string; waits: number; alone: number; free: number; floor: number; cards: string; busy?: number; store?: string; life?: string; t3?: string; upTo: Record<string, string>; rest?: Rest; tools?: Record<string, Reached>; whose?: Areas; proposed?: { at: string; areas: Areas }; clients?: Client[]; desk?: Desk; notTaken?: NotTaken[]; trouble: Trouble };
 /** Where the asking of Front Desk stands: from which moment it is asked next, under which cards that counts, when the desk last went back to a copy, and the answers of the last days that have not ended. */
 export type Desk = { since: string; cards: string; wentBack?: string; open?: Record<string, { place: string; at: string; area: string; project?: string; text: string }> };
 export type NotTaken = { area: string; conversations: number };
-export type Rest = { at: string; named: boolean };
+export type Rest = { at: string; named: boolean; said: boolean };
 /** The store has everything of a tool up to the number `here` of this series, but for what stands under `later`: that it cannot take yet. `gone`: that waited too, and for days the tool could not give it any more. It is still asked for. `last`: the highest number that the tool has. `unread`: these numbers nobody can read, and they stay with the tool. `broke`: when it was asked for that number, it ended or hung. `older`: it is an older archive, `marks` are those of the folders into which its things went, and `whole` says that it had no more once. `nobodys`: what of it waits for an area, or stays behind. */
 export type Reached = { series: string; here: number; last?: number; unread?: number[]; older?: true; whole?: true; marks?: string[]; broke?: number; later: Later[]; gone?: Later[]; nobodys?: Nobodys[] };
 /** `area`: whose the tool says that it is. `id` and `version` are the tool's own names for it, and `no` is since when it cannot give this number. `passed`: a newer version is here. */
@@ -52,12 +52,12 @@ function deskFrom(one: unknown): Desk | undefined {
 export function noteBefore(text: string): Before | undefined {
   const { heard, since, brought, busy, cards, store, life, t3, upTo, rest, tools, whose, proposed, clients, desk } = fieldsOf(fromJson(text));
   const ofDesk = deskFrom(desk);
-  const { at, named } = fieldsOf(rest);
+  const { at, named, said } = fieldsOf(rest);
   const known = clientsFrom(clients);
   const [areas, { at: when, areas: which }] = [areasOf(whose), fieldsOf(proposed)];
   const those = areasOf(which);
   const reached = Object.entries(fieldsOf(tools)).flatMap(([tool, one]) => { const its = reachedFrom(one); return its ? [[tool, its] as const] : []; });
-  return typeof heard === 'string' && typeof since === 'string' && typeof cards === 'string' ? { heard, since, cards, upTo: Object.fromEntries(Object.entries(fieldsOf(upTo)).flatMap(([area, at]) => typeof at === 'string' ? [[area, at]] : [])), ...typeof brought === 'string' ? { brought } : {}, ...typeof busy === 'number' ? { busy } : {}, ...typeof store === 'string' ? { store } : {}, ...typeof life === 'string' ? { life } : {}, ...typeof t3 === 'string' ? { t3 } : {}, ...typeof at === 'string' && typeof named === 'boolean' ? { rest: { at, named } } : {}, ...reached.length ? { tools: Object.fromEntries(reached) } : {}, ...areas ? { whose: areas } : {}, ...typeof when === 'string' && those ? { proposed: { at: when, areas: those } } : {}, ...known.length ? { clients: known } : {}, ...ofDesk ? { desk: ofDesk } : {} } : undefined;
+  return typeof heard === 'string' && typeof since === 'string' && typeof cards === 'string' ? { heard, since, cards, upTo: Object.fromEntries(Object.entries(fieldsOf(upTo)).flatMap(([area, at]) => typeof at === 'string' ? [[area, at]] : [])), ...typeof brought === 'string' ? { brought } : {}, ...typeof busy === 'number' ? { busy } : {}, ...typeof store === 'string' ? { store } : {}, ...typeof life === 'string' ? { life } : {}, ...typeof t3 === 'string' ? { t3 } : {}, ...typeof at === 'string' && typeof named === 'boolean' && (named || typeof said === 'boolean') ? { rest: { at, named, said: named || said === true } } : {}, ...reached.length ? { tools: Object.fromEntries(reached) } : {}, ...areas ? { whose: areas } : {}, ...typeof when === 'string' && those ? { proposed: { at: when, areas: those } } : {}, ...known.length ? { clients: known } : {}, ...ofDesk ? { desk: ofDesk } : {} } : undefined;
 }
 
 /** What `records` reads there. */
