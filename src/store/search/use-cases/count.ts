@@ -9,11 +9,13 @@ const PLACES = 512;
 /** So many texts are counted at once, and so many letters: one long message takes a small server half a minute. */
 const TEXTS = 4;
 const LETTERS = 3000;
+/** With so many waiting the counting is far behind. */
+const MANY = 2000;
 /** So much stays free above the floor, so that counting never takes the last room from what comes in. */
 const SPARE = 1_000_000_000;
 
-/** What is to be counted next. `free`: so many bytes may still be taken. */
-export type ToCount = { area: string; texts: { sum: string; text: string }[]; free: number };
+/** What is to be counted next. `free`: so many bytes may still be taken, and `isFarBehind`: very many texts wait. */
+export type ToCount = { area: string; texts: { sum: string; text: string }[]; free: number; isFarBehind: boolean };
 type Of = { index: Index; vectors: Vectors };
 
 /**
@@ -61,7 +63,7 @@ export function counting({ of, clock, room, floor }: { of(area: string): Of; clo
           const said = await compared(its);
           if (said === 'more') return said;
           full ||= said === 'full';
-          const waits = await its.vectors.waiting(TEXTS);
+          const waits = await its.vectors.waiting(MANY);
           if (waits.length) all.push({ area, waits });
         } catch {
           // Whatever it is, the counting of this area stops here and the writer goes on. The state says that this search does not answer.
@@ -71,8 +73,9 @@ export function counting({ of, clock, room, floor }: { of(area: string): Of; clo
       if (!first) return full ? 'full' : undefined;
       const free = await room.free() - await floor();
       if (full || free < SPARE) return 'full';
-      const texts = await textsOf(of(first.area), first.waits);
-      return texts.length ? { area: first.area, texts, free } : 'more';
+      const texts = await textsOf(of(first.area), first.waits.slice(0, TEXTS));
+      const isFarBehind = all.reduce((sum, { waits }) => sum + waits.length, 0) >= MANY;
+      return texts.length ? { area: first.area, texts, free, isFarBehind } : 'more';
     },
     keep: async (area: string, rows: { sum: string; numbers?: Float32Array }[]) => of(area).vectors.keep(rows),
   };

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.2 (2026-12-30)
+
+### Changed
+
+- Counting new texts for the search by meaning takes one processor core at most, and on an ordinary day about half of one.
+- When `node install/pack.mjs` finds no commit, it says that the build counts as older than one that has a commit.
+
 ## 0.1.1 (2026-12-30)
 
 ### Before you upgrade

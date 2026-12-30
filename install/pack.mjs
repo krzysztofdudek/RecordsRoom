@@ -59,4 +59,5 @@ const sum = createHash('sha256');
 for (const path of fs.globSync('**', { cwd: folder }).sort()) if (statSync(join(folder, path)).isFile()) sum.update(`${path}\0`).update(createHash('sha256').update(readFileSync(join(folder, path))).digest());
 const from = committed();
 writeFileSync(join(folder, 'release.json'), `${JSON.stringify({ version, sum: sum.digest('hex'), model: MODEL, forms: { records, index, meaning }, ...from })}\n`);
+if (!from.commit) console.log(`A build without a commit counts as older than a build of ${version} that has one.`);
 console.log(`Records Room ${version}, ${from.commit ? `commit ${from.commit.id.slice(0, 7)}` : from.noCommit}, lies in ${folder}. ${process.platform === 'darwin' ? `On a Mac: sh '${folder}/install'` : `On the computer that keeps the archive: sh '${folder}/install' --store`}`);

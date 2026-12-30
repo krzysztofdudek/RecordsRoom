@@ -47,12 +47,13 @@ export function keepCounting({ clock, model, told, isBusy, writer }: Of) {
     if (said === 'done' || means() === 'off') return undefined;
     const its = closed();
     if (its) return Math.min(HOUR, Date.parse(its.again) - Date.parse(clock.now()));
-    const { area, texts, free } = said as ToCount;
+    const { area, texts, free, isFarBehind } = said as ToCount;
     if (!model.isHere()) return await brings(free) ? REST : HOUR;
     const all = await model.numbersOf(texts.map(({ text }) => text), 'counting');
     if (all === 'away') return 5 * MINUTE;
     await writer({ do: 'numbers', area, rows: texts.map(({ sum }, n) => ({ sum, ...all[n] ? { numbers: packed(all[n]) } : {} })) });
-    return REST;
+    // Nothing is in a hurry, so on most days it takes half of its one core.
+    return isFarBehind ? REST : Math.max(REST, restAfter(began, clock.now(), HOUR));
   };
   const go = async () => {
     [waits, isAt] = [undefined, true];

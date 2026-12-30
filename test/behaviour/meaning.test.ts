@@ -86,6 +86,21 @@ test('a release without a program for it says nothing of meaning', async () => {
   assert.deepEqual((await kestrel.opens('open meaning off', [PASS])).said, { code: 1, shown: [ASKS, 'The release on kestrel has no search by meaning, and nothing was changed.'] });
 });
 
+test('after a step of counting it rests as long as the step took', async () => {
+  const { world, kestrel, bring, model } = await open({ isHere: true });
+  await bring(user('one', 'The forklift waits.'));
+  await world.pass(MINUTE);
+  await kestrel.hold('model');
+  await bring(user('two', 'The crate waits.'));
+  await world.pass(MINUTE);
+  await bring(user('three', 'The pallet waits.'));
+  await kestrel.release('model');
+  await world.pass(30);
+  assert.deepEqual(counted(model.asked), ['The forklift waits.', 'The crate waits.']);
+  await world.pass(MINUTE);
+  assert.deepEqual(counted(model.asked), ['The forklift waits.', 'The crate waits.', 'The pallet waits.']);
+});
+
 test('a model that does not answer within three seconds holds no answer back', async () => {
   const { world, kestrel, bring, find } = await open({ isHere: true });
   await bring(user('one', 'The forklift waits.'));

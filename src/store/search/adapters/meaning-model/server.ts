@@ -13,16 +13,16 @@ const GB = 1_000_000_000;
 /** Of a text that is refused only the first half counts, and so on, so many times. */
 const HALVES = 4;
 /** `least`: so much memory has to be free, `within`: an answer that takes longer never comes, and `idle`: so long it stays without a question. */
-type Kind = { name: string; words: number; at: number; priority: number; least: number; within: number; idle?: number };
+type Kind = { name: string; words: number; at: number; priority: number; threads: number; least: number; within: number; idle?: number };
 /** A long message takes a small server half a minute, so a question has a program of its own. Both have the same file in their memory, and it lies there once. */
 const KINDS: Record<'question' | 'counting', Kind> = {
-  question: { name: 'question', words: 4096, at: 4, priority: constants.priority.PRIORITY_NORMAL, least: GB, within: 60 * SECOND },
+  question: { name: 'question', words: 4096, at: 4, priority: constants.priority.PRIORITY_NORMAL, threads: 4, least: GB, within: 60 * SECOND },
   // Linux takes the priority for the disk from this one, so it comes last there too.
-  counting: { name: 'counting', words: 8192, at: 1, priority: constants.priority.PRIORITY_LOW, least: 2 * GB, within: 600 * SECOND, idle: 120 * SECOND },
+  counting: { name: 'counting', words: 8192, at: 1, priority: constants.priority.PRIORITY_LOW, threads: 1, least: 2 * GB, within: 600 * SECOND, idle: 120 * SECOND },
 };
 
 /** One `llama-server`, started with the first question. It answers at a socket file that only this account opens, and writes down nothing of what it is asked. */
-function server({ name, words, at, priority, least, within, idle }: Kind, program: string, folder: string, file: string, clock: Clock, free: () => number) {
+function server({ name, words, at, priority, threads, least, within, idle }: Kind, program: string, folder: string, file: string, clock: Clock, free: () => number) {
   const socket = `${folder}/${name}.sock`;
   let run: { program: ChildProcess; isReady: Promise<boolean> } | undefined;
   let rests = () => {};
@@ -41,7 +41,7 @@ function server({ name, words, at, priority, least, within, idle }: Kind, progra
   });
   const start = () => {
     rmSync(socket, { force: true });
-    const mine = spawn(program, ['-m', file, '--embedding', '--host', socket, '-c', `${words}`, '-b', `${words}`, '-ub', `${words}`, '-np', `${at}`, '-t', '4', '--no-ui', '--no-slots', '--offline', '--log-disable'], { stdio: 'ignore' });
+    const mine = spawn(program, ['-m', file, '--embedding', '--host', socket, '-c', `${words}`, '-b', `${words}`, '-ub', `${words}`, '-np', `${at}`, '-t', `${threads}`, '--no-ui', '--no-slots', '--offline', '--log-disable'], { stdio: 'ignore' });
     let isOver = false;
     const over = () => {
       isOver = true;
