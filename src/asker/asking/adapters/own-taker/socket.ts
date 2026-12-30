@@ -8,6 +8,8 @@ import type { OwnTaker, Whose } from '../../ports/own-taker.ts';
 
 /** It answers out of its memory, so one that takes longer stands still. */
 const PATIENCE = 2_000;
+/** Every question and `records check` begin with it, and on a busy computer the answer can take many seconds. */
+const FOR_AREA = 15_000;
 /** It looks into each conversation that waits, and there may be thousands. */
 const FOR_ALL = 2 * 60_000;
 
@@ -30,7 +32,7 @@ export function takerAt(path: string, clock: Clock): OwnTaker {
   });
   return {
     collections: (asked) => asks({ collections: asked }, FOR_ALL, collectionsFromTaker),
-    whoseIs: (names) => asks(names, PATIENCE, whoseFrom),
+    whoseIs: (names) => asks(names, FOR_AREA, whoseFrom),
     whatWaits: () => asks({ waits: true }, FOR_ALL, waitsFrom),
     settle: (settles) => asks({ settles }, PATIENCE, settledFrom),
     waits: (isWhole) => asks({ older: 'waits', isWhole }, PATIENCE, (text) => waitingFrom(fromJson(text))),

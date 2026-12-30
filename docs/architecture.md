@@ -506,7 +506,7 @@ The first line of an answer is worked out from what the store knows, never from 
 
 A question takes these steps:
 
-1. `records` finds the conversation it runs in, asks the taker for that conversation's area, and sends the question with the asker's day. When T3 runs the conversation, it sends T3's id as well as the program's. When the taker does not answer, `records` says `Nobody could look`, with `failed`, and `records check` says what mends it.
+1. `records` finds the conversation it runs in, asks the taker for that conversation's area, and sends the question with the asker's day. When T3 runs the conversation, it sends T3's id as well as the program's. `records` waits 15 seconds for the area, because a busy computer answers late. When the taker does not answer, `records` says `Nobody could look`, with `failed`, and `records check` waits as long and then says what mends it.
 2. The store checks the key, asks `mayRead`, and hands the question to the reader of that area.
 3. A reader looks. After five seconds the asker hears `late`. The reader goes on for up to 30 seconds and keeps the answer for two minutes, in case the same question comes again. A question that waited for a free reader and was asked again meanwhile keeps its place. `records` asks again by itself, five times in all, so about 25 seconds pass before it says that nobody could look.
 4. The reader notes which conversation gets which keys, and only then lets the answer go. When it cannot note it, there is no answer. The note also knows whether this conversation was told already that the archive needs the person.

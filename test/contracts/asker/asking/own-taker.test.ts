@@ -130,11 +130,16 @@ test('a taker that answers what is no line, closes without a word, or stands sti
     });
     return { taker: takerAt(path, clock), asked: asked.promise, answers: late.resolve };
   };
-  const [one, all, never] = [await still('{"area":"Halden"}'), await still(JSON.stringify(WAITS)), await still(JSON.stringify(WAITS))];
-  const [answer, list, none] = [one.taker.whoseIs(['scanner']), all.taker.whatWaits(), never.taker.whatWaits()];
-  await Promise.all([one.asked, all.asked, never.asked]);
+  const [one, gone, short, all, never] = [await still('{"area":"Halden"}'), await still('{"area":"Halden"}'), await still(JSON.stringify(WAITS)), await still(JSON.stringify(WAITS)), await still(JSON.stringify(WAITS))];
+  const [busy, answer, waits, list, none] = [one.taker.whoseIs(['scanner']), gone.taker.whoseIs(['scanner']), short.taker.waits(true), all.taker.whatWaits(), never.taker.whatWaits()];
+  await Promise.all([one.asked, gone.asked, short.asked, all.asked, never.asked]);
   await pass(2_000, async () => {});
+  short.answers();
+  // The area is waited for, because the computer may only be busy.
   one.answers();
+  assert.deepEqual([await waits, await busy], ['away', { area: 'Halden' }]);
+  await pass(13_000, async () => {});
+  gone.answers();
   all.answers();
   // It looks into each conversation for the list, and that may take longer.
   assert.deepEqual([await answer, await list], ['away', WAITS]);
