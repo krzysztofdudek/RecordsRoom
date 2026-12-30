@@ -13,6 +13,7 @@ const HELP = `records find <word> <word>    search by single words: two or three
 records before-you-ask "<question>" --words <word> <word>
                               what the person said about it, before you ask them
   --question "<what you want to know>"    by the meaning of the question too, and by words alone with: --by words
+  to narrow find:             --who, --name, --source, --collection, --computer, --project, --day, --from, --to, --as-of <day>
 records read <key>            a result, and what stands around it: --before 5 --after 5, --whole, --exact
 records read <key> --into <file>    a file of an older archive, or any thing, with all its bytes, into a new file here
 records read --next <key>     what goes on with a page
