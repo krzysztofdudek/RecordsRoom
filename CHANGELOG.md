@@ -11,11 +11,19 @@
 
 - `sh install --back` goes back to the release that was on the computer before the last update. When that release cannot read something, it says what and waits for `--back --older`.
 - The last line of `records check` names the commit that the release was packed from.
+- `records help` names the filters of `records find`, such as `--who`, `--from` and `--as-of <day>`.
 
 ### Changed
 
 - When Records Room does not work or waits for you, the installer ends by showing what `records check` says. It can take two minutes to learn that.
 - `node install/pack.mjs` stops on a Node older than 24. When other accounts cannot run your Node, it says so and packs a copy that they can run.
+- A question that is also searched by meaning is answered about half a second sooner on an archive with 13 million things. Each program that answers such a question keeps about 55 MB more memory for 400,000 texts.
+- The archive starts without reading its registers through after a clean stop. On a large archive that took 7 minutes. The first start after the update still does it once.
+
+### Fixed
+
+- On a busy computer, a session no longer starts with the advice to ask you, when the command of Records Room was only late. The agent is told to type `records check` itself.
+- On a busy computer, `records find`, `records read`, `records before-you-ask` and `records check` no longer say after 2 seconds that Records Room does not answer. They wait up to 15 seconds.
 
 ### For the agent that updates
 
