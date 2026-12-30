@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.1
+## 0.1.1 (2026-12-30)
 
 ### Before you upgrade
 
@@ -17,7 +17,7 @@
 
 - When Records Room does not work or waits for you, the installer ends by showing what `records check` says. It can take two minutes to learn that.
 - `node install/pack.mjs` stops on a Node older than 24. When other accounts cannot run your Node, it says so and packs a copy that they can run.
-- A question that is also searched by meaning is answered about half a second sooner on an archive with 13 million things. Each program that answers such a question keeps about 55 MB more memory for 400,000 texts.
+- A question that is also searched by meaning is answered sooner on a large archive. Each program that answers such a question keeps about 55 MB more memory for 400,000 texts.
 - The archive starts without reading its registers through after a clean stop. On a large archive that took 7 minutes. The first start after the update still does it once.
 
 ### Fixed

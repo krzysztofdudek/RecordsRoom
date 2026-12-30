@@ -22,12 +22,10 @@ sh ~/.oma/records-room/program/current/install --back
 
 The installer ends with one of these codes:
 
-| Code | Meaning |
-|---|---|
-| 0 | It works. |
-| 1 | It was not done. The installer says why. |
-| 3 | It is in place and does not work. |
-| 4 | It is in place and waits for you: choose a passphrase, or join. |
+- 0: It works.
+- 1: It was not done. The installer says why.
+- 3: It is in place and does not work.
+- 4: It is in place and waits for you: choose a passphrase, or join.
 
 The plugin for Claude Code:
 
