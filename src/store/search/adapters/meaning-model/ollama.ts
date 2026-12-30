@@ -30,12 +30,13 @@ export function ollama(clock: Clock): Pick<MeaningModel, 'digestAt' | 'numbersAt
       going.delete(mine);
     }
   };
-  /** `refused`: it answered, and gave no numbers. */
-  const embed = async ({ address, model }: There, texts: string[]): Promise<{ all: Float32Array[]; loading: number } | 'refused' | 'away' | 'slow'> => {
+  /** `refused`: it answered, and gave no numbers. `wrong`: a reply of no use. `away`: no connection. */
+  const embed = async ({ address, model }: There, texts: string[]): Promise<{ all: Float32Array[]; loading: number } | 'refused' | 'wrong' | 'away' | 'slow'> => {
     const came = await ask(`${address}/api/embed`, WITHIN.numbers, { model, input: texts, truncate: false, keep_alive: '1m', options: { num_ctx: WORDS } });
     if (came === 'late') return 'slow';
-    if (came?.code === 400 || came?.code === 500) return 'refused';
-    if (came?.code !== 200) return 'away';
+    if (!came) return 'away';
+    if (came.code === 400 || came.code === 500) return 'refused';
+    if (came.code !== 200) return 'wrong';
     const { embeddings, load_duration: loaded } = came.said;
     const all = (Array.isArray(embeddings) ? embeddings : []).map((one) => Float32Array.from(Array.isArray(one) ? one as number[] : []));
     if (all.length !== texts.length || !all.every((one) => one.length === LENGTH && Number.isFinite(1 / Math.hypot(...one)))) return 'refused';
@@ -52,7 +53,8 @@ export function ollama(clock: Clock): Pick<MeaningModel, 'digestAt' | 'numbersAt
     end: () => { for (const one of going) one.abort(); },
     digestAt: async ({ address, model }) => {
       const came = await ask(`${address}/api/tags`, WITHIN.digest);
-      if (came === 'late' || came?.code !== 200 || !Array.isArray(came.said.models)) return 'away';
+      if (came === 'late' || !came) return 'away';
+      if (came.code !== 200 || !Array.isArray(came.said.models)) return 'wrong';
       const { digest } = came.said.models.map(fieldsOf).find(({ name }) => name === model || name === `${model}:latest`) ?? {};
       return typeof digest === 'string' ? { digest } : 'none';
     },
@@ -61,7 +63,7 @@ export function ollama(clock: Clock): Pick<MeaningModel, 'digestAt' | 'numbersAt
       if (said !== 'refused') return said;
       // One that breaks over every text would leave each of them without numbers for good.
       const least = await embed(there, ['.']);
-      if (typeof least === 'string') return least === 'slow' ? least : 'away';
+      if (typeof least === 'string') return least === 'refused' ? 'wrong' : least;
       const all: (Float32Array | undefined)[] = [];
       for (const text of texts) {
         const its = await one(there, text);

@@ -73,7 +73,7 @@ contract('simulated', async (published) => {
 const folder = mkdtempSync(join(tmpdir(), 'model-'));
 const servers: ReturnType<typeof createServer>[] = [];
 const models: MeaningModel[] = [];
-process.setMaxListeners(20);
+process.setMaxListeners(30);
 after(() => {
   for (const one of models) one.end();
   for (const one of servers) one.close().closeAllConnections();
@@ -133,14 +133,24 @@ test('real model: an Ollama gets no more than the texts and how to count them, a
   assert.ok(typeof said !== 'string' && said.all.every((one) => one?.length === LENGTH));
   assert.deepEqual(given().slice(1), [[3, 3_000], [1], [3], [3_000], [1_500], [750]]);
 });
-test('real model: an Ollama that breaks over every text is away, one that breaks over a single one keeps the others, and no text follows a redirect', async () => {
+test('real model: an Ollama that breaks over every text is of no use, one that breaks over a single one keeps the others, and no text follows a redirect', async () => {
   const other = await ollamaThat();
   const broken = async (breaks: Parameters<typeof ollamaThat>[0], texts = ['one', 'two']) => {
     const said = await real().model.numbersAt({ address: (await ollamaThat(breaks)).address, model: 'invented' }, texts);
     return typeof said === 'string' ? said : said.all.map((one) => one !== undefined);
   };
-  assert.deepEqual([await broken(() => ({ code: 500 })), await broken(() => ({ code: 404 })), await broken(() => ({ code: 307, to: `${other.address}/api/embed` }))], ['away', 'away', 'away']);
+  assert.deepEqual([await broken(() => ({ code: 500 })), await broken(() => ({ code: 404 })), await broken(() => ({ code: 307, to: `${other.address}/api/embed` }))], ['wrong', 'wrong', 'wrong']);
   assert.deepEqual([await broken((input) => input.some((one) => 'two'.startsWith(one)) ? { code: 500 } : undefined), other.asked], [[true, false], []]);
+});
+test('real model: a reply that is of no use is wrong, on either way, and not away', async () => {
+  const replies = [[401, '{}'], [502, '<html>bad gateway</html>'], [200, '<html>some page</html>']] as const;
+  const { model } = real();
+  for (const [code, says] of replies) {
+    const url = await published((_, answer) => { answer.writeHead(code).end(says); });
+    const there = { address: new URL(url).origin, model: 'invented' };
+    assert.equal(await model.digestAt(there), 'wrong', `${code}`);
+    assert.equal(await model.numbersAt(there, ['one']), 'wrong', `${code}`);
+  }
 });
 test('real model: an Ollama that stands still is given up, and so is one that the store ends', async () => {
   const { clock, due, open } = longWaits();

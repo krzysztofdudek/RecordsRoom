@@ -3,7 +3,7 @@ import type { Left } from '../../../both/line/offers.ts';
 
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
-/** A computer that says nothing for so long is silent, and so is the archive. */
+/** While the archive is away, the person is waited for only once the room for what waits here ends within so long. */
 const LONG = 3 * DAY;
 /** Beyond this nobody plans the room of a disk. */
 const YEARS = 3650 * DAY;
@@ -12,8 +12,8 @@ const YEARS = 3650 * DAY;
 export function troublesIn({ heard, since, waits, free, floor, trouble }: Left, now: string, isPerson: boolean): Health[] {
   const { t3, cuts, deletes, lostFrom, stays = [], claimed = [], unsure, gone, ofNoArea, moved = [], notLet = 0, twoTakeRest, olderWaits, tooLong, unread, desk } = trouble;
   const [away, room] = [Date.parse(now) - Date.parse(since), free - floor];
-  const isAway = heard === 'away' && (away >= LONG || away >= HOUR && waits > 0 && (room <= 0 || lostFrom !== undefined));
   const left = away * room / waits;
+  const isAway = heard === 'away' && away >= HOUR && waits > 0 && (lostFrom !== undefined || left <= LONG);
   // What belongs to an area that does not come here waits for nobody, and neither does what the person left here.
   const doubt = stays.filter(({ why }) => why !== 'elsewhere' && why !== 'for-good');
   // Nobody can settle these yet.
@@ -34,10 +34,10 @@ export function troublesIn({ heard, since, waits, free, floor, trouble }: Left, 
   ];
 }
 
-/** It works: when the store took something last, and since when it has been away, once that is an hour. */
-export function worksBy({ heard, since, brought }: Left, now: string): Health {
+/** It works: when the store took something last, and since when it has been away and how much waits for it, once that is an hour. */
+export function worksBy({ heard, since, brought, waits }: Left, now: string): Health {
   const isAway = heard === 'away' && Date.parse(now) - Date.parse(since) >= HOUR;
-  return { is: 'works', why: 'works', ...brought === undefined ? {} : { last: brought }, ...isAway ? { away: since } : {} };
+  return { is: 'works', why: 'works', ...brought === undefined ? {} : { last: brought }, ...isAway ? { away: since, ...waits > 0 ? { waits } : {} } : {} };
 }
 
 const SURE = ['no-key', 'key-taken-back', 'too-old', 'store-too-old', 'stranger', 'clock-off'] as const;

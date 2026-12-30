@@ -57,8 +57,8 @@ test('records check says of a computer that it belongs to no archive, has just b
   assert.deepEqual(read(await checks()), [0, 'Works. Brought to harbor last: today, 09:53.']);
   await days(2);
   assert.deepEqual(read(await checks()), [0, 'Works. Brought to harbor last: 15 December, 09:53.', 'harbor has not answered since 15 December, 09:54. What is said here waits.']);
-  await days(2);
-  assert.deepEqual(read(await checks()), [4, 'Waits for a person. The archive on harbor has not answered since 15 December, 09:54.', 'Nothing waits here. Switch harbor on.']);
+  await days(10);
+  assert.deepEqual(read(await checks()), [0, 'Works. Brought to harbor last: 15 December, 09:53.', 'harbor has not answered since 15 December, 09:54. What is said here waits.']);
   await does('kill');
   assert.deepEqual(read(await checks()).slice(0, 2), [1, 'Broken. Records Room on kestrel does not answer. It was last at work today, 10:52.']);
 });
@@ -219,6 +219,7 @@ const GB = 1_000_000_000;
 const NOW = '2026-12-15T08:15:00.000Z';
 const LEFT: Left = { at: NOW, heard: 'away', since: '2026-12-02T07:15:00.000Z', waits: 2.6 * GB, free: 10.8 * GB, floor: 10 * GB, trouble: CALM };
 /** As the person reads it, or an agent. */
+const FILLING: Left = { ...LEFT, free: 10.5 * GB };
 const troubles = (left: Left, isPerson = true) => troublesIn(left, NOW, isPerson);
 test('the last line of records check names the release with its build, and the system', () => {
   assert.equal(releaseLine({ version: '0.1.0', sum: '4f1c2a9b0d3e77aa' }, 'Linux 6.8.0 x64'), 'Records Room 0.1.0, build 0.1.0-4f1c2a9b0d3e, on Linux 6.8.0 x64.');
@@ -234,22 +235,21 @@ test('records check names each folder in which cards lie', () => {
 const linesOf = (all: Health[]) => all.flatMap((one) => healthLines(one, 'kestrel', 'harbor', NOW, 'Europe/Berlin'));
 
 test('an archive that is away for long: what waits, how much room there is, and until when', () => {
-  assert.deepEqual(linesOf(troubles(LEFT)), [
+  assert.deepEqual(linesOf(troubles(FILLING)), [
     'Waits for a person. The archive on harbor has not answered since 2 December, 08:15.',
     'What was said since then waits here, 2.6 GB with its long results and pictures.',
-    'There is room for 0.8 GB more, until about 19 December. From then on the words wait in T3 alone,',
+    'There is room for 0.5 GB more, until about 17 December. From then on the words wait in T3 alone,',
     'and long results and pictures may be lost. Switch harbor on, or make room here.',
   ]);
   const since = (hours: number) => new Date(Date.parse(NOW) - hours * 3_600_000).toISOString();
   const kinds = (more: Partial<Left>) => troubles({ ...LEFT, ...more }).map(({ why }) => why);
-  assert.deepEqual([kinds({ since: since(71) }), kinds({ since: since(72) }), kinds({ heard: 'heard' })], [[], ['away'], []]);
-  // Without room it does not wait for three days, and says it once.
+  // With room for longer than three days nobody is waited for, however long it takes.
+  assert.deepEqual([kinds({}), kinds({ since: since(24 * 90), free: 100 * GB }), kinds({ since: since(24 * 90), waits: 0 }), kinds({ free: 10.5 * GB }), kinds({ free: 10.5 * GB, heard: 'heard' })], [[], [], [], ['away'], []]);
+  // Without room it says it once.
   const full = { free: 9 * GB, trouble: { ...CALM, lostFrom: '2026-12-19' } };
   assert.deepEqual([kinds({ ...full, since: since(2) }), kinds({ ...full, since: since(0.5) }), kinds({ ...full, heard: 'heard' })], [['away'], ['lost'], ['lost']]);
   assert.equal(linesOf(troubles({ ...LEFT, ...full }))[2], 'There is no room for more. From now on the words wait in T3 alone,');
   assert.deepEqual(linesOf(troubles({ ...LEFT, ...full, heard: 'heard' })), ['Waits for a person. There is no more room on kestrel for what the archive does not have yet.', 'From 19 December on something may be lost that stands nowhere else. Make room here.']);
-  // So little waits that nobody knows the day.
-  assert.equal(linesOf(troubles({ ...LEFT, waits: 90 }))[2], 'There is room for 0.8 GB more. From then on the words wait in T3 alone,');
 });
 
 test('what the taker heard last tells what keeps the archive from taking anything in, once that will not pass by itself', () => {
@@ -262,7 +262,7 @@ test('what the taker heard last tells what keeps the archive from taking anythin
   const works = (more: Partial<Left>) => linesOf([worksBy({ ...LEFT, heard: 'heard', ...more }, NOW)]);
   assert.deepEqual(works({}), ['Works. Nothing was brought to harbor yet.']);
   assert.deepEqual(works({ brought: ago(90), heard: 'away', since: ago(59) }), ['Works. Brought to harbor last: today, 07:45.']);
-  assert.deepEqual(works({ brought: ago(150), heard: 'away', since: '2026-12-15T06:05:00.000Z' }), ['Works. Brought to harbor last: today, 06:45.', 'harbor has not answered since today, 07:05. What is said here waits.']);
+  assert.deepEqual(works({ brought: ago(150), heard: 'away', since: '2026-12-15T06:05:00.000Z' }), ['Works. Brought to harbor last: today, 06:45.', 'harbor has not answered since today, 07:05. What is said here waits, 2.6 GB so far.']);
 });
 
 /** kestrel has joined, and a thread of the person's own is in the archive. */

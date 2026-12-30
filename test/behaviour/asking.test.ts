@@ -245,17 +245,39 @@ test('a store that was started again knows how far each computer had brought eve
   assert.deepEqual([looked, now! > upTo!], ['through', true]);
 });
 
-test('a computer that is away is named with its time, after three days it should have come, and what the others brought counts', async () => {
+test('a computer that is away for weeks is only away, also after a restart of the store, and is whole by itself once it is back', async () => {
   const { world, kestrel, find } = await open();
   await kestrel.beat('mill', NOW, CALM, [{ area: 'Halden', upTo: NOW, waits: 0 }]);
-  const kestrels = async () => { const now = kestrel.now(); await kestrel.beat('kestrel', now, CALM, [{ area: 'Halden', upTo: now, waits: 0 }]); return find('forklift'); };
+  const beats = async (on: typeof kestrel, computer: string) => { const now = on.now(); await on.beat(computer, now, CALM, [{ area: 'Halden', upTo: now, waits: 0 }]); };
+  const kestrels = async () => { await beats(kestrel, 'kestrel'); return find('forklift'); };
   await world.pass(HOUR - 1);
   assert.deepEqual((await kestrels()).notes, []);
   await world.pass(2);
-  assert.deepEqual((await kestrels()).lines, ['Looked through Halden up to 15 December 2026, 10:30.', 'mill has been away since 15 December 2026, 09:30. What came to it later is not here.', 'Nothing here holds this word: forklift.', 'Left out: what came to mill since then, what commands printed (kept, not searched).']);
-  for (let day = 0; day < 3; day++) await world.pass(24 * HOUR);
+  const gone = 'mill has been away since 15 December 2026, 09:30. What came to it later is not here.';
+  assert.deepEqual((await kestrels()).lines, ['Looked through Halden up to 15 December 2026, 10:30.', gone, 'Nothing here holds this word: forklift.', 'Left out: what came to mill since then, what commands printed (kept, not searched).']);
+  for (let day = 0; day < 21; day++) await world.pass(24 * HOUR);
   const late = await kestrels();
-  assert.deepEqual([late.looked, late.lines[1]], ['part', 'Nothing has come from mill since 15 December 2026, 09:30, and it should have.']);
+  assert.deepEqual([late.looked, late.lines[1]], ['through', gone]);
+  const again = await open(true, world.saves());
+  await beats(again.kestrel, 'kestrel');
+  const after = await again.find('forklift');
+  assert.deepEqual([after.looked, after.lines[1]], ['through', gone]);
+  await beats(again.kestrel, 'mill');
+  assert.deepEqual([(await again.find('forklift')).notes], [[]]);
+});
+
+test('of a computer that went before it had brought everything, or was never heard, no more is claimed', async () => {
+  const { world, kestrel, find } = await open(true);
+  const earlier = new Date(Date.parse(kestrel.now()) - 3 * 3_600_000).toISOString();
+  await kestrel.beat('mill', kestrel.now(), CALM, [{ area: 'Halden', upTo: earlier, waits: 0 }]);
+  const told = async () => { const now = kestrel.now(); await kestrel.beat('kestrel', now, CALM, [{ area: 'Halden', upTo: now, waits: 0 }]); const { looked, lines } = await find('forklift'); return [looked, lines.slice(0, 2)]; };
+  await world.pass(48 * HOUR);
+  assert.deepEqual(await told(), ['through', ['Looked through Halden up to 17 December 2026, 09:30.', 'mill has been away since 15 December 2026, 09:30. What was said there after 15 December 2026, 06:30 may not all be here.']]);
+  const never = await open(true);
+  await never.kestrel.beat('mill', NOW, CALM, []);
+  await never.world.pass(48 * HOUR);
+  const { looked, lines } = await never.find('forklift');
+  assert.deepEqual([looked, lines.slice(0, 3)], ['part', ['Looked at part of Halden, up to 15 December 2026, 09:30.', 'Nothing has been heard from kestrel yet. What was said there may not all be here.', 'mill has been away since 15 December 2026, 09:30, before it had brought everything. What was said there may not all be here.']]);
 });
 
 test('what a taker says in its beat stands in the answer: what waits there, and that T3 cannot be read', async () => {

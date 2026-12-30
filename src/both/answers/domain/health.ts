@@ -13,7 +13,7 @@ type Folders = string[];
  * `state`: something stands there for them.
  */
 export type Health =
-  | { is: 'works'; why: 'works'; last?: string; away?: string }
+  | { is: 'works'; why: 'works'; last?: string; away?: string; waits?: number }
   | { is: 'new'; why: 'new' }
   | { is: 'broken'; why: 'silent'; since?: string }
   | { is: 'broken'; why: 'unread'; how: 'changed' | 'busy' | 'unreadable' | 'missing'; since?: string }

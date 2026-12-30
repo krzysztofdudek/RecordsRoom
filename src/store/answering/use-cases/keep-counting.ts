@@ -106,7 +106,9 @@ export function keepCounting({ clock, model, told, isBusy, writer }: Of) {
       if (wording === undefined) return undefined;
       if (means() === 'off') return { is: 'off' };
       const its = closed();
-      const away: Meaning = { is: 'away', ...its ? { closed: its } : {} };
+      const there = told()?.there;
+      const rest = { ...its ? { closed: its } : {}, ...there && elsewhere.isUnheard(there) ? { isUnheard: true as const } : {} };
+      const away: Meaning = { is: 'away', ...rest };
       if (!model.isHere()) return away;
       let stop = () => {};
       const late = new Promise<'away'>((done) => { stop = clock.later(PATIENCE, () => done('away')); });

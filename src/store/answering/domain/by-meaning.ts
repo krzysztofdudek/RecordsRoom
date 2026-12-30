@@ -1,8 +1,8 @@
 import type { Gap, Note } from '../../../both/answers/offers.ts';
 import type { Behind } from '../../search/offers.ts';
 
-/** How the search by meaning is, as the store knows it. `numbers`: those of the question, unless it is `off` or the model is `away`. `closed`: the hours of counting ended then, and begin `again`. */
-export type Meaning = { is: 'here'; numbers: string; closed?: Closed } | { is: 'off' | 'away'; closed?: Closed };
+/** How the search by meaning is, as the store knows it. `numbers`: those of the question, unless it is `off` or the model is `away`. `isUnheard`: the computer that counts new texts does not answer, or nothing was asked of it yet. `closed`: the hours of counting ended then, and begin `again`. */
+export type Meaning = ({ is: 'here'; numbers: string } | { is: 'off' | 'away' }) & { closed?: Closed; isUnheard?: true };
 type Closed = { since: string; again: string };
 
 const HOUR = 60 * 60_000;
@@ -12,11 +12,12 @@ export function dueBefore({ closed }: Meaning, now: string) {
   return { ever, now: closed && closed.since < ever ? closed.since : ever };
 }
 
-/** What an answer says of the search by meaning. `ever` and `now`: what waited before these moments and is not counted. */
-export function saidOf({ is, closed }: Meaning, { ever, now }: { ever?: Behind; now?: Behind }): { gaps: Gap[]; notes: Note[] } {
+/** What an answer says of the search by meaning. `ever` and `now`: what waited before these moments and is not counted. While the computer that counts is not heard, what waits is no gap. */
+export function saidOf({ is, closed, isUnheard }: Meaning, { ever, now }: { ever?: Behind; now?: Behind }): { gaps: Gap[]; notes: Note[] } {
   if (is === 'off') return { gaps: [], notes: [{ note: 'meaning-off' }] };
-  if (now?.none) return { gaps: [{ reason: 'meaning-behind' }], notes: [] };
-  if (is === 'away') return { gaps: [{ reason: 'meaning-broken' }], notes: [] };
-  const gaps: Gap[] = (['upTo', 'from'] as const).flatMap((which) => now?.[which] === undefined ? [] : [{ reason: 'meaning-behind', [which]: now[which] }]);
+  if (is === 'away' && (!now?.none || isUnheard)) return { gaps: [{ reason: 'meaning-broken' }], notes: [] };
+  const waits: { upTo?: string; from?: string }[] = now?.none ? [{}] : (['upTo', 'from'] as const).flatMap((which) => now?.[which] === undefined ? [] : [{ [which]: now[which] }]);
+  if (waits.length && isUnheard) return { gaps: [], notes: waits.map((one) => ({ note: 'meaning-waits', ...one })) };
+  const gaps: Gap[] = waits.map((one) => ({ reason: 'meaning-behind', ...one }));
   return { gaps, notes: !gaps.length && closed && ever ? [{ note: 'meaning-hours', upTo: closed.since, again: closed.again }] : [] };
 }

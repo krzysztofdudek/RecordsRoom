@@ -18,7 +18,7 @@ const EACH = 200;
 /** So much the last batch weighs in what is usual. */
 const LAST = 0.1;
 
-type State = { of: string; proven?: string; usual?: number; seen?: string; is?: 'another' | 'none' | 'slow' };
+type State = { of: string; isHeard?: true; proven?: string; usual?: number; seen?: string; is?: 'another' | 'none' | 'slow' };
 type Rows = (Float32Array | undefined)[];
 const nameOf = ({ address, model }: There) => `${model} ${address}`;
 
@@ -29,6 +29,8 @@ export function countElsewhere({ clock, model }: { clock: Clock; model: MeaningM
   return {
     /** The person spoke, so it is held against the known numbers anew. */
     anew: () => { state = { of: '' }; },
+    /** It does not answer, or nothing was asked of it yet. */
+    isUnheard: (there: There) => !stateOf(there).isHeard,
     is: (there: There): ModelIs['elsewhere'] => {
       const { seen, is } = stateOf(there);
       return { ...there, ...seen === undefined ? {} : { seen }, ...is ? { is } : {} };
@@ -37,7 +39,16 @@ export function countElsewhere({ clock, model }: { clock: Clock; model: MeaningM
     count: async (there: There, texts: string[], holds: () => boolean): Promise<{ rows?: Rows; rest: number }> => {
       const its = stateOf(there);
       const found = await model.digestAt(there);
-      if (found === 'away') return { rest: AGAIN };
+      if (found === 'away') {
+        delete its.isHeard;
+        return { rest: AGAIN };
+      }
+      its.isHeard = true;
+      // It is there, and what it said is of no use. That is no answer to `records check`.
+      if (found === 'wrong') {
+        delete its.is;
+        return { rest: AGAIN };
+      }
       its.seen = clock.now();
       if (found === 'none') {
         [its.is, its.proven] = ['none', undefined];
@@ -52,7 +63,11 @@ export function countElsewhere({ clock, model }: { clock: Clock; model: MeaningM
         its.is = said;
         return { rest: NOT_PASSED };
       }
-      if (typeof said === 'string') return { rest: GIVES_WAY };
+      if (typeof said === 'string') {
+        // Also one that passed and then keeps a batch too long: it went to sleep over it.
+        if (said === 'away' || said === 'slow') delete its.isHeard;
+        return { rest: GIVES_WAY };
+      }
       const now = clock.now();
       its.seen = now;
       const rest = restAfter(began, now, GIVES_WAY);

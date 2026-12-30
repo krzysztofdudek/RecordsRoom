@@ -36,7 +36,7 @@ function narrowed(filters: Record<string, string>) {
 }
 
 /** What no search of words ever has here. */
-export const leftOutLine = (notes: Reach['notes']) => `Left out: ${[...notes.flatMap((one) => one.note === 'away' ? [`what came to ${one.computer} since then`] : []), 'what commands printed (kept, not searched)'].join(', ')}.`;
+export const leftOutLine = (notes: Reach['notes']) => `Left out: ${[...notes.flatMap((one) => one.note === 'away' ? [one.since === undefined || one.upTo !== undefined || one.isPart ? `part of what is on ${one.computer}` : `what came to ${one.computer} since then`] : []), 'what commands printed (kept, not searched)'].join(', ')}.`;
 
 function emptyLines({ looked, notes }: Reach, { words, filters, leftNothing, results }: Finding) {
   const all = words.map(plain).join(', ');

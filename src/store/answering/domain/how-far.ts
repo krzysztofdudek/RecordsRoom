@@ -5,9 +5,9 @@ import type { State } from '../../search/offers.ts';
 import type { Meaning } from './by-meaning.ts';
 
 /**
- * What the store heard of a computer that brings for the area. `at`: when it spoke last, since the store runs, and `upTo`
+ * What the store heard of a computer that brings for the area. `at`: when it spoke last, also before the store started, and `upTo`
  * when it had looked through everything and brought what it found. `waits`: things of the area that the store cannot take.
- * `t3`: that cannot be read there. `refused`: nothing is taken from it now. `isUnfinished`: it has not said, since the store runs, that it came to an end. `isStranger`: it has no key and never had one. `inDoubt`: something waits there of which nobody knows whose it is.
+ * `t3`: that cannot be read there. `refused`: nothing is taken from it now. `isUnfinished`: it has never said that it came to an end. `isStranger`: it has no key and never had one. `inDoubt`: something waits there of which nobody knows whose it is.
  * `older`: what these older archives there have for the area is still coming over.
  */
 export type Bringer = { computer: string; at?: string; upTo?: string; waits?: number; t3?: Reported['t3']; refused?: true; isUnfinished?: true; isStranger?: true; inDoubt?: true; older?: string[] };
@@ -19,30 +19,46 @@ type Behind = { came: string; before?: string };
 
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
+/** A beat comes each minute, so one that had brought everything may seem to lag by so much. */
+const LAG = 5 * 60_000;
 const time = (at: string) => Date.parse(at);
 const [earliest, latest] = [(all: string[]) => all.toSorted()[0], (all: string[]) => all.toSorted().at(-1)];
+
+/** Never heard of, gone before it had brought everything, behind when it went, or away with all of it here. */
+function awayNote(computer: string, at: string | undefined, last: string, whole: string | undefined): Note {
+  if (at === undefined) return { note: 'away', computer };
+  if (whole === undefined) return { note: 'away', computer, since: last, isPart: true };
+  return { note: 'away', computer, since: last, ...time(last) - time(whole) > LAG ? { upTo: whole } : {} };
+}
 
 /** Of each computer: when it is known to have brought everything, and what has to be said of it. */
 function bringing({ now, standing, came }: Facts) {
   const gaps: Gap[] = [];
   const notes: Note[] = [];
   const waiting: Note[] = [];
-  const [inTouch, others]: string[][] = [[], []];
+  const [inTouch, others, words]: string[][] = [[], [], []];
   for (const { computer, at, upTo, waits, t3, refused, isUnfinished, isStranger, inDoubt, older = [] } of standing.bringers) {
     // A card names it, and it never joined.
     if (isStranger && at === undefined && came[computer] === undefined) continue;
     const last = at ?? came[computer] ?? standing.since;
-    const isAway = time(now) - time(at ?? standing.since) > HOUR;
-    if (refused || isAway && time(now) - time(last) > 3 * DAY) gaps.push({ reason: 'not-brought', computer, since: last });
-    else if (isAway) notes.push({ note: 'away', computer, since: last });
-    if (isUnfinished && !t3 && !isAway && at !== undefined) gaps.push({ reason: 'filling', computer });
+    // One that is not there is only away, however long, and whatever it said last of its own trouble.
+    const isAway = !refused && time(now) - time(at ?? standing.since) > HOUR;
+    const whole = upTo === undefined || t3 && t3.since === undefined ? undefined : earliest([upTo, ...t3?.since === undefined ? [] : [t3.since]]);
+    if (refused) gaps.push({ reason: 'not-brought', computer, since: last });
+    if (isAway) notes.push(awayNote(computer, at, last, whole));
+    else if (isUnfinished && !t3 && at !== undefined) gaps.push({ reason: 'filling', computer });
     else if (t3 || isUnfinished) gaps.push({ reason: 't3-unread', computer, ...t3 });
     for (const name of older) gaps.push({ reason: 'older-coming', name });
     if (waits) waiting.push({ note: 'left-out', computer, wait: waits });
     if (inDoubt) waiting.push({ note: 'left-out', computer, inDoubt });
-    if (!isUnfinished) (refused || isAway ? others : inTouch).push(upTo ?? last);
+    const known = isAway ? whole : isUnfinished ? undefined : upTo ?? last;
+    if (known === undefined) words.push(last);
+    else (refused || isAway ? others : inTouch).push(known);
   }
-  return { gaps, notes, waiting, upTo: earliest(inTouch) ?? latest(others) ?? now };
+  // With nobody known to have had everything, nothing was looked through, and what is said of those that are away is missing.
+  const isBlind = !inTouch.length && !others.length;
+  const missed: Gap[] = isBlind ? notes.splice(0).flatMap((one) => one.note === 'away' ? [{ reason: 'away', computer: one.computer, ...one.since === undefined ? {} : { since: one.since }, ...one.isPart ? { isPart: true as const } : {} }] : []) : [];
+  return { gaps: [...gaps, ...missed], notes, waiting, upTo: earliest(inTouch) ?? latest(others) ?? latest(words) ?? now };
 }
 
 /** Two may come at one moment, and once a clock was set back the later one came earlier. */

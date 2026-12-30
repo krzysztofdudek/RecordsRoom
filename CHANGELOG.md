@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.2.2 (2026-12-30)
+
+### Changed
+
+- A computer that is away, however long, is only away. An answer of its area still begins with `Looked through` and says below that the computer is away. After three days it used to become `Looked at part`, exit code 3, with `Nothing has come from ... and it should have`.
+- While the computer of the archive is away, `records check` says `Works.`, since when it has not answered and how much waits. It says `Waits for a person.` only when the room for what waits has run out, or at this rate will run out within three days. It used to say so after three days, also with room to spare.
+- While the Ollama that counts new texts is away, an answer says up to when the search by meaning reaches and still begins with `Looked through`. It used to say `Looked at part` once a text had waited for an hour.
+
+### Fixed
+
+- A computer that went away before it had brought everything, or while its T3 could not be read, no longer makes answers say `Looked at part`, as long as another computer of that area is known to have brought everything. The line about it says that what was said there may not all be here, and no longer that only what came later is missing.
+
+### For the agent that updates
+
+- **Why:** an earlier build keeps running until the installer of this release is run.
+- **Do:** get the source of 0.2.2 with Git, pack it with Node 24 or later from nodejs.org (`node install/pack.mjs <new folder>`), then type `sh <new folder>/install`. Do the computer of the archive first.
+- **Only when:** the computer already has a build of Records Room.
+- **Restarts:** the installer restarts the services of Records Room itself.
+- **Check:** `records check` does not begin with `Broken.`, and its last line names `Records Room 0.2.2`.
+
 ## 0.2.1 (2026-12-30)
 
 ### Fixed

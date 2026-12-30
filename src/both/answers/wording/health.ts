@@ -60,7 +60,6 @@ function doubtLines({ is, stays, folders: named }: Doubt, on: string, now: strin
 function awayLines({ since, bytes, room, until }: Extract<Health, { why: 'away' }>, on: string, store: string, now: string, zone: string) {
   const recent = recentIn(now, zone);
   const first = `Waits for a person. The archive on ${store} has not answered since ${recent(since)}.`;
-  if (!bytes) return [first, `Nothing waits here. Switch ${store} on.`];
   const year = timesIn(zone).day(now).slice(-5);
   return [
     first,
@@ -82,7 +81,7 @@ export function healthLines(one: Health, on: string, store: string, now: string,
   const [here, there, recent] = [plain(on), plain(store), recentIn(now, zone)];
   const broken = ([first, ...more]: string[]) => [`Broken. ${first}`, ...more];
   switch (one.why) {
-    case 'works': return [one.last === undefined ? `Works. Nothing was brought to ${there} yet.` : `Works. Brought to ${there} last: ${recent(one.last)}.`, ...one.away === undefined ? [] : [`${there} has not answered since ${recent(one.away)}. What is said here waits.`]];
+    case 'works': return [one.last === undefined ? `Works. Nothing was brought to ${there} yet.` : `Works. Brought to ${there} last: ${recent(one.last)}.`, ...one.away === undefined ? [] : [`${there} has not answered since ${recent(one.away)}. What is said here waits${one.waits === undefined ? '' : `, ${sized(one.waits)} so far`}.`]];
     case 'new': return ['Records Room has just started here. Ask the same again in a minute.'];
     case 'silent': return broken([`Records Room on ${here} does not answer.${one.since === undefined ? '' : ` It was last at work ${recent(one.since)}.`}`, STILL, ...startsAgain(here)]);
     case 'unread': return broken(UNREAD[one.how](here, one.since === undefined ? undefined : recent(one.since)));

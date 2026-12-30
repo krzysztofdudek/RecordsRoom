@@ -4,8 +4,8 @@ import { PROOF } from '../../../../src/store/search/domain/proof.ts';
 import type { Clock } from '../../../../src/both/time/offers.ts';
 import type { MeaningModel } from '../../../../src/store/search/ports/meaning-model.ts';
 
-/** An Ollama on another computer, which knows one model by its `name`. `isAnother`: that has other bytes. `perText`: so many seconds it takes for each text. `asked`: the texts that came to it, by their address. */
-export type Ollama = { name: string; digest: string; isAway?: boolean; isAnother?: boolean; perText?: number; asked: { address: string; texts: string[] }[] };
+/** An Ollama on another computer, which knows one model by its `name`. `isAnother`: that has other bytes. `isWrong`: it replies, and with nothing of use. `perText`: so many seconds it takes for each text. `asked`: the texts that came to it, by their address. */
+export type Ollama = { name: string; digest: string; isAway?: boolean; isAnother?: boolean; isWrong?: boolean; perText?: number; asked: { address: string; texts: string[] }[] };
 /** `published`: what somebody finds who fetches it. `files` lie on this computer. `isAway`: its program does not answer. `asked`: all that it was given. */
 export type Modelled = { isHere: boolean; published: 'here' | 'another' | 'away' | 'full'; files: Record<string, 'here' | 'another'>; isAway?: boolean; asked: { what: 'question' | 'counting'; texts: string[] }[]; fetched: number; ends: number; there?: Ollama };
 /** What this invented model knows to mean the same. */
@@ -44,12 +44,14 @@ export function modelOn(it: Modelled, pause = async () => {}, clock?: Clock, pau
     digestAt: async ({ model }) => {
       const { there } = it;
       if (!there || there.isAway) return 'away';
+      if (there.isWrong) return 'wrong';
       return model === there.name ? { digest: there.digest } : 'none';
     },
     numbersAt: async ({ address, model }, texts) => {
       const { there } = it;
       if (!there || there.isAway || model !== there.name) return 'away';
       there.asked.push({ address, texts });
+      if (there.isWrong) return 'wrong';
       await pauseThere();
       const { perText } = there;
       // It is given up after four minutes.

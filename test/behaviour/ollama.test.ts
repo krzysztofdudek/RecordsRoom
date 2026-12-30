@@ -7,7 +7,7 @@ import { isBare, ollamaAt } from '../../src/store/person/domain/elsewhere.ts';
 import { PROOF } from '../../src/store/search/offers.ts';
 
 type Ollama = NonNullable<NonNullable<Computer['model']>['there']>;
-type Found = { results: { id: { outside: string }; by?: string }[]; lines: string[] };
+type Found = { looked: string; results: { id: { outside: string }; by?: string }[]; lines: string[] };
 type Opened = { code: number; shown: string[] };
 
 const MINUTE = 60;
@@ -94,6 +94,8 @@ test('a question is counted by the own computer alone, also while the other one 
   await world.pass(HOUR);
   assert.equal(await told(), 'It has not answered since Records Room started. 2 texts wait for it.');
   assert.deepEqual([counted(), ollama.asked], [0, []]);
+  const waiting = await find('forklift');
+  assert.deepEqual([waiting.looked, waiting.lines[1]], ['through', 'Searched by words alone: nothing is counted by meaning yet.']);
   ollama.isAway = false;
   await world.pass(5 * MINUTE + 5);
   assert.deepEqual(went(), [['The loader waits.', 'The pallet truck waits.']]);
@@ -102,6 +104,19 @@ test('a question is counted by the own computer alone, also while the other one 
   await kestrel.beat();
   const found = await find('forklift');
   assert.deepEqual([found.results.map(({ id, by }) => `${id.outside} by ${by}`).toSorted(), ollama.asked.flatMap(({ texts }) => texts).includes('forklift')], [['new by meaning', 'old by meaning'], false]);
+});
+test('a reply of no use is a gap, and the same Ollama switched off is none', async () => {
+  const { world, bring, find, ollama, kestrel } = await open({ isWrong: true });
+  await bring(user('old', 'The loader waits.', '2026-12-10T08:00:00.000Z'));
+  await world.pass(HOUR);
+  await kestrel.beat();
+  const wrong = await find('forklift');
+  assert.deepEqual([wrong.looked, wrong.lines[1]], ['part', 'Searched by words alone: nothing is counted by meaning yet.']);
+  ollama.isAway = true;
+  await world.pass(10 * MINUTE);
+  await kestrel.beat();
+  const off = await find('forklift');
+  assert.deepEqual([off.looked, off.lines[1]], ['through', 'Searched by words alone: nothing is counted by meaning yet.']);
 });
 test('nothing is taken from another model, which is said, and it is held against the known numbers again when its bytes change', async () => {
   const { world, bring, went, proofs, ollama, told, opens } = await open({ isAnother: true });

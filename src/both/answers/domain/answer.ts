@@ -17,26 +17,28 @@ export type Reason =
   | { reason: 'too-old'; on?: string }
   | { reason: 'failed'; here?: true };
 
-/** Why an answer looked at a part only. `from`: the day from which on the index knows everything. `week`: its Monday. `filling`: its first look is not over. `older-coming`: what an older archive has is not all here, or not searched yet. `noRoom`: the index has no room on its disk. `meaning-broken`: the search by meaning does not answer. `meaning-behind`: it knows only what was said `upTo` a moment, or `from` one on, or nothing yet. */
+/** Why an answer looked at a part only. `from`: the day from which on the index knows everything. `week`: its Monday. `filling`: its first look is not over. `away`: it is not there, and no computer is known to have had everything. `older-coming`: what an older archive has is not all here, or not searched yet. `noRoom`: the index has no room on its disk. `meaning-broken`: the search by meaning does not answer. `meaning-behind`: it knows only what was said `upTo` a moment, or `from` one on, or nothing yet. */
 export type Gap =
   | { reason: 'not-brought'; computer: string; since: string }
   | { reason: 't3-unread'; computer: string; since?: string; changed?: true }
   | { reason: 'filling'; computer: string }
+  | { reason: 'away'; computer: string; since?: string; isPart?: true }
   | { reason: 'not-searched-yet'; since: string; noRoom?: true }
   | { reason: 'index-again'; from: string }
   | { reason: 'damaged'; week: string }
   | { reason: 'older-coming'; name?: string }
   | { reason: 'meaning-broken' }
   | { reason: 'meaning-behind'; upTo?: string; from?: string };
-/** What an answer says although it looked through. `things` could not be read, or not whole, of which so many `lacks` name by their kind, and those that `wait` are still on their computer. `inDoubt`: nobody knows whose something there is. `meaning-hours`: what was said later than `upTo` is counted for the search by meaning when its hours begin `again`. */
+/** What an answer says although it looked through. `things` could not be read, or not whole, of which so many `lacks` name by their kind, and those that `wait` are still on their computer. `inDoubt`: nobody knows whose something there is. `away`: a computer that is not there. Without `since` nothing was ever heard of it. `upTo`: what was said there later may not all be here. `isPart`: it went before it had brought everything. `meaning-waits`: as `meaning-behind`, while the computer that counts is away. `meaning-hours`: what was said later than `upTo` is counted for the search by meaning when its hours begin `again`. */
 export type Note =
-  | { note: 'away'; computer: string; since: string }
+  | { note: 'away'; computer: string; since?: string; upTo?: string; isPart?: true }
   | { note: 'common-word'; word: string }
   | { note: 'little-word'; words: string[] }
   | { note: 'left-out'; things: number; lacks?: Record<string, number> }
   | { note: 'left-out'; computer: string; wait: number }
   | { note: 'left-out'; computer: string; inDoubt: true }
   | { note: 'meaning-off' }
+  | { note: 'meaning-waits'; upTo?: string; from?: string }
   | { note: 'meaning-hours'; upTo: string; again: string };
 
 /** How far somebody looked: everything up to `upTo`, but for the gaps. */

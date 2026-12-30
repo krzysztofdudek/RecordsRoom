@@ -39,7 +39,7 @@ Each answer begins with one of three openings, and they never change.
 More about it:
 
 - **The time** is the one up to which all computers in touch have brought their things and all of it can be searched.
-- **A computer that is away,** such as a laptop at night, gets a line of its own below. The code stays 0.
+- **A computer that is away,** such as a laptop at night or one that is switched off for weeks, gets a line of its own below. The code stays 0, however long it takes. Nothing is a fault, nobody has to do anything, and the rest comes by itself once it is back. Records Room starts and wakes no computer. An answer says `Looked through` only while at least one computer is known to have had everything up to some time. Where none is, it says `Looked at part`, up to the latest last word of those computers.
 - **What commands and tools gave back to an agent is kept, and you can open it, but it is not searched.** A conversation held outside T3, such as in a terminal, is counted and not taken. An answer that finds nothing with the words says both each time.
 
 ## 2. Finding
@@ -404,7 +404,8 @@ New texts are counted at https://mill.example from now on. How that goes, says: 
 
 - **Only you name it,** with the passphrase in a terminal of your own, and no agent can name another one. The hours that you set hold there too, and `meaning off` ends it.
 - **Without TLS** only an address in a private network is taken: this computer, 10/8, 172.16/12, 192.168/16, 169.254/16, 100.64/10 and names that end in `.ts.net`. The question then has one more line: `Without TLS     who sits on the way there can read it, unless the network itself encrypts, as Tailscale does.` Any other address needs https: `http://mill.example is not in a private network, so it needs https. Nothing was changed.`
-- **When it is away,** nothing is wrong and nothing waits for you. The latest texts go first once it is back. An answer says how far the search by meaning reaches, as always.
+- **When it is away,** nothing is wrong and nothing waits for you. The latest texts go first once it is back. An answer says how far the search by meaning reaches, in a line below, and still begins with `Looked through`.
+- **A reply that is of no use,** such as a refusal of a sign-in or a page that is no Ollama, is not away. What waits for more than an hour is then a gap, and `records check` names what waits.
 - **It has to be the same model.** Before the first text of yours goes there it counts twelve invented ones, and harbor compares them with what its own release makes of them. When they differ it gets none of yours and nothing is taken from it. When it takes longer than four minutes over them, it is too slow. Harbor tries both again an hour later.
 - **It gives way** to whoever works on that computer: few texts at a time, then a rest as long as they took, and ten minutes of rest when they took far longer than usual. A minute after the last text the model leaves its memory.
 - **`records check` on harbor and the state say how it goes,** in one of these lines:
@@ -462,17 +463,14 @@ Passphrase for harbor:
 Records Room 0.5.2 on harbor · Tuesday, 15 December 2026, 09:30
 
 WAITS FOR YOU
-  1  Nothing has come from finch since 6 December, 17:05. Switch it on.
-     If it rests: records open computers rest finch
-     If it is lost: records open computers take-back finch
-  2  The disk "Blue" has not been connected for 14 days. The last copy outside harbor is of 1 December.
+  1  The disk "Blue" has not been connected for 14 days. The last copy outside harbor is of 1 December.
      Connect it to harbor. If it is lost: records open copies drop "Blue"
 
 COMPUTERS   works for         last word
   harbor    Studio            today, 09:29
   mill      Halden            today, 09:28
   kestrel   Halden, Studio    yesterday, 22:40     away; it brings the rest when it wakes
-  finch     Studio            6 December, 17:05    silent for more than 3 days
+  finch     Studio            6 December, 17:05    away
 
 GATHERED                    brought by   up to
   Halden
@@ -514,7 +512,7 @@ DELETING
   nothing under way
 ```
 
-- **Away, silent, resting.** A computer is away after an hour without a word. The rest goes on. After three days it is silent: it moves to the top, and answers of its areas become `Looked at part`. After `computers rest finch` nothing is expected from it until it speaks again, and no answer names it, unless a card names it for a source.
+- **Away.** A computer is away after an hour without a word, and that is all it is, for as long as it takes. The rest goes on. Nothing waits for you, and nothing asks you to switch it on. One that is lost you may take back: `records open computers take-back finch`.
 - **The date of a copy** is read back from the disk. One that did not finish does not count.
 - **Safe** means that a copy on another disk has it. Until then the tool that gave it, or the taker on that computer, keeps its own. Without a second disk the nightly copy counts, once it was read back.
 - **When the index has no room,** the state says: `There is no room on harbor for the index, so what comes in is not searched. Make room there, and it goes on by itself.`
@@ -802,17 +800,17 @@ Which folders these are, the person sees in a terminal of their own, and settles
 
 Everything else, with the first word and the exit code, is the same for everybody.
 
-**When the store is away for long,** the taker keeps what was said, with the files that go with it, and the person has to know. Long is three days, as for a silent computer. When there is no room for what waits, it is one hour. Suppose harbor has been off since 2 December:
+**When the store is away,** the taker keeps what was said, with the files that go with it, and it goes over by itself once the store is back. However long that takes, `records check` says `Works.`, since when the store has not answered and how much waits: `harbor has not answered since 2 December, 08:15. What is said here waits, 2.6 GB so far.` The person is waited for only when something would be lost otherwise: the room for what waits is gone, or is reckoned to end within three days. Suppose harbor has been off since 2 December, and the disk of kestrel is filling:
 
 ```
 $ records check          (on kestrel, 15 December)
 Waits for a person. The archive on harbor has not answered since 2 December, 08:15.
 What was said since then waits here, 2.6 GB with its long results and pictures.
-There is room for 0.8 GB more, until about 19 December. From then on the words wait in T3 alone,
+There is room for 0.5 GB more, until about 17 December. From then on the words wait in T3 alone,
 and long results and pictures may be lost. Switch harbor on, or make room here.
 ```
 
-Without room the third line begins `There is no room for more. From now on the words wait in T3 alone,`. When nothing waits, the second and last one is `Nothing waits here. Switch harbor on.`
+Without room the third line begins `There is no room for more. From now on the words wait in T3 alone,`.
 
 Agents there pass it on: `The archive needs the person. Tell them: records check`
 
@@ -1337,25 +1335,26 @@ Each begins with `Nobody could look:` and ends with `This does not mean there is
 
 The first line is `Looked at part of Halden, up to 15 December 2026, 09:28.` Each gap has a line below it. An empty answer says `in what could be looked at`.
 
-- `not-brought` (a computer is refused, or silent for more than three days): `Nothing has come from mill since 15 December 2026, 07:05, and it should have.`
-- `source-missing`: `No mail has come since 1 December 2026, and the card of Halden asks for it.`
+- `not-brought` (a computer is refused): `Nothing has come from mill since 15 December 2026, 07:05, and it should have.`
+- `source-missing` (not while the computer that brings it is away): `No mail has come since 1 December 2026, and the card of Halden asks for it.`
 - `t3-unread`: `Conversations on mill are not read since 15 December 2026, 08:40. T3 there changed its form.` (on that computer itself only where one card stands, else `area-unknown`) · `Conversations on mill are not here since 15 December 2026, 08:40. T3 there shows nothing new.`
 - `older-coming` (Cabinet is Lena's older archive, section 11): `What Cabinet has is still coming over. Look there too.`
+- `away` (no computer is known to have had everything): the lines of the note `away` below.
 - `filling` (the first look at a computer, or a restore): `What was said on mill is still being read.` · `What came after 1 December 2026 is still coming back.`
 - `not-searched-yet` (after an hour, and at once when there is no room): `What came since 15 December 2026, 07:10 is not searched yet.` · `What came since 15 December 2026, 07:10 is not searched yet, because the archive has no room for its index.`
 - `index-again`: `The index is being made again. It knows everything from 3 November 2026 on.`
 - `damaged`: `Part of the week of 23 November 2026 cannot be read.`
 - `meaning-broken` (unless you ask by words only): `Searched by words alone: search by meaning does not answer.`
-- `meaning-behind` (more than an hour, not yet at the older things, or nothing yet): `By meaning only up to 3 December 2026. What came later was searched by words alone.` · `By meaning only from 3 November 2026 on. What is older was searched by words alone.` · `Searched by words alone: nothing is counted by meaning yet.`
+- `meaning-behind` (also when the Ollama that counts new texts replies with nothing of use; while the computer that counts is there: more than an hour, not yet at the older things, or nothing yet): `By meaning only up to 3 December 2026. What came later was searched by words alone.` · `By meaning only from 3 November 2026 on. What is older was searched by words alone.` · `Searched by words alone: nothing is counted by meaning yet.`
 
 ### Looked through, with a line: exit code 0, `"looked": "through"`
 
-- `away`: `kestrel has been away since 14 December 2026, 22:40. What came to it later is not here.`
+- `away`: `kestrel has been away since 14 December 2026, 22:40. What came to it later is not here.` · when it had not brought all of it when it went: `kestrel has been away since 14 December 2026, 22:40. What was said there after 14 December 2026, 19:00 may not all be here.` · `kestrel has been away since 14 December 2026, 22:40, before it had brought everything. What was said there may not all be here.` · `Nothing has been heard from kestrel yet. What was said there may not all be here.`
+- `meaning-waits` (the Ollama that counts new texts gives no connection or no reply in time, or was not asked yet since the start): the lines of `meaning-behind`, without a gap. A question is still counted here.
 - `meaning-off`: `Searched by words alone: search by meaning is switched off.`
 - `meaning-hours`: `By meaning only up to 15 December 2026, 07:00. What came later is counted from 19:00 on, and was searched by words alone.`
 - `common-word`: `The word "order" stands in very many texts. Only the latest 25,000 were weighed.`
 - `little-word`: `Not looked for, because they stand in nearly every text: the, not.`
-- `resting` (when a card names that computer for a source): `kestrel has been at rest since 14 December 2026. Teams, mail, calendar and meetings end there.`
 - `left-out`: `30,386 things that came could not be read whole: 21,000 pictures, 9,300 PDF files, 86 lines of conversations. What was not read is not searched.` (the most of it first, so that an agent sees whether an old conversation may be among them) · `12 things wait on kestrel, because the archive cannot take them yet.` · `Something said on mill waits for the person, because nobody knows whose it is.` (after a move, when two cards claim its folder, when a card there may claim it, or when its folder is gone, section 7; in each area that mill works for, until the person has settled it)
 - `outside-t3` (when nothing holds the words): in the line `Left out:` as `5 conversations on mill since 10 December that were held outside T3 (not taken)`
 - `collection-ended`: `"Shop floor handbooks" ends on 9 December 2026. Its folder on mill is gone.`

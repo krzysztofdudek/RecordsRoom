@@ -7,15 +7,26 @@ function gapLine(gap: Gap, { full, day }: Times) {
     case 'not-brought': return `Nothing has come from ${gap.computer} since ${full(gap.since)}, and it should have.`;
     case 't3-unread': return `Conversations on ${gap.computer} are not read${gap.since === undefined ? '' : ` since ${full(gap.since)}`}.${gap.changed ? ' T3 there changed its form.' : ''}`;
     case 'filling': return `What was said on ${gap.computer} is still being read.`;
+    case 'away': return awayLine(gap, full);
     case 'not-searched-yet': return `What came since ${full(gap.since)} is not searched yet${gap.noRoom ? ', because the archive has no room for its index' : ''}.`;
     case 'index-again': return `The index is being made again. It knows everything from ${dayOf(gap.from)} on.`;
     case 'damaged': return `Part of the week of ${dayOf(gap.week)} cannot be read.`;
     case 'older-coming': return `What ${gap.name === undefined ? 'an older archive' : plain(gap.name)} has is still coming over. Look there too.`;
     case 'meaning-broken': return 'Searched by words alone: search by meaning does not answer.';
-    case 'meaning-behind':
-      if (gap.upTo !== undefined) return `By meaning only up to ${day(gap.upTo)}. What came later was searched by words alone.`;
-      return gap.from === undefined ? 'Searched by words alone: nothing is counted by meaning yet.' : `By meaning only from ${day(gap.from)} on. What is older was searched by words alone.`;
+    case 'meaning-behind': return behindLine(gap, day);
   }
+}
+
+function behindLine({ upTo, from }: { upTo?: string; from?: string }, day: Times['day']) {
+  if (upTo !== undefined) return `By meaning only up to ${day(upTo)}. What came later was searched by words alone.`;
+  return from === undefined ? 'Searched by words alone: nothing is counted by meaning yet.' : `By meaning only from ${day(from)} on. What is older was searched by words alone.`;
+}
+
+function awayLine({ computer, since, upTo, isPart }: { computer: string; since?: string; upTo?: string; isPart?: true }, full: Times['full']) {
+  if (since === undefined) return `Nothing has been heard from ${computer} yet. What was said there may not all be here.`;
+  const first = `${computer} has been away since ${full(since)}`;
+  if (isPart) return `${first}, before it had brought everything. What was said there may not all be here.`;
+  return `${first}. ${upTo === undefined ? 'What came to it later is not here.' : `What was said there after ${full(upTo)} may not all be here.`}`;
 }
 
 /** What could not be read, one of it and more. */
@@ -31,9 +42,10 @@ function lackingLine({ things, lacks = {} }: { things: number; lacks?: Record<st
   return `${things === 1 ? '1 thing' : `${counted(things)} things`} that came could not be read whole${all.length ? `: ${all.join(', ')}` : ''}. What was not read is not searched.`;
 }
 
-function noteLine(note: Note, { full, time }: Times) {
+function noteLine(note: Note, { full, time, day }: Times) {
   switch (note.note) {
-    case 'away': return `${note.computer} has been away since ${full(note.since)}. What came to it later is not here.`;
+    case 'away': return awayLine(note, full);
+    case 'meaning-waits': return behindLine(note, day);
     case 'common-word': return `The word "${plain(note.word)}" stands in very many texts. Only the latest 25,000 were weighed.`;
     case 'little-word': return `Not looked for, because they stand in nearly every text: ${note.words.map(plain).join(', ')}.`;
     case 'meaning-off': return 'Searched by words alone: search by meaning is switched off.';
