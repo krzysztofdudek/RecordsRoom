@@ -10,6 +10,9 @@ import type { Noted, Numbered, Piece } from '../../domain/piece.ts';
 /** `line` is the text while the file takes in. A packed file holds it in a block, from `at` on. */
 const TABLES = ['pieces (number integer primary key, seal blob not null, about text not null, came text not null, size integer not null, line blob, block integer, at integer) strict', 'blocks (number integer primary key, bytes blob not null) strict'].map((table) => `CREATE TABLE ${table}`);
 
+/** Raised when the files of the archive get a form that the release before cannot read. Packing writes it down, and the installer says it before it goes back. */
+export const FORM = 1;
+
 export type File = ReturnType<typeof openToWrite>;
 export type Row = { number: number; seal: Uint8Array; about: string; came: string; size: number; line: Uint8Array | null; block: number | null; at: number | null };
 

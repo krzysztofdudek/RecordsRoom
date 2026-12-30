@@ -120,17 +120,18 @@ try {
     assert.deepEqual([readFileSync(join(own, 'key.pem'), 'utf8') === key, statSync(old).isFile(), existsSync(log), existsSync(join(all, 'program', `${TRIAL}.log`))], [true, true, false, true]);
     const back = await installs('release', '--back');
     assert.deepEqual([back.code, existsSync(own), readFileSync(join(old, 'key.pem'), 'utf8') === key, pid() > 0], [0, false, true, true], back.text);
-    assert.equal((await installs('release')).code, 0);
+    assert.equal((await installs('release')).code, 4);
     assert.equal(readFileSync(join(own, 'key.pem'), 'utf8'), key);
     proved('what an earlier release laid elsewhere is brought into the one folder with its log, back, and there again');
   }
   const first = await installs('release');
   proved('installed');
   console.log(first.text);
-  assert.equal(first.code, 0, first.text);
-  assert.match(first.text, /runs on kestrel\. What is said here waits here[^]*Not joined yet\. [^]*It starts when you sign in\.$/);
+  // In place, and it waits to be joined.
+  assert.equal(first.code, 4, first.text);
+  assert.match(first.text, /runs on kestrel\. What is said here waits here[^]*Not joined yet\. [^]*It starts when you sign in\.\nrecords check says:\nNot joined yet\. /);
   const before = await until('nothing runs', pid);
-  assert.equal((await installs('release')).code, 0);
+  assert.equal((await installs('release')).code, 4);
   assert.equal(pid(), before);
   proved('one command installs it, and a second time starts nothing anew');
   assert.match(execFileSync('ps', ['-o', 'args=', '-p', `${before}`], { encoding: 'utf8' }), /--max-old-space-size=192/);

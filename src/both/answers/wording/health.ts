@@ -12,7 +12,7 @@ const newest = (on: string) => `Bring the newest release of Records Room to ${on
 const startsAgain = (on: string) => ['Type here: sh ~/.oma/records-room/program/current/install', `It starts Records Room again, or says why that does not start. If it does not help, start ${on} anew.`];
 
 /** The last line of `records check`, for a report of a fault. Only a packed release has a `sum`, and its build is named as the folder in which it lies. */
-export const releaseLine = ({ version, sum }: { version: string; sum?: string }, system: string) => `Records Room ${version}${sum === undefined ? '' : `, build ${version}-${sum.slice(0, 12)}`}, on ${system}.`;
+export const releaseLine = ({ version, sum, commit }: { version: string; sum?: string; commit?: string }, system: string) => `Records Room ${version}${sum === undefined ? '' : `, build ${version}-${sum.slice(0, 12)}`}${commit === undefined ? '' : `, commit ${commit.slice(0, 7)}`}, on ${system}.`;
 
 /** The disk of the archive is away, or the setting is wrong. */
 export const archiveGoneLine = (folder: string) => `The archive is not in ${plain(folder)}, which archive.txt names. Connect the disk, or mend ~/.oma/records-room/config/archive.txt.`;

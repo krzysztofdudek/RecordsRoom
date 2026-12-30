@@ -40,13 +40,13 @@ const began = performance.now();
 const proved = (what: string) => console.log(`${((performance.now() - began) / 1000).toFixed(0).padStart(3)} s  ${what}`);
 
 /** A release with another number, which differs in this one file. */
-function other(name: string, version: string, path: string, change: (text: string) => string) {
+function other(name: string, version: string, path: string, change: (text: string) => string, says: object = {}) {
   const folder = join(scratch, name);
   cpSync(join(scratch, 'release'), folder, { recursive: true, filter: (from) => !from.endsWith('/node') });
   linkSync(join(scratch, 'release/node'), join(folder, 'node'));
   writeFileSync(join(folder, path), change(readFileSync(join(folder, path), 'utf8')));
   const packed = JSON.parse(readFileSync(join(folder, 'release.json'), 'utf8')) as object;
-  writeFileSync(join(folder, 'release.json'), JSON.stringify({ ...packed, version, sum: version.replaceAll('.', '').padEnd(64, '0') }));
+  writeFileSync(join(folder, 'release.json'), JSON.stringify({ ...packed, version, sum: name.padEnd(64, '0'), ...says }));
 }
 
 async function computer(name: string, ...more: string[]) {
@@ -76,14 +76,15 @@ async function whole() {
   await alice(`mkdir -p ~/.oma/areas ~/.claude/projects/returns ~/.t3/userdata && cp /releases/Studio.json ~/.oma/areas/ && cp /releases/one.jsonl ~/.claude/projects/returns/ && cp /releases/t3/* ~/.t3/userdata/`);
   const first = await alice('sh /releases/release/install --store');
   console.log(first.text);
-  assert.equal(first.code, 0);
-  assert.match(first.text, /called harbor[^]*runs on harbor, under your name/);
+  // In place, and it waits for the passphrase.
+  assert.equal(first.code, 4);
+  assert.match(first.text, /called harbor[^]*runs on harbor, under your name[^]*records check says:[^]*Nobody has chosen a passphrase/);
   const [pid, up, takerPid, takerUp] = await services();
   assert.deepEqual([up, takerUp], ['active', 'active']);
   proved('one command installs it, and asks nothing');
 
   const again = await alice('sh /releases/release/install --store');
-  assert.deepEqual([again.code, await services()], [0, [pid, up, takerPid, takerUp]]);
+  assert.deepEqual([again.code, await services()], [4, [pid, up, takerPid, takerUp]]);
   proved('a second time changes nothing, and nothing is started anew');
 
   assert.equal((await as('ada', `cat ${OWN}/key.pem ${OWN}/archive/key.pem; ls ${OWN} ${OWN}/archive ${ALL}/program`)).text.match(/Permission denied/g)?.length, 5);
@@ -151,7 +152,7 @@ async function whole() {
 async function changes() {
   const { alice, services } = await computer('wren');
   const states = async () => (await services()).filter((one) => /^[a-z]/.test(one));
-  assert.equal((await alice('sh /releases/release/install --store')).code, 0);
+  assert.equal((await alice('sh /releases/release/install --store')).code, 4);
   const newer = await alice('sh /releases/newer/install');
   assert.match(newer.text, /Records Room 0\.2\.0 runs on wren/);
   assert.match((await alice('readlink ~/.oma/records-room/program/current')).text, /^0\.2\.0-/);
@@ -162,9 +163,32 @@ async function changes() {
   assert.deepEqual(await states(), ['active', 'active']);
   proved('one that does not start gives way to the one before');
 
+  const current = async () => (await alice('readlink ~/.oma/records-room/program/current')).text;
+  const install = 'sh ~/.oma/records-room/program/current/install';
+  for (const name of ['release', 'earlier-commit', 'no-commit']) {
+    const older = await alice(`sh /releases/${name}/install`);
+    assert.deepEqual([older.code, /^Nothing was changed: the release here, 0\.2\.0 of commit 2000aaa, is newer than this one, [^]*--older\.$/.test(older.text)], [1, true], older.text);
+  }
+  assert.match(await current(), /^0\.2\.0-newer/);
+  proved('an older release, by its number or by its commit, is not put over a newer one');
+  const back = await alice(`${install} --back`);
+  assert.deepEqual([back.code, /Records Room 0\.1\.1 [^]*runs on wren again\. To return to 0\.2\.0 of commit 2000aaa: sh ~\/\.oma\/records-room\/program\/0\.2\.0-newer\S*\/install/.test(back.text)], [4, true], back.text);
+  assert.match(await current(), /^0\.1\.1-/);
+  assert.deepEqual(await states(), ['active', 'active']);
+  assert.equal((await alice('sh /releases/newer/install')).code, 4);
+  assert.equal((await alice('sh /releases/no-commit/install --older')).code, 4);
+  assert.match(await current(), /^0\.2\.0-no-commit/);
+  assert.equal((await alice('sh /releases/new-form/install')).code, 4);
+  const unread = await alice(`${install} --back`);
+  assert.deepEqual([unread.code, /^Nothing was changed\.\n[^]*cannot read[^]*--back --older$/.test(unread.text)], [1, true], unread.text);
+  assert.equal((await alice(`${install} --back --older`)).code, 4);
+  assert.match(await current(), /^0\.2\.0-no-commit/);
+  assert.equal((await alice('sh /releases/newer/install')).code, 4);
+  proved('--back starts the release before this one, and says first what that one cannot read');
+
   assert.equal((await alice('sh /releases/newer/install --stop')).code, 0);
   assert.deepEqual(await states(), ['inactive', 'inactive']);
-  assert.equal((await alice('sh /releases/newer/install')).code, 0);
+  assert.equal((await alice('sh /releases/newer/install')).code, 4);
   assert.deepEqual(await states(), ['active', 'active']);
   proved('stopped, and started again');
 
@@ -174,7 +198,7 @@ async function changes() {
   assert.match(gone.text, /^Records Room no longer runs on wren\. The programs, the command and what can be made again are gone\.\n~\/\.oma\/records-room still holds the settings, the keys and the archive with everything that was said, \d+ MB\.\n.*loginctl disable-linger alice$/);
   assert.equal((await alice(kept)).text.split('\n')[0], before.text.split('\n')[0]);
   assert.equal((await alice('ls ~/.oma/records-room ~/.config/systemd/user | grep -iE "records.*service|program|cache"; pgrep -u alice node')).text, '');
-  assert.equal((await alice('sh /releases/newer/install --store')).code, 0);
+  assert.equal((await alice('sh /releases/newer/install --store')).code, 4);
   assert.equal((await alice(kept)).text.split('\n')[0], before.text.split('\n')[0]);
   proved('taken away it leaves the archive and the key, and goes on with them when it comes back');
   const typed = (name: string) => alice(`(sleep 3; printf '${name}\\r'; sleep 1) | script -qec 'sh /releases/newer/install --remove' /dev/null`);
@@ -202,9 +226,14 @@ async function odd() {
   proved('nothing is written for another account, nor when the port is taken, and both are named');
 
   const first = await alice('sh /releases/release/install --store');
-  assert.equal(first.code, 0, first.text);
-  assert.match(first.text, /\/home\/alice\/\.local\/bin is not on your PATH[^]*\/home\/alice\/\.local\/bin\/records open$/);
+  assert.equal(first.code, 4, first.text);
+  assert.match(first.text, /\/home\/alice\/\.local\/bin is not on your PATH[^]*\/home\/alice\/\.local\/bin\/records open\nrecords check says:/);
   assert.doesNotMatch((await alice('PATH="$HOME/.local/bin:$PATH" sh /releases/release/install --store')).text, /PATH/);
+  await alice("echo '#!/bin/sh' > ~/.local/bin/records");
+  const theirs = await alice('sh /releases/release/install --store');
+  assert.deepEqual([theirs.code, /belongs to another program[^]*records check says:/.test(theirs.text), (await alice('cat ~/.local/bin/records')).text], [3, true, '#!/bin/sh'], theirs.text);
+  await alice('rm ~/.local/bin/records');
+  proved('with the command records taken by another program it is in place, and does not work');
   const running = async () => {
     const [store, , taker] = await services();
     return (await alice(`readlink /proc/${store}/exe /proc/${taker}/exe`)).text.split('\n').map((path) => path.split('/').at(-2)!.split('-')[0]);
@@ -212,8 +241,8 @@ async function odd() {
   /** Ends the installer in the moment after it moved the link. */
   const cut = (release: string, version: string) => alice(`sh /releases/${release}/install & pid=$!; until readlink ${lib}/current | grep -q '^${version}-'; do :; done; kill -9 $pid`);
   await cut('newer', '0.2.0');
-  assert.deepEqual([(await alice(`readlink ${lib}/current`)).text.split('-')[0], await running()], ['0.2.0', ['0.1.0', '0.1.0']]);
-  assert.equal((await alice('sh /releases/newer/install')).code, 0);
+  assert.deepEqual([(await alice(`readlink ${lib}/current`)).text.split('-')[0], await running()], ['0.2.0', ['0.1.1', '0.1.1']]);
+  assert.equal((await alice('sh /releases/newer/install')).code, 4);
   assert.deepEqual(await running(), ['0.2.0', '0.2.0']);
   proved('an update that was cut is carried out the next time');
   await cut('broken', '0.3.0');
@@ -226,11 +255,11 @@ async function withoutLeave() {
   const { as, alice } = await computer('mill');
   await as('root', 'systemctl mask --now polkit; rm -f /usr/share/polkit-1/actions/org.freedesktop.login1.policy');
   const alone = await alice('sh /releases/release/install --store');
-  assert.deepEqual([alone.code, /Nothing was started[^]*loginctl enable-linger alice/.test(alone.text)], [1, true], alone.text);
+  assert.deepEqual([alone.code, /Nothing was started[^]*loginctl enable-linger alice/.test(alone.text)], [3, true], alone.text);
   // As if she had signed in.
   await as('root', 'systemctl start user@$(id -u alice)');
   const { code, text } = await alice('sh /releases/release/install --store');
-  assert.deepEqual([code, /runs on mill[^]*starts when you sign in[^]*loginctl enable-linger alice/.test(text)], [0, true], text);
+  assert.deepEqual([code, /runs on mill[^]*starts when you sign in[^]*loginctl enable-linger alice/.test(text)], [4, true], text);
   proved('where a computer does not let an account start services by itself, the installer says so and what to type');
 }
 
@@ -320,7 +349,7 @@ async function waits() {
   const was = (await plover.alice(waiting(OLD))).text;
   const over = await plover.alice('sh /releases/release/install');
   console.log(over.text);
-  assert.deepEqual([over.code, /now lies in ~\/\.oma\/records-room/.test(over.text)], [0, true]);
+  assert.deepEqual([over.code, /now lies in ~\/\.oma\/records-room/.test(over.text)], [4, true]);
   assert.equal((await plover.alice(waiting(OWN))).text, was);
   await plover.until('the taker does not look again', `find ${OWN}/note.json -newer ${ALL}/program/started.json`, /note/, 120_000);
   assert.equal((await plover.alice(waiting(OWN))).text, was);
@@ -331,7 +360,7 @@ async function waits() {
   const stood = (await knot.alice(waiting(OLD))).text;
   for (let times = 0; times < 2; times++) {
     const stays = await knot.alice('sh /releases/release/install');
-    assert.deepEqual([stays.code, /Records Room stays in ~\/\.local\/share\/records-room, because ~\/\.oma\/records-room lies on another disk\. Nothing is lost\./.test(stays.text)], [0, true], stays.text);
+    assert.deepEqual([stays.code, /Records Room stays in ~\/\.local\/share\/records-room, because ~\/\.oma\/records-room lies on another disk\. Nothing is lost\./.test(stays.text)], [4, true], stays.text);
     assert.deepEqual([(await knot.alice(waiting(OLD))).text, (await knot.services())[3]], [stood, 'active']);
   }
   proved('with the new folder on another disk it stays where it is');
@@ -343,12 +372,12 @@ async function together() {
   const [at, elsewhere] = [tern, gull].map(({ id }) => execFileSync('docker', ['inspect', '--format', '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}', id], { encoding: 'utf8' }).trim());
   for (const { alice } of [tern, gull, heron]) assert.equal((await alice('mkdir -p ~/.config/areas ~/.t3/userdata && cp /releases/Halden.json ~/.config/areas/')).code, 0);
   for (const { alice } of [gull, heron]) assert.equal((await alice('cp /releases/t3/* ~/.t3/userdata/')).code, 0);
-  assert.deepEqual((await Promise.all([tern, heron].map(({ alice }) => alice('sh /releases/release/install --store')))).map(({ code }) => code), [0, 0]);
+  assert.deepEqual((await Promise.all([tern, heron].map(({ alice }) => alice('sh /releases/release/install --store')))).map(({ code }) => code), [4, 4]);
   assert.match((await tern.window('open')).text, /It begins now/);
   const command = (text: string) => /: records (.*)$/m.exec(text)?.[1] ?? 'nothing';
   const alone = await gull.alice('sh /releases/release/install');
   console.log(alone.text);
-  assert.equal(alone.code, 0, alone.text);
+  assert.equal(alone.code, 4, alone.text);
   assert.match(alone.text, /runs on gull\. What is said here waits here until it has joined\.\nNot joined yet\. /);
   assert.deepEqual([(await gull.services())[1], (await gull.alice('ls ~/.config/systemd/user | grep records')).text], ['inactive', 'records-room-taker.service']);
   proved('a computer without an archive starts what brings, and says what to type where the archive is');
@@ -398,7 +427,7 @@ async function meaning() {
   assert.equal((await alice(`ls ${OWN}`)).code, 2);
   proved('another file for the search by meaning is refused before anything is written');
   const first = await installs('');
-  assert.equal(first.code, 0, first.text);
+  assert.equal(first.code, 4, first.text);
   assert.ok(first.text.includes(missing), first.text);
   proved('it installs, and says what the search by meaning lacks here');
   assert.equal((await alice('XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user show --property=OOMPolicy --value records-room; XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user show --property=DefaultOOMPolicy --value')).text, 'continue\nstop');
@@ -406,7 +435,7 @@ async function meaning() {
   const added = await as('root', `apt-get update > /dev/null && DEBIAN_FRONTEND=noninteractive ${line} --yes`);
   assert.equal(added.code, 0, added.text);
   const second = await installs('');
-  assert.deepEqual([second.code, second.text.includes('meaning')], [0, false], second.text);
+  assert.deepEqual([second.code, second.text.includes('search by meaning')], [4, false], second.text);
   proved('once that is there, it starts');
 }
 
@@ -434,7 +463,12 @@ execFileSync(process.execPath, ['install/pack.mjs', join(scratch, 'release'), ..
 other('meaning', '0.1.1', 'src/store/programs/store.ts', (text) => text);
 // Else each archive with a word in it would fetch the model.
 rmSync(join(scratch, 'release/llama'), { recursive: true });
-other('newer', '0.2.0', 'src/store/programs/store.ts', (text) => `${text}// newer\n`);
+const at = (time: number) => ({ commit: { id: `${time}`.padEnd(40, 'a'), time } });
+other('newer', '0.2.0', 'src/store/programs/store.ts', (text) => `${text}// newer\n`, at(2000));
+// The same number, from an earlier commit and from no commit at all.
+other('earlier-commit', '0.2.0', 'src/store/programs/store.ts', (text) => `${text}// earlier\n`, at(1000));
+other('no-commit', '0.2.0', 'src/store/programs/store.ts', (text) => `${text}// none\n`, { commit: undefined, noCommit: 'packed from a folder without Git' });
+other('new-form', '0.4.0', 'src/store/programs/store.ts', (text) => `${text}// forms\n`, { forms: { records: 2, index: 2, meaning: 1 } });
 other('broken', '0.3.0', 'src/store/programs/store.ts', (text) => `throw new Error('broken');\n${text}`);
 execFileSync('docker', ['build', '--quiet', '--tag', IMAGE, '-'], { input: LINUX, stdio: ['pipe', 'ignore', 'inherit'] });
 const [, , only = 'all', commit] = process.argv;
@@ -443,6 +477,8 @@ if (commit) {
   mkdirSync(from);
   execFileSync('tar', ['-x', '-C', from], { input: execFileSync('git', ['archive', commit], { maxBuffer: 1e9 }) });
   execFileSync(process.execPath, [join(from, 'install/pack.mjs'), join(scratch, 'before')], { stdio: 'ignore' });
+  // A release of before packs a Node as it lies, and the accounts of that computer have to read it.
+  chmodSync(join(scratch, 'before/node'), 0o755);
 }
 proved('packed');
 const parts = [whole, changes, odd, withoutLeave, together, meaning, ...commit ? [updated, waits] : []].filter(({ name }) => only === 'all' || name === only);

@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.1.1
+
+### Before you upgrade
+
+- `sh install` ends with 0 when Records Room works, 3 when it is in place and does not work, and 4 when it is in place and waits for you, to choose a passphrase or to join. 1 means it was not done. A script that takes every code but 0 for a failure has to accept 4.
+- From 0.1.1 on, the installer of a release refuses to put it over a newer one. Add `--older` to put it in all the same. The installer of 0.1.0 does not check.
+
+### Added
+
+- `sh install --back` goes back to the release that was on the computer before the last update. When that release cannot read something, it says what and waits for `--back --older`.
+- The last line of `records check` names the commit that the release was packed from.
+
+### Changed
+
+- When Records Room does not work or waits for you, the installer ends by showing what `records check` says. It can take two minutes to learn that.
+- `node install/pack.mjs` stops on a Node older than 24. When other accounts cannot run your Node, it says so and packs a copy that they can run.
+
+### For the agent that updates
+
+- **Why:** an earlier build keeps running until the installer of this release is run.
+- **Do:** get the source of 0.1.1 with Git, pack it with Node 24 or later from nodejs.org (`node install/pack.mjs <new folder>`), then type `sh <new folder>/install`. Do the computer of the archive first.
+- **Only when:** the computer already has a build of Records Room.
+- **Restarts:** the installer restarts the services of Records Room itself.
+- **Check:** `records check` does not begin with `Broken.`, and its last line names `Records Room 0.1.1`.
+
 ## 0.1.0 (2026-12-29)
 
 The first release of Records Room.

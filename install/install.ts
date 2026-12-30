@@ -10,6 +10,7 @@ import { connect } from 'node:tls';
 import { linux } from './linux/services.ts';
 import { macos } from './macos/services.ts';
 import { address as addressFile, ALL, areBoth, around, CACHE, DATA, elsewhere, gather, holdsBack, isOld, isOneDisk, OLD, OLD_PROGRAM, own, PROGRAM as LIB, shown, sizeOf, takeBack, tidy } from './places.ts';
+import { called, isOlder, lost, type Release } from './releases.ts';
 import { run, Stop } from './run.ts';
 
 const home = homedir();
@@ -35,6 +36,10 @@ const READY_MS = 12 * 60_000;
 const TRIES = 3;
 /** A program that breaks at its start is started again after five seconds, so one that stands so long after its start has not. */
 const STEADY_MS = 2_000;
+/** How long `records check` is asked again while it still says broken, or that Records Room has just started. */
+const CHECK_MS = 2 * 60_000;
+/** What the installer ends with, when it did what was asked: works, in place but does not work, in place and waits for the person. */
+const WORKS = 0, BROKEN = 3, PERSON = 4;
 const MARK = '# The command of Records Room, written by its installer.';
 
 const say = (...lines: string[]) => console.log(lines.join('\n'));
@@ -98,11 +103,20 @@ const isPortTaken = () => new Promise<boolean>((done, fail) => {
   line.listen(PORT, '127.0.0.1', () => line.close(() => done(false)));
 });
 
-/** Lays the release beside the others. Its name holds the checksum, so what lies there under this name is the same. */
+type Started = { release?: string; before?: string; on?: string; isOld?: boolean };
+const startedLast = () => JSON.parse(readIf(STARTED) || '{}') as Started;
+/** The folder of a release that lies here, when it is whole. */
+const lies = (name?: string) => name !== undefined && existsSync(join(LIB, name, 'release.json')) ? name : undefined;
+const releaseOf = (folder: string) => JSON.parse(readFileSync(join(folder, 'release.json'), 'utf8')) as Release;
+
+/** Lays the release beside the others. Its name holds the checksum of what runs, so what lies there under this name runs the same. What it says of its commit may be newer. */
 function lay(release: string, name: string) {
   chmodSync(folder(LIB), 0o700);
   for (const half of readdirSync(LIB).filter((one) => one.startsWith('half-'))) rmSync(join(LIB, half), { recursive: true });
-  if (existsSync(join(LIB, name))) return;
+  if (existsSync(join(LIB, name))) {
+    put(join(LIB, name, 'release.json'), readFileSync(join(release, 'release.json'), 'utf8'), 0o644);
+    return;
+  }
   const half = join(LIB, `half-${process.pid}`);
   cpSync(release, half, { recursive: true });
   renameSync(half, join(LIB, name));
@@ -202,11 +216,32 @@ async function moveIn(units: string[], name: string) {
   return undefined;
 }
 
-const versionOf = (release: string) => (JSON.parse(readFileSync(join(release, 'release.json'), 'utf8')) as { version: string }).version;
+/** What `records check` says once the start is behind it, and what that means for whoever installed. */
+async function health() {
+  const ask = () => run(join(LIB, 'current/node'), '--disable-warning=ExperimentalWarning', join(LIB, 'current', program), home, '127.0.0.1', `${PORT}`, 'check');
+  const waits = (said: string) => !/^Broken\./m.test(said) && /^(Waits for a person|Not joined)/m.test(said);
+  const end = performance.now() + CHECK_MS;
+  let { status, said, wrong } = ask();
+  while (status === 1 && !waits(said) && performance.now() < end) {
+    await sleep(STEADY_MS);
+    ({ status, said, wrong } = ask());
+  }
+  const code = status === 0 ? WORKS : status === 4 || status === 5 || waits(said) ? PERSON : BROKEN;
+  return { code, said: said || wrong };
+}
+/** Says why it does not work or what it waits for, and ends with the code for it. */
+async function ends(broken = false) {
+  const { code, said } = await health();
+  if (code !== WORKS) say('records check says:', said);
+  process.exitCode = broken ? BROKEN : code;
+}
+/** Why it did not start, with what `records check` says of that. */
+const broke = async (why: string) => new Stop(`${why}\nrecords check says:\n${(await health()).said}`, BROKEN);
 
-async function install(asksStore: boolean, address?: string, model?: string) {
+async function install(asksStore: boolean, older: boolean, address?: string, model?: string) {
   const release = import.meta.dirname;
-  const { version, sum, model: needs } = JSON.parse(readFileSync(join(release, 'release.json'), 'utf8')) as { version: string; sum: string; model: Needs };
+  const packed = releaseOf(release);
+  const { version, sum, model: needs } = packed;
   const name = `${version}-${sum.slice(0, 12)}`;
   const [one, other] = names();
   if (other !== undefined) throw new Stop(`Nothing was changed: this computer has two names, ${one} in ${join(CARDS[0], NAME)} and ${other} in ${join(CARDS[1], NAME)}. Write the right one into both.`);
@@ -216,18 +251,27 @@ async function install(asksStore: boolean, address?: string, model?: string) {
   if (address !== undefined && !withStore) throw new Stop('Nothing was changed: only the computer that keeps the archive has an address for the others. This makes it that one: sh install --store --address <address>');
   if (model !== undefined && !withStore) throw new Stop('Nothing was changed: only the computer that keeps the archive needs a file for the search by meaning. This makes it that one: sh install --store --model <file>');
   if (withStore && STORE && !services.pidOf(STORE) && await isPortTaken()) throw new Stop(`Another program has port ${PORT}, on which the archive answers, so nothing was installed. Which one: ss -ltnp 'sport = :${PORT}'`);
+  const started = startedLast();
+  const runs = lies(started.release);
+  const there = runs ? releaseOf(join(LIB, runs)) : undefined;
+  if (there && isOlder(packed, there)) {
+    const loses = withStore ? lost(there, packed) : [];
+    if (!older) throw new Stop([`Nothing was changed: the release here, ${called(there)}, is newer than this one, ${called(packed)}.`, ...loses, 'To put this one in all the same, type it once more with --older.'].join('\n'));
+    if (loses.length) say(...loses);
+  }
   if (model !== undefined) await proveModel(model, needs);
   chmodSync(folder(ALL), 0o700);
   chmodSync(folder(own()), 0o700);
-  const started = JSON.parse(readIf(STARTED) || '{}') as { release?: string; on?: string; isOld?: boolean };
   const wasOld = isOld();
-  const before = started.release && started.release !== name && existsSync(join(LIB, started.release)) ? started.release : undefined;
+  const before = runs !== name ? runs : undefined;
+  // The one that --back goes to, also after the same release was put in again.
+  const previous = before ?? lies(started.before);
   lay(release, name);
   linkTo(name);
   const here = nameComputer();
   const command = layCommand();
   const { not, but } = await services.ready(ALL);
-  if (not) throw new Stop(`Records Room ${version} lies in ${LIB}. Nothing was started, because ${not}`);
+  if (not) throw await broke(`Records Room ${version} lies in ${LIB}. Nothing was started, because ${not}`);
 
   if (joined && had && STORE) {
     await services.drop([STORE]);
@@ -237,7 +281,7 @@ async function install(asksStore: boolean, address?: string, model?: string) {
   if (model !== undefined) put(modelFile(), `${model}\n`);
   const isElsewhere = address !== undefined && put(addressFile(), `${address.includes(':') ? `[${address}]` : address}\n`);
   const units = [...withStore && STORE ? [STORE] : [], TAKER];
-  const note = () => put(STARTED, `${JSON.stringify({ release: name, on: here, isOld: isOld() })}\n`);
+  const note = () => put(STARTED, `${JSON.stringify({ release: name, before: previous, on: here, isOld: isOld() })}\n`);
   let failed = await start(units, name, started.on !== here || isElsewhere);
   let [stays, said]: (string | undefined)[] = [];
   // An installer that was killed had brought it over, and it has not shown yet that it works there.
@@ -258,36 +302,43 @@ async function install(asksStore: boolean, address?: string, model?: string) {
   }
   if (failed && !before && !started.release && isOld() && existsSync(OLDER)) {
     const { ok } = run('sh', OLDER);
-    throw new Stop(`${version} did not start. ${here} ${ok ? 'goes on with the one before' : 'has none that starts'}. What it said: ${services.log(failed)}`);
+    throw new Stop(`${version} did not start. ${here} ${ok ? 'goes on with the one before' : 'has none that starts'}. What it said: ${services.log(failed)}`, ok ? 1 : BROKEN);
   }
   if (failed && before) {
     linkTo(before);
     const also = await start(units, before, true);
-    throw new Stop(`${version} did not start. ${here} ${also ? 'has none that starts' : 'goes on with the one before'}. What it said: ${services.log(failed)}`);
+    const why = `${version} did not start. ${here} ${also ? 'has none that starts' : 'goes on with the one before'}. What it said: ${services.log(failed)}`;
+    throw also ? await broke(why) : new Stop(why);
   }
-  if (failed) throw new Stop(`Records Room ${version} did not start on ${here}. What it said: ${services.log(failed)}`);
+  if (failed) throw await broke(`Records Room ${version} did not start on ${here}. What it said: ${services.log(failed)}`);
   note();
   if (!isOld()) tidy();
-  // The one before stays, for a program that still runs from it.
+  // The one before stays, for --back and for a program that still runs from it.
   if (before) for (const old of readdirSync(LIB)) if (![name, before].includes(old) && existsSync(join(LIB, old, 'release.json')) && old !== 'current') rmSync(join(LIB, old), { recursive: true });
   if (before && !wasOld && !isNew) rmSync(OLD_PROGRAM, { recursive: true, force: true });
 
   if (joined && had) say(`${here} kept an archive itself before it joined another one. That one is stopped and stays as it is, in ${join(own(), 'archive')}`);
   if (withStore) say(`Records Room ${version} runs on ${here}, under your name. Every program that runs under your name here, agents too,`, "can open the archive's files, with all areas. In a terminal of your own type:", `${command} open`);
   else say(`Records Room ${version} runs on ${here}.${joined ? '' : ' What is said here waits here until it has joined.'}`, run(join(LIB, 'current/node'), '--disable-warning=ExperimentalWarning', join(LIB, 'current', program), home, '127.0.0.1', `${PORT}`, 'join').said);
-  if (address !== undefined) say(await answers(address) ? `The archive answers other computers at ${address}. Only one whose key you add is let in.` : `The archive does not answer at ${address}, where another program may have port ${PORT}: ss -ltnp 'sport = :${PORT}'`);
+  const unanswered = address !== undefined && !await answers(address);
+  if (address !== undefined) say(!unanswered ? `The archive answers other computers at ${address}. Only one whose key you add is let in.` : `The archive does not answer at ${address}, where another program may have port ${PORT}: ss -ltnp 'sport = :${PORT}'`);
   if (isNew) say(`Everything of Records Room now lies in ${shown(ALL)}. Nothing was copied, and nothing is lost.`);
-  if (isNew && existsSync(OLDER)) say(`Until the next update you can go back to ${versionOf(join(OLD_PROGRAM, 'current'))}: sh ${shown(join(LIB, 'current/install'))} --back`);
+  if (isNew && existsSync(OLDER)) say(`Until the next update you can go back to ${releaseOf(join(OLD_PROGRAM, 'current')).version}: sh ${shown(join(LIB, 'current/install'))} --back`);
   if (stays !== undefined) say(`Records Room stays in ${shown(OLD)}, because ${stays}. Nothing is lost.${said === undefined ? '' : `\nWhat it said: ${said}`}`);
   if (areBoth()) say(`${shown(OLD)} is there too. Records Room uses ${shown(DATA)}, and nothing of the other folder was taken over or deleted.`);
   const llama = join(LIB, 'current/llama/llama-server');
   if (withStore && existsSync(llama) && !run(llama, '--version').ok) say('The search by meaning does not start here, so each question is searched by words alone. It needs OpenSSL 3 and libgomp, which an administrator installs, on Debian and Ubuntu with: apt install libssl3 libgomp1');
   if (but) say(but);
+  // Without the command nobody can ask.
+  await ends(unanswered || existsSync(join(LIB, 'current', program)) && !readIf(COMMAND)?.includes(MARK));
 }
 
-/** Has everything where the release before it knows it, and that one start again. */
-async function back() {
-  if (!existsSync(OLDER)) throw new Stop(`Nothing was changed: the release before this one is no longer in ${shown(OLD_PROGRAM)}.`);
+/** Starts the release before this one. It is this installer that waits for it, with its own limits. */
+async function back(older: boolean) {
+  const started = startedLast();
+  const [now, before] = [lies(started.release), lies(started.before)];
+  if (now && before && before !== now) return backTo(now, before, older, started);
+  if (!existsSync(OLDER)) throw new Stop('Nothing was changed: no release before this one lies here.');
   const why = areBoth() ? `${shown(DATA)} and ${shown(OLD)} are both there, and going back needs the place of the second.` : holdsBack();
   if (why) throw new Stop(`Nothing was changed: ${why}`);
   const there = laid();
@@ -295,8 +346,36 @@ async function back() {
   if (existsSync(DATA)) takeBack();
   rmSync(STARTED, { force: true });
   const { ok, said, wrong } = run('sh', OLDER);
-  if (!ok) throw new Stop(`${said}\n${wrong}`.trim());
-  say(said);
+  if (ok) return say(said);
+  // Its own installer may give up on a large archive sooner than this one does.
+  if (!STORE || !existsSync(join(UNITS, STORE)) || !await isReady(STORE)) throw new Stop(`${said}\n${wrong}`.trim(), BROKEN);
+  await services.restart(TAKER);
+  await sleep(STEADY_MS);
+  if (!services.pidOf(TAKER)) throw new Stop(`${said}\n${wrong}`.trim(), BROKEN);
+  say(`The release before this one runs again. Its archive needed longer than its own installer waits.`);
+}
+
+async function backTo(now: string, before: string, older: boolean, started: Started) {
+  const [from, to] = [releaseOf(join(LIB, now)), releaseOf(join(LIB, before))];
+  const units = [...STORE && existsSync(join(UNITS, STORE)) ? [STORE] : [], TAKER];
+  const loses = units.length > 1 ? lost(from, to) : [];
+  if (loses.length && !older) throw new Stop(['Nothing was changed.', ...loses, `To go back to ${called(to)} all the same: sh ${shown(join(LIB, 'current/install'))} --back --older`].join('\n'));
+  if (loses.length) say(...loses);
+  const { not } = await services.ready(ALL);
+  if (not) throw new Stop(`Nothing was changed, because ${not}`);
+  const here = names()[0] ?? started.on ?? atHome;
+  linkTo(before);
+  const failed = await start(units, before, true);
+  if (failed) {
+    const log = services.log(failed);
+    linkTo(now);
+    const also = await start(units, now, true);
+    const why = `${called(to)} did not start. ${here} ${also ? 'has none that starts' : 'goes on with the one it had'}. What it said: ${log}`;
+    throw also ? await broke(why) : new Stop(why);
+  }
+  put(STARTED, `${JSON.stringify({ release: before, on: here, isOld: isOld() })}\n`);
+  say(`Records Room ${called(to)} runs on ${here} again. To return to ${called(from)}: sh ${shown(join(LIB, now, 'install'))}${isOlder(from, to) ? ' --older' : ''}`);
+  await ends();
 }
 
 /** Ends both, for good. */
@@ -336,6 +415,8 @@ const sized = (bytes: number) => bytes >= 100_000_000 ? `${(bytes / 1_000_000_00
 const waits = () => (JSON.parse(readIf(join(own(), 'note.json')) || '{}') as { waits?: number }).waits ?? 0;
 
 const asked = process.argv.slice(2);
+const older = asked.includes('--older');
+if (older) asked.splice(asked.indexOf('--older'), 1);
 const [how = ''] = asked;
 try {
   if (!['linux', 'darwin'].includes(process.platform)) throw new Stop('This release runs on Linux and macOS only.');
@@ -345,17 +426,17 @@ try {
   if (at >= 0 && (!named || !existsSync(named))) throw new Stop(named ? `Nothing was changed: ${named} is not there.` : 'Say which file: sh install --store --model <file>');
   const model = named && resolve(named);
   const [, store, address] = /^(--store)?(?: ?--address (\S+))?$/.exec(asked.join(' ')) ?? [];
-  if (asked.length && !store && !address && !(asked.length === 1 && ['--stop', '--back', '--remove'].includes(how))) throw new Stop('sh install [--store] [--address <address>] [--model <file>], sh install --stop, sh install --back, or sh install --remove');
+  if (asked.length && !store && !address && !(asked.length === 1 && ['--stop', '--back', '--remove'].includes(how)) || older && ['--stop', '--remove'].includes(how)) throw new Stop('sh install [--store] [--address <address>] [--model <file>] [--older], sh install --stop, sh install --back [--older], or sh install --remove');
   if (services === macos && (store || address || model)) throw new Stop('Nothing was changed: only a computer with Linux keeps the archive. A Mac brings to it, and asks it: sh install');
   if (!isOwnHome) throw new Stop(`Nothing was changed: ${home} is not the home of ${userInfo().username}. Type it as whoever it is for.`);
   if (how === '--remove') await remove();
-  else if (how === '--back') await back();
+  else if (how === '--back') await back(older);
   else if (how === '--stop') {
     await stop();
     say('Records Room is stopped, also after a restart. This starts it again: sh install');
-  } else await install(store !== undefined, address === undefined ? undefined : ownAddress(address), model);
+  } else await install(store !== undefined, older, address === undefined ? undefined : ownAddress(address), model);
 } catch (error) {
   if (!(error instanceof Stop)) throw error;
   console.error(error.message);
-  process.exitCode = 1;
+  process.exitCode = error.code;
 }

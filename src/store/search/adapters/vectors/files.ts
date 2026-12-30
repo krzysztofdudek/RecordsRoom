@@ -5,7 +5,7 @@ import type { Range, Vectors, Waits } from '../../ports/vectors.ts';
 
 type File = ReturnType<typeof openToWrite>;
 /** Whoever changes what is counted of a thing, or how it stands here, raises it. Then every week is held against the index once more. */
-const FORM = 1;
+export const FORM = 1;
 const NAME = /^(\d{4}-\d\d-\d\d)\.sqlite$/;
 /** So many are compared in full, once one bit of each number has said which are the nearest. */
 const IN_FULL = 1000;
