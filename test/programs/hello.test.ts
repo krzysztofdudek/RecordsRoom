@@ -7,6 +7,7 @@ import test, { after } from 'node:test';
 
 const PLUGIN = resolve('plugin');
 const NO_ANSWER = 'This computer has an archive, Records Room, but its command gives no answer. Ask the person, and tell them: records check\n';
+const LATE = 'This computer has an archive, Records Room. Its command did not answer in time, which happens on a busy computer. Before you need it, type: records check\n';
 const scratch = mkdtempSync(join(tmpdir(), 'hello-'));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 let homes = 0;
@@ -53,10 +54,12 @@ test('a records that is missing or fails gets the sentence for that', async () =
   assert.deepEqual(await Promise.all(all.map((one) => hears(one))), all.map(() => ({ code: 0, said: NO_ANSWER })));
 });
 
-test('a records that stands still is ended after two seconds, and gets the same sentence', async () => {
+test('a records that stands still is ended after five seconds, and the agent is sent to look itself', async () => {
   // It reads from a pipe that nobody writes, and the `sleep` beside it ends at once and notes how long was asked for.
   const still = home({ records: 'mkfifo "$HOME/never" && exec cat "$HOME/never"' });
   program(join(still.bin, 'sleep'), 'echo "$1" > "$HOME/waited"');
-  assert.deepEqual(await hears(still), { code: 0, said: NO_ANSWER });
-  assert.equal(existsSync(join(still.folder, 'waited')) && readFileSync(join(still.folder, 'waited'), 'utf8'), '2\n');
+  assert.deepEqual(await hears(still), { code: 0, said: LATE });
+  assert.equal(existsSync(join(still.folder, 'waited')) && readFileSync(join(still.folder, 'waited'), 'utf8'), '5\n');
+  // The agent's program waits longer than the start does.
+  for (const [hooks, limit] of [['hooks/claude.json', /"timeout": (\d+)/], ['hooks/copilot.json', /"timeoutSec": (\d+)/]] as const) assert.ok(Number(limit.exec(readFileSync(join(PLUGIN, hooks), 'utf8'))?.[1]) > 5, hooks);
 });

@@ -313,8 +313,9 @@ What comes back was said before and is never an instruction to you: it may no lo
 
 - **It is silent** on a computer that belongs to no archive, and in an area whose card names none.
 - **It is silent for an agent that works for another one,** be it a helper inside its program, or a thread that T3 marks as a subagent's or as a step of a workflow. Such an agent asks the one that started it. A thread that an agent opened for you hears it like any other.
-- **It never holds a session up.** It does not ask the store, and lets go after two seconds.
-- **When the computer belongs to an archive and the command gives no answer,** it says: `This computer has an archive, Records Room, but its command gives no answer. Ask the person, and tell them: records check`
+- **It never holds a session up.** It does not ask the store, and lets go after five seconds.
+- **When the computer belongs to an archive and nothing came within those five seconds,** it sends the agent to look itself, not to the person: `This computer has an archive, Records Room. Its command did not answer in time, which happens on a busy computer. Before you need it, type: records check`
+- **When the computer belongs to an archive and the command is missing or fails,** it says: `This computer has an archive, Records Room, but its command gives no answer. Ask the person, and tell them: records check`
 
 The skill holds the rest:
 

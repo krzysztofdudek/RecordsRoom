@@ -13,22 +13,29 @@ esac
 # The program that runs a hook may not have the person's PATH.
 records=$(command -v records) || records=$HOME/.local/bin/records
 
-# A plain macOS has no `timeout`, and no session may wait longer than two seconds for this.
-if ! said=$(
+# A plain macOS has no `timeout`, and no session may wait longer than five seconds for this.
+said=$(
   "$records" hello </dev/null 2>/dev/null &
   asking=$!
-  (sleep 2 && kill -9 "$asking") </dev/null >/dev/null 2>&1 &
+  (sleep 5 && kill -9 "$asking") </dev/null >/dev/null 2>&1 &
   watch=$!
   wait "$asking" 2>/dev/null
   came=$?
   kill "$watch" 2>/dev/null
   exit "$came"
-); then
+)
+came=$?
+if [ "$came" -ne 0 ]; then
   said=
   # With the store's key in the taker's folder, this computer belongs to an archive.
   # The second is the folder of an earlier release, while a computer still runs from it.
   if [ -f "$HOME/.oma/records-room/data/store.pem" ] || [ -f "$HOME/.local/share/records-room/store.pem" ]; then
-    said='This computer has an archive, Records Room, but its command gives no answer. Ask the person, and tell them: records check'
+    # 137: the watch ended it.
+    if [ "$came" -eq 137 ]; then
+      said='This computer has an archive, Records Room. Its command did not answer in time, which happens on a busy computer. Before you need it, type: records check'
+    else
+      said='This computer has an archive, Records Room, but its command gives no answer. Ask the person, and tell them: records check'
+    fi
   fi
 fi
 [ -n "$said" ] || exit 0

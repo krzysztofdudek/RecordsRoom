@@ -6,7 +6,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/programs/start\" claude-code"
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/programs/start\" claude-code",
+            "timeout": 10
           }
         ]
       }

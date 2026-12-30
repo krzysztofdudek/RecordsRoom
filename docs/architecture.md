@@ -531,7 +531,7 @@ A question takes these steps:
 It lies in `plugin/`: the skill of the design, the start of a session, and what each agent's program wants to read of a plugin. Each program fetches it from the public repository with its own command. Our installer changes no settings of theirs.
 
 - **The start runs `records hello`.** That asks the taker on this computer, and never the store: which area this is, whether this computer may read it, and whether the thread works for another one. The taker knows the first two. For the third it looks at the thread's own row in T3 at that moment, because a thread that has just begun stands in none of its looks. `records` prints the three sentences, or nothing. The command gives its own process over to Node, so whoever ends it ends all of it.
-- **When `records` is missing, fails, or says nothing for two seconds,** the start ends it, and looks whether `data/` holds the store's key, or `~/.local/share/records-room/` does, because the plugin and the release come in at different times. If so it prints the sentence for that, and otherwise nothing.
+- **When `records` is missing, fails, or says nothing for five seconds,** the start ends it, and looks whether `data/` holds the store's key, or `~/.local/share/records-room/` does, because the plugin and the release come in at different times. If so it prints one sentence, and otherwise nothing. When the start had to end it, the sentence sends the agent to look itself, and else to the person. The hook files give the start ten seconds.
 
 ## Deleting and moving
 
