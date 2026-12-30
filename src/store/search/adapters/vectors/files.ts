@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { isDamage, isFull, openToRead, openToWrite, writeAnew } from '../../../../both/database.ts';
 import { bitsFrom, bytesOf, distances, likeness, MODEL, numbersOf, reachOf, REST, type Mark } from '../../domain/meaning.ts';
 import type { Range, Vectors, Waits } from '../../ports/vectors.ts';
@@ -96,15 +96,34 @@ export function vectorsIn(folder: string, copied: (name: string) => string | und
       file?.close();
     }
   };
-  /** The nearest texts of a week, by what is asked for of its places. */
-  const lying = (file: File, { first, last, among }: Range) => {
+  /** Another one writes the files, so what a reader keeps of a week holds only while the file and its journal stay as they were. */
+  const stateOf = (week: string) => ['', '-wal'].map((more) => { const one = statSync(`${pathOf(week)}${more}`, { throwIfNoEntry: false }); return one ? `${one.ino} ${one.size} ${one.mtimeMs}` : ''; }).join();
+  const kept = new Map<string, { state: string; mark?: Mark; lies?: ReturnType<typeof bitsOf> }>();
+  /** The state is taken before the file is read, so a change meanwhile is seen at the next question. */
+  const keptOf = (week: string) => {
+    const state = stateOf(week);
+    let its = kept.get(week);
+    if (its?.state !== state) kept.set(week, its = { state });
+    return its;
+  };
+  /** All that `nearest` compares of a week: the bits of its texts, and between which places they stand. */
+  const bitsOf = (file: File) => {
     const { ids, bits } = file.prepare("select group_concat(text) as ids, group_concat(hex(bits), '') as bits from (select text, bits from bits order by text)").get() as { ids: string | null; bits: string | null };
-    const all = { ids: (ids ?? '').split(',').filter(Boolean).map(Number), bits: Buffer.from(bits ?? '', 'hex') };
-    const { least, most } = file.prepare('select min(place) as least, max(place) as most from places').get() as { least: number | null; most: number | null };
-    if (!among && (least === null || first <= least && last >= most!)) return all;
-    const some = new Set((file.prepare('select place, text from places where place between ? and ? and text is not null').all(first, last) as { place: number; text: number }[]).flatMap(({ place, text }) => !among || among.has(place) ? [text] : []));
-    const kept = all.ids.flatMap((id, at) => some.has(id) ? [at] : []);
-    return { ids: kept.map((at) => all.ids[at]!), bits: Buffer.concat(kept.map((at) => all.bits.subarray(at * 128, (at + 1) * 128))) };
+    const { least, most } = file.prepare('select (select min(place) from places) as least, (select max(place) from places) as most').get() as { least: number | null; most: number | null };
+    return { ids: (ids ?? '').split(',').filter(Boolean).map(Number), bits: Buffer.from(bits ?? '', 'hex'), least, most };
+  };
+  /** The nearest texts of a week, by what is asked for of its places. */
+  const lying = (week: string, { first, last, among }: Range) => {
+    if (!existsSync(pathOf(week))) return undefined;
+    const known = keptOf(week);
+    const covers = ({ least, most }: ReturnType<typeof bitsOf>) => !among && (least === null || first <= least && last >= most!);
+    return known.lies && covers(known.lies) ? known.lies : looked(week, (file) => {
+      const all = known.lies ??= bitsOf(file);
+      if (covers(all)) return all;
+      const some = new Set((file.prepare('select place, text from places where place between ? and ? and text is not null').all(first, last) as { place: number; text: number }[]).flatMap(({ place, text }) => !among || among.has(place) ? [text] : []));
+      const of = all.ids.flatMap((id, at) => some.has(id) ? [at] : []);
+      return { ids: of.map((at) => all.ids[at]!), bits: Buffer.concat(of.map((at) => all.bits.subarray(at * 128, (at + 1) * 128))) };
+    });
   };
 
   return {
@@ -117,7 +136,11 @@ export function vectorsIn(folder: string, copied: (name: string) => string | und
       }
     },
     marks: async () => Object.fromEntries(weeks().flatMap((week) => {
-      const mark = known.get(week)?.mark ?? looked(week, markIn);
+      let mark = known.get(week)?.mark;
+      if (!mark) {
+        const its = keptOf(week);
+        mark = its.mark ??= looked(week, markIn);
+      }
       return mark?.places ? [[week, mark]] : [];
     })),
     placesOf: async (week) => looked(week, (file) => file.prepare('select place from places where part = 0 order by place').all().map(({ place }) => place as number)) ?? [],
@@ -219,16 +242,20 @@ export function vectorsIn(folder: string, copied: (name: string) => string | und
       return undefined;
     },
     countedAfter: async (place) => {
-      const all = weeks().flatMap((week) => {
-        const { first, last } = looked(week, (file) => file.prepare(`select min(place) as first, max(place) as last ${ONE} and place > ?`).get(place) as { first: number | null; last: number }) ?? { first: null, last: 0 };
-        return first === null ? [] : [{ first, last }];
-      });
+      const all = weeks().flatMap((week) => looked(week, (file) => {
+        // Over this join `min` and `max` read every place, and this stops at the first.
+        const one = (way: 'asc' | 'desc') => (file.prepare(`select place ${ONE} and place > ? order by place ${way} limit 1`).get(place) as { place: number } | undefined)?.place;
+        const first = one('asc');
+        return first === undefined ? [] : [{ first, last: one('desc')! }];
+      }) ?? []);
       return all.length ? { first: all.at(-1)!.first, last: all[0]!.last } : undefined;
     },
     nearest: async (question, range, most) => {
       const asked = bitsFrom(question);
-      const all = weeks().flatMap((week) => {
-        const its = looked(week, (file) => lying(file, range));
+      const there = weeks();
+      for (const week of kept.keys()) if (!there.includes(week)) kept.delete(week);
+      const all = there.flatMap((week) => {
+        const its = lying(week, range);
         return its?.ids.length ? [{ week, ids: its.ids, far: distances(asked, its.bits) }] : [];
       });
       const reach = reachOf(all.map(({ far }) => far), IN_FULL);

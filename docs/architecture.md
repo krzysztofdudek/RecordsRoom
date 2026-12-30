@@ -465,6 +465,7 @@ SQLite's own word search does the work. A text goes in with small letters and wi
 - **The hours of counting** are the person's to set, for a store on a computer where people work. A question is answered at any hour. What waits for the evening is named in a line, and the answer still begins with `Looked through`.
 - **Rows can be brought in,** from the store's own computer only. An older archive that used the same model file hands over its rows, each with the checksum of its text, and the store takes those whose text waits to be counted.
 - **To compare** a question with 300,000 entries, the store first looks at one bit of each number and compares the best thousand in full. The rows are copied with the records, because to count them again takes days.
+- **A reader keeps the first bits and the marks of a week** until the week's file or its journal changes, so the next question does not read them again. That is 128 bytes and a number for each text, about 55 MB for 400,000 texts, in each reader that was asked by meaning, until it ends.
 - **While the model is away,** or when it does not answer within three seconds, the answer goes out by words alone and says so. What is kept apart has no rows at all.
 
 **One list.** The results by words and by meaning are taken in turn, and none stands twice.

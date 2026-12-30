@@ -68,6 +68,19 @@ function contract(side: string, make: () => Side) {
     await vectors.put(MON, [], [{ place: A, sums: [one] }], NOW);
     assert.deepEqual(await waits(vectors), [[A, 0]], 'nothing of it was left');
   });
+  test(`${side} vectors: one that only asks sees what another has put and taken out since it last asked`, async () => {
+    const { open } = make();
+    const [writer, asker] = [open(), open()];
+    await writer.put(MON, [], [{ place: A, sums: [one] }], NOW);
+    await writer.keep([{ sum: one, numbers: row(1) }]);
+    const asks = async () => [await near(asker), (await asker.marks())[MON]?.places, await asker.countedAfter(-1)];
+    assert.deepEqual([await asks(), await asks()], [[[A], 1, { first: A, last: A }], [[A], 1, { first: A, last: A }]]);
+    await writer.put(MON, [], [{ place: B, sums: [two] }], NOW);
+    await writer.keep([{ sum: two, numbers: row(2) }]);
+    assert.deepEqual(await asks(), [[A, B], 2, { first: A, last: B }]);
+    await writer.put(MON, [A], [], NOW);
+    assert.deepEqual(await asks(), [[B], 1, { first: B, last: B }]);
+  });
   test(`${side} vectors: what waits is known by when it came, down to the last one`, async () => {
     const vectors = make().open();
     await vectors.put(MON, [], [{ place: A, sums: [one] }], BEFORE);
