@@ -6,6 +6,7 @@ import { counted, recentIn } from './times.ts';
 export function elsewhereLine({ address, model, seen, is, waits }: Elsewhere, now: string, zone: string) {
   const [at, its] = [plain(address), plain(model)];
   const how = is === 'another' ? `The ${its} there is another model than the one of the archive, so nothing is taken from it.`
+    : is === 'slow' ? 'It is too slow: it did not count the texts of the trial within 4 minutes.'
     : is === 'none' ? `It has no model ${its}.` : seen === undefined ? 'It has not answered since Records Room started.' : `It answered last ${recentIn(now, zone)(seen)}.`;
   return `By meaning new texts are counted at ${at} by ${its}. ${how} ${waits === 0 ? 'No text waits' : waits === 1 ? '1 text waits' : `${counted(waits)} texts wait`} for it.`;
 }

@@ -405,7 +405,7 @@ New texts are counted at https://mill.example from now on. How that goes, says: 
 - **Only you name it,** with the passphrase in a terminal of your own, and no agent can name another one. The hours that you set hold there too, and `meaning off` ends it.
 - **Without TLS** only an address in a private network is taken: this computer, 10/8, 172.16/12, 192.168/16, 169.254/16, 100.64/10 and names that end in `.ts.net`. The question then has one more line: `Without TLS     who sits on the way there can read it, unless the network itself encrypts, as Tailscale does.` Any other address needs https: `http://mill.example is not in a private network, so it needs https. Nothing was changed.`
 - **When it is away,** nothing is wrong and nothing waits for you. The latest texts go first once it is back. An answer says how far the search by meaning reaches, as always.
-- **It has to be the same model.** Before the first text of yours goes there it counts twelve invented ones, and harbor compares them with what its own release makes of them. When they differ it gets none of yours and nothing is taken from it.
+- **It has to be the same model.** Before the first text of yours goes there it counts twelve invented ones, and harbor compares them with what its own release makes of them. When they differ it gets none of yours and nothing is taken from it. When it takes longer than four minutes over them, it is too slow. Harbor tries both again an hour later.
 - **It gives way** to whoever works on that computer: few texts at a time, then a rest as long as they took, and ten minutes of rest when they took far longer than usual. A minute after the last text the model leaves its memory.
 - **`records check` on harbor and the state say how it goes,** in one of these lines:
 
@@ -414,6 +414,7 @@ By meaning new texts are counted at https://mill.example by bge-m3. It answered 
 By meaning new texts are counted at https://mill.example by bge-m3. It has not answered since Records Room started. 1,204 texts wait for it.
 By meaning new texts are counted at https://mill.example by bge-m3. It has no model bge-m3. 1,204 texts wait for it.
 By meaning new texts are counted at https://mill.example by bge-m3. The bge-m3 there is another model than the one of the archive, so nothing is taken from it. 1,204 texts wait for it.
+By meaning new texts are counted at https://mill.example by bge-m3. It is too slow: it did not count the texts of the trial within 4 minutes. 1,204 texts wait for it.
 ```
 
 A word that changes something first shows what it will do, and your passphrase, typed again, is the yes. With two stores each has its own passphrase, and `records open --store mill` opens the other one. One question to both is not in the first release.

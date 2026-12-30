@@ -52,6 +52,11 @@ export function modelOn(it: Modelled, pause = async () => {}, clock?: Clock, pau
       there.asked.push({ address, texts });
       await pauseThere();
       const { perText } = there;
+      // It is given up after four minutes.
+      if (perText && clock && perText * texts.length > 240) {
+        await new Promise<void>((done) => { clock.later(240_000, done); });
+        return 'slow';
+      }
       if (perText && clock) await new Promise<void>((done) => { clock.later(perText * texts.length * 1_000, done); });
       return there.isAway ? 'away' : { all: texts.map((text) => text.length > LONGEST ? undefined : byOllama(text, there)), loading: 0 };
     },

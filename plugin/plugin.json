@@ -1,6 +1,6 @@
 {
   "name": "records-room",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Tells an agent that there is an archive of what was said and written at work, and how to look there.",
   "license": "MIT",
   "hooks": "./hooks/copilot.json",

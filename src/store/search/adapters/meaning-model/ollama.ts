@@ -16,13 +16,14 @@ export function ollama(clock: Clock): Pick<MeaningModel, 'digestAt' | 'numbersAt
   const ask = async (url: string, within: number, body?: object) => {
     const mine = new AbortController();
     going.add(mine);
-    const stop = clock.later(within, () => mine.abort());
+    let isLate = false;
+    const stop = clock.later(within, () => { isLate = true; mine.abort(); });
     try {
       const answer = await fetch(url, { signal: mine.signal, redirect: 'manual', ...body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {} });
       return { code: answer.status, said: fieldsOf(fromJson(await answer.text())) };
     } catch (error) {
       // What `fetch` throws when the way there is broken. It is away, and it is asked again later.
-      if (error instanceof TypeError || mine.signal.aborted) return undefined;
+      if (error instanceof TypeError || mine.signal.aborted) return isLate ? 'late' : undefined;
       throw error;
     } finally {
       stop();
@@ -30,8 +31,9 @@ export function ollama(clock: Clock): Pick<MeaningModel, 'digestAt' | 'numbersAt
     }
   };
   /** `refused`: it answered, and gave no numbers. */
-  const embed = async ({ address, model }: There, texts: string[]): Promise<{ all: Float32Array[]; loading: number } | 'refused' | 'away'> => {
+  const embed = async ({ address, model }: There, texts: string[]): Promise<{ all: Float32Array[]; loading: number } | 'refused' | 'away' | 'slow'> => {
     const came = await ask(`${address}/api/embed`, WITHIN.numbers, { model, input: texts, truncate: false, keep_alive: '1m', options: { num_ctx: WORDS } });
+    if (came === 'late') return 'slow';
     if (came?.code === 400 || came?.code === 500) return 'refused';
     if (came?.code !== 200) return 'away';
     const { embeddings, load_duration: loaded } = came.said;
@@ -42,7 +44,7 @@ export function ollama(clock: Clock): Pick<MeaningModel, 'digestAt' | 'numbersAt
   const one = async (there: There, text: string) => {
     for (let n = 0, some = text; n < HALVES; n++, some = some.slice(0, some.length / 2).toWellFormed()) {
       const said = await embed(there, [some]);
-      if (said !== 'refused') return said === 'away' ? said : said.all[0];
+      if (said !== 'refused') return typeof said === 'string' ? said : said.all[0];
     }
     return undefined;
   };
@@ -50,7 +52,7 @@ export function ollama(clock: Clock): Pick<MeaningModel, 'digestAt' | 'numbersAt
     end: () => { for (const one of going) one.abort(); },
     digestAt: async ({ address, model }) => {
       const came = await ask(`${address}/api/tags`, WITHIN.digest);
-      if (came?.code !== 200 || !Array.isArray(came.said.models)) return 'away';
+      if (came === 'late' || came?.code !== 200 || !Array.isArray(came.said.models)) return 'away';
       const { digest } = came.said.models.map(fieldsOf).find(({ name }) => name === model || name === `${model}:latest`) ?? {};
       return typeof digest === 'string' ? { digest } : 'none';
     },
@@ -58,11 +60,12 @@ export function ollama(clock: Clock): Pick<MeaningModel, 'digestAt' | 'numbersAt
       const said = await embed(there, texts);
       if (said !== 'refused') return said;
       // One that breaks over every text would leave each of them without numbers for good.
-      if (typeof await embed(there, ['.']) === 'string') return 'away';
+      const least = await embed(there, ['.']);
+      if (typeof least === 'string') return least === 'slow' ? least : 'away';
       const all: (Float32Array | undefined)[] = [];
       for (const text of texts) {
         const its = await one(there, text);
-        if (its === 'away') return its;
+        if (typeof its === 'string') return its;
         all.push(its);
       }
       return { all, loading: 0 };

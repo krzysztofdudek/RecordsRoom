@@ -8,8 +8,8 @@ const MINUTE = 60 * SECOND;
 export const AGAIN = 5 * MINUTE;
 /** So long nothing is asked of a computer that is at something else. */
 const GIVES_WAY = 10 * MINUTE;
-/** Another model is held against the known numbers once more, for somebody may have put the right one there. */
-const ANOTHER = 60 * MINUTE;
+/** So long until one that did not pass is held against the known numbers once more, for somebody may have put the right model there, or the computer was busy. */
+const NOT_PASSED = 60 * MINUTE;
 /** Slow is what takes so many times as long as usual, and nothing under this. */
 const TIMES = 3;
 const NEVER_SLOW = 2 * SECOND;
@@ -18,7 +18,7 @@ const EACH = 200;
 /** So much the last batch weighs in what is usual. */
 const LAST = 0.1;
 
-type State = { of: string; proven?: string; usual?: number; seen?: string; is?: 'another' | 'none' };
+type State = { of: string; proven?: string; usual?: number; seen?: string; is?: 'another' | 'none' | 'slow' };
 type Rows = (Float32Array | undefined)[];
 const nameOf = ({ address, model }: There) => `${model} ${address}`;
 
@@ -48,7 +48,11 @@ export function countElsewhere({ clock, model }: { clock: Clock; model: MeaningM
       const given = isProven ? texts : PROOF.map(({ text }) => text);
       const began = clock.now();
       const said = await model.numbersAt(there, given);
-      if (said === 'away') return { rest: GIVES_WAY };
+      if (said === 'slow' && !isProven) {
+        its.is = said;
+        return { rest: NOT_PASSED };
+      }
+      if (typeof said === 'string') return { rest: GIVES_WAY };
       const now = clock.now();
       its.seen = now;
       const rest = restAfter(began, now, GIVES_WAY);
@@ -59,7 +63,7 @@ export function countElsewhere({ clock, model }: { clock: Clock; model: MeaningM
       if (isProven) return { rows: said.all, rest: isSlow ? GIVES_WAY : rest };
       const { isSame } = proves(said.all);
       [its.is, its.proven] = isSame ? [undefined, found.digest] : ['another', undefined];
-      return { rest: isSame ? rest : ANOTHER };
+      return { rest: isSame ? rest : NOT_PASSED };
     },
   };
 }

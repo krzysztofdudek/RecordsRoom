@@ -120,6 +120,15 @@ test('nothing is taken from another model, which is said, and it is held against
   await world.pass(MINUTE);
   assert.equal(await told(), 'It has no model bge-m3. 1 text waits for it.');
 });
+test('one that is too slow for the known texts gets none of the archive, says so, and is tried again in an hour', async () => {
+  const { world, bring, went, proofs, ollama, told } = await open({ perText: 30 });
+  await bring(user('one', 'The forklift waits.'));
+  await world.pass(50 * MINUTE);
+  assert.deepEqual([went(), proofs(), await told()], [[], 1, 'It is too slow: it did not count the texts of the trial within 4 minutes. 1 text waits for it.']);
+  ollama.perText = 0;
+  await world.pass(20 * MINUTE);
+  assert.deepEqual([went().length, proofs()], [1, 2]);
+});
 test('it gives way: small batches, a rest as long as each took, and ten minutes when one takes far longer than usual', async () => {
   const { world, bring, went, ollama } = await open({ perText: 1 });
   await bring(...Array.from({ length: 60 }, (_, n) => user(`${n}`, `Crate ${n} waits at the gate.`)));

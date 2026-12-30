@@ -10,8 +10,8 @@ export type MeaningModel = {
   numbersOf(texts: string[], what: 'question' | 'counting'): Promise<(Float32Array | undefined)[] | 'away'>;
   /** Which bytes the model there has, by their checksum. No text goes with it. `none`: nothing there has that name. */
   digestAt(there: There): Promise<{ digest: string } | 'none' | 'away'>;
-  /** The same as `numbersOf`, by the one there. `loading`: so many ms of it went by before it began. `away`: also when it breaks over every text. */
-  numbersAt(there: There, texts: string[]): Promise<{ all: (Float32Array | undefined)[]; loading: number } | 'away'>;
+  /** The same as `numbersOf`, by the one there. `loading`: so many ms of it went by before it began. `away`: also when it breaks over every text. `slow`: it had not answered after four minutes, and was given up. */
+  numbersAt(there: There, texts: string[]): Promise<{ all: (Float32Array | undefined)[]; loading: number } | 'away' | 'slow'>;
   /** Whether its file is here. */
   isHere(): boolean;
   /** Brings the file from this path, or without one from where it is published. Only the one that this release needs is kept. `another`: it is not that one. `none`: there is no such file. */

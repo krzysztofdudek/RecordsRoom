@@ -85,8 +85,8 @@ export type Copies = { at?: string; failed?: { at: string; why: NoCopy }; lacks?
 /** How far the searches have come, the worst over all areas. `words`: up to when what came is found by them, and none when some area has no index yet. `meaning`: up to when it is found by meaning, and `from`: what was said before that moment still waits. `none`: nothing is yet. None when the release has no search by meaning. */
 export type Searched = { words?: string; meaning?: 'off' | 'none' | 'broken' | { upTo: string; from?: string } };
 
-/** The Ollama that counts new texts for the search by meaning. It was `seen` last then, has `another` model than the archive or `none` of that name, and so many texts wait for it. */
-export type Elsewhere = { address: string; model: string; seen?: string; is?: 'another' | 'none'; waits: number };
+/** The Ollama that counts new texts for the search by meaning. It was `seen` last then, has `another` model than the archive or `none` of that name or is too `slow`, and so many texts wait for it. */
+export type Elsewhere = { address: string; model: string; seen?: string; is?: 'another' | 'none' | 'slow'; waits: number };
 /** Each computer with a key, the areas that it brings for, and `at` which moment it spoke last. `stays`: so many conversations stay there, by the reason. `waits`: what the cards newly give, which counts once the person said yes. A store of an earlier release does not say it. `setAnew`: since then another passphrase holds than the first one. `noRoom`: the index has none on its disk. `noModel`: since then the model for the search by meaning did not come. `elsewhere`: another computer counts new texts. `search`: none when nothing is kept yet. */
 export type State = { on: string; computers: { name: string; areas: string[]; at?: string; stays?: Staying[] }[]; waits?: Right[]; setAnew?: string; copies?: Copies; noRoom?: true; noModel?: string; search?: Searched; elsewhere?: Elsewhere };
 /**

@@ -1,18 +1,24 @@
 # Changelog
 
-## 0.2.0
+## 0.2.0 (2026-12-30)
 
 ### Added
 
 - `records open meaning at <address> <model>` has new texts counted for the search by meaning by an Ollama on another computer, such as one with a graphics card. It shows what goes there and asks for your passphrase. `records open meaning here` goes back.
 - `records check` on the computer of the archive, and `records open`, say where new texts are counted, when that Ollama last answered and how many texts wait.
 
-## 0.1.2 (2026-12-30)
-
 ### Changed
 
-- Counting new texts for the search by meaning takes one processor core at most, and on an ordinary day about half of one.
+- Where the computer of the archive counts new texts for the search by meaning itself, that takes one processor core at most, and on an ordinary day about half of one.
 - When `node install/pack.mjs` finds no commit, it says that the build counts as older than one that has a commit.
+
+### For the agent that updates
+
+- **Why:** an earlier build keeps running until the installer of this release is run.
+- **Do:** get the source of 0.2.0 with Git, pack it with Node 24 or later from nodejs.org (`node install/pack.mjs <new folder>`), then type `sh <new folder>/install`. Do the computer of the archive first.
+- **Only when:** the computer already has a build of Records Room.
+- **Restarts:** the installer restarts the services of Records Room itself.
+- **Check:** `records check` does not begin with `Broken.`, and its last line names `Records Room 0.2.0`.
 
 ## 0.1.1 (2026-12-30)
 

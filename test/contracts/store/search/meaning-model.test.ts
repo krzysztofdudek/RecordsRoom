@@ -26,7 +26,7 @@ function contract(side: string, make: (published: Published) => Promise<Side>, e
     assert.deepEqual([await model.digestAt(there), await model.digestAt({ ...there, model: 'other' })], [{ digest: 'one' }, 'none']);
     const texts = ['The refunds wait for the audit.', 'x'.repeat(9_000), 'A crate stands on the quay.'];
     const said = await model.numbersAt(there, texts);
-    assert.ok(said !== 'away');
+    assert.ok(typeof said !== 'string');
     const [one, none, other] = said.all;
     assert.deepEqual([one!.length, none, Math.abs(likeness(one!, one!) - 1) < 1e-4, likeness(one!, other!) < 0.6], [LENGTH, undefined, true, true]);
     const gone = { ...there, address: await nobody() };
@@ -130,14 +130,14 @@ test('real model: an Ollama gets no more than the texts and how to count them, a
   assert.ok(await model.numbersAt(there, ['one']) !== 'away');
   assert.deepEqual(asked[0]!.body, { model: 'invented', input: ['one'], truncate: false, keep_alive: '1m', options: { num_ctx: 8192 } });
   const said = await model.numbersAt(there, ['one', 'x'.repeat(3_000)]);
-  assert.ok(said !== 'away' && said.all.every((one) => one?.length === LENGTH));
+  assert.ok(typeof said !== 'string' && said.all.every((one) => one?.length === LENGTH));
   assert.deepEqual(given().slice(1), [[3, 3_000], [1], [3], [3_000], [1_500], [750]]);
 });
 test('real model: an Ollama that breaks over every text is away, one that breaks over a single one keeps the others, and no text follows a redirect', async () => {
   const other = await ollamaThat();
   const broken = async (breaks: Parameters<typeof ollamaThat>[0], texts = ['one', 'two']) => {
     const said = await real().model.numbersAt({ address: (await ollamaThat(breaks)).address, model: 'invented' }, texts);
-    return said === 'away' ? said : said.all.map((one) => one !== undefined);
+    return typeof said === 'string' ? said : said.all.map((one) => one !== undefined);
   };
   assert.deepEqual([await broken(() => ({ code: 500 })), await broken(() => ({ code: 404 })), await broken(() => ({ code: 307, to: `${other.address}/api/embed` }))], ['away', 'away', 'away']);
   assert.deepEqual([await broken((input) => input.some((one) => 'two'.startsWith(one)) ? { code: 500 } : undefined), other.asked], [[true, false], []]);
@@ -156,7 +156,7 @@ test('real model: an Ollama that stands still is given up, and so is one that th
   const first = await asks();
   assert.deepEqual(open(), [240_000]);
   due(240_000);
-  assert.equal(await first.said, 'away');
+  assert.equal(await first.said, 'slow');
   const second = await asks();
   model.end();
   assert.equal(await second.said, 'away');
