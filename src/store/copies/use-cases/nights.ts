@@ -1,7 +1,7 @@
 import type { DiskRoom } from '../../../both/room/offers.ts';
 import type { Chance, Clock } from '../../../both/time/offers.ts';
 import type { Records } from '../../records/offers.ts';
-import { isWhole, lacking, totalOf, untilNight, type Back, type Broken, type Failure, type Held, type Kept, type Lost, type Night, type Tried } from '../domain/night.ts';
+import { isWhole, lacking, missingFrom, settledOf, totalOf, untilNight, type Back, type Broken, type Failure, type Held, type Kept, type Lost, type Night, type Tried } from '../domain/night.ts';
 import type { NightCopy } from '../ports/night-copy.ts';
 import type { WayBack } from '../ports/way-back.ts';
 
@@ -19,6 +19,18 @@ function heldOf(night: Night, before: Held | undefined): Held {
   const [held, whole] = [{ at, counts: totalOf(files) }, isWhole(night)];
   const gap = whole ? before?.gap : at;
   return { ...held, ...whole && nr !== undefined ? { safe: nr } : {}, ...gap === undefined ? {} : { gap } };
+}
+
+/**
+ * What a night lacks of the one that counts: in number, and once one lacked something, file by file, until the person says
+ * yes or it is all there again.
+ */
+async function missingIn(copy: NightCopy, { at, counts, waits }: Held, made: Night) {
+  const last = await copy.last();
+  // Without the listing of the one that counts only what was noted of it is left, and a file that moved looks lost.
+  if (last?.at !== at) return lacking(counts, totalOf(made.files));
+  const [before, now] = [settledOf(last.files), settledOf(made.files)];
+  return waits ? missingFrom(before, now) : lacking(totalOf(before), totalOf(now));
 }
 
 /** No fewer than the safe one counts, also when a full disk kept the count from being noted. */
@@ -91,6 +103,9 @@ export function nightly({ copy, way, room, there, floor, records, clock, chance,
       const at = clock.now();
       const due = untilNight((await copy.noted()).tried, at, zone);
       if (due !== undefined) return due;
+      // Noted here too, for a release before this one noted only what became of the night.
+      const { tried, held } = await copy.noted();
+      if (tried?.how === 'lacks' && held && !held.waits) await copy.note({ held: { ...held, waits: true } });
       // One that waited for a word gives its room to this one.
       await copy.drop();
       const not = await tight();
@@ -116,9 +131,9 @@ export function nightly({ copy, way, room, there, floor, records, clock, chance,
     const made = await copy.end(night);
     if (isFailure(made)) return ends({ at, how: made });
     const { held } = await copy.noted();
-    if (held && lacking(held.counts, totalOf(made.files)).length) {
+    if (held && (await missingIn(copy, held, made)).length) {
       // What newer things make up for in number, the next night no longer shows as missing.
-      await copy.note({ held: { ...held, gap: at } });
+      await copy.note({ held: { ...held, gap: at, waits: true } });
       return ends({ at, how: 'lacks' });
     }
     const not = await copy.take();
@@ -134,7 +149,7 @@ export function nightly({ copy, way, room, there, floor, records, clock, chance,
 export async function lacks({ copy }: Pick<Ports, 'copy'>) {
   const { tried, held } = await copy.noted();
   const made = tried?.how === 'lacks' && held ? await copy.other() : undefined;
-  return made && held ? { at: made.at, before: held.at, missing: lacking(held.counts, totalOf(made.files)) } : undefined;
+  return made && held ? { at: made.at, before: held.at, missing: await missingIn(copy, held, made) } : undefined;
 }
 
 /** The person saw what is missing of the copy from that moment, and lets it count. `gone`: another one was made since. */

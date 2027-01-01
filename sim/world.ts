@@ -90,6 +90,7 @@ export async function openWorld({ firstDay, seed, computers }: World, first: Mov
       fill: (what: Parameters<typeof on.fill>[0], times: number) => made(['fill', what, times], () => on.fill(what, times)),
       copy: on.copy,
       copiedSmaller: on.copiedSmaller,
+      setsApart: (area: string, sum: string) => made(['setsApart', area, sum], () => on.setsApart(area, sum)),
       replaced: on.replaced,
       storeHas: (bytes?: number) => made(['storeHas', ...bytes === undefined ? [] : [bytes]], () => on.storeHas(bytes)),
       spoilCopy: () => made(['spoilCopy'], on.spoilCopy),

@@ -359,6 +359,8 @@ export function openComputer(name: string, { cards, keys, weighed, readers, isNe
     copy: (area: string) => { const last = disk.copies?.last; return last && { at: last.night.at, ids: (last.disk.areas.get(signOf(area)) ?? []).flatMap(({ pieces }) => pieces).map(({ id }) => id) }; },
     /** The checksums of the originals of an area of which the copy that counts holds only a smaller form. */
     copiedSmaller: (area: string) => [...disk.copies?.last?.disk.smaller?.keys() ?? []].flatMap((name) => name.startsWith(`${signOf(area)} `) ? [name.split(' ')[1]!] : []),
+    /** The writer moves a file of an area to what is kept apart in it, as it does when it hears that the file has to be. */
+    setsApart: (area: string, sum: string) => filesOn(disk).setApart(signOf(area), sum),
     /** What of an area the archive had that was replaced. */
     replaced: (area: string) => disk.copies?.replaced?.areas.get(signOf(area))?.flatMap(({ pieces }) => pieces).map(({ id }) => id),
     /** So many bytes are free on the disk of the store. */

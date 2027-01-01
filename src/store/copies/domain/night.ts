@@ -23,8 +23,9 @@ export type Tried = { at: string; how: 'begun' | 'good' | 'lacks' | Failure };
  * The last night that counted, and what it held. This stands beside the archive, so that a copy whose listing is gone too does not
  * pass for the first one. `safe`: the number of this night, when it is whole, so that a computer may let go of what was here before
  * it. `gap`: the name of the last time something may have been lost, by a night that was not whole or lacked something.
+ * `waits`: a night lacked something, and nobody said yes to it.
  */
-export type Held = { at: string; counts: Count[]; safe?: number; gap?: string };
+export type Held = { at: string; counts: Count[]; safe?: number; gap?: string; waits?: true };
 /** Going back to the copy of a moment, `at` which moment somebody asked for that, or it was done. `damaged`: a file of the copy is not what was written. `only`: these went back, and nothing else. */
 export type Back = { to: string; at: string; how: 'asked' | 'done' | 'damaged' | Failure; only?: Own[] };
 /** `life`: another name than before says that the archive went back, so it may hold less than it said. It has none before that. */
@@ -75,4 +76,32 @@ export function lacking(before: Count[], now: Count[]) {
     const things = one.things - (there.get(keyOf(one)) ?? 0);
     return things > 0 ? [{ ...one, things }] : [];
   });
+}
+
+/** An attachment goes by its checksum, also when only a smaller form of it stands. */
+const placeIn = ({ path }: Pick<Kept, 'path'>) => path.replace(/\.[0-9a-f]{64}\.webp$/, '');
+const ATTACHED = /^(areas\/[^/]+\/)(apart\/)?(files\/)/;
+/**
+ * The files of a night as they are held against another one. An attachment moves between its area and what is kept apart in
+ * it, and is the same there. One that stands in both, for it moved while the night was made, counts once.
+ */
+export function settledOf(files: Pick<Kept, 'path' | 'counts' | 'gone'>[]) {
+  const all = new Map<string, Pick<Kept, 'path' | 'counts' | 'gone'>>();
+  for (const one of files) {
+    if (!ATTACHED.test(one.path)) all.set(one.path, one);
+    else {
+      const path = placeIn(one).replace(ATTACHED, '$1$3');
+      all.set(path, { path, counts: one.counts?.map((its) => ({ ...its, area: its.area.replace(/\/apart$/, '') })) });
+    }
+  }
+  return [...all.values()];
+}
+
+/** What some file of the one before held and the same file does not hold now. Newer things in other files make up for none of it. */
+export function missingFrom(before: Pick<Kept, 'path' | 'counts' | 'gone'>[], now: Pick<Kept, 'path' | 'counts' | 'gone'>[]) {
+  const there = new Map(now.map((one) => [placeIn(one), one]));
+  return totalOf(before.map((one) => {
+    const its = there.get(placeIn(one));
+    return { counts: lacking(totalOf([one]), its ? totalOf([its]) : []) };
+  }));
 }

@@ -254,3 +254,15 @@ for (const lies of [true, false]) {
     assert.equal(kestrel.takers.note().waits, 0);
   });
 }
+
+for (const word of [undefined, 'smaller']) {
+  test(`a file that is only set apart after a night is no loss, and the next night counts: ${word ?? 'whole'}`, async () => {
+    const { world, kestrel, minutes, opens } = await open(plan('hall', HALL), { word });
+    await minutes(60);
+    const first = kestrel.copy('Halden')!.at;
+    await kestrel.setsApart('Halden', sumOf(HALL));
+    await world.pass(24 * HOUR);
+    const state = (await opens('open', YES)).shown.join('\n');
+    assert.ok(kestrel.copy('Halden')!.at > first && !state.includes('lacks'), state);
+  });
+}

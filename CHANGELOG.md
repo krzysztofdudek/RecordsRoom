@@ -20,6 +20,8 @@
 ### Fixed
 
 - An answer says `[picture, gone before it was fetched]` below your message when a picture that you gave was gone before Records Room could fetch it. It used to say nothing.
+- A nightly copy that lacks something now waits for your yes until what was missing is there again. The copy of a later night could take the place of the good one without your yes, once newer things made up the count, and the only copy of what was lost was gone.
+- A nightly copy no longer says that it lacks something when a file only moved to what is kept apart.
 
 ### For the agent that updates
 

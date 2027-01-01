@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { missingFrom, settledOf } from '../../src/store/copies/domain/night.ts';
 import { FLOOR } from '../../src/both/room/offers.ts';
 import { openWorld, type World } from '../../sim/world.ts';
 
@@ -146,6 +147,35 @@ test('a copy that lacks something, with nobody who took it out, does not count u
   assert.deepEqual(await opens('open copies accept', YES), { code: 0, shown: [ASKS, 'No copy waits for your yes.'] });
   await world.pass(DAY);
   assert.equal(harbor.copy('Halden')?.at, '2026-12-17T02:10:00.000Z');
+});
+
+test('while a copy that lacks something waits for a yes, no later night takes the place of the good one, however much newer came in, until what was missing is there again', async () => {
+  const { world, harbor, brings, state } = await open();
+  await brings('one', 'two');
+  await world.pass(HOUR + MINUTE);
+  await harbor.spoil('Halden', 'older');
+  await world.pass(17 * HOUR);
+  await brings('three', 'four', 'five');
+  await world.pass(DAY);
+  await world.pass(DAY);
+  assert.deepEqual(harbor.copy('Halden'), { at: FIRST, ids: ['one', 'two'] });
+  assert.equal((await state()).says[0], "Today's copy lacks 1 thing that the one of 15 December has, and nobody deleted or shortened them.");
+});
+
+test('what was missing is there again when the same file holds it again, under the name of an attachment or of its smaller form', () => {
+  const holds = (path: string, things: number) => ({ path, counts: [{ area: 'Halden', computer: 'mill', month: '2026-12', things }] });
+  const [sum, other] = ['a'.repeat(64), 'b'.repeat(64)];
+  const before = [holds('areas/a1/records/2026-12-14.1.sqlite', 2), holds(`areas/a1/files/${sum}`, 1)];
+  assert.deepEqual(missingFrom(before, [holds('areas/a1/records/2026-12-14.1.sqlite', 2), holds(`areas/a1/files/${sum}.${other}.webp`, 1)]), []);
+  assert.deepEqual(missingFrom(before, [holds('areas/a1/records/2026-12-14.1.sqlite', 1), holds('areas/a1/records/2026-12-14.2.sqlite', 9), holds(`areas/a1/files/${sum}`, 1)]).map(({ things }) => things), [1]);
+});
+
+test('an attachment that stands in its area and in what is kept apart in it counts once, under the area', () => {
+  const holds = (path: string, area: string) => ({ path, counts: [{ area, things: 1 }] });
+  const [sum, other] = ['a'.repeat(64), 'b'.repeat(64)];
+  const both = [holds(`areas/a1/files/${sum}.${other}.webp`, 'a1'), holds(`areas/a1/apart/files/${sum}`, 'a1/apart')];
+  assert.deepEqual(settledOf(both), [holds(`areas/a1/files/${sum}`, 'a1')]);
+  assert.deepEqual(missingFrom(settledOf([holds(`areas/a1/files/${sum}`, 'a1')]), settledOf([holds(`areas/a1/apart/files/${sum}`, 'a1/apart')])), []);
 });
 
 test('what the archive put apart itself is no loss', async () => {
