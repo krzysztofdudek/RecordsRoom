@@ -41,8 +41,11 @@ export const ONE_PLACE = [
   { name: 'every address of the machine', find: /^(0\.0\.0\.0|::)$/, where: [], why: 'the store listens only at addresses that somebody named' },
 ];
 
-/** Packages that ship, as 'package': 'the only folder that may import it'. */
-export const PACKAGES = { 'pdfjs-dist': 'src/taker/documents/adapters/document-text/' };
+/** Packages that ship, as 'package': 'the only folder that may import it'. Of one with an owner the whole name, `@owner/package`. */
+export const PACKAGES = {
+  'pdfjs-dist': 'src/taker/documents/adapters/document-text/',
+  '@jsquash/webp': 'src/store/records/adapters/smaller/',
+};
 
 /**
  * Real places the repository knows by name, as 'host': { why, where }. `why` says why somebody has to name it, and `where` holds

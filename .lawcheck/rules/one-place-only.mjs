@@ -5,6 +5,9 @@ const NAMED = ['identifier', 'property_identifier', 'shorthand_property_identifi
 const allows = (where, path) => where.some((start) => path.startsWith(start));
 const NAMES_A_HOST = ['string', 'template_string', 'identifier', 'member_expression', 'call_expression'];
 
+/** `pdfjs-dist` of `pdfjs-dist/legacy/build/pdf.mjs`, and both parts of `@owner/package/file.js`. */
+const packageOf = (name) => name.split('/').slice(0, name.startsWith('@') ? 2 : 1).join('/');
+
 const given = (list) => list?.children.filter((one) => one.named && one.type !== 'comment') ?? [];
 
 /** A server that is told only its port listens at every address of the machine. */
@@ -46,6 +49,6 @@ export async function check({ files: [file] }) {
     const found = ONE_PLACE.find(({ find, where, given = [] }) => find.test(text(node)) && !allows(where, file.path) && !(givesAway(node, parent) && allows(given, file.path)));
     if (found) out.set(`${node.line} ${found.name}`, { line: node.line, message: `has ${found.name}, ${text(node).trim().slice(0, 30)}; ${found.where.length ? `it stands only in ${found.where.join(', ')}` : 'nothing here may use it'}${found.given ? `, and as { ${text(node)}: … } for a program that is started in ${found.given.join(', ')}` : ''}, because ${found.why}` });
   }
-  const strangers = (await sourcesOf(file)).filter(({ name }) => name && !isOwn(name) && !name.startsWith('node:') && !file.path.startsWith(PACKAGES[name.split('/')[0]] ?? '\0'));
+  const strangers = (await sourcesOf(file)).filter(({ name }) => name && !isOwn(name) && !name.startsWith('node:') && !file.path.startsWith(PACKAGES[packageOf(name)] ?? '\0'));
   return [...out.values(), ...strangers.map(({ line, name }) => ({ line, message: `imports the package ${name}; a release holds only ${Object.keys(PACKAGES).join(', ')}, each in its one adapter` }))];
 }

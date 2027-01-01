@@ -270,6 +270,13 @@ It goes on: records read --next ha-next-8qd4m2vkmv
 - **A file that an older archive handed over** opens alone, with its own words, page after page until all of it was given. One that is no text says so in their place: `[no text: a PDF file, 48,200 bytes. To have it as a file: records read ha-4wzr8t2ncp --into <file>]`
 - `--into <file>` writes all bytes of such a file, or of any one thing, into a new file on this computer: `Written, as it was: /tmp/plan.pdf, 48,200 bytes. [records:from ha-4wzr8t2ncp]`. Whoever may read the thing may do this, and nobody else. Only your own account can open the new file. Where something stands already nothing is written, and neither is half a file.
 - Where something is missing, its place says so and why: `[shortened after 90 days: 46,200 characters are gone between the first and the last 1,000]` (section 10) · `[T3 kept the first 30,000 characters, and the file with the rest was gone]` · `[T3 kept the last 8,000 characters, and names no file with the rest]` · `[T3 cut 12,400 characters out of the middle]` · `[picture, gone before it was fetched]` (section 7)
+- **A picture that was made smaller** (section 10) says so below the line of the agent that looked at it *(not built yet)*. Of one that is as it came nothing stands there, and neither of them can be shown yet:
+
+```
+14:08  Claude Code, an agent, read a file: Returns/hall.png
+       [picture, made smaller: 84,100 bytes in place of 640,212]
+```
+
 - **A key never opens another thing,** also after the archive went back to a copy. The name another tool gave a thing opens it too: `records read meeting/2026-12-07-returns-weekly`
 
 The files of a conversation, such as pictures, printouts and films, at 16:34:
@@ -1222,6 +1229,38 @@ This shortens the weeks from 7 September to 8 November 2026: 6 GB go.
   The copy on harbor has them whole until tomorrow, 03:10, "Blue" until you connect it.
   Then they are cut there too.
 This cannot be undone. Type the passphrase to shorten, or press Enter to leave it:
+```
+
+### Pictures that agents looked at
+
+*(not built yet)* harbor makes each picture that an agent's tool looked at smaller, those too that are here already. It keeps its width and its height and what is transparent in it, and is a little less sharp. It takes about an eighth of the room. The original goes, and nobody can bring it back. This asks nothing of you, and your time above holds for the smaller one as for the original.
+
+| Stays as it came | Why |
+|---|---|
+| a picture that you gave, also when an agent looked at the same one | it is yours. When you give one that was made smaller before, the original comes in again |
+| one of which harbor does not know where it came from | it may be yours |
+| what came from an older archive, from mail, Teams, meetings, Front Desk or another tool, and every document | only what an agent's tool looked at in T3 is made smaller |
+| a picture inside a line of a conversation from outside T3 | the line stays as it was said |
+| JPEG and every kind but PNG | little would be won |
+| one that moves, is damaged or interlaced, or has more than 100 MB, more than 32 million points or a side of more than 16,383 | it cannot be made smaller safely |
+| one that would not become smaller | nothing would be won |
+
+- **It comes after all other work.** New pictures go first, if they can before the next copy of the night. Then come those that are here already, the largest first. A few thousand take some hours, and many more take days.
+- **The copy on harbor has the original** until the next good night. Until then `restore` brings it back, and harbor makes it smaller once more.
+- **The colours** may differ by a shade, because a picture's own colour profile goes with the original.
+- **To keep all of them as they came,** write the word `whole` into a file on harbor. It holds from the next picture on. What was made smaller stays so.
+
+```
+$ echo whole > ~/.oma/records-room/config/pictures.txt
+```
+
+Take the file away, and it goes on. With any other word in it than `smaller` the pictures stay whole too, because it may have been meant so.
+
+**Going back to the release before** works, but that one does not know the smaller pictures. The installer says so when it goes back:
+
+```
+0.5.2 does not know the pictures that 0.6.0 made smaller. They stay where they are, and no copy that 0.5.2 makes has them.
+Each night it says that its copy lacks them, and the last copy of 0.6.0 stays. As long as 0.5.2 runs, do not type: records open copies accept
 ```
 
 ## 11. The first day
