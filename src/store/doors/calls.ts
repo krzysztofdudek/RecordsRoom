@@ -70,8 +70,8 @@ export function callsDoor({ store, clock, log }: { store: Store; clock: Clock; l
     const opens = name === 'beat' && Array.isArray(fields.areas) ? { opens: store.opens(computer) } : {};
     if (Math.abs(beat.ahead) > FAR) return { said: { said: 'clock-off', ahead: beat.ahead, ...opens }, last: false };
     if (name === 'beat') {
-      const [life, lacks, whose] = [store.life(), store.lacks(marksFrom(fields)), store.whose(computer)];
-      return { said: { said: 'heard', ...life === undefined ? {} : { life }, ...lacks.length ? { lacks } : {}, ...whose ? { whose } : {}, ...opens }, last: false };
+      const [life, safe, lacks, whose] = [store.life(), store.safe(), store.lacks(marksFrom(fields)), store.whose(computer)];
+      return { said: { said: 'heard', ...life === undefined ? {} : { life }, ...safe === undefined ? {} : { safe }, ...lacks.length ? { lacks } : {}, ...whose ? { whose } : {}, ...opens }, last: false };
     }
     if (name === 'file') {
       const part = partFrom(fields);

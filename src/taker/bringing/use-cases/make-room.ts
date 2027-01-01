@@ -19,6 +19,9 @@ export async function keep(waiting: Waiting, shelf: Shelf, copy: Copy, bytes?: U
   return kept;
 }
 
+/** So many bytes from its beginning are in the store. A file that a row still names may have to go there once more. */
+export const inStoreOf = (copy: Copy, wanted: Set<string>) => copy.source !== 'file' ? hereOf(copy) : wanted.has(copy.place) ? 0 : copy.read;
+
 /** Nothing more is read from this copy. While its file or its thread stands, the next look begins another one. */
 export const giveUp = (waiting: Waiting, shelf: Shelf, copy: Copy) => keep(waiting, shelf, { ...copy, over: true, damaged: true });
 
@@ -35,7 +38,7 @@ export function roomFor({ waiting, room, floor }: { waiting: Waiting; room: Disk
       const wanted = wantedOf(shelf);
       for (const copy of [...shelf.copies.values(), ...shelf.files.values()]) {
         const isFile = copy.source === 'file';
-        const here = !isFile ? hereOf(copy) : wanted.has(copy.place) ? 0 : copy.read;
+        const here = inStoreOf(copy, wanted);
         // Half a file is what a taker left that was killed.
         const isHalf = isFile && !copy.whole;
         if (copy.over || here <= copy.kept || !isHalf && !await stands(copy)) continue;
@@ -43,7 +46,7 @@ export function roomFor({ waiting, room, floor }: { waiting: Waiting; room: Disk
         if (await waiting.letGo(next) === 'full') break;
         (isFile ? shelf.files : shelf.copies).set(copy.number, next);
       }
-      await waiting.shrink();
+      while (await waiting.shrink() === 'more');
       const free = await room.free();
       short = free < floor;
       return free >= floor + more;

@@ -14,6 +14,8 @@ export async function turnTo(waiting: Waiting, shelf: Shelf, another: boolean) {
   const given = another ? [...shelf.words].flatMap(([id, { area }]) => area === undefined ? [] : [id]) : [];
   if (given.length && await waiting.says(new Map(given.map((id) => [id, undefined]))) === 'full') isNoted = false;
   for (const id of given) shelf.words.delete(id);
+  // What was about to be let go was counted for the store as it stood.
+  if (await waiting.batched(undefined) === 'full') isNoted = false;
   for (const [id, about] of another ? shelf.conversations : []) {
     if (about.area === undefined || about.earlier) continue;
     const next = { ...about, earlier: true as const };
@@ -26,7 +28,7 @@ export async function turnTo(waiting: Waiting, shelf: Shelf, another: boolean) {
       lacks = copy.lines;
       for await (const lines of linesOf(waiting, copy, copy.kept)) if (lines !== 'damaged') lacks -= lines.filter(({ from, length, next }) => next > from + length).length;
     }
-    const next = unsent(copy, lacks);
+    const next = unsent(copy, lacks, !another && copy.kept <= (copy.safe ?? 0));
     if (next === copy || await keep(waiting, shelf, next) !== 'full') continue;
     shelf.copies.set(copy.number, next);
     isNoted = false;

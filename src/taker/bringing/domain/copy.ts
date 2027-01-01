@@ -19,6 +19,10 @@ export type Lay = { names: string[]; found: Exclude<Found, 'gone' | 'unknown'> }
 export type Copy = {
   number: number; source: Source; path: string; conversation: string; place: string; stamp: string; read: number; head: string; tail: string; over: boolean; kept: number; next: At; lines: number; left: Left[];
   damaged?: boolean; whole?: true;
+  /** From this byte on nothing ever counts as safe: a line there that the store could not take into what it keeps, or what may have been lost by the store after it was sent. */
+  unheld?: number;
+  /** What lies before this byte was let go because it was safe. */
+  safe?: number;
   /** Since then the store was offered the first of what nobody sent yet, and has not taken it. */
   refused?: string;
   /** The rows that are too long for any delivery as they are now. They were not read, and nothing of them is here. */
@@ -48,6 +52,13 @@ export type Source = 'claude-code' | 't3' | 'file';
 export type Conversation = { folder?: string; area?: string; earlier?: true; project?: string; changes?: number };
 /** What the person said of a conversation, or of a file that it names, and when: into which `area` it goes, and without one that it stays here. */
 export type Word = { area?: string; at: string };
+/**
+ * What will be let go once it is safe: of each of `rows`, copies of threads, so many bytes from its beginning, and each of
+ * `files`, copies of files, whole. All of it was in the store when the batch was made. `ask`: files of which the store has not
+ * said yet that it has them. `after`: so many nights the store had begun after all that.
+ */
+export type Batch = { rows: [number, number][]; files: number[]; ask: number[]; after?: number };
+
 /** By this a word is noted: for a conversation, or for these files that it names. */
 export const wordKey = (conversation: string, ...files: string[]) => JSON.stringify([conversation, ...files]);
 /** A row of a thread that was seen: in which stay of it first, and by a mark what it said when it was taken into the copy. Before that, `says` is empty. */
@@ -78,11 +89,11 @@ export function pending({ files, ...copy }: Copy): Copy {
   const all = files?.filter(({ from }) => from >= copy.next.byte || copy.left.some((one) => one.from === from));
   return { ...copy, ...all?.length ? { files: all } : {} };
 }
-/** As if nothing of it had been sent, for another store. What is left of one that was partly let go is sent too, and nothing more comes to it: while its file or its thread stands, another copy gets all of it. `lacks`: so many lines were let go. */
-export function unsent(copy: Copy, lacks = 0): Copy {
+/** As if nothing of it had been sent, for another store. What is left of one that was partly let go is sent too, and nothing more comes to it: while its file or its thread stands, another copy gets all of it. `gone`: so many lines were let go. `isSafe`: the store has those, for it is the same one, which went back to a copy of itself, and they were safe. */
+export function unsent(copy: Copy, gone = 0, isSafe = false): Copy {
   if (copy.source === 'file' || copy.damaged || !copy.next.byte && !copy.left.length) return copy;
   const { files: _, refused: __, whole, ...about } = copy;
-  return { ...about, next: { ...BEGINNING, byte: copy.kept, lines: lacks }, left: [], ...copy.source === 't3' ? { again: true } : {}, ...copy.kept ? { over: true, lacks } : whole ? { whole } : {} };
+  return { ...about, next: { ...BEGINNING, byte: copy.kept, lines: gone }, left: [], ...copy.source === 't3' ? { again: true } : {}, ...copy.kept ? { over: true, lacks: isSafe ? 0 : gone } : whole ? { whole } : {} };
 }
 /** Something of it is in no copy here that can be read, so its file or its thread is read again while it stands. */
 export const isSpoiled = (copy: Copy) => copy.lacks !== undefined || copy.damaged === true && waitsOf(copy) > 0;

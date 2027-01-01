@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 import { chmodSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -73,6 +74,17 @@ function contract(side: string, make: () => Side) {
     assert.deepEqual((await waiting.all()).copies, [{ ...copy, kept: 5 }, other]);
     assert.deepEqual([said(await waiting.read(number, 3)), said(await waiting.read(number, 5)), said(await waiting.read(number, 1)), said(await waiting.read(other.number, 0))], ['def', 'f', 'damaged', 'xyz']);
     assert.equal(said(await again().read(number, 5)), 'f');
+  });
+  test(`${side} waiting: what will be let go once it is safe is there after a new start, until it is noted away`, async () => {
+    const { waiting, again } = make();
+    const batch = { rows: [[1, 5] as [number, number]], files: [2], ask: [], after: 3 };
+    assert.equal(await waiting.batch(), undefined);
+    assert.equal(await waiting.batched(batch), 'noted');
+    const then = again();
+    assert.deepEqual(await then.batch(), batch);
+    assert.deepEqual([await then.gap(), await then.gapped('a night')], ['', 'noted']);
+    await then.batched(undefined);
+    assert.deepEqual([await then.batch(), await then.gap()], [undefined, 'a night']);
   });
   test(`${side} waiting: the rows of a place are noted with the bytes they stand in, the first stay of each holds, and forgotten is only what they said`, async () => {
     const { waiting, again } = make();
@@ -152,6 +164,28 @@ test('real waiting: what was let go gives its room back to the disk', async () =
   await waiting.shrink();
   assert.ok(before > text.length / 2 && size() < before / 5, `${before} and then ${size()}`);
   assert.equal(said(await waiting.read(number, read - 3)), 'end');
+});
+test('real waiting: much that is gone at once is taken away in small steps, also after a new start, and the disk gets it all back', async () => {
+  const folder = newFolder();
+  const waiting = opened(folder);
+  const size = () => readdirSync(folder).reduce((so, name) => so + statSync(join(folder, name)).size, 0);
+  let copy = NEW;
+  // Nothing in it repeats, so it cannot be pressed.
+  for (let n = 0; n < 32; n++) {
+    const part = randomBytes(384 * 1024);
+    copy = { ...copy, read: copy.read + part.length };
+    copy.number = await waiting.keep(copy, part) as number;
+  }
+  const before = size();
+  assert.equal(await waiting.letGo({ ...copy, kept: copy.read }), 'gone');
+  assert.equal(await waiting.shrink(), 'more');
+  const first = size();
+  assert.ok(first > before / 2, `${before} and then ${first}`);
+  closed(waiting);
+  const then = opened(folder);
+  let steps = 1;
+  while (await then.shrink() === 'more') steps += 1;
+  assert.ok(steps > 2 && size() < before / 20, `${steps} steps, from ${before} to ${size()}`);
 });
 const { exec } = DatabaseSync.prototype;
 /** The folder opened, and the adapter's own connection. */

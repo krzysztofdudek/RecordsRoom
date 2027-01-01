@@ -10,6 +10,7 @@ export { roomFor, wantedOf, type Shelf } from './use-cases/make-room.ts';
 export { takeAnswers } from './use-cases/take-answers.ts';
 export { sendFiles } from './use-cases/send-files.ts';
 export { takeOffered } from './use-cases/take-offered.ts';
+export { letsGo } from './use-cases/let-go.ts';
 export { filesAgain, turnTo } from './use-cases/turn-to.ts';
 export { areaFor, eitherOf, findFolders, goesTo, folderOfFile, isFileGone, isGone, layOf, mayGoAlong, staysMoved, type IsTaken, type Seen } from './use-cases/whose-is-it.ts';
 export { makeWaits } from './use-cases/what-waits.ts';

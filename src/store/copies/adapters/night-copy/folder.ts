@@ -171,7 +171,22 @@ export function copiesIn(archive: string, place: string, look: Look): NightCopy 
     return bytes;
   };
 
+  /** The moment of the copy that counted when its listings were last read, and by what they were then. */
+  let counted: { by: string; at: string | undefined } | undefined;
+  const stands = () => {
+    const by = namesIn(place).filter((name) => TAKEN.test(name)).map((name) => {
+      const listed = statSync(`${place}/${name}/${LISTING}`, { throwIfNoEntry: false });
+      return `${name} ${listed?.size} ${listed?.mtimeMs}`;
+    }).join();
+    if (counted?.by !== by) counted = { by, at: takenIn(place)[0]?.night.at };
+    return counted.at;
+  };
+
   return {
+    stands: async () => {
+      const at = orFailure(place, stands);
+      return at === 'away' || at === 'full' || at === 'failed' ? undefined : at;
+    },
     last: async () => takenIn(place)[0]?.night,
     other: async () => listing.of(other),
     needs: async () => orFailure(place, () => left ? Math.max(0, planned - copiedSoFar) : toCopy()),

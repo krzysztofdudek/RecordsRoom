@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.3 (2027-01-01)
+
+### Changed
+
+- Once a nightly copy that was read back holds what a computer brought, that computer deletes its own copy of it, to free disk space: the fetched files, and the rows of T3 that T3 on that computer still has.
+
+### For the agent that updates
+
+- **Why:** an earlier build keeps running until the installer of this release is run.
+- **Do:** get the source of 0.2.3 with Git, pack it with Node 24 or later from nodejs.org (`node install/pack.mjs <new folder>`), then type `sh <new folder>/install`. Do the computer of the archive first.
+- **Only when:** the computer already has a build of Records Room.
+- **Restarts:** the installer restarts the services of Records Room itself.
+- **Check:** `records check` does not begin with `Broken.`, and its last line names `Records Room 0.2.3`.
+
 ## 0.2.2 (2026-12-30)
 
 ### Changed

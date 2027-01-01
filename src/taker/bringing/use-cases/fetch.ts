@@ -15,11 +15,12 @@ export const heldFile = ({ files }: Shelf, sum: string) => [...files.values()].f
 
 /** The same name for the same file of the same row. */
 export const nameOfFile = (thread: string, row: string, { path, at }: T3File) => JSON.stringify([thread, row, path, at]);
-/** The path in such a name. */
-export function pathIn(name: string) {
+/** The thread in such a name, and the path. */
+export function partsOf(name: string) {
   const parts = fromJson(name);
-  return Array.isArray(parts) ? String(parts[2]) : '';
+  return Array.isArray(parts) ? { thread: String(parts[0]), path: String(parts[2]) } : { thread: '', path: '' };
 }
+export const pathIn = (name: string) => partsOf(name).path;
 
 /** `layOf` says where a file lies now, unless nobody can tell. */
 export type FetchPorts = { t3: SourceT3; waiting: Waiting; room: Room; layOf(path: string): Promise<Lay | undefined> };

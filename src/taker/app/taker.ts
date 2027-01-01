@@ -5,7 +5,7 @@ import { MOST_THINGS } from '../../both/line/offers.ts';
 import type { Areas, Brought, CollectionsAsked, FilePart, Heard, Moved, NotTaken, Opens, StoreLine, TakersNote, Thing, Trouble, Untaken, WhatWaits } from '../../both/line/offers.ts';
 import type { DiskRoom } from '../../both/room/offers.ts';
 import type { Clock } from '../../both/time/offers.ts';
-import { areaFor, bring, eitherOf, fetchAgain, filesAgain, findFolders, folderOfFile, goesTo, heldFile, isFileGone, isGone, layOf, look, lookAtT3, makeWaits, mayGoAlong, noteLays, pathIn, proposalFrom, roomFor, sendFiles, stayOf, staysMoved, sumOf, takeAnswers, takeOffered, tellFolder, triesFrom, turnTo, waitingIn, waitsOf, wantedOf, type Copy, type IsTaken, type Look, type LookAtT3, type Note, type Seen, type Shelf, type Waiting } from '../bringing/offers.ts';
+import { areaFor, bring, eitherOf, fetchAgain, filesAgain, findFolders, folderOfFile, goesTo, heldFile, isFileGone, isGone, layOf, letsGo, look, lookAtT3, makeWaits, mayGoAlong, noteLays, pathIn, proposalFrom, roomFor, sendFiles, stayOf, staysMoved, sumOf, takeAnswers, takeOffered, tellFolder, triesFrom, turnTo, waitingIn, waitsOf, wantedOf, type Copy, type IsTaken, type Look, type LookAtT3, type Note, type Seen, type Shelf, type Waiting } from '../bringing/offers.ts';
 import { add, isDue, listed, proposals, rename, yes, rest as restCollection, scan, send as sendCollection, sendAgain, WORKSPACE, type CollectionList, type MayLie, type SourceFolders } from '../collections/offers.ts';
 import { HANDED, type SourceFrontDesk, type SourceSessions, type SourceT3, type SourceTools, type Thread, type Tool } from '../sources/offers.ts';
 
@@ -40,6 +40,7 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
     await sendAgain(collections);
     last = last && { ...last, heard: '', since: '', brought: undefined, upTo: {}, tools: {}, desk: undefined, life: undefined, whose: undefined };
   }
+  const safe = letsGo(waiting, shelf);
   let life = last?.life;
   /** The same as in the note, unless what follows from it could not be noted. */
   let notedLife = life;
@@ -350,8 +351,9 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
         [upTo, reached, ofDesk] = [{}, {}, undefined];
         sentOfDesk.clear();
         await sendAgain(collections);
+        safe.forget();
         if (await turnTo(waiting, shelf, false)) notedLife = life;
-      }
+      } else await safe.heard(heard.said === 'heard' ? heard.safe : undefined);
       // Somebody took away what an older archive had handed over, so it has to do that once more. What is still there is only counted again.
       const lacks = heard.said === 'heard' && heard.lacks || [];
       if (lacks.length) reached = Object.fromEntries(Object.entries(reached).filter(([, { marks = [] }]) => !marks.some((mark) => lacks.includes(mark))));
@@ -450,6 +452,24 @@ export async function makeTaker({ clock, here, homes, cards, repositories, sessi
     if (mayAsk && !behind) ofTools = { unread: unread + broken, isOpen: open || unread > 0 };
     if (!(takes && over)) await tools.end();
     stop();
+    // After all that is brought, so that it holds nothing up.
+    let asking = true;
+    const stopAsking = clock.later(MINUTE, () => { asking = false; });
+    await safe.step({
+      t3, threads: ofT3.threads, isOver: () => !asking,
+      has: takes ? async (file, area, copy, name) => {
+        const cards = await seen();
+        if (!cards.stand) return 'not now';
+        // It stays, and holds up no other file.
+        if (!isTaken(area, 't3')) return 'no';
+        if (name !== undefined && await mayGoAlong(cards, here, shelf, copy.conversation, name, area) !== 'yes') return 'no';
+        const heard = await sendPart({ area, source: 't3', sum: file.place, size: file.read, from: 0, bytes: '' });
+        // These the store says of this file and not of the moment, so the next one is asked about.
+        if (heard.said !== 'parts') return ['not-allowed', 'failed', 'no-message', 'too-long'].includes(heard.said) ? 'no' : 'not now';
+        return heard.upTo === file.read ? 'yes' : 'no';
+      } : undefined,
+    });
+    stopAsking();
     const after = await seenWhole();
     broughtBy(after, at, all);
 

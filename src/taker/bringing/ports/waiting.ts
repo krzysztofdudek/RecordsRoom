@@ -1,4 +1,4 @@
-import type { Conversation, Copy, Noted, Word } from '../domain/copy.ts';
+import type { Batch, Conversation, Copy, Noted, Word } from '../domain/copy.ts';
 
 /** The taker's own copy of all it has read, and how far each of them was sent. One taker holds it. */
 export type Waiting = {
@@ -17,8 +17,14 @@ export type Waiting = {
   read(number: number, from: number): Promise<Uint8Array | 'damaged'>;
   /** The same for whoever reads beside the one that brings. These bytes hold, and take none from the other. */
   readBeside(number: number, from: number): Promise<Uint8Array | 'damaged'>;
-  /** Notes how a copy stands, and takes away what lies before its `kept`, as far as nothing behind it is lost: both or nothing. */
+  /** The name that the store gave the last time something may have been lost, as it was heard last, and none at first. */
+  gap(): Promise<string>;
+  gapped(name: string): Promise<'noted' | 'full'>;
+  /** What will be let go once it is safe, if anything was noted. */
+  batch(): Promise<Batch | undefined>;
+  batched(batch: Batch | undefined): Promise<'noted' | 'full'>;
+  /** Notes how a copy stands. What lies before its `kept` is gone from then on, as far as nothing behind it is lost, and `shrink` takes it away. */
   letGo(copy: Copy): Promise<'gone' | 'full'>;
-  /** Gives the room of what is gone back to the disk, as far as there is room to do it. What is left over is given back the next time. */
-  shrink(): Promise<void>;
+  /** Takes away a little of what is gone and gives its room back to the disk, as far as there is room to do it. `more`: something is left for another call. */
+  shrink(): Promise<'more' | 'done'>;
 };

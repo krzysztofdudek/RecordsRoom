@@ -7,6 +7,8 @@ import type { Failure, Kept, Lost, Night, Noted } from '../domain/night.ts';
 export type NightCopy = {
   /** The one that counts: the newest whose listing is whole. */
   last(): Promise<Night | undefined>;
+  /** When the one that counts was begun, without reading through what it has. */
+  stands(): Promise<string | undefined>;
   /** One that is made whole and was not taken. */
   other(): Promise<Night | undefined>;
   /** So many bytes are still to be copied of the one that was begun, or of one that would begin now. */

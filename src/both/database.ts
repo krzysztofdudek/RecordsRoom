@@ -52,14 +52,14 @@ export const isHeld = (error: unknown) => [5, 6].includes(((error as { errcode?:
 /** Whether SQLite said it, and no mistake of ours in between. */
 export const isFromTheFile = (error: unknown) => (error as { errcode?: number }).errcode !== undefined;
 
-/** Gives back what was deleted, in steps, for each of them stands in the journal first and needs room there. */
-export function shrink(file: DatabaseSync) {
+/** Gives some of what was deleted back to the disk, no more than so many pages, for they stand in the journal first and need room there. Whether more can go back. */
+export function shrinkStep(file: DatabaseSync, pages: number) {
   const free = () => (file.prepare('pragma freelist_count').get() as { freelist_count: number }).freelist_count;
-  for (let left = free(); left; left = free()) {
-    file.exec('pragma incremental_vacuum(4096)');
-    settleJournal(file);
-    if (free() >= left) return;
-  }
+  const before = free();
+  if (before) file.exec(`pragma incremental_vacuum(${pages})`);
+  settleJournal(file);
+  const left = free();
+  return left > 0 && left < before;
 }
 
 /** A second file with the same rows, those too that stand only in the journal, while others go on with the first. */

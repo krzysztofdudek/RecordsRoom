@@ -60,8 +60,9 @@ function contract(side: string, make: () => Side) {
     assert.deepEqual(inOrder(made.files), [`${A1}   1`, `${A1} kestrel 2026-12 2`, `${A1} mill 2026-11 1`, `${A1}/apart kestrel 2026-12 1`, `${A2} kestrel 2026-12 1`]);
     const paths = made.files.map(({ path }) => path);
     assert.deepEqual([paths[0], paths.at(-1), paths.findIndex((path) => path.includes('/apart/')) > paths.findLastIndex((path) => path.startsWith('areas/') && !path.includes('/apart/'))], ['state.sqlite', 'orders.sqlite', true]);
-    assert.deepEqual([await copy.last(), (await copy.other())?.at], [undefined, AT]);
+    assert.deepEqual([await copy.last(), (await copy.other())?.at, await copy.stands()], [undefined, AT, undefined]);
     assert.equal(await copy.take(), undefined);
+    assert.equal(await copy.stands(), AT);
     assert.deepEqual([(await again().last())?.at, await again().other()], [AT, undefined]);
   });
   test(`${side} copies: what an older archive handed over is in none, for that one still has it`, async () => {
@@ -207,6 +208,15 @@ function contract(side: string, make: () => Side) {
     await records.add(A1, piece('one'));
     loseFolder();
     assert.deepEqual([await copy.begin(), await copy.last()], ['away', undefined]);
+  });
+  test(`${side} copies: the one that counts is not said to stand once its folder is gone`, async () => {
+    const { copy, records, loseFolder } = make();
+    await records.add(A1, piece('one'));
+    await night(copy);
+    await copy.take();
+    assert.equal(await copy.stands(), AT);
+    loseFolder();
+    assert.equal(await copy.stands(), undefined);
   });
   test(`${side} copies: what became of the last one is known after a start`, async () => {
     const { copy, again } = make();
@@ -369,8 +379,9 @@ test('real copies: one byte changed in the listing, or a listing that is cut off
     await copy.take();
     const listing = join(taken(place), 'copy.json');
     const text = readFileSync(listing, 'utf8');
+    assert.equal(await copy.stands(), AT);
     writeFileSync(listing, spoil(text));
-    assert.equal(await copy.last(), undefined);
+    assert.deepEqual([await copy.stands(), await copy.last()], [undefined, undefined]);
     await night(copy, NEXT);
     assert.deepEqual([await copy.take(), (await copy.last())?.at, existsSync(listing)], [undefined, NEXT, false]);
   }

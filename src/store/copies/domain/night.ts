@@ -9,8 +9,8 @@ import type { Count } from '../../records/offers.ts';
 export type Kept = { path: string; sum: string; size: number; once?: true; seen?: string; older?: true; unread?: number; records?: { area: string; file: string }; counts?: Count[]; gone?: Count[] };
 /** One that cannot be read, and no night before has it. */
 export type Lost = { path: string; lost: true; records?: { area: string; file: string } };
-/** `at`: when it was begun, so it has everything that was here by then, but for what is `lost`. */
-export type Night = { at: string; files: Kept[]; lost?: Lost[] };
+/** `at`: when it was begun, so it has everything that was here by then, but for what is `lost`. `nr`: which night of the archive it is, counted and not told by the clock. */
+export type Night = { at: string; nr?: number; files: Kept[]; lost?: Lost[] };
 /** What stands beside the areas, and nobody can make again: what the archive noted of itself, and what the person ordered. */
 export type Own = 'state' | 'orders';
 /** Those of them that cannot be read or are gone, and the night that has them whole, when there is one. */
@@ -19,12 +19,20 @@ export type Broken = { files: Own[]; night?: Night };
 export type Failure = 'full' | 'failed' | 'away';
 /** What became of the last night. `begun`: nobody was there to say. */
 export type Tried = { at: string; how: 'begun' | 'good' | 'lacks' | Failure };
-/** The last night that counted, and what it held. This stands beside the archive, so that a copy whose listing is gone too does not pass for the first one. */
-export type Held = { at: string; counts: Count[] };
+/**
+ * The last night that counted, and what it held. This stands beside the archive, so that a copy whose listing is gone too does not
+ * pass for the first one. `safe`: the number of this night, when it is whole, so that a computer may let go of what was here before
+ * it. `gap`: the name of the last time something may have been lost, by a night that was not whole or lacked something.
+ */
+export type Held = { at: string; counts: Count[]; safe?: number; gap?: string };
 /** Going back to the copy of a moment, `at` which moment somebody asked for that, or it was done. `damaged`: a file of the copy is not what was written. `only`: these went back, and nothing else. */
 export type Back = { to: string; at: string; how: 'asked' | 'done' | 'damaged' | Failure; only?: Own[] };
 /** `life`: another name than before says that the archive went back, so it may hold less than it said. It has none before that. */
-export type Noted = { tried?: Tried; held?: Held; back?: Back; life?: string };
+/** `begun`: so many nights were begun. */
+export type Noted = { tried?: Tried; held?: Held; back?: Back; life?: string; begun?: number };
+
+/** Whether a night has everything of what was here when it began: no file of it is lost, older or not what was written. */
+export const isWhole = ({ files, lost = [] }: Pick<Night, 'files' | 'lost'>) => !lost.length && !files.some(({ older, unread }) => older || unread);
 
 const HOUR = 60 * 60_000;
 const AT = '03:10';

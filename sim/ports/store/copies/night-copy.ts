@@ -53,6 +53,7 @@ export function copiesOn(disk: Disk): NightCopy {
     return [one.damaged ? { ...known!, older: true } : { path, sum: sumOfWeek(one), size: one.places.size }];
   };
   return {
+    stands: async () => copies.away ? undefined : copies.last?.night.at,
     last: async () => copies.last?.night,
     other: async () => copies.other?.night.files.length ? copies.other.night : undefined,
     needs: async () => copies.away ? 'away' : left ? Math.max(0, planned - done) : toCopy(),
@@ -104,9 +105,9 @@ export function copiesOn(disk: Disk): NightCopy {
       return undefined;
     }),
     noted: async () => {
-      const { tried, held, back, life } = copies;
+      const { tried, held, back, life, begun } = copies;
       // What was noted is replaced as a whole, and never changed.
-      return { ...tried ? { tried } : {}, ...held ? { held } : {}, ...back ? { back } : {}, ...life ? { life } : {} };
+      return { ...tried ? { tried } : {}, ...held ? { held } : {}, ...back ? { back } : {}, ...life ? { life } : {}, ...begun ? { begun } : {} };
     },
     note: async (what) => { Object.assign(copies, structuredClone(what)); },
   };

@@ -53,6 +53,11 @@ export function t3Program(t3: T3, clock: () => string) {
       touch(id);
       carriedOut(id, 'thread.workspace.move', `repair-project-directory-session:${id}:${t3.commands.length}`);
     },
+    /** One message is gone from its thread. */
+    removes: (thread: string, id: string) => {
+      tables.messages.delete(id);
+      touch(thread);
+    },
     /** The thread is deleted, and T3 drops all that stood in it. */
     deletes: (id: string) => {
       for (const [name, rows] of Object.entries(tables)) if (name !== 'threads') for (const [key, row] of rows) if (row.thread_id === id) rows.delete(key);

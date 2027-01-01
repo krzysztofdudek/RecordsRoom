@@ -202,6 +202,7 @@ export async function bring({ seen, here, waiting, send }: Ports, shelf: Shelf, 
     if (await waiting.knows(copy.conversation, { ...about, area: stands }) === 'full') return 'stop';
     shelf.conversations.set(copy.conversation, { ...about, area: stands });
   }
+  const unheld = Math.min(copy.unheld ?? Infinity, ...go.flatMap((one, n) => said[n] === 'unreadable' ? [one.from] : []));
   const { refused: _, ...taken } = copy;
-  return noted({ ...taken, next, left: [...passed, ...refused] });
+  return noted({ ...taken, next, left: [...passed, ...refused], ...unheld === Infinity ? {} : { unheld } });
 }

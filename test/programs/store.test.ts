@@ -79,6 +79,8 @@ async function line(shown?: Shown, port = store.port) {
 const post = (path: string, text: string, length = Buffer.byteLength(text)) => `POST ${path} HTTP/1.1\r\nhost: harbor\r\ncontent-length: ${length}\r\n\r\n${text}`;
 const beat = () => post('/1/beat', JSON.stringify({ now: store.now(), computer: 'mill' }));
 const bring = (...ids: string[]) => post('/1/bring', JSON.stringify({ computer: 'mill', things: ids.map((id) => ({ area: 'Halden', source: 'claude-code', place: 'returns', id, version: '1', computer: 'mill', text: 'After the audit.' })) }));
+/** What a store says to a beat before any night. */
+const HEARD = { said: 'heard', safe: { begun: 0, gap: '' } };
 const taken = (...ids: string[]) => ({ said: 'taken', things: ids.map(() => ({ said: 'here', area: 'Halden' })) });
 const held = () => {
   const area = join(folder, 'areas', readdirSync(join(folder, 'areas'))[0]!, 'records');
@@ -92,7 +94,7 @@ const held = () => {
 
 test('the key that a computer proved says who it is, whatever its certificate and its message say', async () => {
   const kestrel = await line(KESTREL);
-  assert.deepEqual([await kestrel.ask(beat()), await kestrel.ask(bring('one')), await kestrel.ask(bring('one', 'two'))], [{ said: 'heard' }, taken('one'), taken('one', 'two')]);
+  assert.deepEqual([await kestrel.ask(beat()), await kestrel.ask(bring('one')), await kestrel.ask(bring('one', 'two'))], [HEARD, taken('one'), taken('one', 'two')]);
   assert.deepEqual(held().map(({ id, computer }) => [id, computer]), [['one', 'kestrel'], ['two', 'kestrel']]);
 });
 
@@ -121,7 +123,7 @@ test('a message that is none is refused, and the program goes on', async () => {
   const kestrel = await line(KESTREL);
   const none = { said: 'no-message' };
   const half = JSON.stringify({ things: [{ area: 'Halden', source: 'claude-code', place: 'returns', id: 'half', version: '1', text: null, names: null }] });
-  assert.deepEqual([await kestrel.ask(beat()), await kestrel.ask(post('/1/bring', 'After the audit.')), await kestrel.ask(post('/1/bring', half)), await kestrel.ask(bring('one'))], [{ said: 'heard' }, none, { said: 'taken', things: [{ said: 'unreadable' }] }, taken('one')]);
+  assert.deepEqual([await kestrel.ask(beat()), await kestrel.ask(post('/1/bring', 'After the audit.')), await kestrel.ask(post('/1/bring', half)), await kestrel.ask(bring('one'))], [HEARD, none, { said: 'taken', things: [{ said: 'unreadable' }] }, taken('one')]);
   for (const [sent, said] of [[post('/1/bring', '{}', 1e9), 'too-long'], [post('/1/whiteboard', '{}'), 'no-message'], ['POST /1/beat HTTP/1.1\r\nhost: harbor\r\ntransfer-encoding: chunked\r\n\r\n', 'no-message']] as const) {
     const to = await line(KESTREL);
     to.say(sent);
@@ -149,7 +151,7 @@ test('a second message before the answer to the first ends the line, and a line 
   broken.say(post('/1/bring', '{"things"', 500));
   for (const one of sockets.splice(0)) one.destroy();
   const next = await line(KESTREL);
-  assert.deepEqual([await next.ask(beat()), await next.ask(bring('one'))], [{ said: 'heard' }, taken('one')]);
+  assert.deepEqual([await next.ask(beat()), await next.ask(bring('one'))], [HEARD, taken('one')]);
 });
 
 test('of too many lines that show no key the oldest is ended, and a computer comes through', async () => {
@@ -163,7 +165,7 @@ test('of too many lines that show no key the oldest is ended, and a computer com
     await once(more, 'connect');
   }
   const kestrel = await line(KESTREL);
-  assert.deepEqual(await kestrel.ask(beat()), { said: 'heard' });
+  assert.deepEqual(await kestrel.ask(beat()), HEARD);
   // On a line that is open still the handshake would go through.
   const late = connectTls({ socket: first, rejectUnauthorized: false });
   late.on('error', () => { /* it was ended */ });
@@ -175,14 +177,14 @@ test('of too many lines of one computer the oldest is ended', async () => {
   for (let n = 0; n < 19; n++) await line(KESTREL);
   const last = await line(KESTREL);
   // On a line that is open still the older one would hear that a newer one has spoken.
-  assert.deepEqual([await last.ask(beat()), await first.ask(beat())], [{ said: 'heard' }, null]);
+  assert.deepEqual([await last.ask(beat()), await first.ask(beat())], [HEARD, null]);
 });
 
 test('two lines that look the same from outside are two, and the end of one is not the end of the other', async () => {
   // As behind a forwarder that gives a port again before the store has heard that its last line ended.
   const { port } = await started(archive('one port'), "process.getBuiltinModule('node:net').Socket.prototype._getpeername = () => ({ address: '127.0.0.1', port: 1 });");
   const [none, kestrel] = [await line(undefined, port), await line(KESTREL, port)];
-  assert.deepEqual([await none.ask(beat()), await kestrel.ask(beat())], [{ said: 'no-key' }, { said: 'heard' }]);
+  assert.deepEqual([await none.ask(beat()), await kestrel.ask(beat())], [{ said: 'no-key' }, HEARD]);
   await none.all();
   assert.deepEqual(await kestrel.ask(bring('one')), taken('one'));
 });
@@ -191,7 +193,7 @@ test('a store that has lost its key does not start, one that has lost its orders
   const own = archive('lost');
   const first = await started(own);
   const kestrel = await line(KESTREL, first.port);
-  assert.deepEqual([await kestrel.ask(beat()), await kestrel.ask(bring('one'))], [{ said: 'heard' }, taken('one')]);
+  assert.deepEqual([await kestrel.ask(beat()), await kestrel.ask(bring('one'))], [HEARD, taken('one')]);
   await first.kill();
   const without = async (name: string) => {
     renameSync(join(own, name), join(scratch, name));

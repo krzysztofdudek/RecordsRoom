@@ -1,7 +1,7 @@
 import type { Cards, Staying } from '../../areas/offers.ts';
 import { LOG_LINES, type LogLine } from '../../faults/offers.ts';
 import { fieldsOf, fromJson } from '../../json.ts';
-import type { Areas, Means, Named, Order, There } from './messages.ts';
+import type { Areas, Means, Named, Order, Safe, There } from './messages.ts';
 
 /** A thing on its way into the archive, as far as the store's programs look at it. `moved`: its computer saw the conversation go to this area, and what it brings of it from then on was said here. `unsure`: its computer cannot tell in which area it was said, so only a store that has it already from the same computer takes it. `project`: how the one is called in which it was said. */
 export type Thing = { area: string; source: string; place: string; id: string; version: string; said?: string; names?: string[]; moved?: true; unsure?: true; project?: string; files?: FileOf[]; text: string };
@@ -26,8 +26,8 @@ export type ListsLine = { folder: string; areas: string[]; zone: string; from?: 
 
 /** What the store keeps of a computer's beats. `at`: when it spoke last, and `refused` when nothing is taken from there. `areas`: of each area how far it is there, by the store's clock. `t3`: that cannot be read there. `stays`: so many conversations stay there, by the reason. */
 export type Reported = { collections?: Named[]; at?: string; refused?: true; stays?: Staying[]; t3?: { since?: string; changed?: true }; areas: Record<string, { upTo?: string; waits: number; inDoubt?: true; older?: string[] }> };
-/** What the writer tells the store: the cards, which computer has which key, by its public half, what each of them reported last, whether the person has chosen a passphrase, and the name of the archive's life. `marks`: of each folder that holds things of an older archive. `whose`: what the person said of the older archive on each computer. `meaning`: what the person said of the search by meaning, the zone of its hours, and the Ollama elsewhere that counts. `isBroken`: it stands still until the person mends it. */
-export type Told = Cards & { computers: { name: string; key: string; takenBack?: string }[]; heard: Record<string, Reported>; isSetUp: boolean; life?: string; marks?: string[]; whose?: Record<string, Areas>; meaning?: { means: Means; zone: string; there?: There }; isBroken?: true };
+/** What the writer tells the store: the cards, which computer has which key, by its public half, what each of them reported last, whether the person has chosen a passphrase, the name of the archive's life, what a computer may rely on of the nightly copy. `marks`: of each folder that holds things of an older archive. `whose`: what the person said of the older archive on each computer. `meaning`: what the person said of the search by meaning, the zone of its hours, and the Ollama elsewhere that counts. `isBroken`: it stands still until the person mends it. */
+export type Told = Cards & { computers: { name: string; key: string; takenBack?: string }[]; heard: Record<string, Reported>; isSetUp: boolean; life?: string; safe?: Safe; marks?: string[]; whose?: Record<string, Areas>; meaning?: { means: Means; zone: string; there?: There }; isBroken?: true };
 
 export const ENDED = 'ended';
 /** No line is longer, in bytes. */

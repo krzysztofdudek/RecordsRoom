@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { areaOf, bringersOf, KINDS, mayBring, mayRead } from '../../both/areas/offers.ts';
 import { ordered } from '../../both/answers/offers.ts';
-import { ENDED, type Answer, type Answered, type Areas, type FilePart, type Helper, type HelperLines, type ListsAsked, type ListsLine, type Opens, type Order, type Question, type Reported, type Said, type Thing, type Told, type WriterLine } from '../../both/line/offers.ts';
+import { ENDED, type Answer, type Answered, type Areas, type FilePart, type Helper, type HelperLines, type ListsAsked, type ListsLine, type Opens, type Order, type Question, type Reported, type Safe, type Said, type Thing, type Told, type WriterLine } from '../../both/line/offers.ts';
 import type { Log } from '../../both/faults/offers.ts';
 import { restAfter, type Clock } from '../../both/time/offers.ts';
 import { bringerFrom, heardFrom, keepCounting, type Beat, type Meaning, type Standing } from '../answering/offers.ts';
@@ -64,6 +64,8 @@ function seatsFor(most: number) {
   };
 }
 
+/** So long what the writer last said of a copy counts. A computer beats each minute. */
+const LOOKED = 3 * 60_000;
 type NoAnswer = 'late' | 'not-allowed' | 'not-set-up' | 'broken' | 'failed';
 type Caller = { computer: string };
 type Refused = { said: 'no-key' } | { said: 'key-taken-back'; at: string };
@@ -97,9 +99,13 @@ export async function makeStore({ clock, helpers, log, model, readers = READERS 
   };
 
   let known: Told = { cards: [], unread: [], unknown: [], computers: [], heard: {}, isSetUp: false };
+  let knownAt = 0;
   for (;;) {
     const stop = clock.later(START, () => endSilent('start', START));
-    const first = await helpers.told((said) => { known = said; });
+    const first = await helpers.told((said) => {
+      known = said;
+      knownAt = Date.parse(clock.now());
+    });
     stop();
     if (first !== ENDED) break;
     await new Promise<void>((done) => { clock.later(PAUSE, done); });
@@ -260,6 +266,13 @@ export async function makeStore({ clock, helpers, log, model, readers = READERS 
   return {
     callerOf,
     life: () => known.life,
+    /** A night is named only while the writer looked for its copy a short while ago. The line of each beat has it look again. */
+    safe: (): Safe | undefined => {
+      const age = Date.parse(clock.now()) - knownAt;
+      if (known.safe?.upTo === undefined || age >= 0 && age <= LOOKED) return known.safe;
+      const { begun, gap } = known.safe;
+      return { begun, gap };
+    },
     /** Those of these marks whose folder is gone. A writer that says nothing of them has lost none. */
     lacks: (marks: string[]) => marks.filter((mark) => known.marks?.includes(mark) === false),
     /** What the person said of the older archive on this computer. */

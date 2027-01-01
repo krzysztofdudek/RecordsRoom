@@ -1,8 +1,8 @@
 import { chmodSync, mkdirSync, readdirSync } from 'node:fs';
 import { constants, zstdCompressSync, zstdDecompressSync } from 'node:zlib';
-import { holdAlone, isFull, openKept, shrink } from '../../../../both/database.ts';
+import { holdAlone, isFull, openKept, shrinkStep } from '../../../../both/database.ts';
 import { fieldsOf, fromJson } from '../../../../both/json.ts';
-import type { Conversation, Copy, Noted, Word } from '../../domain/copy.ts';
+import type { Batch, Conversation, Copy, Noted, Word } from '../../domain/copy.ts';
 import type { Waiting } from '../../ports/waiting.ts';
 
 const TABLES = `
@@ -10,10 +10,16 @@ const TABLES = `
   create table if not exists stretches (copy integer not null, start integer not null, size integer not null, bytes blob not null, primary key (copy, start)) strict;
   create table if not exists conversations (id text primary key, about text not null) strict, without rowid;
   create table if not exists words (id text primary key, about text not null) strict, without rowid;
+  create table if not exists marked (id integer primary key, about text not null) strict;
   create table if not exists places (id integer primary key, name text not null unique) strict;
   create table if not exists noted (place integer not null, row text not null, stay text not null, says text not null, primary key (place, row)) strict, without rowid`;
 /** More than a stretch has, pressed or not, and more than Node cuts from a buffer that others share. */
 const CHUNK = 512 * 1024;
+/** So many bytes of what is gone are taken away at once, and from so many copies, so that each call is over in a moment and its journal small. */
+const GONE = 4 * 1024 * 1024;
+const COPIES = 256;
+/** So many free pages go back to the disk at once. */
+const PAGES = 1024;
 const HOW = { params: { [constants.ZSTD_c_checksumFlag]: 1 }, chunkSize: CHUNK };
 /** Gives the memory back at once. Left to Node, it would keep up to 60 MB of such bytes that nobody needs any more. */
 const free = ({ buffer }: Uint8Array) => { if (buffer.byteLength === CHUNK) (buffer as ArrayBuffer).transfer(0); };
@@ -38,6 +44,26 @@ export function waitingIn(folder: string): Waiting & { close(): void } {
       if (!isFull(error)) throw error;
       return 'full';
     }
+  };
+  /** The copies of which something may be gone and still there. */
+  const pending = new Set((file.prepare("select number from copies where json_extract(about, '$.kept') > 0").all() as { number: number }[]).map(({ number }) => number));
+  const sweep = () => {
+    const done: number[] = [];
+    const of = file.prepare("select start, length(bytes) as length from stretches where copy = ?1 and start + size <= (select json_extract(about, '$.kept') from copies where number = ?1) order by start");
+    const take = file.prepare('delete from stretches where copy = ? and start = ?');
+    let taken = 0;
+    const said = orFull(() => {
+      for (const number of pending) {
+        if (done.length >= COPIES) return;
+        for (const { start, length } of of.all(number) as { start: number; length: number }[]) {
+          take.run(number, start);
+          if ((taken += length) >= GONE) return;
+        }
+        done.push(number);
+      }
+    });
+    if (said !== 'full') for (const number of done) pending.delete(number);
+    return said;
   };
   const stretchAt = (number: number, from: number): Uint8Array | 'damaged' => {
     const { about } = file.prepare('select about from copies where number = ?').get(number) as { about: string };
@@ -109,16 +135,36 @@ export function waitingIn(folder: string): Waiting & { close(): void } {
       free(all);
       return own;
     },
-    letGo: async ({ number, ...about }) => orFull(() => {
-      file.prepare('update copies set about = ? where number = ?').run(JSON.stringify(about), number);
-      file.prepare('delete from stretches where copy = ? and start + size <= ?').run(number, about.kept);
-      return 'gone' as const;
+    gap: async () => (file.prepare('select about from marked where id = 2').get() as { about: string } | undefined)?.about ?? '',
+    gapped: async (name) => orFull(() => {
+      file.prepare('insert into marked values (2, ?) on conflict (id) do update set about = excluded.about').run(name);
+      return 'noted' as const;
     }),
+    batch: async () => {
+      const noted = file.prepare('select about from marked where id = 1').get() as { about: string } | undefined;
+      return noted && fieldsOf(fromJson(noted.about)) as Batch;
+    },
+    batched: async (batch) => orFull(() => {
+      if (batch) file.prepare('insert into marked values (1, ?) on conflict (id) do update set about = excluded.about').run(JSON.stringify(batch));
+      else file.prepare('delete from marked where id = 1').run();
+      return 'noted' as const;
+    }),
+    letGo: async ({ number, ...about }) => {
+      const said = orFull(() => {
+        file.prepare('update copies set about = ? where number = ?').run(JSON.stringify(about), number);
+        return 'gone' as const;
+      });
+      if (said === 'gone') pending.add(number);
+      return said;
+    },
     shrink: async () => {
       try {
-        shrink(file);
+        if (pending.size && sweep() === 'full') return 'done';
+        const left = shrinkStep(file, PAGES);
+        return pending.size || left ? 'more' : 'done';
       } catch (error) {
         if (!isFull(error)) throw error;
+        return 'done';
       }
     },
     close: () => {

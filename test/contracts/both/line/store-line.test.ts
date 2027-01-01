@@ -61,6 +61,13 @@ function contract(side: string, make: (given: Given) => Promise<Side>) {
     await at.line.beat(NOW);
     assert.deepEqual(at.seen.map(({ text }) => JSON.parse(text)), [{ now: NOW, trouble }, { now: NOW }]);
   });
+  test(`${side} line: how far all is safe is heard with a beat, and what is no moment, or comes from a store that says none, is none`, async (t) => {
+    const safe = { begun: 3, gap: '', upTo: 2 };
+    const said = [{ said: 'heard', safe } as const, { said: 'heard', safe: { begun: -1, gap: '' } } as const, { said: 'heard' } as const];
+    let n = 0;
+    const at = await make({ t, does: () => ({ said: said[n++]!, last: false }) });
+    assert.deepEqual([await at.line.beat(NOW), await at.line.beat(NOW), await at.line.beat(NOW)], [said[0], { said: 'heard' }, said[2]]);
+  });
   test(`${side} store-line: a beat names the marks of what an older archive handed over, and hears which of them are gone, and a thing that is here comes back with its own`, async (t) => {
     const said = { said: 'taken' as const, things: [{ said: 'here' as const, area: 'Halden', mark: '3f9c' }] };
     const at = await make({ t, does: (path) => ({ said: path === '/1/beat' ? { said: 'heard', lacks: ['3f9c'] } : said, last: false }) });
@@ -309,7 +316,7 @@ test('real store-line: with the shipped store a delivery sent twice is here twic
     heard.push(asked.said === 'answered' && typeof asked.answer.looked === 'string' ? asked.answer.area : asked);
     await store.kill();
   }
-  const each = [{ said: 'beat-first' }, { said: 'heard' }, HERE, HERE, 'Halden'];
+  const each = [{ said: 'beat-first' }, { said: 'heard', safe: { begun: 0, gap: '' } }, HERE, HERE, 'Halden'];
   assert.deepEqual(heard, [...each, ...each]);
   const records = recordsIn(folder);
   const held = await records.notedAfter(signOf('Halden'), 0, 10);

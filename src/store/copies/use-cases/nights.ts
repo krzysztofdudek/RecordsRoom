@@ -1,7 +1,7 @@
 import type { DiskRoom } from '../../../both/room/offers.ts';
 import type { Chance, Clock } from '../../../both/time/offers.ts';
 import type { Records } from '../../records/offers.ts';
-import { lacking, totalOf, untilNight, type Back, type Broken, type Failure, type Kept, type Lost, type Night, type Tried } from '../domain/night.ts';
+import { isWhole, lacking, totalOf, untilNight, type Back, type Broken, type Failure, type Held, type Kept, type Lost, type Night, type Tried } from '../domain/night.ts';
 import type { NightCopy } from '../ports/night-copy.ts';
 import type { WayBack } from '../ports/way-back.ts';
 
@@ -12,6 +12,25 @@ const DAY = 24 * 60 * 60_000;
 const isRecent = ({ at }: Back, now: string) => Math.abs(Date.parse(now) - Date.parse(at)) < DAY;
 const isLost = (one: Kept | Lost): one is Lost => 'lost' in one;
 const isFailure = (said: unknown): said is Failure => typeof said === 'string';
+
+/** What is held of a night that counts. One that is not whole takes `safe` back. */
+function heldOf(night: Night, before: Held | undefined): Held {
+  const { at, nr, files } = night;
+  const [held, whole] = [{ at, counts: totalOf(files) }, isWhole(night)];
+  const gap = whole ? before?.gap : at;
+  return { ...held, ...whole && nr !== undefined ? { safe: nr } : {}, ...gap === undefined ? {} : { gap } };
+}
+
+/** No fewer than the safe one counts, also when a full disk kept the count from being noted. */
+const begunOf = ({ begun = 0, held }: { begun?: number; held?: Held }) => Math.max(begun, held?.safe ?? 0);
+
+/** For a computer, which lets go of nothing but on this. `upTo`: only while the very copy that it was won by is there and counts. */
+export async function safeOf({ copy }: Pick<Ports, 'copy'>) {
+  const noted = await copy.noted();
+  const { held } = noted;
+  const upTo = held?.safe !== undefined && await copy.stands() === held.at ? held.safe : undefined;
+  return { begun: begunOf(noted), gap: held?.gap ?? '', ...upTo === undefined ? {} : { upTo } };
+}
 
 /** One step of the copy of tonight at a time, for deliveries wait meanwhile. `more`: there is another one. `back`: the archive went back to a copy, and this program has to start anew to see it. Else it says how long until the next. */
 export function nightly({ copy, way, room, there, floor, records, clock, chance, zone }: Ports) {
@@ -58,8 +77,10 @@ export function nightly({ copy, way, room, there, floor, records, clock, chance,
     const said = await way.more();
     if (said === 'more') return said;
     if (said !== 'done') return not(said);
-    const { at, files } = laid;
-    const failed = await way.ready({ tried: { at, how: 'good' }, held: { at, counts: totalOf(files) }, back: { to: at, at: clock.now(), how: 'done' }, life: Buffer.from(chance.bytes(8)).toString('hex') });
+    const { at } = laid;
+    // The state of the copy has counted fewer nights.
+    const { held, begun = 0 } = await copy.noted();
+    const failed = await way.ready({ tried: { at, how: 'good' }, begun, held: heldOf(laid, held), back: { to: at, at: clock.now(), how: 'done' }, life: Buffer.from(chance.bytes(8)).toString('hex') });
     return failed ? not(failed) : 'back';
   };
   const step = async (): Promise<'more' | 'back' | number> => {
@@ -74,10 +95,11 @@ export function nightly({ copy, way, room, there, floor, records, clock, chance,
       await copy.drop();
       const not = await tight();
       if (not) return ends({ at, how: not });
-      await copy.note({ tried: { at, how: 'begun' } });
+      const nr = begunOf(await copy.noted()) + 1;
+      await copy.note({ tried: { at, how: 'begun' }, begun: nr });
       const files = await copy.begin();
       if (isFailure(files)) return ends({ at, how: files });
-      night = { at, files };
+      night = { at, nr, files };
       return 'more';
     }
     const { at } = night;
@@ -94,10 +116,14 @@ export function nightly({ copy, way, room, there, floor, records, clock, chance,
     const made = await copy.end(night);
     if (isFailure(made)) return ends({ at, how: made });
     const { held } = await copy.noted();
-    if (held && lacking(held.counts, totalOf(made.files)).length) return ends({ at, how: 'lacks' });
+    if (held && lacking(held.counts, totalOf(made.files)).length) {
+      // What newer things make up for in number, the next night no longer shows as missing.
+      await copy.note({ held: { ...held, gap: at } });
+      return ends({ at, how: 'lacks' });
+    }
     const not = await copy.take();
     if (not) return ends({ at, how: not });
-    await copy.note({ held: { at, counts: totalOf(made.files) } });
+    await copy.note({ held: heldOf(made, held) });
     return ends({ at, how: 'good' });
   };
   /** `running`: when the copy that is under way was begun. */
@@ -118,7 +144,8 @@ export async function accept({ copy }: Pick<Ports, 'copy'>, at: string): Promise
   if (!made || made.at !== at) return 'gone';
   const not = await copy.take();
   if (not) return not;
-  await copy.note({ held: { at, counts: totalOf(made.files) } });
+  // What it lacks is lost, so nothing is safe until a whole night after it.
+  await copy.note({ held: { at, counts: totalOf(made.files), gap: at } });
   await copy.note({ tried: { at, how: 'good' } });
   return 'taken';
 }
@@ -134,7 +161,7 @@ export async function restore({ copy, clock }: Pick<Ports, 'copy' | 'clock'>, to
 export async function mend({ way, clock }: Pick<Ports, 'way' | 'clock'>, { files }: Broken, night: Night) {
   const { at } = night;
   // The state of the night was copied before anybody knew what became of it.
-  const its = files.includes('state') ? { tried: { at, how: 'good' as const }, held: { at, counts: totalOf(night.files) } } : {};
+  const its = files.includes('state') ? { tried: { at, how: 'good' as const }, held: { at, counts: totalOf(night.files), gap: clock.now() } } : {};
   return way.mend(files, night, { ...its, back: { to: at, at: clock.now(), how: 'done', only: files } });
 }
 

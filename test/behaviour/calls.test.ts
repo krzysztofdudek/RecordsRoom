@@ -13,7 +13,9 @@ type Kestrel = Awaited<ReturnType<typeof open>>['kestrel'];
 const note = (id: string, more: object = {}) => ({ area: 'Halden', source: 'claude-code', place: 'returns', id, version: '1', text: `After the audit, ${id}.`, ...more });
 const texts = (kestrel: Kestrel, area = 'Halden') => kestrel.held(area).map((one) => one.text);
 const here = (...areas: string[]) => ({ said: 'taken', things: areas.map((area) => ({ said: 'here', area })) });
-const HEARD = { said: 'heard' };
+/** What a beat hears of the nightly copy before any night. */
+const NO_NIGHT = { safe: { begun: 0, gap: '' } };
+const HEARD = { said: 'heard', ...NO_NIGHT };
 /** What a beat hears that says how far the areas are: kestrel may bring all of its own into both of them, and read both. */
 const OPENS = { opens: { brings: ['Halden', 'Studio'].map((area) => ({ area, kinds: ['claude-code', 'codex', 'copilot', 't3', 'documents', 'collection', 'front-desk'] })), reads: ['Halden', 'Studio'] } };
 const FIRST = { said: 'beat-first' };
@@ -33,7 +35,8 @@ const saying = async (...given: Parameters<typeof says>) => (await says(...given
 test('the saved messages of each version are answered as they were', async () => {
   const { kestrel } = await open();
   const all = Object.entries(saved);
-  assert.deepEqual(await saying(kestrel, all.map(([path, { text }]) => [path, JSON.stringify(text)])), all.map(([, { answer }]) => answer));
+  // The saved answers stay as the release before gave them. A taker of it leaves out the field that a beat has since.
+  assert.deepEqual(await saying(kestrel, all.map(([path, { text }]) => [path, JSON.stringify(text)])), all.map(([path, { answer }]) => path === '/1/beat' ? { ...answer, ...NO_NIGHT } : answer));
 });
 
 test('a delivery that is sent twice is here twice and stands once', async () => {

@@ -85,8 +85,13 @@ export type Order = { zone: string } & ({ order: typeof ORDERS[number]; proof?: 
 
 /** What the store lets the computer do that a beat came from: into which areas it brings, and things of which kinds, and which areas it reads. Of any other that computer sends nothing, not even the name. */
 export type Opens = { brings: { area: string; kinds: string[] }[]; reads: string[] };
+/**
+ * So far the store has `begun` to copy so many nights. `upTo`: a whole night of this number stands and was read back, so all that
+ * was in the store before it was begun lies there. `gap`: another name than before says that something may have been lost.
+ */
+export type Safe = { begun: number; gap: string; upTo?: number };
 /** What the store says to a message. `opens` answers a beat that says how far its areas are, and a store of an earlier release leaves it out. With `heard` comes the name of the archive's life, once it has one: another one than before says that it went back to a copy, and may hold less than it said. `lacks`: of the marks that the beat named, those whose folder is gone with all that was in it. `whose`: what the person said of things in the older archive there. `taken` has one answer for each thing, `parts` how many bytes of a file are there from its beginning, `clock-off` the milliseconds by which that computer's clock is ahead, `key-taken-back` the moment of it. */
-export type Said = { said: 'taken'; things: Answered[] } | { said: 'parts'; upTo: number } | { said: 'answered'; answer: Answer } | { said: 'clock-off'; ahead: number; opens?: Opens } | { said: 'key-taken-back'; at: string } | { said: 'heard'; life?: string; lacks?: string[]; whose?: Areas; opens?: Opens } | { said: Exclude<typeof OF_A_MESSAGE[number], 'heard'> };
+export type Said = { said: 'taken'; things: Answered[] } | { said: 'parts'; upTo: number } | { said: 'answered'; answer: Answer } | { said: 'clock-off'; ahead: number; opens?: Opens } | { said: 'key-taken-back'; at: string } | { said: 'heard'; life?: string; safe?: Safe; lacks?: string[]; whose?: Areas; opens?: Opens } | { said: Exclude<typeof OF_A_MESSAGE[number], 'heard'> };
 
 /** The version stands in the path and not in the text, so that a store hears it of a message that it could not read. */
 export const pathOf = (name: 'beat' | 'bring' | 'file' | 'ask' | 'order') => `/${VERSION}/${name}`;
@@ -261,9 +266,14 @@ function opensFrom(one: unknown): { opens?: Opens } {
   return { opens: { brings: brings.map(fieldsOf).flatMap(({ area, kinds }) => isField(area) && isNames(kinds) ? [{ area, kinds }] : []), reads: reads.filter(isField) } };
 }
 
+function safeFrom(one: unknown): { safe?: Safe } {
+  const { begun, gap, upTo } = fieldsOf(one);
+  return isSize(begun) && isField(gap) ? { safe: { begun, gap, ...isSize(upTo) ? { upTo } : {} } } : {};
+}
+
 /** What the store said to a message with so many things, or null when that is no answer to it. */
 export function answerFrom(text: string, count: number): Said | null {
-  const { said, things, ahead, at, upTo, answer, life, lacks, whose, opens } = fieldsOf(fromJson(text));
+  const { said, things, ahead, at, upTo, answer, life, safe, lacks, whose, opens } = fieldsOf(fromJson(text));
   if (said === 'answered') {
     const { lines, ...more } = fieldsOf(answer);
     return Array.isArray(lines) && lines.every((one) => typeof one === 'string') ? { said, answer: { ...more, lines } } : null;
@@ -271,7 +281,7 @@ export function answerFrom(text: string, count: number): Said | null {
   if (said === 'clock-off') return typeof ahead === 'number' ? { said, ahead, ...opensFrom(opens) } : null;
   if (said === 'parts') return isSize(upTo) ? { said, upTo } : null;
   if (said === 'key-taken-back') return typeof at === 'string' && !Number.isNaN(momentOf(at)) ? { said, at } : null;
-  if (said === 'heard') return { said, ...isField(life) ? { life } : {}, ...isNames(lacks) ? { lacks } : {}, ...areasOf(whose) ? { whose: areasOf(whose)! } : {}, ...opensFrom(opens) };
+  if (said === 'heard') return { said, ...isField(life) ? { life } : {}, ...safeFrom(safe), ...isNames(lacks) ? { lacks } : {}, ...areasOf(whose) ? { whose: areasOf(whose)! } : {}, ...opensFrom(opens) };
   if (said !== 'taken') return isOf(OF_A_MESSAGE, said) ? { said } : null;
   if (!Array.isArray(things) || things.length !== count) return null;
   const all = things.flatMap((thing): Answered[] => {

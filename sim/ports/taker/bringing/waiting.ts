@@ -1,8 +1,8 @@
-import type { Conversation, Copy, Noted, Word } from '../../../../src/taker/bringing/domain/copy.ts';
+import type { Batch, Conversation, Copy, Noted, Word } from '../../../../src/taker/bringing/domain/copy.ts';
 import type { Waiting } from '../../../../src/taker/bringing/ports/waiting.ts';
 
 /** The taker's folder. Everything on it is text or bytes, as on a disk. `spoiled` copies are not given back as they were written. `loose` are bytes that are gone and still take room. On a `full` one nothing is written, or only nothing given back. */
-export type TakersDisk = { next: number; copies: Map<number, { about: string; parts: { start: number; bytes: Uint8Array }[] }>; conversations: Map<string, string>; words: Map<string, string>; noted: Map<string, Map<string, Noted>>; spoiled: Set<number>; full: boolean | 'to shrink'; loose: number; aside: number };
+export type TakersDisk = { next: number; copies: Map<number, { about: string; parts: { start: number; bytes: Uint8Array }[] }>; conversations: Map<string, string>; words: Map<string, string>; noted: Map<string, Map<string, Noted>>; spoiled: Set<number>; full: boolean | 'to shrink'; loose: number; aside: number; batch?: string; gap?: string };
 export const newDisk = (): TakersDisk => ({ next: 1, copies: new Map(), conversations: new Map(), words: new Map(), noted: new Map(), spoiled: new Set(), full: false, loose: 0, aside: 0 });
 export const usedOn = ({ copies, loose }: TakersDisk) => [...copies.values()].flatMap(({ parts }) => parts).reduce((so, { bytes }) => so + bytes.length, loose);
 
@@ -65,6 +65,22 @@ export function waitingOn(disk: () => TakersDisk): Waiting {
       on.loose += gone.reduce((so, { bytes }) => so + bytes.length, 0);
       return 'gone';
     },
-    shrink: async () => { if (!disk().full) disk().loose = 0; },
+    gap: async () => disk().gap ?? '',
+    gapped: async (name) => {
+      if (disk().full === true) return 'full';
+      disk().gap = name;
+      return 'noted';
+    },
+    batch: async () => disk().batch === undefined ? undefined : JSON.parse(disk().batch!) as Batch,
+    batched: async (batch) => {
+      if (disk().full === true) return 'full';
+      if (batch) disk().batch = JSON.stringify(batch);
+      else delete disk().batch;
+      return 'noted';
+    },
+    shrink: async () => {
+      if (!disk().full) disk().loose = 0;
+      return 'done';
+    },
   };
 }

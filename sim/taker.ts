@@ -80,6 +80,8 @@ export function openTaker({ name, home, saved, clock, cards, line, store = () =>
   let unplugged = false;
   let instead: { to: keyof StoreLine; heard: Heard; times: number; about?: string } | undefined;
   let hold: PromiseWithResolvers<void> | undefined;
+  /** The store loses something between a beat and the delivery behind it. */
+  let loss: 'before the delivery' | 'told' | undefined;
   /** The ids in each delivery that left, and `beat` for a beat. */
   const sent: (string[] | 'beat')[] = [];
   /** The parts of files that left. */
@@ -90,11 +92,16 @@ export function openTaker({ name, home, saved, clock, cards, line, store = () =>
   const outside: Pick<StoreLine, 'beat' | 'bring' | 'file'> = {
     beat: async (...given) => {
       sent.push('beat');
-      return unplugged ? { said: 'away' } : answered('beat', []) ?? line.beat(...given);
+      const heard: Heard = unplugged ? { said: 'away' } : answered('beat', []) ?? await line.beat(...given);
+      return loss === 'told' && heard.said === 'heard' && heard.safe ? { ...heard, safe: { ...heard.safe, gap: 'lost amid a delivery' } } : heard;
     },
     bring: async (things: Thing[]) => {
       const ids = things.map(({ id }) => id);
       sent.push(ids);
+      if (loss === 'before the delivery') {
+        loss = 'told';
+        return { said: 'beat-first' };
+      }
       const heard: Heard = unplugged ? { said: 'away' } : answered('bring', ids) ?? await line.bring(things);
       await hold?.promise;
       unheard += Number(heard.said === 'away');
@@ -250,6 +257,8 @@ export function openTaker({ name, home, saved, clock, cards, line, store = () =>
       unplugs: (is: boolean) => { unplugged = is; },
       /** The next messages of this kind, or those of them that hold the line with this id or the part of a file from this byte on, are answered so, and the store hears nothing of them. */
       hears: (to: keyof StoreLine, heard: Heard, times = 1, about?: string) => { instead = { to, heard, times, ...about === undefined ? {} : { about } }; },
+      /** The next delivery is answered with `beat-first`, and from that beat on the store says that something may have been lost. */
+      losesAmid: () => { loss = 'before the delivery'; },
       /** This card stands there once so many more parts of files have left. */
       cardAmid: (parts: number, file: string, card: unknown) => { amid = { parts, file, card }; },
       /** The answer to a delivery is on its way until it is let through. */

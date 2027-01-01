@@ -5,7 +5,7 @@ import type { Answered, Areas, FilePart, Said, Thing, Told, WriterLine } from '.
 import type { DiskRoom } from '../../both/room/offers.ts';
 import type { Chance, Clock } from '../../both/time/offers.ts';
 import { add, mayList, order, rightsIn, type Orders, type Proof } from '../person/offers.ts';
-import { accept, copiesOf, lacks, nightly, restore, type NightCopy, type WayBack } from '../copies/offers.ts';
+import { accept, copiesOf, lacks, nightly, restore, safeOf, type NightCopy, type WayBack } from '../copies/offers.ts';
 import { stateOf, type Computers } from '../state/offers.ts';
 import { counting, follower, hide, howFarSearched, howManyWait, unpacked, type Index, type Vectors } from '../search/offers.ts';
 import { areaAround, byWeek, callsApart, catchUp, isChanging, isKnown, letGo, placeSum, searchedIn, takeIn, takePart, thingSum, type Count, type Files, type Places, type Records, type Register, type Stands } from '../records/offers.ts';
@@ -112,7 +112,8 @@ export async function makeWriter(ports: Ports) {
       const counts = { ...read, cards };
       const { life } = await ports.copy.noted();
       const there = await ports.orders.there();
-      ports.tell({ ...counts, computers: await ports.orders.keys(), heard: await ports.computers.all(), isSetUp, marks: await ports.records.marks(), whose: await ports.orders.areas(), meaning: { means: await ports.orders.means(), zone: ports.zone, ...there ? { there } : {} }, ...life === undefined ? {} : { life } });
+      const safe = await safeOf(ports);
+      ports.tell({ ...counts, safe, computers: await ports.orders.keys(), heard: await ports.computers.all(), isSetUp, marks: await ports.records.marks(), whose: await ports.orders.areas(), meaning: { means: await ports.orders.means(), zone: ports.zone, ...there ? { there } : {} }, ...life === undefined ? {} : { life } });
       return { counts, waits, isSetUp };
     };
     const areasOf = async () => [...new Set((await ports.records.areas()).map((folder) => searchedIn(folder, '').area))];
@@ -175,7 +176,12 @@ export async function makeWriter(ports: Ports) {
     }
     if (line.do === 'meaning') return await count.next(await areasOf(), line.where) ?? 'done';
     if (line.do === 'numbers') return await count.keep(line.area, line.rows.map(({ sum, numbers }) => ({ sum, numbers: unpacked(numbers) }))) ?? 'kept';
-    if (line.do === 'copy') return isSetUp ? copies() : HOUR;
+    if (line.do === 'copy') {
+      const said = isSetUp ? await copies() : HOUR;
+      // A night may have begun, counted or lost something, and the next beat has to hear it. After 'back' this program ends.
+      if (said !== 'back') await tell();
+      return said;
+    }
     if (line.do === 'take') {
       if (!isSetUp) return line.things.map((): Answered => ({ said: 'later' }));
       const known = await ports.records.marks();
