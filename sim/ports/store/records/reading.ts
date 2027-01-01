@@ -51,6 +51,10 @@ export function readingOn(disk: Disk): Reading {
       const its = disk.files.get(`${lyingIn(signOf(areaOf(leave)), file).area} ${sum}`);
       return its?.whole ? Uint8Array.from(its.bytes.subarray(from, from + most)) : undefined;
     },
+    smaller: async (leave, file, sum) => {
+      const { area } = lyingIn(signOf(areaOf(leave)), file);
+      return area.endsWith('/apart') || disk.files.get(`${area} ${sum}`)?.whole ? undefined : disk.smaller?.get(`${area} ${sum}`)?.bytes.length;
+    },
     isElsewhere: async (leave, computer, all) => {
       const [last] = all.flatMap((one) => disk.places.of.get(placeSum(one))?.filter((stands) => stands.computer === computer).toSorted((a, b) => a.number - b.number).at(-1) ?? []);
       return last !== undefined && last.area !== signOf(areaOf(leave));

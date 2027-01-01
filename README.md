@@ -7,6 +7,7 @@ Records Room remembers what you and your agents said at work, and finds it again
 You need Node 24 or later from nodejs.org to pack it. In a clone of this repository:
 
 ```
+npm ci
 node install/pack.mjs <new folder>
 sh <new folder>/install --store     # on the computer that keeps the archive
 records open                        # there, yourself: choose a passphrase
@@ -57,6 +58,8 @@ records read <key> --before 5 --after 5
 records check
 ```
 
+A new archive makes the PNG pictures that your agents' tools looked at smaller, and deletes their originals for good. A new picture is usually made smaller before a nightly copy has it. To keep them as they came, delete `~/.oma/records-room/config/pictures.txt` there.
+
 The archive stays on your computers, and on the disks that you name for its copies. New texts can be counted for the search by meaning by an Ollama that you name: `records open meaning at <address> <model>`. Then the texts of every area go there. What an agent reads from it goes to the company whose model that agent uses.
 
 ## What it needs
@@ -69,7 +72,7 @@ The archive stays on your computers, and on the disks that you name for its copi
 
 ## What it does not do yet
 
-- It does not delete or move a single thing, and it cannot drop old things after a time you choose.
+- You cannot delete or move a single thing in it, and it cannot drop old things after a time you choose.
 - It does not read the words of PDF, Word, PowerPoint or Excel files.
 - It does not tell you about a newer release. You update by installing the newer one by hand.
 - It does not run on Windows, and a Mac cannot keep the archive.

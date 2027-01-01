@@ -13,8 +13,67 @@ const WHOLE = Buffer.from('The scanners land on 18 January.');
 const sum = createHash('sha256').update(WHOLE).digest('hex');
 const part = (from: number, to: number, more: object = {}) => ({ sum, size: WHOLE.length, from, bytes: WHOLE.subarray(from, to), ...more });
 
-/** `open` is a writer's start on the same disk. `left`: a writer was stopped once all of these had come, before it looked at them. */
-function contract(side: string, make: () => { open(): Files; left(area: string, bytes: Uint8Array): void }) {
+/** What was made beside the original, as a smaller form is. */
+const LESS = Buffer.from('18 January.');
+
+/** `open` is a writer's start on the same disk. `left`: a writer was stopped once all of these had come, before it looked at them. `made`: somebody made a smaller form beside the original. `lose`: the smaller forms of an area are gone from the disk. */
+function contract(side: string, make: () => { open(): Files; left(area: string, bytes: Uint8Array): void; made(area: string): void; lose(area: string): void }) {
+  const shrunk = async (area = 'a1') => {
+    const at = make();
+    const files = at.open();
+    await files.put(area, part(0, 99));
+    at.made(area);
+    await files.mark(area, sum);
+    assert.equal(await files.swap(area, sum), LESS.length);
+    return { ...at, files };
+  };
+  test(`${side} files: a smaller form takes the place of the original, and to whoever brings it all of it is there, also after a start`, async () => {
+    const { open, files } = await shrunk();
+    const again = open();
+    for (const one of [files, again]) assert.deepEqual([await one.has('a1', sum), await one.has('a2', sum), await one.read('a1', sum, 0, 99), await one.originals('a1')], [true, false, undefined, []]);
+    assert.deepEqual([await again.put('a1', part(0, 10)), await again.put('a1', part(0, 0, { apart: true })), await again.has('a1', sum), await again.has('a1/apart', sum)], [WHOLE.length, WHOLE.length, false, true]);
+  });
+  test(`${side} files: a smaller form that is gone from the disk is not here, also for a writer that knew of it, and the original is taken again`, async () => {
+    const { files, lose } = await shrunk();
+    assert.equal(await files.has('a1', sum), true);
+    lose('a1');
+    assert.deepEqual([await files.has('a1', sum), await files.askWhole('a1', sum), await files.put('a1', part(0, 10))], [false, false, 10]);
+  });
+  test(`${side} files: one that has to stay as it came is asked for whole, comes in parts as a file that never came, and takes the place of the smaller one`, async () => {
+    for (const area of ['a1', 'a1/apart']) {
+      const { open, files } = await shrunk(area);
+      assert.deepEqual([await files.askWhole('a1', sum), await files.has(area, sum), await files.put('a1', part(0, 0))], [true, false, 0]);
+      assert.equal(await files.put('a1', part(0, 10)), 10);
+      assert.equal(await files.put('a1', part(10, 99)), WHOLE.length);
+      assert.deepEqual([await files.has('a1', sum), await files.askWhole('a1', sum)], [true, false]);
+      const again = open();
+      assert.deepEqual([await again.has('a1', sum), await again.has('a1/apart', sum), await again.originals('a1')], [true, false, [{ sum, size: WHOLE.length }]]);
+    }
+  });
+  test(`${side} files: one that was never made smaller is not asked for`, async () => {
+    const files = make().open();
+    await files.put('a1', part(0, 99));
+    assert.deepEqual([await files.askWhole('a1', sum), await files.askWhole('a2', sum)], [false, false]);
+  });
+  test(`${side} files: one that was begun is not listed again, until somebody takes the mark back`, async () => {
+    const { open } = make();
+    await open().put('a1', part(0, 99));
+    const files = open();
+    assert.deepEqual(await files.originals('a1'), [{ sum, size: WHOLE.length }]);
+    await files.mark('a1', sum);
+    assert.deepEqual(await open().originals('a1'), []);
+    await open().unmark('a1', sum);
+    assert.deepEqual(await open().originals('a1'), [{ sum, size: WHOLE.length }]);
+  });
+  test(`${side} files: what a stop left half made goes at the next start, and the original counts`, async () => {
+    const { open, made } = make();
+    await open().put('a1', part(0, 99));
+    await open().mark('a1', sum);
+    made('a1');
+    const again = open();
+    assert.deepEqual([await again.has('a1', sum), await again.originals('a1'), Buffer.from((await again.read('a1', sum, 0, 99))!)], [true, [], WHOLE]);
+    await assert.rejects(async () => again.swap('a1', sum));
+  });
   test(`${side} files: a file that comes in parts is there with its last one, in its area alone, also when the writer starts in between`, async () => {
     const at = make();
     assert.equal(await at.open().put('a1', part(0, 10)), 10);
@@ -89,7 +148,11 @@ function contract(side: string, make: () => { open(): Files; left(area: string, 
 
 contract('simulated', () => {
   const disk = emptyDisk();
-  return { open: () => filesOn(disk), left: (area, bytes) => { disk.files.set(`${area}/apart ${sum}`, { bytes, whole: false }); } };
+  return {
+    open: () => filesOn(disk), left: (area, bytes) => { disk.files.set(`${area}/apart ${sum}`, { bytes, whole: false }); },
+    made: (area) => { (disk.halves ??= new Map()).set(`${area} ${sum}`, { sum: createHash('sha256').update(LESS).digest('hex'), bytes: LESS }); },
+    lose: (area) => { disk.smaller?.delete(`${area} ${sum}`); },
+  };
 });
 
 const scratch = mkdtempSync(join(tmpdir(), 'files-'));
@@ -98,6 +161,8 @@ contract('real', () => {
   const folder = mkdtempSync(join(scratch, 'archive-'));
   return {
     open: () => attachmentsIn(folder),
+    made: (area) => writeFileSync(join(folder, 'areas', area, 'files', `${sum}.new`), LESS),
+    lose: (area) => { for (const name of readdirSync(join(folder, 'areas', area, 'files'))) if (name.endsWith('.webp')) rmSync(join(folder, 'areas', area, 'files', name)); },
     left: (area, bytes) => {
       mkdirSync(join(folder, 'areas', area, 'apart/files'), { recursive: true });
       writeFileSync(join(folder, 'areas', area, 'apart/files', `${sum}.part`), bytes);
@@ -111,4 +176,27 @@ test('real files: only the owner reads one, and it stands under its checksum as 
   const its = join(folder, 'areas/a1/files');
   assert.deepEqual([readdirSync(its), readFileSync(join(its, sum)), statSync(join(its, sum)).mode & 0o777, statSync(its).mode & 0o777], [[sum], WHOLE, 0o600, 0o700]);
   assert.deepEqual(readdirSync(join(folder, 'areas/a1/apart/files')), []);
+});
+
+test('real files: of both forms the original counts, and the smaller one goes at the next start', async () => {
+  const folder = mkdtempSync(join(scratch, 'archive-'));
+  await attachmentsIn(folder).put('a1', part(0, 99));
+  const its = join(folder, 'areas/a1/files');
+  const own = createHash('sha256').update(LESS).digest('hex');
+  writeFileSync(join(its, `${sum}.${own}.webp`), LESS);
+  writeFileSync(join(its, `${sum}.new`), LESS);
+  await attachmentsIn(folder).has('a1', sum);
+  assert.deepEqual(readdirSync(its), [sum]);
+});
+
+test('real files: a smaller form stands under the checksum of its original and its own, for the owner alone', async () => {
+  const folder = mkdtempSync(join(scratch, 'archive-'));
+  const files = attachmentsIn(folder);
+  await files.put('a1', part(0, 99));
+  const its = join(folder, 'areas/a1/files');
+  writeFileSync(join(its, `${sum}.new`), LESS, { mode: 0o600 });
+  await files.mark('a1', sum);
+  await files.swap('a1', sum);
+  const name = `${sum}.${createHash('sha256').update(LESS).digest('hex')}.webp`;
+  assert.deepEqual([readdirSync(its), statSync(join(its, name)).mode & 0o777], [[name], 0o600]);
 });

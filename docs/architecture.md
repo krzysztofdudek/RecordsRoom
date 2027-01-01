@@ -11,6 +11,7 @@
 - what another tool and an older archive hand over, as far as the beginnings of [handing-over.md](handing-over.md) and [older-archive.md](older-archive.md) say it;
 - the installer for Linux, on a Mac the installer for the taker and `records`, and further computers that bring to the store and ask it;
 - the nightly copy, held against the one before, and the way back to it, for the whole archive or for its own two files alone. Nothing reads the closed files anew each week yet. A taker hears `safe` from the nightly copy and lets go of rows of T3 and fetched files, not yet of what another tool handed over;
+- the PNG pictures that agents' tools looked at, made smaller, and what an answer says of one;
 - the simulator, with the part of the world that these need.
 
 What people and agents see stands in [design.md](design.md). What another tool offers stands in [handing-over.md](handing-over.md), and what an older archive offers in [older-archive.md](older-archive.md). This document says how the promises there are kept, in the same invented world: harbor is the small server that keeps the archive, mill the computer for Halden's work, kestrel Lena Brandt's laptop with the assistant, finch an old laptop.
@@ -32,7 +33,7 @@ Five decisions carry the rest:
 | reader | the same, up to three for each area that is asked | the folder of its area and `places.sqlite`, only to read, and the note of what was handed out |
 | lists | the same, one, while somebody waits for the lists of an older archive | what came from that archive, in all areas, and the marks of what was forgotten, only to read, and the folder that the lists go into |
 | model | the same, one | the file of the model. Texts go in, numbers come out |
-| pictures *(not built yet)* | the same, one for each picture, started by the writer | the bytes of that picture, and the one new file that the smaller one goes into. It knows no path |
+| pictures | the same, one for each picture, started by the writer | the bytes of that picture, and the one new file that the smaller one goes into. It knows no path |
 | taker | each computer where something arises | what T3 and the agents' programs keep, only to read, and a folder of its own |
 | document reader | started by the taker, one for each document | the bytes it is handed. It knows no path |
 | `records` | started by an agent, the person, a timer or the assistant | the key of this computer |
@@ -69,7 +70,7 @@ All of it lies in one folder of the person's profile, the same on macOS and on L
 
 | Folder | What lies there | When it is gone |
 |---|---|---|
-| `config/` | the settings: `address.txt`, `copies.txt`, `archive.txt`, `older-floor.txt`, `model.txt`, `pictures.txt` *(not built yet)*, and `tools/` with one file for each tool that hands something over | somebody sets them again |
+| `config/` | the settings: `address.txt`, `copies.txt`, `archive.txt`, `older-floor.txt`, `model.txt`, `pictures.txt` (the store lays it for a new archive), and `tools/` with one file for each tool that hands something over | somebody sets them again |
 | `data/` | what must not be lost: `archive/`, the key of this computer, the store it belongs to, the taker's note, and what waits | it is lost, unless a copy has it |
 | `cache/` | what can be made again: `index/<area>/`, and later `model/`, and `files/` with what was laid out for an agent *(both not built yet)* | it is made or fetched again |
 | `program/` | the releases, one folder for each, `current`, and on a Mac the log, because launchd opens it before our program runs and needs its folder | somebody installs one |
@@ -114,7 +115,7 @@ Until this release the programs lay in `~/.local/lib/records-room/` and all else
 3. **The new store shows that it works.** It opens the state and the latest week, answers one question to itself, and says that it is ready. Before that it takes nothing in. When it needs another form of a file, it makes a new file and leaves the old one.
 4. **When it is not ready after twelve minutes,** or its service has ended by itself three times, `current` points at the one before again, and that one is started. Nothing was taken in, so nothing is lost. Twelve, because a store with much in it gives its writer ten at the start. The installer says each minute that it still waits. `install --back` starts the release before with the same installer and the same limit, out of `program/`, where it stayed. Only a release that kept everything elsewhere is started by its own installer. When that one gives up on a large archive, the installer of today waits for the store and then starts the taker.
 
-**What a release says of itself** stands in `release.json`: its number, the checksum of its files, the model, the commit and its time or why there is none, and the forms it writes of the records, the index, what is counted for the search by meaning and the attachments *(the last one not built yet)*. `install/releases.ts` compares two of them. A release without forms has those of 0.1.0. Whoever changes a form of the records so that an earlier release cannot read it raises its number beside their tables. `started.json` names the release that started last and the one before it, and both stay in `program/`.
+**What a release says of itself** stands in `release.json`: its number, the checksum of its files, the model, the commit and its time or why there is none, and the forms it writes of the records, the index, what is counted for the search by meaning and the attachments. `install/releases.ts` compares two of them. A release without forms has those of 0.1.0. Whoever changes a form of the records so that an earlier release cannot read it raises its number beside their tables. `started.json` names the release that started last and the one before it, and both stay in `program/`.
 
 Whoever typed the command reads at once how it ended:
 
@@ -427,9 +428,9 @@ All of these, and every other sign of this kind, stand in one place, beside the 
 
 ### Pictures made smaller
 
-*(not built yet)* A PNG that an agent's tool looked at becomes a WebP of quality 80, and the original goes. In a sample that left 13 % of the size, for 0.4 seconds of processor time each. The port `smaller` makes one, and `files` puts it in the place of the original.
+A PNG that an agent's tool looked at becomes a WebP of quality 80, and the original goes. In a sample that left 13 % of the size, for 0.4 seconds of processor time each. The port `smaller` makes one, and `files` puts it in the place of the original.
 
-**Which.** The store goes by what names a file, and not by the file. The writer reads of all pieces of an area, with what is kept apart in it, which files they name. It reads on with each new piece, and from the beginning after each start. A picture is made smaller only when every piece that names it is a row of T3, and each time in the field for a picture that was looked at, `viewedImagePath`. So one that the person attached stays, one that another source names stays, and so does one that nothing names. While a file of the records of an area cannot be read, nobody knows what it names, so no picture of that area is begun. `older/` is never looked at.
+**Which.** The store goes by what names a file, and not by the file. The writer reads of all pieces of an area, with what is kept apart in it, which files they name. It reads on with each new piece, and from the beginning after each start. A picture is made smaller only when every piece that names it is a row of T3, and each time in the field for a picture that was looked at, `viewedImagePath`. So one that the person attached stays, one that another source names stays, and so does one that nothing names. A line that is damaged may still say what it names, beside its words: every checksum that stands there is never made smaller, and the others go on. When that cannot be read either, or a file cannot be opened, nobody knows what is named, so no picture of that area is begun. The log has one line for it. After an hour the writer opens those files again, for why it could not may have passed. `older/` is never looked at.
 
 **One that the person gives later.** When a piece names a picture in any other way, and only the smaller form stands, the writer answers `no-file`, as for a file that never came. From then on `files` says of the original that none of it is there, until it came whole. Then that takes the place of the smaller one. The taker needs nothing new for this. When it has the original no more, the piece comes in without it. To all others `files` says of a smaller one that all of the original is there, so no taker sends it again.
 
@@ -443,27 +444,27 @@ All of these, and every other sign of this kind, stand in one place, beside the 
 4. The new file is brought to the disk. Another run of the program reads it back from there and decodes all of it. Its width and height have to be those of the original.
 5. In one step the writer reads on which pieces name the picture, for one may have come meanwhile, and looks that no copy is under way. Then the new file gets its name, and after that the original goes, and the mark.
 
-When any of this fails the new file goes and the original stays. Killed between the two halves of step 5, both stand. At its start the writer then takes the smaller one away, and every half file, so the original counts and no night counts a picture twice.
+When any of this fails the new file goes and the original stays. Which pictures there are is read only while an original stands that could become smaller. Should the writer end over such a step three times in a row, the store asks for none until it starts again. Killed between the two halves of step 5, both stand. At its start the writer then takes the smaller one away, and every half file, so the original counts and no night counts a picture twice.
 
 **A picture may have been written to break its reader.** So what reads it can do nothing with what it finds:
 
 - **It runs in a Node of its own,** a new one for each picture, `src/store/programs/pictures.ts`. Node starts it so that it may open no file but those of the release, write none, and start no program and no thread (`--permission`). What it reads and the one file it writes were opened before, by the writer. Node does not keep it from the network, and nothing in it calls there.
 - **The PNG is read by our own code,** in TypeScript, and unpacked by the zlib in Node, piece by piece and never more than width and height allow. The code in WebAssembly, `@jsquash/webp`, gets only points that are already reckoned, and files that it made itself.
 - **The limits:** 100 MB for the file, 16,383 points for a side, because WebP has no more, and 32 million points for all of it. What moves (`acTL`) stays, and so does what is interlaced, damaged or ends too early.
-- **Memory** follows from the points alone. With `low_memory` the hardest picture of 32 million, pure noise, took 655 MB, an ordinary one of that size 500 MB, and one of a screen about 110 MB. None of it is in the writer or the store. It is begun only when 1 GB of memory is free.
-- **Time:** the hardest took 40 seconds. After 120 the writer ends the program. It ends with the writer too.
+- **Memory** follows from the points alone. With `low_memory` the hardest picture of 32 million, noise with transparency, took 1.1 GB, noise without it 780 MB, one of text 570 MB, and one of a screen about 170 MB. None of it is in the writer or the store. It is begun only when 1 GB of memory is free, and 40 bytes for each point where that is more.
+- **Time:** the hardest took 40 seconds. After 120 the writer ends a run of the program. A writer that ends or is stopped takes it with it. One that is killed outright leaves it to finish by itself.
 
 **The program shows first that it works.** After each start of the writer, and after each picture over which the program ended without a word, it makes a small invented picture smaller and reads it back. When that fails, no picture is begun and none is marked until the next start, and the log has one line. Otherwise a release with a broken package would mark every picture as tried.
 
-**Room.** At no moment is more than one new file here beside its original, and it is smaller than that. What the original took is free at once, for the copy has one of its own. On the disk with the copies the originals stay until the next good night, and that night writes the smaller ones beside them. So once an hour the writer reckons what the next night has to copy. Only when that and 1 GB more fit above the floor there, and 1 GB above the floor of the archive's own disk, does it go on, up to 1 GB of new files until it reckons again. While the folder for the copies is away it waits.
+**Room.** At no moment is more than one new file here beside its original, and it is smaller than that. What the original took is free at once, for the copy has one of its own. On the disk with the copies the originals that the last good night holds stay until the next one, and that night writes the smaller ones beside them. So once an hour the writer reckons what the next night has to copy. Only when that and 1 GB more fit above the floor there, and 1 GB above the floor of the archive's own disk, does it go on, up to 1 GB of new files until it reckons again. While the folder for the copies is away it waits.
 
 **In a night** a smaller picture is linked like any other attachment, under its own checksum, which stands in its name. It counts as one thing, as its original did, so the night lacks nothing. When it cannot be read and no night has it, the night takes the original that the one before has. Going back to a night from before brings the originals, without marks, and they are made smaller once more.
 
-**The release before** does not know these names. It takes in and answers as always, and when something new names such a picture it has the original sent again, which then counts. But its nights lack the smaller ones, so none of them takes the place of the last good one, and nothing becomes `safe`. The attachments have a form of their own in `release.json`, 2 from here on, and the installer says all this when it goes back.
+**The release before** does not know these names. It takes in and answers as always, and when something new names such a picture it has the original sent again, which then counts. And its nights lack the smaller ones. It holds a night against the last good one by totals alone, so once as many new files came in as there are smaller ones, its night takes the place of the last one that has them. The attachments have a form of their own in `release.json`, 2 from here on, and the installer says all this when it goes back.
 
 **What an answer says.** `reading` tells how large the smaller form of a file is, in the area that is asked and never in `apart/`. What it was before stands in the piece. The line stands below the step of the agent, and only when a smaller form stands there.
 
-**Switched off** it is by `pictures.txt` in `config/`: nothing there, or the word `smaller`, makes them smaller, and anything else leaves them whole. The writer reads it before each picture. As long as a computer has everything in the old places, nothing is made smaller.
+**Switched on** it is by `pictures.txt` in `config/`, when it says `smaller`: no file, an empty one and any other word leave all whole, for the originals go for good. The writer reads it before each step, and before it puts a picture in its place. One that is no longer wanted then is dropped, and its mark too. The writer lays the file in one place alone: when an archive that holds nothing gets its first passphrase. So no update writes it, neither does going back to a copy, and one that was deleted stays so. As long as a computer has everything in the old places, nothing is made smaller.
 
 ### Room
 
@@ -758,7 +759,7 @@ Its program is started and asked by the taker, like another tool. What it offers
 
 ## The code
 
-One repository, all in English, in TypeScript that Node runs as it is. Node brings SQLite and TLS. A release holds Node, two packages, pdf.js and `@jsquash/webp` *(both not built yet)*, and `llama-server` of llama.cpp for its system *(not built yet)*, each with its licence, in one file with one checksum. The script that packs it holds Node, `llama-server` and what it takes of `@jsquash/webp` to checksums that stand in the repository. Of that package only the still encoder and decoder go along, under `node_modules/` of the release, where Node looks for them. The packages have to be there, so `npm ci` comes before the packing.
+One repository, all in English, in TypeScript that Node runs as it is. Node brings SQLite and TLS. A release holds Node, two packages, pdf.js *(not built yet)* and `@jsquash/webp`, and `llama-server` of llama.cpp for its system *(not built yet)*, each with its licence, in one file with one checksum. The script that packs it holds Node, `llama-server` and what it takes of `@jsquash/webp` to checksums that stand in the repository. Of that package only the still encoder and decoder go along, under `node_modules/` of the release, where Node looks for them. The packages have to be there, so `npm ci` comes before the packing.
 
 ```
 src/<side>/<part>/
@@ -823,7 +824,7 @@ Goals, until `test/sizes/` measures them on invented archives.
 |---|---|---|
 | a question by words over 300,000 entries | 300 ms; the first one after a quiet time 1 s | 18 kinds of question, 20 times each |
 | a question by meaning as well | 1 s with the model in memory, by words alone after 3 s | some questions, live on a real computer |
-| memory | store 100 MB, and up to 400 MB while one of the longest deliveries comes in, writer 500 MB, each of up to three readers of an area and lists 250 MB, taker 160 MB, and up to 260 MB while it brings one of the longest lines, model 1.5 GB, pictures 700 MB for one of 32 million points and 120 MB for one of a screen | the peak at 1 GB and at 10 GB of records is the same |
+| memory | store 100 MB, and up to 400 MB while one of the longest deliveries comes in, writer 500 MB, each of up to three readers of an area and lists 250 MB, taker 160 MB, and up to 260 MB while it brings one of the longest lines, model 1.5 GB, pictures 1.1 GB for one of 32 million points and 170 MB for one of a screen | the peak at 1 GB and at 10 GB of records is the same |
 | one step of the writer | 1 s; packing a whole file 5 s | the longest step in the run |
 | from a message to finding it | 3 minutes by words, an hour by meaning on a small server | by words the simulated days that stand, by meaning live on a real computer |
 | a deletion of a conversation that ten others read | the key stops opening after 100 ms, all is done after a minute, and with a million things after three | real files |

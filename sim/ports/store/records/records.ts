@@ -15,10 +15,10 @@ import type { Chosen } from '../person/proof.ts';
 import type { Week } from '../search/vectors.ts';
 import type { Kept } from '../../../../src/store/records/ports/register.ts';
 
-/** Damaged in its last line, which shows only when it is read, or as a whole, or not to be opened. `chokes`: whoever reads its last line ends over it. */
-export type Part = { week: string; part: number; packed: boolean; pieces: Numbered[]; damaged?: 'a line' | 'whole' | 'shut' | 'chokes' };
+/** Damaged in its last line, which shows only when it is read, or as a whole, or not to be opened. `chokes`: whoever reads its last line ends over it. `about`: of its last line nothing says any more what it names. */
+export type Part = { week: string; part: number; packed: boolean; pieces: Numbered[]; damaged?: 'a line' | 'about' | 'whole' | 'shut' | 'chokes' };
 /** A night, with what of the disk it holds. */
-export type Snapshot = { night: Night; disk: Pick<Disk, 'noted' | 'areas' | 'files' | 'seal' | 'taken' | 'computers'> & Partial<Pick<Disk, 'vectors' | 'keys' | 'passphrase' | 'rights'>> & { life?: string } };
+export type Snapshot = { night: Night; disk: Pick<Disk, 'noted' | 'areas' | 'files' | 'smaller' | 'seal' | 'taken' | 'computers'> & Partial<Pick<Disk, 'vectors' | 'keys' | 'passphrase' | 'rights'>> & { life?: string } };
 /** `away`: the folder for them is not there. `laid` beside the archive to take its place, which it does once it is `noted`, and `replaced` by it. */
 export type Copies = Noted & { last?: Snapshot & { damaged?: true }; other?: Snapshot; laid?: { disk: Snapshot['disk']; noted?: Noted } | undefined; replaced?: Pick<Disk, 'areas' | 'files'> | undefined; away?: true | undefined };
 /** What of the writer's disk outlives it, and what can go wrong with it. */
@@ -43,6 +43,14 @@ export type Disk = {
   wrong?: Map<string, number>;
   rights?: Right[];
   computers: Record<string, Reported>;
+  /** The smaller forms that stand in the place of attachments, those that are being made, and what was begun: by area and checksum. */
+  smaller?: Map<string, { sum: string; bytes: Uint8Array }>;
+  halves?: Map<string, { sum: string; bytes: Uint8Array }>;
+  tried?: Set<string>;
+  /** What the file with the person's word about smaller pictures says. Nothing when there is none. */
+  smallerWord?: string | undefined;
+  /** What is wrong with what makes pictures smaller. */
+  pictures?: { short?: true; broken?: true; silent?: true; slow?: true };
   /** Somebody reads the records just now, so no file of them is written anew. */
   isRead?: boolean;
   /** Damaged or gone, of what stands beside the areas. */
@@ -84,7 +92,7 @@ export function recordsOn(disk: Disk, full: number = FULL): Records & { close():
   if (!disk.noted && all.length) throw fault('records without their state');
   /** Found damaged by this writer. */
   const found = new Set<Part>();
-  const whole = (part: Part) => (!part.damaged || part.damaged === 'a line' || part.damaged === 'chokes') && !found.has(part);
+  const whole = (part: Part) => (!part.damaged || part.damaged === 'a line' || part.damaged === 'about' || part.damaged === 'chokes') && !found.has(part);
   const wholeOf = (area: string) => (disk.areas.get(area) ?? []).filter(whole);
   const partOf = (area: string, name: string) => (disk.areas.get(area) ?? []).find((part) => nameOf(part) === name);
   const last = lastParts();
@@ -156,6 +164,13 @@ export function recordsOn(disk: Disk, full: number = FULL): Records & { close():
       }
       return read;
     },
+    // Nothing of a file that could not be opened is held here.
+    again: async () => {},
+    namedBy: async (area, name, numbers) => {
+      const part = partOf(area, name);
+      if (!part || !whole(part) || part.damaged === 'about' && numbers.includes(part.pieces.at(-1)!.number)) return undefined;
+      return part.pieces.filter((one) => numbers.includes(one.number)).flatMap((one) => (one.files ?? []).flatMap((file) => 'sum' in file ? [file.sum] : []));
+    },
     numberAfter: async (area, name, number) => {
       const part = partOf(area, name);
       return part && whole(part) ? part.pieces.find((one) => one.number > number)?.number : undefined;
@@ -164,6 +179,10 @@ export function recordsOn(disk: Disk, full: number = FULL): Records & { close():
       .flatMap((part) => part.pieces.map(({ source, place, id, version, computer, names, files, sum, came, key, within, holds, number }) => ({ source, place, id, version, computer, names, ...files === undefined ? {} : { files }, sum, came, key, within, ...holds === undefined ? {} : { holds }, number, file: nameOf(part) })))
       .filter((one) => one.number > after).toSorted((a, b) => a.number - b.number).slice(0, most),
     files: async (area) => Object.fromEntries((disk.areas.get(area) ?? []).filter((part) => whole(part) || part.damaged === 'shut').map((part) => [nameOf(part), part.damaged === 'shut' ? Infinity : highest(part)])),
+    all: async (area) => {
+      const parts = disk.areas.get(area) ?? [];
+      return parts.every(whole) ? Object.fromEntries(parts.map((part) => [nameOf(part), highest(part)])) : undefined;
+    },
     expect: async (area, files) => { for (const [name, number] of Object.entries(files)) last.saw(area, name, number); },
     areas: async () => [...disk.areas.keys()].toSorted((a, b) => Number(isOlder(a)) - Number(isOlder(b))),
     these: async (area, name, numbers) => {

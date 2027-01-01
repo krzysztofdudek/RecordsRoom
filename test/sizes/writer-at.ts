@@ -10,6 +10,7 @@ import { wayBackIn } from '../../src/store/copies/adapters/way-back/folder.ts';
 import { ordersIn } from '../../src/store/person/adapters/orders/file.ts';
 import type { Proof } from '../../src/store/person/offers.ts';
 import { attachmentsIn } from '../../src/store/records/adapters/files/folder.ts';
+import { smallerIn } from '../../src/store/records/adapters/smaller/start.ts';
 import { placesIn } from '../../src/store/records/adapters/places/file.ts';
 import { lookThrough } from '../../src/store/records/adapters/records/look.ts';
 import { recordsIn } from '../../src/store/records/adapters/records/weeks.ts';
@@ -27,7 +28,7 @@ let now = '2026-09-01T00:00:00.000Z';
 const writer = await makeWriter({
   // The same secret in each archive, so that the same things have the same keys and two archives can be compared.
   clock: { now: () => now, later: () => () => {} }, chance: { bytes: (length) => new Uint8Array(length) }, unpacked: 2 * 1024 ** 3, shown: '', here: 'kestrel', cards: cardsIn([`${folder}/.oma/areas`, `${folder}/.config/areas`], 'kestrel'),
-  records: recordsIn(folder, full ? Number(full) : undefined), files: attachmentsIn(folder), register: registersIn(folder), places: placesIn(folder), orders: ordersIn(folder), tell: () => {},
+  records: recordsIn(folder, full ? Number(full) : undefined), files: attachmentsIn(folder), smaller: smallerIn(folder, { now: () => now, later: () => () => {} }), log: { say: () => {} }, pictures: { on: () => true, begin: () => {} }, register: registersIn(folder), places: placesIn(folder), orders: ordersIn(folder), tell: () => {},
   proof: { chosen: async () => ({ at: now, isAnew: false }) } as Proof, computers: { all: async () => ({}), note: async () => {} },
   copy: copiesIn(folder, `${folder}/copies`, lookThrough), way: wayBackIn(folder, `${folder}/copies`), room: endless, there: floor === undefined ? endless : roomAt(folder), olderFloor: () => 0, floor: Number(floor ?? 0), zone: 'UTC',
   indexOf: (area) => wordsIn(filesIn(`${folder}/areas/${area}`)), vectors: (area) => vectorsIn(`${folder}/areas/${area}`),

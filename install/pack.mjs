@@ -1,4 +1,4 @@
-// Lays a release into a new folder: this Node, the programs, the installer, and on Linux `llama-server`, which is fetched unless its archive is named.
+// Lays a release into a new folder: this Node, the programs, the package that makes pictures smaller, the installer, and on Linux `llama-server`, which is fetched unless its archive is named.
 //   node install/pack.mjs <folder> [<archive of llama-server>]
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
@@ -6,6 +6,7 @@ import fs, { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { layLlama } from './llama.mjs';
+import { layWebp } from './webp.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const [, , asked, llama] = process.argv;
@@ -27,6 +28,7 @@ if (Object.entries(process.config.variables).some(([name, is]) => /^node_shared/
 const { MODEL } = await import('../src/store/search/offers.ts');
 const { FORM: index } = await import('../src/store/search/adapters/index/files.ts');
 const { FORM: meaning } = await import('../src/store/search/adapters/vectors/files.ts');
+const { FORM: files } = await import('../src/store/records/adapters/files/folder.ts');
 const { FORM: records } = await import('../src/store/records/adapters/records/file.ts');
 
 /** The commit whose files are packed, or why there is none. */
@@ -39,7 +41,7 @@ function committed() {
   const top = git('rev-parse', '--show-toplevel');
   // A copy without Git may lie inside somebody's repository.
   if (top === undefined || realpathSync(top) !== realpathSync(root)) return { noCommit: 'packed from a folder without Git' };
-  if (git('status', '--porcelain', '--untracked-files=all', '--', 'src', 'install', 'LICENSE', 'package.json') !== '') return { noCommit: 'packed with changes that are not committed' };
+  if (git('status', '--porcelain', '--untracked-files=all', '--', 'src', 'install', 'LICENSE', 'package.json', 'package-lock.json') !== '') return { noCommit: 'packed with changes that are not committed' };
   const [id, time] = git('log', '-1', '--format=%H %ct')?.split(' ') ?? [];
   return id ? { commit: { id, time: Number(time) } } : { noCommit: 'packed from a folder without a commit' };
 }
@@ -51,6 +53,8 @@ if ((statSync(join(folder, 'node')).mode & 0o005) !== 0o005) {
   chmodSync(join(folder, 'node'), 0o755);
   console.log(`Other accounts of this computer cannot run ${process.execPath}. The copy that was packed they can.`);
 }
+const noPictures = layWebp(root, folder);
+if (noPictures) end(noPictures);
 const not = process.platform === 'linux' ? await layLlama(join(folder, 'llama'), llama) : undefined;
 if (not) end(`Nothing was packed for the search by meaning, for ${not}. Take ${folder} away, and pack once more.`);
 writeFileSync(join(folder, 'package.json'), `${JSON.stringify({ name: 'records-room', private: true, type })}\n`);
@@ -58,6 +62,6 @@ writeFileSync(join(folder, 'package.json'), `${JSON.stringify({ name: 'records-r
 const sum = createHash('sha256');
 for (const path of fs.globSync('**', { cwd: folder }).sort()) if (statSync(join(folder, path)).isFile()) sum.update(`${path}\0`).update(createHash('sha256').update(readFileSync(join(folder, path))).digest());
 const from = committed();
-writeFileSync(join(folder, 'release.json'), `${JSON.stringify({ version, sum: sum.digest('hex'), model: MODEL, forms: { records, index, meaning }, ...from })}\n`);
+writeFileSync(join(folder, 'release.json'), `${JSON.stringify({ version, sum: sum.digest('hex'), model: MODEL, forms: { records, index, meaning, files }, ...from })}\n`);
 if (!from.commit) console.log(`A build without a commit counts as older than a build of ${version} that has one.`);
 console.log(`Records Room ${version}, ${from.commit ? `commit ${from.commit.id.slice(0, 7)}` : from.noCommit}, lies in ${folder}. ${process.platform === 'darwin' ? `On a Mac: sh '${folder}/install'` : `On the computer that keeps the archive: sh '${folder}/install' --store`}`);

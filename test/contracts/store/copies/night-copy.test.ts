@@ -20,7 +20,7 @@ import { NUMBERS } from '../../../../src/store/search/domain/entry.ts';
 import { vectorsIn } from '../../../../src/store/search/adapters/vectors/files.ts';
 import type { Vectors } from '../../../../src/store/search/offers.ts';
 
-type Side = { copy: NightCopy; records: Records; files: Files; vectors(area: string): Vectors; /** A writer's start on the same disk. */ again(): NightCopy; /** What was packed is no longer what was written. */ spoil(area: string): void; /** The records of an area cannot be opened. */ shuts(area: string): void; loseFolder(): void };
+type Side = { copy: NightCopy; records: Records; files: Files; /** This attachment stands smaller from here on. */ made(files: Files, area: string, text: string): Promise<unknown>; vectors(area: string): Vectors; /** A writer's start on the same disk. */ again(): NightCopy; /** What was packed is no longer what was written. */ spoil(area: string): void; /** The records of an area cannot be opened. */ shuts(area: string): void; loseFolder(): void };
 const A1 = 'a1a1a1a1a1a1';
 const A2 = 'a2a2a2a2a2a2';
 const AT = '2026-12-16T02:10:00.000Z';
@@ -28,6 +28,7 @@ const NEXT = '2026-12-24T02:10:00.000Z';
 /** Of a week, and a place of a thing that was said in it. */
 const [MONDAY, PLACE] = ['2026-12-14', Date.parse('2026-12-15') / (24 * 60 * 60_000) * NUMBERS + 1];
 const piece = (id: string, more: Partial<Piece> = {}): Piece => ({ source: 'claude-code', place: 'returns', id, version: '1', computer: 'kestrel', said: '2026-12-15T08:30:00.000Z', came: '2026-12-15T08:30:00.000Z', text: `After the audit, ${id}.`, sum: `sum of ${id}`, ...more });
+const LESS = '18 January.';
 const attached = async (files: Files, area: string, text: string) => {
   const bytes = Buffer.from(text);
   await files.put(area, { sum: createHash('sha256').update(bytes).digest('hex'), size: bytes.length, from: 0, bytes });
@@ -109,6 +110,19 @@ function contract(side: string, make: () => Side) {
     const [first, , second] = [await night(copy), await copy.take(), await night(copy, NEXT)];
     const once = ({ files }: Night) => files.filter((one) => one.once).map(({ path, sum }) => `${path} ${sum}`);
     assert.deepEqual([once(first).length, once(second), inOrder(second.files)], [2, once(first), inOrder(first.files)]);
+  });
+  test(`${side} copies: a smaller form is in the night under its own checksum and counts as its original did, which the night after it no longer has`, async () => {
+    const { copy, files, made } = make();
+    const text = 'The scanners land on 18 January.';
+    await attached(files, A1, text);
+    const first = await night(copy);
+    await copy.take();
+    await made(files, A1, text);
+    assert.ok(await copy.needs() as number > 0);
+    const second = await night(copy, NEXT);
+    const sums = ({ files }: Night) => files.filter((one) => one.path.includes('/files/')).map(({ path, sum, once }) => [path.split('/').at(-1), sum, once]);
+    const [original, own] = [text, LESS].map((one) => createHash('sha256').update(one).digest('hex'));
+    assert.deepEqual([sums(first), sums(second), inOrder(second.files)], [[[original, original, true]], [[`${original}.${own}.webp`, own, true]], inOrder(first.files)]);
   });
   test(`${side} copies: of a packed file that is damaged the next night has what the last one had, night after night`, async () => {
     const { copy, records, spoil } = make();
@@ -231,7 +245,12 @@ function contract(side: string, make: () => Side) {
 contract('simulated', () => {
   const disk = emptyDisk();
   const copy = copiesOn(disk);
-  return { copy, records: recordsOn(disk), files: filesOn(disk), vectors: (area) => vectorsOn(disk, area), again: () => copiesOn(disk), spoil: (area) => { disk.areas.get(area)![0]!.damaged = 'a line'; }, shuts: (area) => { disk.areas.get(area)![0]!.damaged = 'shut'; }, loseFolder: () => { disk.copies!.away = true; } };
+  const made = async (files: Files, area: string, text: string) => {
+    const sum = createHash('sha256').update(text).digest('hex');
+    (disk.halves ??= new Map()).set(`${area} ${sum}`, { sum: createHash('sha256').update(LESS).digest('hex'), bytes: Buffer.from(LESS) });
+    await files.swap(area, sum);
+  };
+  return { copy, made, records: recordsOn(disk), files: filesOn(disk), vectors: (area) => vectorsOn(disk, area), again: () => copiesOn(disk), spoil: (area) => { disk.areas.get(area)![0]!.damaged = 'a line'; }, shuts: (area) => { disk.areas.get(area)![0]!.damaged = 'shut'; }, loseFolder: () => { disk.copies!.away = true; } };
 });
 
 const scratch = mkdtempSync(join(tmpdir(), 'copies-'));
@@ -262,7 +281,11 @@ function real() {
   opened.push(records, orders);
   const recordsAt = (area: string) => join(folder, 'areas', area, 'records');
   return {
-    folder, place, copy: open(), records, files: attachmentsIn(folder), vectors: (area: string) => vectorsIn(join(folder, 'areas', area)), again: open,
+    folder, place, copy: open(), records, made: async (files: Files, area: string, text: string) => {
+      const sum = createHash('sha256').update(text).digest('hex');
+      writeFileSync(join(folder, 'areas', area, 'files', `${sum}.new`), LESS);
+      await files.swap(area, sum);
+    }, files: attachmentsIn(folder), vectors: (area: string) => vectorsIn(join(folder, 'areas', area)), again: open,
     spoil: (area: string) => {
       const path = join(recordsAt(area), readdirSync(recordsAt(area)).find((name) => name.endsWith('.sqlite'))!);
       const file = new DatabaseSync(path);
@@ -385,4 +408,17 @@ test('real copies: one byte changed in the listing, or a listing that is cut off
     await night(copy, NEXT);
     assert.deepEqual([await copy.take(), (await copy.last())?.at, existsSync(listing)], [undefined, NEXT, false]);
   }
+});
+
+test('real copies: when a smaller form cannot be opened and no night has it, the night takes the original that the one before has', async () => {
+  const { folder, copy, files, made } = real();
+  const text = 'The scanners land on 18 January.';
+  await attached(files, A1, text);
+  await night(copy);
+  await copy.take();
+  await made(files, A1, text);
+  const [name] = readdirSync(join(folder, 'areas', A1, 'files'));
+  chmodSync(join(folder, 'areas', A1, 'files', name!), 0);
+  const next = await night(copy, NEXT);
+  assert.deepEqual(next.files.filter((one) => one.path.includes('/files/')).map(({ path, older }) => [path.split('/').at(-1), older]), [[createHash('sha256').update(text).digest('hex'), true]]);
 });

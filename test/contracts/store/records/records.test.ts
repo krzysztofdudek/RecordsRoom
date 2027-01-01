@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, truncateSync, unlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, truncateSync, unlinkSync, writeFileSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -23,7 +23,7 @@ import { catchUp, type Piece } from '../../../../src/store/records/offers.ts';
 
 type Records = ReturnType<typeof recordsIn>;
 /** `open` is a writer's start on the same disk. `packed` counts the packed files. */
-type Side = { open(full?: number): Records; packed(): number; spoil(how: 'changed' | 'torn' | 'empty' | 'without its table' | 'shut' | 'gone' | 'older'): void; loseState(): void; failNote(): void; leaveEmpty(): void; /** The folder of the older archive in the first area is taken away. */ dropOlder(): void };
+type Side = { open(full?: number): Records; packed(): number; spoil(how: 'changed' | 'torn' | 'empty' | 'without its table' | 'shut' | 'mended' | 'about' | 'gone' | 'older'): void; loseState(): void; failNote(): void; leaveEmpty(): void; /** The folder of the older archive in the first area is taken away. */ dropOlder(): void };
 
 const A1 = 'a1a1a1a1a1a1';
 const A2 = 'a2a2a2a2a2a2';
@@ -320,6 +320,30 @@ function contract(side: string, make: () => Side) {
       assert.equal(await again.numberAfter(A1, `${WEEK}.1`, 0), undefined);
     });
   }
+  on('of a damaged line it still says what that names, and nothing once that is damaged too', async (at, open) => {
+    const sum = 'b'.repeat(64);
+    const first = open();
+    await first.add(A1, piece('one', { files: [{ of: 'viewedImagePath', sum, size: 7 }, { of: 'path', not: 'gone' }] }));
+    await first.add(A1, piece('two'));
+    assert.deepEqual([await first.namedBy(A1, `${WEEK}.1`, [1, 2]), await first.namedBy(A1, '2026-11-02.1', [1])], [[sum], undefined]);
+    first.close();
+    at.spoil('about');
+    const again = open();
+    assert.deepEqual([await again.namedBy(A1, `${WEEK}.1`, [1]), await again.namedBy(A1, `${WEEK}.1`, [2])], [[sum], undefined]);
+  });
+  on('a file that could not be opened is read once it can be, when it is looked at again', async (at, open) => {
+    const first = open();
+    await first.add(A1, piece('one'));
+    first.close();
+    at.spoil('shut');
+    const again = open();
+    assert.equal(await again.all(A1), undefined);
+    await again.again(A1);
+    assert.equal(await again.all(A1), undefined);
+    at.spoil('mended');
+    await again.again(A1);
+    assert.deepEqual(await again.all(A1), { [`${WEEK}.1`]: 1 });
+  });
   on('a file that is damaged while a writer holds it takes no more, and the piece goes into the next part', async (at, open) => {
     const records = open();
     await records.add(A1, piece('one'));
@@ -354,6 +378,8 @@ contract('simulated', () => {
     spoil: (how) => {
       if (how === 'gone') disk.areas.get(A1)!.pop();
       else if (how === 'older') disk.areas.get(A1)!.at(-1)!.pieces.pop();
+      else if (how === 'mended') for (const part of disk.areas.get(A1)!) part.damaged = undefined;
+      else if (how === 'about') disk.areas.get(A1)!.at(-1)!.damaged = 'about';
       else for (const part of disk.areas.get(A1)!) part.damaged = how === 'changed' ? 'a line' : how === 'shut' ? 'shut' : 'whole';
     },
     dropOlder: () => { delete disk.marks?.[A1]; },
@@ -377,9 +403,16 @@ contract('real', () => {
       if (how === 'torn') truncateSync(week(), Math.floor(statSync(week()).size / 2));
       else if (how === 'empty') truncateSync(week(), 0);
       else if (how === 'gone') for (const more of ['', '-wal', '-shm']) rmSync(`${week()}${more}`, { force: true });
-      else if (how === 'shut') {
+      else if (how === 'about') {
+        const file = new DatabaseSync(week());
+        file.exec("update pieces set about = '{' where number = (select max(number) from pieces)");
+        file.close();
+      } else if (how === 'mended') {
+        rmSync(week(), { recursive: true });
+        renameSync(`${week()}.away`, week());
+      } else if (how === 'shut') {
         // SQLite's answer to it is the one to a file without permission, which would open all the same for a test that runs as root.
-        rmSync(week());
+        renameSync(week(), `${week()}.away`);
         mkdirSync(week());
       } else if (how === 'older') {
         const file = new DatabaseSync(week());

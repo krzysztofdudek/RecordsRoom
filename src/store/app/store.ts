@@ -192,7 +192,39 @@ export async function makeStore({ clock, helpers, log, model, readers = READERS 
       if (said !== 'done') return void clock.later(PAUSE, index);
       [indexing, steps] = [false, 0];
       meaning?.soon();
+      smallerSoon();
     });
+  };
+  /** Behind everything else: a step of making pictures smaller, and then as long a rest as a picture took. */
+  let resting = () => {};
+  let isAsking = false;
+  let began: string | undefined;
+  /** So many steps in a row ended the writer. It may read a piece over which it ends, so it is not asked for ever. */
+  let ends = 0;
+  /** Until when the rest after a picture goes, which nothing cuts short. */
+  let restsTill = 0;
+  const smaller = () => {
+    if (isCopying || indexing || queued || known.isBroken) return void (resting = clock.later(PAUSE, smaller));
+    isAsking = true;
+    void toWriter(() => within(helpers.writer, { do: 'smaller' } satisfies WriterLine, STILL)).then((said) => {
+      isAsking = false;
+      ends = said === ENDED ? ends + 1 : 0;
+      if (ends === TRIES) return;
+      if (said === 'busy') {
+        began ??= clock.now();
+        return void (resting = clock.later(SOON, smaller));
+      }
+      const rest = Math.max(REST, began === undefined ? 0 : Date.parse(clock.now()) - Date.parse(began));
+      began = undefined;
+      restsTill = said === 'more' ? Date.parse(clock.now()) + rest : 0;
+      resting = clock.later(said === 'more' ? rest : HOUR, smaller);
+    });
+  };
+  /** What came in just now goes first, so it is looked for without a wait of an hour. */
+  const smallerSoon = () => {
+    if (isAsking || began !== undefined || ends === TRIES || Date.parse(clock.now()) < restsTill) return;
+    resting();
+    resting = clock.later(SOON, smaller);
   };
   const indexSoon = () => {
     if (indexing) return;

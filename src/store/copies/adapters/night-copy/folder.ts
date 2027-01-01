@@ -81,6 +81,8 @@ export function copiesIn(archive: string, place: string, look: Look): NightCopy 
   };
   /** What the last night had of a file that cannot be read any more. */
   const older = (path: string, records?: Lost['records']): (Kept | Lost)[] => {
+    // The night before may have only the original of one that was made smaller since.
+    if (!before.has(path) && path.endsWith('.webp')) return older(path.slice(0, path.indexOf('.')), records);
     const [one, lost] = [before.get(path), [{ path, lost: true as const, ...records ? { records } : {} }]];
     if (!one || last === undefined) return lost;
     if (!one.once) {
@@ -108,10 +110,15 @@ export function copiesIn(archive: string, place: string, look: Look): NightCopy 
     return back === 'damaged' ? older(path, records) : [{ ...keptAt(path, to), records, counts: back.counts, ...back.unread ? { unread: back.unread } : {} }];
   };
   const ofGiven = ({ path }: Wanted): (Kept | Lost)[] => [keptAt(path, copied(path))];
-  /** It is called by its checksum. */
-  const ofFiles = ({ path, area, name }: Wanted): (Kept | Lost)[] => {
-    const there = { path, sum: name, size: statSync(`${archive}/${path}`).size, once: true as const };
-    const one = isThere(there) ? there : once(path, name);
+  /** It is called by its checksum, and a smaller form by that of its original and its own. */
+  const ofFiles = (wanted: Wanted): (Kept | Lost)[] => {
+    const { path, area, name } = wanted;
+    const [original = name, own = name] = name.split('.');
+    const plain = `areas/${area}/files/${original}`;
+    // The original may have come back since the folder was looked at.
+    if (own !== original && !existsSync(`${archive}/${path}`) && existsSync(`${archive}/${plain}`)) return ofFiles({ ...wanted, path: plain, name: original });
+    const there = { path, sum: own, size: statSync(`${archive}/${path}`).size, once: true as const };
+    const one = isThere(there) ? there : once(path, own);
     return one ? [{ ...linked(one), counts: [{ area, things: 1 }] }] : older(path);
   };
   /** One in which nothing changes any more is linked, and the others are copied each night. */
@@ -138,7 +145,7 @@ export function copiesIn(archive: string, place: string, look: Look): NightCopy 
     };
     return tried(`${archive}/${one.path}`, () => HOW[one.is](one)) ?? tried(`${place}/${last}/${one.path}`, () => older(one.path, records)) ?? [{ path: one.path, lost: true, ...records ? { records } : {} }];
   };
-  const NAMES = { vectors: /^\d{4}-\d\d-\d\d\.sqlite$/, records: /^\d{4}-\d\d-\d\d\.\d+\.sqlite$/, given: /^\d{4}-\d\d-\d\d\.sqlite$/, files: /^[\da-f]{64}$/ };
+  const NAMES = { vectors: /^\d{4}-\d\d-\d\d\.sqlite$/, records: /^\d{4}-\d\d-\d\d\.\d+\.sqlite$/, given: /^\d{4}-\d\d-\d\d\.sqlite$/, files: /^[\da-f]{64}(\.[\da-f]{64}\.webp)?$/ };
 
   /**
    * Each folder is looked at when its turn comes. What is kept apart comes after all else, for a thing is put there before it
@@ -165,7 +172,7 @@ export function copiesIn(archive: string, place: string, look: Look): NightCopy 
       const from = `${archive}/${path}`;
       const { size } = statSync(from);
       const known = files.get(path);
-      const isKnown = is === 'files' ? isThere({ sum: name, size }) : known?.once && known.seen === seenOf(from) && isThere(known);
+      const isKnown = is === 'files' ? isThere({ sum: name.split('.')[1] ?? name, size }) : known?.once && known.seen === seenOf(from) && isThere(known);
       if (!isKnown) bytes += size + (existsSync(`${from}-wal`) ? statSync(`${from}-wal`).size : 0);
     }
     return bytes;

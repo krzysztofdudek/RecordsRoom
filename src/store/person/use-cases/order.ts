@@ -6,8 +6,8 @@ import type { Proof } from '../ports/proof.ts';
 
 /** Where new texts are counted for the search by meaning. `areas` have a card, and of so many that are `nameless` things lie in the archive without one. `isOff`: that search is switched off. */
 type Counts = { areas: string[]; nameless(): Promise<number>; there(): Promise<There | undefined>; isOff(): Promise<boolean>; keep(there: There | undefined): Promise<void> };
-/** `accept` says what the copy that waits lacks, and lets the one of a moment count, and `restore` does the same for going back to one. `here` is the store's own computer. `isEmpty`: nothing has come in yet. `model`: how the store has the one for the search by meaning, and nothing where the release has no program for it. `allow` lets these rights count, and gives back those that a card still gives. */
-type Ports = { proof: Proof; here: string; isEmpty(): Promise<boolean>; state(setAnew?: string): Promise<State>; allow(rights: Right[]): Promise<Right[]>; whose(areas: Areas): Promise<Ordered>; accept(at?: string): Promise<Ordered>; restore(copy: string, at?: string): Promise<Ordered>; means(means: Means): Promise<void>; counts: Counts; model?: ModelIs };
+/** `accept` says what the copy that waits lacks, and lets the one of a moment count, and `restore` does the same for going back to one. `here` is the store's own computer. `isEmpty`: nothing has come in yet. `model`: how the store has the one for the search by meaning, and nothing where the release has no program for it. `allow` lets these rights count, and gives back those that a card still gives. `begin` is told once, when an archive that holds nothing gets its first passphrase. */
+type Ports = { proof: Proof; here: string; isEmpty(): Promise<boolean>; state(setAnew?: string): Promise<State>; allow(rights: Right[]): Promise<Right[]>; whose(areas: Areas): Promise<Ordered>; accept(at?: string): Promise<Ordered>; restore(copy: string, at?: string): Promise<Ordered>; means(means: Means): Promise<void>; begin(): Promise<void>; counts: Counts; model?: ModelIs };
 
 /** Whether the person has something to do that the state tells. */
 const waitsIn = ({ waits = [], copies, noRoom, noModel }: State) => Boolean(noRoom) || noModel !== undefined || waits.length > 0 || Boolean(copies && (copies.lacks || copies.failed || copies.unread.length));
@@ -47,7 +47,7 @@ async function count({ here, counts, model }: Pick<Ports, 'here' | 'counts' | 'm
 }
 
 /** A word of the person, from the computer whose key it came with. Whoever types on the store's own computer could open the files anyway, so there a new passphrase needs no old one. */
-export async function order({ proof, here, isEmpty, state, allow, whose, accept, restore, means, counts, model }: Ports, computer: string, order: Exclude<Order, { order: 'add' | 'older lists' }>): Promise<Ordered> {
+export async function order({ proof, here, isEmpty, state, allow, whose, accept, restore, means, begin, counts, model }: Ports, computer: string, order: Exclude<Order, { order: 'add' | 'older lists' }>): Promise<Ordered> {
   const { order: word, proof: shown } = order;
   const chosen = await proof.chosen();
   const isAnother = word === 'open' || word === 'allow' || word === 'whose' || word === 'accept' || word === 'restore' || word === 'meaning' || word === 'counting';
@@ -70,5 +70,7 @@ export async function order({ proof, here, isEmpty, state, allow, whose, accept,
   if (isAnother || shown === undefined) return { ordered: 'asks for a first one', isEmpty: await isEmpty() };
   if (!shown.trim()) return { ordered: 'nothing typed' };
   await proof.choose(shown);
+  // A passphrase that was lost makes no archive new.
+  if (!chosen && await isEmpty()) await begin();
   return chosen ? { ordered: 'set anew' } : { ordered: 'begun', on: here, ...model && !model.isHere ? { fetches: true } : {} };
 }

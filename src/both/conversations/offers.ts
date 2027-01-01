@@ -4,5 +4,5 @@ export { holdsOf, lineOf, tellsOf, type Back, type Holds, type Tells } from './d
 export { BY_ID, insideOf, OLDER, opensBy, standOf, type Stand } from './domain/older.ts';
 export { isPrintout, kindOfFile, lackOf, olderFileIn, textFrom, type Lack, type OlderFile } from './domain/older-file.ts';
 export { BOX_ANSWERED, rowText, type Beside, type Row } from './domain/t3.ts';
-export { filesOf, givenIn, restOf, tellsMore, type T3File } from './domain/t3-files.ts';
+export { filesOf, givenIn, LOOKED_AT, picturesOf, restOf, tellsMore, type T3File } from './domain/t3-files.ts';
 export { byWriter, isWhom, whomOf, type Said, type Who } from './domain/who.ts';

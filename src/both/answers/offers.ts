@@ -8,7 +8,7 @@ export { beforeLines } from './wording/before.ts';
 export { foundLines } from './wording/found.ts';
 export { archiveGoneLine, healthLines, releaseLine } from './wording/health.ts';
 export { HELLO } from './wording/hello.ts';
-export { lacksLine, noTextLine, UNREADABLE } from './wording/lacks.ts';
+export { lacksLine, noTextLine, smallerLine, UNREADABLE, GONE_PICTURE } from './wording/lacks.ts';
 export { laidLines, type Laid } from './wording/laid.ts';
 export { nobody, unanswered } from './wording/nobody.ts';
 export { hearsLine, NOT_THERE, OTHER_NOW, proposedLines, TOO_NEW, waitingLines, wholeLines, yesLine } from './wording/older.ts';

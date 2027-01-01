@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.3.0 (2027-01-01)
+
+### Before you upgrade
+
+- This version can make the PNG pictures that your agents' tools looked at smaller, also those that are in the archive already, and delete their originals for good. It does so only after you say yes: `echo smaller > ~/.oma/records-room/config/pictures.txt` on the computer of the archive. Without that all pictures stay as they came. A nightly copy keeps an original that was there when it was made, until the next good one. A new picture is usually made smaller before any copy has it, and then nobody can bring its original back.
+- An older release does not know the smaller pictures. After `sh install --back --older` they stay where they are, and no copy that the older release makes has them. After a while such a copy takes the place of the last one of 0.3.0, and then the smaller pictures lie in the archive alone. So go back only for a short time, and do not type `records open copies accept` meanwhile.
+
+### Added
+
+- With that yes, a PNG that an agent's tool looked at becomes a WebP of quality 80, with the same width, height and transparency. It is a little less sharp, and its colours may differ by a shade.
+- A picture that you gave stays as it came, also when an agent looked at the same one. When you give one that was made smaller before, its original comes in again.
+- An answer says below the agent's step when a picture was made smaller, with its size now and before.
+
+### Changed
+
+- `npm ci` has to run before `node install/pack.mjs`, because a release now holds the package that makes pictures smaller.
+
+### Fixed
+
+- An answer says `[picture, gone before it was fetched]` below your message when a picture that you gave was gone before Records Room could fetch it. It used to say nothing.
+
+### For the agent that updates
+
+- **Why:** an earlier build keeps running until the installer of this release is run.
+- **Do:** get the source of 0.3.0 with Git, type `npm ci` in it, pack it with Node 24 or later from nodejs.org (`node install/pack.mjs <new folder>`), then type `sh <new folder>/install`. Do the computer of the archive first. Ask the person whether the pictures may be made smaller, because their originals are deleted for good. When they say yes, type `echo smaller > ~/.oma/records-room/config/pictures.txt` there. Without a yes type nothing.
+- **Only when:** the computer already has a build of Records Room.
+- **Restarts:** the installer restarts the services of Records Room itself.
+- **Check:** `records check` does not begin with `Broken.`, and its last line names `Records Room 0.3.0`.
+
 ## 0.2.3 (2027-01-01)
 
 ### Changed

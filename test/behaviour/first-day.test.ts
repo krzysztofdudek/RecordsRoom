@@ -6,6 +6,20 @@ import { PROJECTS, THREADS } from '../../sim/worlds/threads.ts';
 type Opened = { code: number; shown: string[] };
 type Answer = { looked: string; reason?: string; upTo?: string; results?: unknown[]; lines: string[] };
 const MINUTE = 60;
+const word = (n: number) => String.fromCharCode(n >>> 24, n >>> 16 & 255, n >>> 8 & 255, n & 255);
+const crc = (text: string) => {
+  let c = ~0;
+  for (const sign of text) {
+    c ^= sign.charCodeAt(0);
+    for (let bit = 0; bit < 8; bit++) c = c >>> 1 ^ 0xedb88320 & -(c & 1);
+  }
+  return ~c >>> 0;
+};
+/** The first bytes of a PNG of 64 by 48 points, and then words. The store of the simulator looks at no more of it. */
+const picture = (of: string) => {
+  const first = `IHDR${word(64)}${word(48)}\x08\x02\x00\x00\x00`;
+  return `\x89PNG\r\n\x1a\n${word(13)}${first}${word(crc(first))}${` ${of}`.repeat(8)}`;
+};
 const { kestrel: KESTREL } = THREADS.computers;
 const NEW = { ...THREADS, computers: { ...THREADS.computers, kestrel: { ...KESTREL!, isNew: true as const } } };
 const CHOOSE = ['This archive is new and empty.', 'Choose a passphrase. It opens all areas, and it deletes. Only you should know it.', 'Passphrase:'];
@@ -128,4 +142,22 @@ test('after a restart the archive says up to when each computer had brought ever
   await again.world.pass(10 * MINUTE);
   const later = await again.find('forklift');
   assert.deepEqual([looked, later.looked, later.upTo], ['through', 'through', upTo]);
+});
+
+test('the first passphrase of a new archive writes the word that makes pictures smaller, once: a deleted file stays deleted', async () => {
+  const { world, kestrel, begins, opens } = await open(NEW);
+  await begins();
+  await opens('open', ['crate on the quay']);
+  const t3 = kestrel.taker as (does: 't3', ...given: unknown[]) => Promise<void>;
+  const look = async (name: string) => {
+    await t3('t3', 'file', `/work/returns/${name}.png`, picture(name));
+    await t3('t3', 'entry', 'one', name, 'dynamic_tool', { toolName: 'view', input: {}, viewedImagePath: `/work/returns/${name}.png` });
+    await world.pass(70 * MINUTE);
+  };
+  await look('hall');
+  assert.equal(kestrel.smaller('Halden').length, 1);
+  await kestrel.smallerFile();
+  await opens('open', ['crate on the quay']);
+  await look('door');
+  assert.deepEqual([kestrel.smaller('Halden').length, kestrel.files('Halden').length], [1, 1]);
 });

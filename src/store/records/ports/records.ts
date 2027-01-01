@@ -31,6 +31,12 @@ export type Records = {
   notedAfter(area: string, number: number, most: number): Promise<Noted[]>;
   /** The highest number in each file. `Infinity` for one that may not be opened: it is there, and nothing says that it lost something. */
   files(area: string): Promise<Record<string, number>>;
+  /** Like `files`, or nothing when a file of this area cannot be read, and so nobody knows all that is in it. */
+  all(area: string): Promise<Record<string, number> | undefined>;
+  /** Looks once more at the files of this area that could not be opened, for why that was may have passed. */
+  again(area: string): Promise<void>;
+  /** The checksums of the files that these pieces name, by what stands beside their words, also when those are damaged. Nothing when one of them no longer says it. */
+  namedBy(area: string, file: string, numbers: number[]): Promise<string[] | undefined>;
   /** How far files were when they were noted. One that holds less, or is gone, takes nothing in, and its name is not given again. */
   expect(area: string, files: Record<string, number>): Promise<void>;
   /** Of each area, and of what is kept apart in it. Behind all of these comes what an older archive handed over, so that whoever goes through them is at that last. */

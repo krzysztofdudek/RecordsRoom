@@ -10,11 +10,11 @@ export type Release = {
   /** Why there is none. */
   noCommit?: string;
 };
-/** The forms in which a release writes: the files of the records, the index of words, and what is counted for the search by meaning. */
-export type Forms = { records: number; index: number; meaning: number };
+/** The forms in which a release writes: the files of the records, the index of words, what is counted for the search by meaning, and the attachments. */
+export type Forms = { records: number; index: number; meaning: number; files?: number };
 
 /** Those of 0.1.0, which did not write them down. */
-const FIRST: Forms = { records: 1, index: 2, meaning: 1 };
+const FIRST: Forms = { records: 1, index: 2, meaning: 1, files: 1 };
 
 /** By the number, and within one number by the time of the commit. One without a commit counts as older than any with one. */
 export function isOlder(one: Release, than: Release) {
@@ -31,6 +31,10 @@ export function lost(from: Release, to: Release) {
   return [
     ...had.records > has.records ? [`What ${from.version} wrote in a newer form of the records ${name} cannot read, and it takes those files for damaged.`] : [],
     ...had.index > has.index ? [`${name} cannot read the index of ${from.version} and makes its own anew, and until then answers look at a part only.`] : [],
+    ...(had.files ?? 1) > (has.files ?? 1) ? [
+      `${name} does not know the pictures that ${from.version} made smaller. They stay where they are, and no copy that ${name} makes has them.`,
+      `After a while such a copy takes the place of the last one of ${from.version}. Go back only for a short time, and meanwhile do not type: records open copies accept`,
+    ] : [],
     ...had.meaning !== has.meaning || from.model.sum !== to.model.sum ? [`${name} counts everything for the search by meaning anew, which takes days with a large archive.`] : [],
   ];
 }

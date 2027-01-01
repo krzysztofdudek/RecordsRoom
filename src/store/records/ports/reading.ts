@@ -21,6 +21,8 @@ export type Reading = {
   pieces(leave: MayRead, of: Pick<Kept, 'number' | 'file'>[]): Promise<(Numbered | { number: number; damaged: true })[]>;
   /** So many bytes at most of a file that a piece names, from there on. `file` is that of the records in which the piece lies. Nothing for one that is not there. */
   bytes(leave: MayRead, file: string, sum: string, from: number, most: number): Promise<Uint8Array | undefined>;
+  /** How large the smaller form of a file is that a piece names, when only that stands. Nothing of one that is kept apart. */
+  smaller(leave: MayRead, file: string, sum: string): Promise<number | undefined>;
   /** Whether the last of these conversations that this computer brought goes on in another area. In which one it does not say, and of what another computer brought it says nothing: else a name would tell what lies in another area. */
   isElsewhere(leave: MayRead, computer: string, all: Pick<Piece, 'source' | 'place'>[]): Promise<boolean>;
 };

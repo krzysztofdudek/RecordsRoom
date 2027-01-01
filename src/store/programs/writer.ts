@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { cardsIn, nameIn } from '../../both/areas/adapters/card-files/folder.ts';
 import { isKeyGone, keyIn } from '../../both/line/adapters/store-line/key.ts';
 import { addressAs, addressIn, publicHalf, shownOf, type WriterLine } from '../../both/line/offers.ts';
-import { placesOf } from '../../both/places.ts';
+import { beginSmaller, placesOf, smallerPictures } from '../../both/places.ts';
 import { roomAt } from '../../both/room/adapters/disk-room/statfs.ts';
 import { FLOOR, olderFloorFrom } from '../../both/room/offers.ts';
 import { systemChance } from '../../both/time/adapters/chance/system.ts';
@@ -10,7 +10,7 @@ import { systemClock } from '../../both/time/adapters/clock/system.ts';
 import { systemZone } from '../../both/time/adapters/clock/zone.ts';
 import { makeStandIn } from '../app/stand-in.ts';
 import { makeWriter } from '../app/writer.ts';
-import { linesDoor, tellStore } from '../doors/lines.ts';
+import { lineLog, linesDoor, tellStore } from '../doors/lines.ts';
 import { copiesIn, dropCutShort, lastOf } from '../copies/adapters/night-copy/folder.ts';
 import { goBack, wayBackIn } from '../copies/adapters/way-back/folder.ts';
 import { ordersIn } from '../person/adapters/orders/file.ts';
@@ -18,6 +18,7 @@ import { passphraseIn } from '../person/adapters/proof/passphrase.ts';
 import { computersIn } from '../state/adapters/computers/file.ts';
 import { attachmentsIn } from '../records/adapters/files/folder.ts';
 import { placesIn } from '../records/adapters/places/file.ts';
+import { smallerIn } from '../records/adapters/smaller/start.ts';
 import { lookThrough } from '../records/adapters/records/look.ts';
 import { recordsIn } from '../records/adapters/records/weeks.ts';
 import { registersIn } from '../records/adapters/register/file.ts';
@@ -27,7 +28,7 @@ import { wordsIn } from '../search/adapters/index/words.ts';
 import { wordsInto } from '../search/adapters/index-writing/words.ts';
 
 const [, , home = ''] = process.argv;
-const { isOld, own, archive: folder, named, index: indexes, address: reached, copies: elsewhere, olderFloor: floors, cards } = placesOf(home);
+const { isOld, own, archive: folder, named, index: indexes, address: reached, copies: elsewhere, olderFloor: floors, pictures, cards } = placesOf(home);
 
 await linesDoor(async () => {
   const here = await nameIn(cards);
@@ -72,7 +73,7 @@ await linesDoor(async () => {
     register.close();
     places.close();
   });
-  const writer = await makeWriter({ clock: systemClock, chance: systemChance, here, ...address ? { at: addressAs(address) } : {}, shown: shownOf(keyIn(folder, systemChance)), unpacked: 2 * 1024 ** 3, cards: cardsIn(cards, here), records, files: attachmentsIn(folder), register, places, orders, proof: passphraseIn(folder, systemClock, systemChance), computers: computersIn(folder), copy, way, room: roomAt(folder, indexes), there: roomAt(place), floor: FLOOR, olderFloor: () => olderFloorFrom(existsSync(floors) ? readFileSync(floors, 'utf8') : undefined), zone: systemZone(), index, indexOf: (area) => wordsIn(filesIn(`${indexes}/${area}`)), vectors, tell: tellStore });
+  const writer = await makeWriter({ clock: systemClock, chance: systemChance, here, ...address ? { at: addressAs(address) } : {}, shown: shownOf(keyIn(folder, systemChance)), unpacked: 2 * 1024 ** 3, cards: cardsIn(cards, here), records, files: attachmentsIn(folder), smaller: smallerIn(folder, systemClock), log: lineLog((text) => { process.stdout.write(text); }), pictures: { on: () => smallerPictures(pictures), begin: () => beginSmaller(pictures) }, register, places, orders, proof: passphraseIn(folder, systemClock, systemChance), computers: computersIn(folder), copy, way, room: roomAt(folder, indexes), there: roomAt(place), floor: FLOOR, olderFloor: () => olderFloorFrom(existsSync(floors) ? readFileSync(floors, 'utf8') : undefined), zone: systemZone(), index, indexOf: (area) => wordsIn(filesIn(`${indexes}/${area}`)), vectors, tell: tellStore });
   await writer({ do: 'look' });
   return (line) => writer(line as WriterLine);
 });

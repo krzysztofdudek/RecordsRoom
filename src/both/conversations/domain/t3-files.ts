@@ -8,6 +8,8 @@ import { fieldsOf, fromJson } from '../../json.ts';
  */
 export type T3File = { of: string; is: 'result' | 'picture' | 'written' | 'attached'; path: string; at: string; size?: number; name?: string; thread?: string; sessions?: string[]; begins?: string };
 
+/** What names a picture that an agent's tool looked at. */
+export const LOOKED_AT = 'viewedImagePath';
 /** So many files of one row are looked at. T3 lets nobody attach as many. */
 const MOST = 100;
 /** Where T3 0.1.18 cuts a result, in signs. */
@@ -33,6 +35,13 @@ function beginsAs(diff: string) {
   return begins.length < ENOUGH ? undefined : begins;
 }
 
+/** The ids of the pictures that were attached to this message. */
+export function picturesOf(text: string): string[] {
+  const { id, kept } = keptIn(text);
+  const all = id.startsWith('messages/') && Array.isArray(kept.attachments) ? kept.attachments.map(fieldsOf) : [];
+  return all.flatMap((one) => one.type === 'image' && isText(one.id) ? [one.id.slice(0, 200).toWellFormed()] : []);
+}
+
 /** The files that a row names and does not hold. */
 export function filesOf(text: string): T3File[] {
   if (!/savedOutputPath|viewedImagePath|truncated for transport|attachments/.test(text)) return [];
@@ -49,7 +58,7 @@ export function filesOf(text: string): T3File[] {
   const begins = isText(diff) && diff.endsWith(CUT) ? { begins: beginsAs(diff) } : undefined;
   return [
     ...isText(result) ? [{ of: 'savedOutputPath', is: 'result' as const, path: result, at }] : [],
-    ...isText(picture) ? [{ of: 'viewedImagePath', is: 'picture' as const, path: picture, at }] : [],
+    ...isText(picture) ? [{ of: LOOKED_AT, is: 'picture' as const, path: picture, at }] : [],
     ...isText(written) && begins ? [{ of: 'fileName', is: 'written' as const, path: written, at, ...begins.begins === undefined ? {} : { begins: begins.begins } }] : [],
   ];
 }

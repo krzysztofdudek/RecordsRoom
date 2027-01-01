@@ -35,6 +35,14 @@ export function notedFrom({ number, about }: Pick<Row, 'number' | 'about'>, file
   return [source, place, id, version, computer, sum, came, key ?? '', within ?? '', ...names === undefined ? [] : Array.isArray(names) ? names : [names, null], ...files === undefined ? [] : Array.isArray(files) ? files.map((one) => fieldsOf(one).of) : [null], ...holds === undefined ? [] : Array.isArray(fieldsOf(holds).parts) ? holds.parts.map((one) => fieldsOf(one).id ?? '') : [null]].every((one) => typeof one === 'string') ? [{ source, place, id, version, computer, names, ...files === undefined ? {} : { files }, sum, came, key, within, ...holds === undefined ? {} : { holds }, number, file }] : [];
 }
 
+/** The checksums that stand beside a line, as far as it can still be read. Every one counts, also under a name that a changed byte made strange. */
+export function namedIn(about: unknown): string[] | undefined {
+  if (typeof about !== 'string') return undefined;
+  const { source, files = [] } = fieldsOf(fromJson(about));
+  const isNamed = (one: unknown) => typeof fieldsOf(one).sum === 'string' || typeof fieldsOf(one).not === 'string';
+  return typeof source === 'string' && Array.isArray(files) && files.every(isNamed) ? about.match(/[0-9a-f]{64}/g) ?? [] : undefined;
+}
+
 /** Only for a line that was held against its seal, or is about to go. */
 export const countedFrom = ({ about }: Pick<Row, 'about'>) => fieldsOf(fromJson(about)) as Counted;
 

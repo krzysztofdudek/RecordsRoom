@@ -270,7 +270,7 @@ It goes on: records read --next ha-next-8qd4m2vkmv
 - **A file that an older archive handed over** opens alone, with its own words, page after page until all of it was given. One that is no text says so in their place: `[no text: a PDF file, 48,200 bytes. To have it as a file: records read ha-4wzr8t2ncp --into <file>]`
 - `--into <file>` writes all bytes of such a file, or of any one thing, into a new file on this computer: `Written, as it was: /tmp/plan.pdf, 48,200 bytes. [records:from ha-4wzr8t2ncp]`. Whoever may read the thing may do this, and nobody else. Only your own account can open the new file. Where something stands already nothing is written, and neither is half a file.
 - Where something is missing, its place says so and why: `[shortened after 90 days: 46,200 characters are gone between the first and the last 1,000]` (section 10) · `[T3 kept the first 30,000 characters, and the file with the rest was gone]` · `[T3 kept the last 8,000 characters, and names no file with the rest]` · `[T3 cut 12,400 characters out of the middle]` · `[picture, gone before it was fetched]` (section 7)
-- **A picture that was made smaller** (section 10) says so below the line of the agent that looked at it *(not built yet)*. Of one that is as it came nothing stands there, and neither of them can be shown yet:
+- **A picture that was made smaller** (section 10) says so below the line of the agent that looked at it. Of one that is as it came nothing stands there, and neither of them can be shown yet:
 
 ```
 14:08  Claude Code, an agent, read a file: Returns/hall.png
@@ -1233,7 +1233,7 @@ This cannot be undone. Type the passphrase to shorten, or press Enter to leave i
 
 ### Pictures that agents looked at
 
-*(not built yet)* harbor makes each picture that an agent's tool looked at smaller, those too that are here already. It keeps its width and its height and what is transparent in it, and is a little less sharp. It takes about an eighth of the room. The original goes, and nobody can bring it back. This asks nothing of you, and your time above holds for the smaller one as for the original.
+When you say so, harbor makes each picture that an agent's tool looked at smaller, those too that are here already. It keeps its width and its height and what is transparent in it, and is a little less sharp. It takes about an eighth of the room. The original goes, and nobody can bring it back. Your time above holds for the smaller one as for the original.
 
 | Stays as it came | Why |
 |---|---|
@@ -1245,22 +1245,23 @@ This cannot be undone. Type the passphrase to shorten, or press Enter to leave i
 | one that moves, is damaged or interlaced, or has more than 100 MB, more than 32 million points or a side of more than 16,383 | it cannot be made smaller safely |
 | one that would not become smaller | nothing would be won |
 
-- **It comes after all other work.** New pictures go first, if they can before the next copy of the night. Then come those that are here already, the largest first. A few thousand take some hours, and many more take days.
-- **The copy on harbor has the original** until the next good night. Until then `restore` brings it back, and harbor makes it smaller once more.
+- **It comes after all other work.** New pictures go first, if they can before the next copy of the night, and then no copy ever has their originals. Then come those that are here already, the largest first. A few thousand take some hours, and many more take days.
+- **The copy on harbor has the original** of a picture that was there at the last good night, until the next good night. Until then `restore` brings it back, and harbor makes it smaller once more. A new picture is made smaller before a night reaches it, where harbor gets to it in time. Its original then gets into no copy, and nobody can bring it back.
+- **A damaged line of the records** may name a picture. What it still names stays as it came. Where harbor cannot read what it names, or cannot open a file of the records, no picture of that area is made smaller, and harbor looks again after an hour.
 - **The colours** may differ by a shade, because a picture's own colour profile goes with the original.
-- **To keep all of them as they came,** write the word `whole` into a file on harbor. It holds from the next picture on. What was made smaller stays so.
+- **It does so only when a file on harbor says `smaller`.** Without the file, with an empty one and with any other word every picture stays as it came. An update never writes the file. A new archive gets it when you choose its first passphrase, and never again, so a file that you deleted stays deleted.
 
 ```
-$ echo whole > ~/.oma/records-room/config/pictures.txt
+$ echo smaller > ~/.oma/records-room/config/pictures.txt
 ```
 
-Take the file away, and it goes on. With any other word in it than `smaller` the pictures stay whole too, because it may have been meant so.
+Write it at any time, or take it away. harbor reads it again before each step, so it holds within an hour and needs no new start. What was made smaller stays so.
 
-**Going back to the release before** works, but that one does not know the smaller pictures. The installer says so when it goes back:
+**Going back to the release before** works, but that one does not know the smaller pictures. After a while its copy takes the place of the last one that has them, and then they lie in the archive alone. The installer says so when it goes back:
 
 ```
 0.5.2 does not know the pictures that 0.6.0 made smaller. They stay where they are, and no copy that 0.5.2 makes has them.
-Each night it says that its copy lacks them, and the last copy of 0.6.0 stays. As long as 0.5.2 runs, do not type: records open copies accept
+After a while such a copy takes the place of the last one of 0.6.0. Go back only for a short time, and meanwhile do not type: records open copies accept
 ```
 
 ## 11. The first day

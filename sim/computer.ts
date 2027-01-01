@@ -26,6 +26,7 @@ import { roomOn } from './ports/both/room/disk-room.ts';
 import { listsOn } from './ports/store/older/older-lists.ts';
 import { ordersOn } from './ports/store/person/orders.ts';
 import { filesOn } from './ports/store/records/files.ts';
+import { smallerOn } from './ports/store/records/smaller.ts';
 import { ownNoteOn } from './ports/asker/asking/own-note.ts';
 import { ownStoreOn, type StoreFile } from './ports/asker/asking/own-store.ts';
 import { makeCheck } from '../src/asker/app/check.ts';
@@ -178,7 +179,7 @@ export function openComputer(name: string, { cards, keys, weighed, readers, isNe
         await standIn({ do: 'look' });
         return (line) => standIn(line as WriterLine);
       }
-      const writer = await makeWriter({ clock, chance, here: name, ...at === undefined ? {} : { at }, shown: shownBy(name), unpacked: UNPACKED, cards: cardsOf(files, name), records: recordsOn(disk), files: filesOn(disk), register: registerOn(disk), places: placesOn(disk), orders, proof: proofOn(disk, clock), computers: computersOn(disk), index: indexWriting(), indexOf: (area) => ALWAYS_REAL.index(indexOf(area)), vectors: (area) => vectorsOn(disk, area), copy: copiesOn(disk), way, room: roomOn(room), there: roomOn(room), floor: FLOOR, olderFloor: () => olderFloorFrom(undefined), zone: 'Europe/Berlin', tell: (told) => say(written({ told })) });
+      const writer = await makeWriter({ clock, chance, here: name, ...at === undefined ? {} : { at }, shown: shownBy(name), unpacked: UNPACKED, cards: cardsOf(files, name), records: recordsOn(disk), files: filesOn(disk), smaller: smallerOn(disk), log: lineLog(say), pictures: { on: () => disk.smallerWord?.trim() === 'smaller', begin: () => { disk.smallerWord ??= 'smaller'; } }, register: registerOn(disk), places: placesOn(disk), orders, proof: proofOn(disk, clock), computers: computersOn(disk), index: indexWriting(), indexOf: (area) => ALWAYS_REAL.index(indexOf(area)), vectors: (area) => vectorsOn(disk, area), copy: copiesOn(disk), way, room: roomOn(room), there: roomOn(room), floor: FLOOR, olderFloor: () => olderFloorFrom(undefined), zone: 'Europe/Berlin', tell: (told) => say(written({ told })) });
       await writer({ do: 'look' });
       return (line) => writer(line as WriterLine);
     }),
@@ -326,6 +327,12 @@ export function openComputer(name: string, { cards, keys, weighed, readers, isNe
     held: (area: string) => heldIn(signOf(area)),
     /** The checksums of the whole files of an area. */
     files: (area: string) => filesIn(signOf(area)),
+    /** The checksums of the originals of which only a smaller form stands, in an area and in what is kept apart in it. */
+    smaller: (area: string) => [signOf(area), apartOf(signOf(area))].flatMap((folder) => [...disk.smaller?.keys() ?? []].flatMap((name) => name.startsWith(`${folder} `) ? [name.split(' ')[1]!] : [])),
+    /** Something is wrong with what makes pictures smaller here, or no longer. */
+    pictures: (how: NonNullable<Disk['pictures']>) => { disk.pictures = how; },
+    /** The person writes this into the file about smaller pictures, or deletes it. */
+    smallerFile: (word?: string) => { disk.smallerWord = word; },
     /** The pieces and the files that are kept apart in an area. */
     apart: (area: string) => ({ held: heldIn(apartOf(signOf(area))), files: filesIn(apartOf(signOf(area))) }),
     /** What an older archive handed over for an area, and what of it is kept apart. */
@@ -350,6 +357,8 @@ export function openComputer(name: string, { cards, keys, weighed, readers, isNe
     fill: (what: keyof Disk['full'], times: number) => { disk.full[what] = times; },
     /** The copy that counts: when it was begun, and the ids that it holds of an area. */
     copy: (area: string) => { const last = disk.copies?.last; return last && { at: last.night.at, ids: (last.disk.areas.get(signOf(area)) ?? []).flatMap(({ pieces }) => pieces).map(({ id }) => id) }; },
+    /** The checksums of the originals of an area of which the copy that counts holds only a smaller form. */
+    copiedSmaller: (area: string) => [...disk.copies?.last?.disk.smaller?.keys() ?? []].flatMap((name) => name.startsWith(`${signOf(area)} `) ? [name.split(' ')[1]!] : []),
     /** What of an area the archive had that was replaced. */
     replaced: (area: string) => disk.copies?.replaced?.areas.get(signOf(area))?.flatMap(({ pieces }) => pieces).map(({ id }) => id),
     /** So many bytes are free on the disk of the store. */
@@ -375,14 +384,14 @@ export function openComputer(name: string, { cards, keys, weighed, readers, isNe
     ageIndex: () => { for (const files of indexes.values()) files.age(); },
     lose: (what: 'register' | 'register of the older' | 'places' | 'index' | 'files') => {
       if (what === 'index') for (const files of indexes.values()) files.forms().forEach(files.remove);
-      else if (what === 'files') disk.files.clear();
+      else if (what === 'files') { disk.files.clear(); disk.smaller?.clear(); }
       else if (what === 'register') disk.registers.clear();
       else if (what === 'register of the older') for (const area of disk.registers.keys()) { if (isOlder(area)) disk.registers.delete(area); }
       else disk.places = { of: new Map(), upTo: new Map() };
     },
     readsLess: (does: boolean | 'no word') => { readsLess = does; },
     /** What can happen to the last file of an area on the disk, while the writer is not there or does not look. */
-    spoil: (area: string, how: 'a line' | 'whole' | 'shut' | 'chokes' | 'mended' | 'gone' | 'older', isOlder = false) => {
+    spoil: (area: string, how: 'a line' | 'about' | 'whole' | 'shut' | 'chokes' | 'mended' | 'gone' | 'older', isOlder = false) => {
       const parts = disk.areas.get(isOlder ? olderOf(signOf(area)) : signOf(area))!;
       if (how === 'gone') parts.pop();
       else if (how === 'older') parts.push({ ...parts.at(-1)!, pieces: parts.pop()!.pieces.slice(0, -1) });

@@ -178,6 +178,32 @@ function contract(side: string, make: () => Side) {
   });
 }
 
+test('simulated and real reading: how large the smaller form of a file is, where only that stands, and never of one that is kept apart', async () => {
+  const bytes = Buffer.from('The plan of the hall, as it was.');
+  const less = Buffer.from('The plan.');
+  const sum = createHash('sha256').update(bytes).digest('hex');
+  const one = { sum, size: bytes.length, from: 0, bytes };
+  const own = createHash('sha256').update(less).digest('hex');
+  const folder = mkdtempSync(join(tmpdir(), 'reading-smaller-'));
+  after(() => rmSync(folder, { recursive: true, force: true }));
+  const disk = emptyDisk();
+  const sides = [
+    { files: filesOn(disk), reading: readingOn(disk), made: (area: string) => { (disk.halves ??= new Map()).set(`${area} ${sum}`, { sum: own, bytes: less }); } },
+    { files: attachmentsIn(folder), reading: readingIn(folder, pickedFrom, isSound), made: (area: string) => writeFileSync(join(folder, 'areas', area, 'files', `${sum}.new`), less) },
+  ];
+  const area = signOf('Halden');
+  for (const { files, reading, made } of sides) {
+    const size = () => reading.smaller(HALDEN, '2026-12-14.1', sum);
+    await files.put(area, one);
+    const before = await size();
+    made(area);
+    await files.swap(area, sum);
+    assert.deepEqual([before, await size(), await reading.smaller(STUDIO, '2026-12-14.1', sum), await reading.smaller(HALDEN, 'older/2026-12-14.1', sum)], [undefined, less.length, undefined, undefined]);
+    await files.setApart(area, sum);
+    assert.equal(await size(), undefined);
+  }
+});
+
 contract('simulated', () => {
   const disk = emptyDisk();
   const records = recordsOn(disk);

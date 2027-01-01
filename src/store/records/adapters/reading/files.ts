@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import { areaOf, signOf } from '../../../../both/areas/offers.ts';
 import { isDamage, openToWrite, reportDamage } from '../../../../both/database.ts';
 import { besideOf, isOlder, lyingIn, searchedIn } from '../../domain/apart.ts';
@@ -6,6 +6,7 @@ import { nameSum, placeSum } from '../../domain/piece.ts';
 import type { Reading } from '../../ports/reading.ts';
 import type { Kept } from '../../ports/register.ts';
 import { bytesAt } from '../files/bytes.ts';
+import { folderIn, SMALLER } from '../files/names.ts';
 
 const FILE = /^\d{4}-\d\d-\d\d\.\d+\.sqlite$/;
 type Noted = Omit<Kept, 'within' | 'computer'> & { within: string | null };
@@ -87,6 +88,13 @@ export function readingIn(archive: string, picked: (path: string, numbers: numbe
       return picked(`${archive}/areas/${area}/records/${file}.sqlite`, some.map(({ number }) => number));
     }),
     bytes: async (leave, name, sum, from, most) => bytesAt(`${archive}/areas/${lyingIn(signIn(leave), name).area}/files/${sum}`, from, most),
+    smaller: async (leave, name, sum) => {
+      const { area } = lyingIn(signIn(leave), name);
+      const folder = folderIn(archive, area);
+      if (area.endsWith('/apart') || !existsSync(folder) || existsSync(`${folder}/${sum}`)) return undefined;
+      const found = readdirSync(folder).find((one) => SMALLER.exec(one)?.[1] === sum);
+      return found === undefined ? undefined : statSync(`${folder}/${found}`, { throwIfNoEntry: false })?.size;
+    },
     isElsewhere: async (leave, computer, all) => asked(`${archive}/places.sqlite`, false, (file) => {
       const last = file.prepare('select area from stands where sum = ? and computer = ? order by number desc limit 1');
       const stands = all.flatMap((one) => (last.get(placeSum(one), computer) as { area: string } | undefined)?.area ?? []);

@@ -18,7 +18,7 @@ export function copiesOn(disk: Disk): NightCopy {
   let left: (() => (Kept | Lost)[])[] | undefined;
   let [planned, done] = [0, 0];
   /** Each file counts as one byte. */
-  const toCopy = () => [...disk.areas].flatMap(([area, parts]) => isCopied(area) ? parts : []).filter((part) => !(part.packed && copies.last?.night.files.some(({ path }) => path.endsWith(`/${nameOf(part)}.sqlite`)))).length + [...disk.vectors ?? []].flatMap(([area, weeks]) => isCopied(area) ? [...weeks].filter(([week, one]) => !one.damaged && copies.last?.night.files.find(({ path }) => path === `areas/${area}/vectors/${week}.sqlite`)?.sum !== sumOfWeek(one)) : []).length + [...disk.files.keys()].filter((name) => isCopied(name) && !copies.last?.disk.files.has(name)).length;
+  const toCopy = () => [...disk.areas].flatMap(([area, parts]) => isCopied(area) ? parts : []).filter((part) => !(part.packed && copies.last?.night.files.some(({ path }) => path.endsWith(`/${nameOf(part)}.sqlite`)))).length + [...disk.vectors ?? []].flatMap(([area, weeks]) => isCopied(area) ? [...weeks].filter(([week, one]) => !one.damaged && copies.last?.night.files.find(({ path }) => path === `areas/${area}/vectors/${week}.sqlite`)?.sum !== sumOfWeek(one)) : []).length + [...disk.files.keys()].filter((name) => isCopied(name) && !copies.last?.disk.files.has(name)).length + [...disk.smaller?.keys() ?? []].filter((name) => isCopied(name) && !copies.last?.disk.smaller?.has(name)).length;
   const orFailure = <T>(work: () => T): T | Failure => {
     if (copies.away) return 'away';
     try {
@@ -66,11 +66,17 @@ export function copiesOn(disk: Disk): NightCopy {
       [planned, done] = [toCopy(), 0];
       return orFailure(() => {
         const { noted, seal, computers } = disk;
-        const into: Snapshot = copies.other = { night: { at: '', files: [] }, disk: { noted, seal, ...copies.life === undefined ? {} : { life: copies.life }, computers: structuredClone(computers), areas: new Map(), files: new Map(), taken: new Map(disk.taken) } };
-        const areas = () => [...new Set([...disk.areas.keys(), ...[...disk.files.keys()].map((name) => name.split(' ')[0]!)])].filter(isCopied).toSorted();
+        const into: Snapshot = copies.other = { night: { at: '', files: [] }, disk: { noted, seal, ...copies.life === undefined ? {} : { life: copies.life }, computers: structuredClone(computers), areas: new Map(), files: new Map(), smaller: new Map(), taken: new Map(disk.taken) } };
+        const areas = () => [...new Set([...disk.areas.keys(), ...[...disk.files.keys(), ...disk.smaller?.keys() ?? []].map((name) => name.split(' ')[0]!)])].filter(isCopied).toSorted();
         const ofArea = (area: string) => [
           ...[...disk.vectors?.get(area) ?? []].map(([week, one]) => () => ofVectors(into, area, week, one)),
           ...(disk.areas.get(area) ?? []).map((part) => () => ofRecords(into, area, part)),
+          () => [...disk.smaller ?? []].flatMap(([name, one]) => {
+            const [its, sum = ''] = name.split(' ');
+            if (its !== area) return [];
+            into.disk.smaller!.set(name, one);
+            return [{ path: `areas/${area}/files/${sum}.${one.sum}.webp`, sum: one.sum, size: one.bytes.length, once: true as const, counts: [{ area, things: 1 }] }];
+          }),
           () => [...disk.files].flatMap(([name, file]) => {
             const [its, sum = ''] = name.split(' ');
             if (its !== area || !file.whole) return [];

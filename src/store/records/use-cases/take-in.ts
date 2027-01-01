@@ -1,5 +1,5 @@
 import { areaBroughtTo, signOf, type MayBring } from '../../../both/areas/offers.ts';
-import { holdsOf, standOf } from '../../../both/conversations/offers.ts';
+import { holdsOf, LOOKED_AT, standOf } from '../../../both/conversations/offers.ts';
 import { isBrought, type FilePart, type Thing } from '../../../both/line/offers.ts';
 import type { Chance, Clock } from '../../../both/time/offers.ts';
 import type { Seal } from '../domain/key.ts';
@@ -50,6 +50,8 @@ export async function takeIn(ports: { clock: Clock; chance: Chance; here: string
   let hasFileApart = false;
   for (const one of files) {
     if (!isBrought(one)) continue;
+    // A picture that is named in another way than as one that was looked at may be the person's, and stays as it came.
+    if (!(source === 't3' && one.of === LOOKED_AT) && await ports.files.askWhole(area, one.sum)) return 'no-file';
     if (await ports.files.has(area, one.sum)) {
       if (!wasApart(thing)) continue;
       await ports.files.setApart(area, one.sum);

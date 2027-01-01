@@ -10,6 +10,8 @@ export type { Records } from './ports/records.ts';
 export type { Reading } from './ports/reading.ts';
 export type { ReadingAnew } from './ports/reading-anew.ts';
 export type { Kept, Register } from './ports/register.ts';
+export type { Smaller } from './ports/smaller.ts';
 export { catchUp } from './use-cases/catch-up.ts';
+export { smallerKept } from './use-cases/keep-smaller.ts';
 export { besideOf, callsApart, isBeside, isOlder, lyingIn, olderOf, searchedIn } from './domain/apart.ts';
 export { isKnown, letGo, takeIn, takePart } from './use-cases/take-in.ts';

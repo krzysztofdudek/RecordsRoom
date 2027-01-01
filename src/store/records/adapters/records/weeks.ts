@@ -11,7 +11,7 @@ import { lastParts } from '../../domain/parts.ts';
 import { FULL, isClosed, weekOf } from '../../domain/week.ts';
 import type { Read } from '../../domain/piece.ts';
 import type { Records } from '../../ports/records.ts';
-import { aboutOf, countedFrom, highestIn, isDamaged, isWhole, make, notedFrom, opened, pieceFrom, reading, sealOf, settle, type File, type Row } from './file.ts';
+import { aboutOf, countedFrom, highestIn, isDamaged, isWhole, make, namedIn, notedFrom, opened, pieceFrom, reading, sealOf, settle, type File, type Row } from './file.ts';
 import { linesAt, pack } from './pack.ts';
 import { stretchIn } from './stretch.ts';
 
@@ -232,6 +232,27 @@ export function recordsIn(archive: string, full: number = FULL): Records & { clo
       const highest = orPassed(path, () => reading(path, highestIn));
       return highest === 'damaged' ? [] : [[name, highest === 'shut' ? Infinity : highest]];
     })),
+    all: async (area) => {
+      const found = filesOf(area).map(({ path, name }) => [name, orPassed(path, () => reading(path, highestIn))] as const);
+      return found.every((one): one is [string, number] => typeof one[1] === 'number') ? Object.fromEntries(found) : undefined;
+    },
+    again: async (area) => {
+      for (const { path } of filesOf(area)) {
+        if (passed.get(path) !== 'shut') continue;
+        passed.delete(path);
+        orPassed(path, () => reading(path, highestIn));
+      }
+    },
+    namedBy: async (area, name, numbers) => {
+      settleWaiting();
+      const path = pathOf(area, name);
+      const found = path === undefined ? false : orPassed(path, () => reading(path, (file) => {
+        const one = file.prepare('select about from pieces where number = ?');
+        const named = numbers.map((number) => namedIn(one.get(number)?.about));
+        return named.every((sums) => sums !== undefined) && { sums: named.flat() };
+      }));
+      return typeof found === 'object' ? found.sums : undefined;
+    },
     expect: async (area, files) => { for (const [name, number] of Object.entries(files)) last.saw(area, name, number); },
     areas: async () => areasIn(),
     these: async (area, name, numbers) => {

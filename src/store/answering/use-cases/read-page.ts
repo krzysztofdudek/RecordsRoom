@@ -1,9 +1,10 @@
 import type { MayRead } from '../../../both/areas/offers.ts';
-import { lacksLine, noTextLine, pageLines, refused, UNREADABLE, type Entry, type Outside, type Page, type Reach, type Reason } from '../../../both/answers/offers.ts';
-import { cutIn, didIn, gaveIn, insideOf, OLDER, olderFileIn, type Did, type Said } from '../../../both/conversations/offers.ts';
+import { GONE_PICTURE, lacksLine, noTextLine, smallerLine, pageLines, refused, UNREADABLE, type Entry, type Outside, type Page, type Reach, type Reason } from '../../../both/answers/offers.ts';
+import { cutIn, didIn, gaveIn, insideOf, LOOKED_AT, OLDER, olderFileIn, picturesOf, type Did, type Said } from '../../../both/conversations/offers.ts';
 import type { Given, Place, Rest } from '../../handing/offers.ts';
 import { isBeside, type Numbered, type Reading } from '../../records/offers.ts';
 import { fieldsOf, fromJson } from '../../../both/json.ts';
+import { isBrought } from '../../../both/line/offers.ts';
 import type { Index, Look, Stands, State } from '../../search/offers.ts';
 import { wantedFrom, type Asked } from '../domain/asked.ts';
 import { lettersOf, partOf, titleOf } from '../domain/part.ts';
@@ -80,15 +81,35 @@ function withMarks(text: string, program: string | undefined, isNamed = false) {
 async function doneIn(reading: Reading, leave: MayRead, source: string, program: string | undefined, entry: Stands, results: Map<string, number>) {
   const calls = entry.holds?.parts.flatMap(({ is, id }) => is === 'command' && id !== undefined ? [id] : []) ?? [];
   const wanted = new Map(calls.flatMap((id) => { const number = results.get(id); return number === undefined || number === entry.number ? [] : [[id, number]]; }));
-  const pieces = new Map((await reading.pieces(leave, await reading.kept(leave, [entry.number, ...wanted.values()]))).map((one) => [one.number, 'text' in one ? lineIn(one) : undefined]));
+  const kept = await reading.kept(leave, [entry.number, ...wanted.values()]);
+  const found = await reading.pieces(leave, kept);
+  const pieces = new Map(found.map((one) => [one.number, 'text' in one ? lineIn(one) : undefined]));
   const own = pieces.get(entry.number);
   if (own === undefined) return [{ did: 'did something', gave: UNREADABLE }];
+  const line = await smallerOf(reading, leave, found.find(({ number }) => number === entry.number), kept.find(({ number }) => number === entry.number)?.file);
   return didIn(source, own).map((did): Did => {
     const number = did.id === undefined ? undefined : wanted.get(did.id);
     if (number === undefined) return did;
     const line = pieces.get(number);
     return { ...did, gave: line === undefined ? UNREADABLE : gaveIn(source, line, did.id!) };
-  }).map(({ gave = '', named, ...did }) => ({ ...did, gave: withMarks(gave.trimEnd(), source === 't3' ? program : 'Claude Code', named) }));
+  }).map(({ gave = '', named, ...did }, n) => ({ ...did, gave: [withMarks(gave.trimEnd(), source === 't3' ? program : 'Claude Code', named), ...n || line === undefined ? [] : [line]].filter(Boolean).join('\n') }));
+}
+/** What the person said, with a line for each picture of it that was gone before it was fetched. */
+async function withGone(reading: Reading, leave: MayRead, source: string, entry: Stands, all: Said[]): Promise<Said[]> {
+  if (source !== 't3' || !all.length || !entry.holds?.parts.some(({ is }) => is === 'picture given')) return all;
+  const [piece] = await reading.pieces(leave, await reading.kept(leave, [entry.number]));
+  if (!piece || !('text' in piece)) return all;
+  const given = new Set(picturesOf(piece.text));
+  const lines = piece.files?.flatMap((file) => !isBrought(file) && file.not === 'gone' && given.has(file.of) ? [GONE_PICTURE] : []) ?? [];
+  const last = all.at(-1)!;
+  return lines.length ? [...all.slice(0, -1), { ...last, text: [last.text, ...lines].filter(Boolean).join('\n') }] : all;
+}
+/** What is said of a picture that this row looked at, when only a smaller form of it stands. */
+async function smallerOf(reading: Reading, leave: MayRead, piece: Awaited<ReturnType<Reading['pieces']>>[number] | undefined, file: string | undefined) {
+  if (!piece || !('text' in piece) || piece.source !== 't3' || file === undefined) return undefined;
+  const looked = piece.files?.filter(isBrought).find(({ of }) => of === LOOKED_AT);
+  const now = looked && await reading.smaller(leave, file, looked.sum);
+  return now === undefined ? undefined : smallerLine(now, looked!.size);
 }
 
 /**
@@ -202,7 +223,7 @@ export async function readPage({ index, reading, given }: Ports, leave: MayRead,
     const about = { key: keys.get(entry.number) ?? within, at: entry.at, ...entry.back ? { back: entry.back } : {} };
     const did = isCall(entry) ? await doneIn(reading, leave, source, program, entry, results) : [];
     return [
-      ...sayAll(program, said.get(entry.number)!, about),
+      ...sayAll(program, await withGone(reading, leave, source, entry, said.get(entry.number)!), about),
       ...did.map(({ did, about: on, text = '', gave }): Entry => ({ ...about, who: 'an agent', ...program === undefined ? {} : { name: program }, did, ...on === undefined ? {} : { about: titleOf(outside(on)) }, ...text || gave ? { text: outside([text, gave].filter(Boolean).join('\n')) } : {} })),
     ];
   }, (taken, letters) => {
